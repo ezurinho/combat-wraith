@@ -50,6 +50,16 @@ public:
         return found;
     }
 
+    // Attaches to an explicit pid and resolves that process's main module. Used
+    // by the fixture tests and by anything that already knows the target.
+    bool attachPid(DWORD pid)
+    {
+        if (!pid) return false;
+        if (!open(pid)) return false;
+        if (!resolveMainModule()) { close(); return false; }
+        return true;
+    }
+
     void detach() { close(); }
 
     // Escalates to a writable handle on demand. Returns false if the open fails.
@@ -178,6 +188,25 @@ private:
             do {
                 if (_wcsicmp(me.szModule, moduleName) == 0) { found = true; break; }
             } while (Module32NextW(snap, &me));
+        }
+        CloseHandle(snap);
+        return found;
+    }
+
+    // First entry of the module snapshot is always the process image itself.
+    bool resolveMainModule()
+    {
+        const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid_);
+        if (snap == INVALID_HANDLE_VALUE) return false;
+
+        MODULEENTRY32W me{};
+        me.dwSize = sizeof(me);
+        bool found = false;
+        if (Module32FirstW(snap, &me)) {
+            base_ = reinterpret_cast<uintptr_t>(me.modBaseAddr);
+            size_ = static_cast<size_t>(me.modBaseSize);
+            moduleName_ = me.szModule;
+            found = base_ != 0 && size_ != 0;
         }
         CloseHandle(snap);
         return found;

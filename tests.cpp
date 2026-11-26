@@ -1,11 +1,13 @@
 // No framework: a handful of asserts over the pure helpers, runnable without
 // the game or the overlay. Exit code 0 means everything passed.
 
+#include "fixture.hpp"
 #include "memory.hpp"
 #include "sdk.hpp"
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 namespace {
@@ -173,8 +175,101 @@ void testFindPattern()
 
 } // namespace
 
-int main()
+void testFixtureIntegration()
 {
+    fixture::FixtureProcess fake_game;
+    if (!fixture::start(fake_game, "near", false)) {
+        check(false, "fixture: child process started and handshake parsed");
+        return;
+    }
+    check(true, "fixture: child process started and handshake parsed");
+
+    wraith::Game game(fake_game.process, fake_game.offsets);
+    check(game.bootstrap({}), "bootstrap: static block found through root_static (no scan)");
+    check(game.staticBlock() == fake_game.answers.staticBlock, "bootstrap: block matches the fixture");
+    check(game.localPlayer() == fake_game.answers.local, "localPlayer: matches the fixture");
+
+    wraith::Offsets scanOffsets = fake_game.offsets;
+    scanOffsets.rootStaticRva = 0;
+    wraith::Game scanGame(fake_game.process, scanOffsets);
+    const std::vector<uint8_t> image = fake_game.process.readImage();
+    check(!image.empty(), "bootstrap: module image readable through the handle");
+    check(scanGame.bootstrap(image) && scanGame.staticBlock() == fake_game.answers.staticBlock,
+        "bootstrap: section scan finds the static block without root_static");
+
+    std::vector<wraith::Player> players;
+    check(game.readPlayers(players), "readPlayers: List<Player> walked");
+    check(players.size() == fake_game.answers.players, "readPlayers: three players returned");
+
+    bool sawLocal = false;
+    bool sawHealth = false;
+    bool sawTeam = false;
+    bool sawDistance = false;
+    for (const auto& p : players) {
+        if (p.root == fake_game.answers.local) {
+            sawLocal = true;
+            if (approx(p.health, 100.f) && approx(p.head.x, 10.f) && p.hasHead && p.hasBody)
+                sawHealth = true;
+            if (p.team == 1) sawTeam = true;
+        } else if (approx(p.distance, 15.f, 0.05f) || approx(p.distance, 20.f, 0.05f)) {
+            sawDistance = true;
+        }
+    }
+    check(sawLocal, "readPlayers: local player is in the list");
+    check(sawHealth, "readPlayers: local head position and health read");
+    check(sawTeam, "readPlayers: team field read");
+    check(sawDistance, "readPlayers: distance derived from the player position");
+
+    const wraith::Camera cam = game.camera(players);
+    check(cam.valid && cam.hasBasis, "camera: matrix basis resolved from the controller chain");
+    check(approx(cam.origin.x, fake_game.answers.cameraOrigin.x, 0.01f)
+            && approx(cam.origin.y, fake_game.answers.cameraOrigin.y, 0.01f)
+            && approx(cam.origin.z, fake_game.answers.cameraOrigin.z, 0.01f),
+        "camera: origin matches the fixture matrix");
+    check(approx(cam.yaw, 0.f, 0.01f) && approx(cam.pitch, 0.f, 0.01f),
+        "camera: yaw and pitch match the matrix rows");
+
+    const wraith::Calibration cal = game.calibrate(players);
+    check(cal.health && cal.healthValueOffset == fake_game.offsets.healthValue
+            && approx(cal.healthSample, 100.f),
+        "findHealth: locates the health value inside PlayerHealth");
+    check(cal.team && cal.teamOffset == fake_game.offsets.teamId,
+        "findTeam: locates the differing team field");
+    check(cal.camera && cal.cameraMatrix == fake_game.offsets.cameraMatrix
+            && cal.cameraObjectField == fake_game.offsets.cameraObject,
+        "findCamera: recovers the object field and matrix offset");
+    check(approx(cal.cameraOrigin.z, fake_game.answers.cameraOrigin.z, 0.01f),
+        "findCamera: derived origin matches the fixture");
+    check(cal.transform && cal.layout.rotation == fake_game.offsets.trsRotation
+            && cal.layout.position == fake_game.offsets.trsPosition
+            && cal.layout.scale == fake_game.offsets.trsScale
+            && cal.layout.father == fake_game.offsets.trsFather,
+        "detectTransformLayout: recovers quaternion, position, scale and father");
+
+    fixture::stop(fake_game);
+    check(!fake_game.process.alive(), "fixture: teardown closes the child and the handle");
+
+    fixture::FixtureProcess distant;
+    if (!fixture::start(distant, "distant", true)) {
+        check(false, "fixture(distant): child process started");
+        return;
+    }
+    wraith::Game farGame(distant.process, distant.offsets);
+    check(farGame.bootstrap({}), "fixture(distant): bootstraps against the same layout");
+    std::vector<wraith::Player> farPlayers;
+    check(farGame.readPlayers(farPlayers) && farPlayers.size() == 3, "fixture(distant): players read");
+    const wraith::Calibration farCal = farGame.calibrate(farPlayers);
+    check(!farCal.camera, "findCamera: rejects an origin 1.3 km from the local player");
+    fixture::stop(distant);
+}
+
+int main(int argc, char** argv)
+{
+    if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
+        const bool farCamera = argc >= 4 && std::strcmp(argv[3], "far") == 0;
+        return fixture::serve(argv[2], farCamera);
+    }
+
     std::printf("combat-wraith tests\n");
 
     std::printf("[geometry]\n");
@@ -187,6 +282,8 @@ int main()
     testParsing();
     std::printf("[pattern scan]\n");
     testFindPattern();
+    std::printf("[fixture integration]\n");
+    testFixtureIntegration();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

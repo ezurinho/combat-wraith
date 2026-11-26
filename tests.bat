@@ -13,7 +13,7 @@ if not exist build\tests mkdir build\tests
 
 cl /nologo /std:c++20 /EHsc /W4 /permissive- /utf-8 /O2 /MD ^
   /I src /I third_party/json ^
-  tests.cpp ^
+  tests.cpp fixture.cpp ^
   /Fe:build\combat-wraith-tests.exe /Fo:build\tests\ ^
   /link user32.lib
 if errorlevel 1 exit /b 1
