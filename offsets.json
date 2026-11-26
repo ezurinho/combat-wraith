@@ -1,0 +1,98 @@
+{
+  "meta": {
+    "game": "Combat Master (Steam app 2281730)",
+    "module": "GameAssembly.dll",
+    "dump_build": "21934483",
+    "note": "Unit offsets come from the public dump, whose 'Project.dll' is the managed assembly name; on disk the code lives in GameAssembly.dll, so module is that. Verify with --verify after every update; a stale chain fails closed."
+  },
+
+  "il2cpp": {
+    "object_cached_ptr": 16,
+    "component_game_object": 24,
+    "list_items": 16,
+    "list_size": 24,
+    "array_length": 24,
+    "array_data": 32
+  },
+
+  "transform": {
+    "local_rotation": 64,
+    "local_position": 80,
+    "local_scale": 92,
+    "father": 112,
+    "max_depth": 64,
+    "note": "Unity 2022+/6 IL2CPP layout: Object(0x10) Component.m_GameObject(0x18). If --verify shows garbage positions, dump Transform and fix these four."
+  },
+
+  "player": {
+    "root_static": 0,
+    "my_player": 8,
+    "all_players": 24,
+    "head_hitbox": 88,
+    "body_hitbox": 80,
+    "health": 184,
+    "armor": 192,
+    "team_id": 224,
+    "camera_controller": 72,
+    "max_players": 64
+  },
+
+  "camera": {
+    "use_head_origin": true,
+    "eye_height": 0.06,
+    "vertical_fov": 60.0,
+    "yaw_chain": [],
+    "pitch_chain": [],
+    "note": "Empty chains mean: read yaw/pitch from the local player's head transform rotation. Fill a chain to read the engine's own aim angles instead."
+  },
+
+  "patches": [
+    {
+      "name": "infinite_ammo",
+      "rva": 9140608,
+      "original": "42 89 7C C2 20",
+      "patched": "90 90 90 90 90",
+      "note": "public 2024 dump; byte-checked before write"
+    },
+    {
+      "name": "infinite_grenades",
+      "rva": 9135686,
+      "original": "89 7C C2 20",
+      "patched": "90 90 90 90",
+      "note": "public 2024 dump; byte-checked before write"
+    },
+    {
+      "name": "posec_ammo",
+      "rva": 9141319,
+      "original": "89 7C C2 20",
+      "patched": "90 90 90 90",
+      "note": "public 2024 dump; byte-checked before write"
+    },
+    {
+      "name": "no_recoil_headbob",
+      "rva": 3520556,
+      "original": "44 89 77 54",
+      "patched": "90 90 90 90",
+      "note": "public 2024 dump; byte-checked before write"
+    }
+  ],
+
+  "settings": {
+    "menu_key": 45,
+    "aim_key": 2,
+    "trigger_key": 6,
+    "esp_enabled": true,
+    "box": true,
+    "health_bar": true,
+    "distance": true,
+    "snaplines": false,
+    "team_check": true,
+    "aimbot": false,
+    "aimbot_method": 0,
+    "aim_fov": 120.0,
+    "aim_smooth": 8.0,
+    "max_distance": 400.0,
+    "triggerbot": false,
+    "trigger_radius": 3.0
+  }
+}
