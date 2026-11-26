@@ -88,9 +88,13 @@ bool waitForMatch(wraith::Game& game, double maxSeconds)
     std::printf("[wait] looking for a match (up to %.0f min)...\n", maxSeconds / 60.0);
 
     for (;;) {
+        // The resolved player list stays empty until the transform offsets are
+        // calibrated, which is exactly what a prepare run is here to fix. Match
+        // detection therefore watches the raw all_players entries.
         const app::State st = app::readState(game);
-        if (!st.players.empty()) {
-            std::printf("[wait] match found: %zu players\n", st.players.size());
+        if (!st.players.empty() || st.roots >= 2) {
+            std::printf("[wait] match found: %zu players, %zu raw roots\n",
+                st.players.size(), st.roots);
             return true;
         }
 

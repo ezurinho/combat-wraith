@@ -9,8 +9,9 @@ namespace app {
 
 void printState(const State& st)
 {
-    std::printf("[state] local 0x%llX list %s players %zu\n",
-        static_cast<unsigned long long>(st.me), st.listOk ? "ok" : "unreadable", st.players.size());
+    std::printf("[state] local 0x%llX list %s players %zu roots %zu\n",
+        static_cast<unsigned long long>(st.me), st.listOk ? "ok" : "unreadable",
+        st.players.size(), st.roots);
     std::printf("[state] camera origin %.2f %.2f %.2f yaw %.1f pitch %.1f valid %d\n",
         st.camera.origin.x, st.camera.origin.y, st.camera.origin.z,
         st.camera.yaw, st.camera.pitch, st.camera.valid ? 1 : 0);

@@ -493,24 +493,31 @@ public:
         const uintptr_t me = localPlayer();
         if (!me) return cal;
 
-        const uintptr_t mob = process_.readOr<uintptr_t>(me + offsets_.mobView, 0);
-        if (classify(mob) == SlotKind::GameObject) {
-            cal.mobView = true;
-            cal.mobViewPtr = mob;
-            TransformLayout layout{};
-            const uintptr_t head = process_.readOr<uintptr_t>(mob + offsets_.mobHead, 0);
-            if (head && detectTransformLayout(head, &layout)) {
-                cal.transform = true;
-                cal.layout = layout;
+        if (offsets_.mobView) {
+            const uintptr_t mob = process_.readOr<uintptr_t>(me + offsets_.mobView, 0);
+            if (classify(mob) == SlotKind::GameObject) {
+                cal.mobView = true;
+                cal.mobViewPtr = mob;
+                TransformLayout layout{};
+                const uintptr_t head = process_.readOr<uintptr_t>(mob + offsets_.mobHead, 0);
+                if (head && detectTransformLayout(head, &layout)) {
+                    cal.transform = true;
+                    cal.layout = layout;
+                }
             }
         }
 
+        // 0.30.2 keeps the hitbox transforms straight on PlayerRoot, so both are
+        // worth probing when the mob chain is off.
         if (!cal.transform) {
-            TransformLayout layout{};
-            const uintptr_t head = process_.readOr<uintptr_t>(me + offsets_.headHitbox, 0);
-            if (head && detectTransformLayout(head, &layout)) {
-                cal.transform = true;
-                cal.layout = layout;
+            for (const uint32_t field : { offsets_.headHitbox, offsets_.bodyHitbox }) {
+                TransformLayout layout{};
+                const uintptr_t hitbox = process_.readOr<uintptr_t>(me + field, 0);
+                if (hitbox && detectTransformLayout(hitbox, &layout)) {
+                    cal.transform = true;
+                    cal.layout = layout;
+                    break;
+                }
             }
         }
 
