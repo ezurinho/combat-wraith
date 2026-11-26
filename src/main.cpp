@@ -21,6 +21,9 @@ struct Flags {
     bool scanPatches = false;
     bool trace = false;
     bool wait = false;
+    bool openMenu = false;
+    bool capturable = false;
+    bool solid = false;
     bool write = false;
     double traceSeconds = 0.0;
     std::string outPath;
@@ -36,6 +39,9 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         else if (std::strcmp(argv[i], "--scan-patches") == 0) flags.scanPatches = true;
         else if (std::strcmp(argv[i], "--write") == 0) flags.write = true;
         else if (std::strcmp(argv[i], "--wait") == 0) flags.wait = true;
+        else if (std::strcmp(argv[i], "--menu") == 0) flags.openMenu = true;
+        else if (std::strcmp(argv[i], "--capturable") == 0) flags.capturable = true;
+        else if (std::strcmp(argv[i], "--solid") == 0) flags.solid = true;
         else if (std::strcmp(argv[i], "--trace") == 0) {
             if (i + 1 >= argc) {
                 std::printf("[flags] --trace needs a duration in seconds\n");
@@ -82,19 +88,24 @@ bool loadConfig(const std::string& path, nlohmann::json& out)
     return true;
 }
 
-int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& configPath)
+int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& configPath,
+    bool startWithMenu, bool capturable, bool solid)
 {
     wraith::Overlay overlay;
-    if (!overlay.init(process.pid())) {
+    if (!overlay.init(process.pid(), capturable, solid)) {
         std::printf("[overlay] init failed\n");
         return 1;
     }
+    std::printf("[overlay] window 0x%llX attached to pid %lu\n",
+        static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(overlay.hwnd())),
+        static_cast<unsigned long>(process.pid()));
 
     std::thread worker(app::cheatLoop, std::ref(game));
 
-    bool menuOpen = false;
+    bool menuOpen = startWithMenu;
     bool quit = false;
     bool menuWasDown = false;
+    overlay.setInteractive(menuOpen);
 
     while (!quit && !app::gStop.load() && overlay.running()) {
         if (!overlay.beginFrame()) break;
@@ -224,5 +235,5 @@ int main(int argc, char** argv)
         return 0;
     }
 
-    return runOverlay(process, game, configPath);
+    return runOverlay(process, game, configPath, flags.openMenu, flags.capturable, flags.solid);
 }

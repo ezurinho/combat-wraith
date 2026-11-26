@@ -35,7 +35,8 @@ Settings save on exit and from the Config tab.
 src/memory.hpp    process attach by module, RPM/WPM, chunked image read, memchr pattern scan
 src/sdk.hpp       IL2CPP reader, mob-view chain, PlayerHealth indirection, camera view matrix,
                   transform-layout detection, calibration solvers
-src/overlay.hpp   D3D11 layered click-through window + ImGui, excluded from captures
+src/overlay.hpp   layered click-through window: D3D11 to an offscreen target, read back into a
+                  DIB and composited with UpdateLayeredWindow for per-pixel alpha
 src/main.cpp      entry point: flags, attach, bootstrap, mode dispatch, overlay loop
 src/config.cpp    settings, patch table, signature/RVA resolution, write gate
 src/gameplay.cpp  state reader, aimbot, triggerbot, worker thread
@@ -89,6 +90,9 @@ and `findCamera` are exercised end to end. The second fixture puts the camera
 | `--calibrate` | solves transform layout, health field, team field and the camera matrix; `--write` persists them |
 | `--scan-patches` | resolves the patch table, prints match counts, candidate RVAs and widened unique windows |
 | `--trace <s>` | records players, camera and transform every 16 ms for `<s>` seconds into `--out` (default `trace.json`); `--wait` holds until a match appears |
+| `--menu` | starts with the overlay menu already open |
+| `--capturable` | keeps the overlay inside screen captures (diagnostics only) |
+| `--solid` | fills the overlay instead of staying transparent (diagnostics only) |
 
 All modes share one state reader, so they can never disagree about what the game looks like.
 

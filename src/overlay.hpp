@@ -2,14 +2,13 @@
 
 #include <windows.h>
 #include <d3d11.h>
-#include <dxgi1_2.h>
-#include <dwmapi.h>
 
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
 
 #include <cstdio>
+#include <cstring>
 
 #ifndef WDA_EXCLUDEFROMCAPTURE
 #define WDA_EXCLUDEFROMCAPTURE 0x00000011
@@ -20,7 +19,12 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 
 namespace wraith {
 
-// Layered, click-through D3D11 overlay pinned to the game client area.
+// Layered, click-through overlay pinned to the game client area.
+//
+// D3D11 renders into an offscreen target, the pixels are read back into a DIB
+// section and UpdateLayeredWindow composites it with per-pixel alpha. A DXGI
+// swap chain cannot be used here: DXGI refuses one on a layered window, and the
+// DWM-glass alternative drops the alpha channel on this desktop.
 class Overlay {
 public:
     Overlay() = default;
@@ -28,8 +32,9 @@ public:
     Overlay(const Overlay&) = delete;
     Overlay& operator=(const Overlay&) = delete;
 
-    bool init(DWORD pid)
+    bool init(DWORD pid, bool capturable = false, bool solid = false)
     {
+        solid_ = solid;
         targetPid_ = pid;
         target_ = findGameWindow(pid);
         if (!target_) {
@@ -52,6 +57,8 @@ public:
         RECT client{};
         GetClientRect(target_, &client);
 
+        // WS_EX_LAYERED is required for UpdateLayeredWindow; it is what DXGI
+        // cannot work with, which is why there is no swap chain here.
         hwnd_ = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             wc.lpszClassName, L"", WS_POPUP,
@@ -62,30 +69,13 @@ public:
             return false;
         }
 
-        SetLayeredWindowAttributes(hwnd_, 0, 255, LWA_ALPHA);
-        const MARGINS margins{ -1, -1, -1, -1 };
-        DwmExtendFrameIntoClientArea(hwnd_, &margins);
-
         if (!createDevice()) return false;
 
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
         ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         ImGui::StyleColorsDark();
-        ImGuiStyle& style = ImGui::GetStyle();
-        style.WindowRounding = 6.f;
-        style.FrameRounding = 4.f;
-        style.PopupRounding = 4.f;
-        style.WindowBorderSize = 0.f;
-        style.WindowPadding = ImVec2(12.f, 10.f);
-        style.Colors[ImGuiCol_WindowBg] = ImVec4(0.045f, 0.05f, 0.07f, 0.95f);
-        style.Colors[ImGuiCol_TitleBgActive] = ImVec4(0.10f, 0.13f, 0.18f, 1.f);
-        style.Colors[ImGuiCol_Header] = ImVec4(0.18f, 0.26f, 0.36f, 1.f);
-        style.Colors[ImGuiCol_Button] = ImVec4(0.16f, 0.22f, 0.31f, 1.f);
-        style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.24f, 0.33f, 0.45f, 1.f);
-        style.Colors[ImGuiCol_CheckMark] = ImVec4(1.f, 0.80f, 0.30f, 1.f);
-        style.Colors[ImGuiCol_SliderGrab] = ImVec4(1.f, 0.80f, 0.30f, 1.f);
-        style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(1.f, 0.86f, 0.45f, 1.f);
+        applyStyle();
         ImGui_ImplWin32_Init(hwnd_);
         ImGui_ImplDX11_Init(device_, context_);
 
@@ -93,10 +83,19 @@ public:
         UpdateWindow(hwnd_);
 
         // Keeps the overlay out of screenshots, recordings and stream captures.
-        if (!SetWindowDisplayAffinity(hwnd_, WDA_EXCLUDEFROMCAPTURE))
+        // --capturable turns it off so the overlay can be diagnosed on screen.
+        if (!capturable && !SetWindowDisplayAffinity(hwnd_, WDA_EXCLUDEFROMCAPTURE))
             SetWindowDisplayAffinity(hwnd_, WDA_MONITOR);
 
         imguiReady_ = true;
+        if (!resizeSurface(width_ = client.right - client.left, height_ = client.bottom - client.top))
+            return false;
+
+        RECT placed{};
+        GetWindowRect(hwnd_, &placed);
+        std::printf("[overlay] placed %ld,%ld %ldx%ld visible %d\n",
+            placed.left, placed.top, placed.right - placed.left, placed.bottom - placed.top,
+            IsWindowVisible(hwnd_) ? 1 : 0);
         return true;
     }
 
@@ -108,10 +107,9 @@ public:
             ImGui::DestroyContext();
             imguiReady_ = false;
         }
-        releaseTarget();
+        releaseSurface();
         if (context_) { context_->Release(); context_ = nullptr; }
         if (device_) { device_->Release(); device_ = nullptr; }
-        if (swapchain_) { swapchain_->Release(); swapchain_ = nullptr; }
         if (hwnd_ && IsWindow(hwnd_)) DestroyWindow(hwnd_);
         hwnd_ = nullptr;
     }
@@ -129,7 +127,10 @@ public:
         if (!running()) return false;
 
         fitToGame();
-        ensureTarget(width_, height_);
+        if (width_ <= 0 || height_ <= 0) return false;
+        if (!renderTarget_ || width_ != surfaceW_ || height_ != surfaceH_) {
+            if (!resizeSurface(width_, height_)) return false;
+        }
 
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
@@ -139,10 +140,11 @@ public:
 
     void endFrame()
     {
-        if (!context_ || !renderTarget_) return;
+        if (!context_ || !renderTarget_ || !staging_ || !dibBits_) return;
         ImGui::Render();
 
-        const float clear[4]{ 0.f, 0.f, 0.f, 0.f };
+        const float clear[4]{ solid_ ? 0.15f : 0.f, solid_ ? 0.05f : 0.f,
+            solid_ ? 0.25f : 0.f, solid_ ? 1.f : 0.f };
         context_->OMSetRenderTargets(1, &renderTarget_, nullptr);
         context_->ClearRenderTargetView(renderTarget_, clear);
 
@@ -151,9 +153,31 @@ public:
         vp.Height = static_cast<float>(height_);
         vp.MaxDepth = 1.f;
         context_->RSSetViewports(1, &vp);
+        context_->OMSetBlendState(nullptr, nullptr, 0xffffffff);
 
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-        swapchain_->Present(0, 0);
+
+        context_->CopyResource(staging_, texture_);
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (SUCCEEDED(context_->Map(staging_, 0, D3D11_MAP_READ, 0, &mapped))) {
+            const size_t rowBytes = static_cast<size_t>(width_) * 4u;
+            for (int y = 0; y < height_; ++y) {
+                std::memcpy(static_cast<uint8_t*>(dibBits_) + static_cast<size_t>(y) * rowBytes,
+                    static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch,
+                    rowBytes);
+            }
+            context_->Unmap(staging_, 0);
+        }
+
+        present();
+
+        // 60 fps is plenty for an ESP and keeps the read-back cost predictable.
+        Sleep(1);
+        const auto now = GetTickCount64();
+        if (lastFrameTick_ && now - lastFrameTick_ < 15) {
+            Sleep(static_cast<DWORD>(15 - (now - lastFrameTick_)));
+        }
+        lastFrameTick_ = GetTickCount64();
     }
 
     void pumpMessages()
@@ -181,6 +205,11 @@ public:
     bool interactive() const { return interactive_; }
 
 private:
+    struct EnumCtx {
+        DWORD pid = 0;
+        HWND found = nullptr;
+    };
+
     static BOOL CALLBACK enumProc(HWND hwnd, LPARAM param)
     {
         auto* ctx = reinterpret_cast<EnumCtx*>(param);
@@ -208,53 +237,114 @@ private:
         return ctx.found;
     }
 
+    static void applyStyle()
+    {
+        ImGuiStyle& style = ImGui::GetStyle();
+        style.WindowRounding = 6.f;
+        style.FrameRounding = 4.f;
+        style.PopupRounding = 4.f;
+        style.WindowBorderSize = 0.f;
+        style.WindowPadding = ImVec2(12.f, 10.f);
+        style.Colors[ImGuiCol_WindowBg] = ImVec4(0.045f, 0.05f, 0.07f, 0.95f);
+        style.Colors[ImGuiCol_TitleBgActive] = ImVec4(0.10f, 0.13f, 0.18f, 1.f);
+        style.Colors[ImGuiCol_Header] = ImVec4(0.18f, 0.26f, 0.36f, 1.f);
+        style.Colors[ImGuiCol_Button] = ImVec4(0.16f, 0.22f, 0.31f, 1.f);
+        style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.24f, 0.33f, 0.45f, 1.f);
+        style.Colors[ImGuiCol_CheckMark] = ImVec4(1.f, 0.80f, 0.30f, 1.f);
+        style.Colors[ImGuiCol_SliderGrab] = ImVec4(1.f, 0.80f, 0.30f, 1.f);
+        style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(1.f, 0.86f, 0.45f, 1.f);
+    }
+
     bool createDevice()
     {
-        UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+        const UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
         const D3D_FEATURE_LEVEL levels[]{ D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1 };
-        HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags,
+        const HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags,
             levels, 2, D3D11_SDK_VERSION, &device_, nullptr, &context_);
         if (FAILED(hr)) {
             std::printf("[overlay] D3D11CreateDevice 0x%08lX\n", static_cast<unsigned long>(hr));
             return false;
         }
+        return true;
+    }
 
-        IDXGIDevice* dxgiDevice = nullptr;
-        if (FAILED(device_->QueryInterface(IID_PPV_ARGS(&dxgiDevice)))) return false;
-        IDXGIAdapter* adapter = nullptr;
-        dxgiDevice->GetAdapter(&adapter);
-        dxgiDevice->Release();
-        if (!adapter) return false;
+    bool resizeSurface(int w, int h)
+    {
+        if (w <= 0 || h <= 0) return false;
+        releaseSurface();
 
-        IDXGIFactory2* factory = nullptr;
-        if (FAILED(adapter->GetParent(IID_PPV_ARGS(&factory)))) {
-            adapter->Release();
-            return false;
-        }
-        adapter->Release();
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = static_cast<UINT>(w);
+        desc.Height = static_cast<UINT>(h);
+        desc.MipLevels = 1;
+        desc.ArraySize = 1;
+        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.Usage = D3D11_USAGE_DEFAULT;
+        desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+        if (FAILED(device_->CreateTexture2D(&desc, nullptr, &texture_))) return false;
+        if (FAILED(device_->CreateRenderTargetView(texture_, nullptr, &renderTarget_))) return false;
+
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.BindFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(device_->CreateTexture2D(&desc, nullptr, &staging_))) return false;
+
+        BITMAPINFO info{};
+        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth = w;
+        info.bmiHeader.biHeight = -h; // top-down: matches the D3D row order
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        dib_ = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &dibBits_, nullptr, 0);
+        if (!dib_) return false;
+
+        surfaceW_ = w;
+        surfaceH_ = h;
+        return true;
+    }
+
+    void releaseSurface()
+    {
+        if (renderTarget_) { renderTarget_->Release(); renderTarget_ = nullptr; }
+        if (staging_) { staging_->Release(); staging_ = nullptr; }
+        if (texture_) { texture_->Release(); texture_ = nullptr; }
+        if (dib_) { DeleteObject(dib_); dib_ = nullptr; dibBits_ = nullptr; }
+        surfaceW_ = 0;
+        surfaceH_ = 0;
+    }
+
+    void present()
+    {
+        if (!hwnd_ || !dib_ || !dibBits_) return;
 
         RECT client{};
         GetClientRect(target_, &client);
-        width_ = client.right - client.left;
-        height_ = client.bottom - client.top;
+        POINT origin{ client.left, client.top };
+        ClientToScreen(target_, &origin);
 
-        DXGI_SWAP_CHAIN_DESC1 desc{};
-        desc.Width = static_cast<UINT>(width_);
-        desc.Height = static_cast<UINT>(height_);
-        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-        desc.SampleDesc.Count = 1;
-        desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-        desc.BufferCount = 2;
-        desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
-        desc.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
+        const HDC screen = GetDC(nullptr);
+        const HDC memory = CreateCompatibleDC(screen);
+        const HGDIOBJ previous = SelectObject(memory, dib_);
 
-        hr = factory->CreateSwapChainForHwnd(device_, hwnd_, &desc, nullptr, nullptr, &swapchain_);
-        factory->Release();
-        if (FAILED(hr)) {
-            std::printf("[overlay] CreateSwapChainForHwnd 0x%08lX\n", static_cast<unsigned long>(hr));
-            return false;
+        POINT destination{ origin.x, origin.y };
+        SIZE size{ width_, height_ };
+        POINT source{ 0, 0 };
+        BLENDFUNCTION blend{};
+        blend.BlendOp = AC_SRC_OVER;
+        blend.SourceConstantAlpha = 255;
+        blend.AlphaFormat = AC_SRC_ALPHA;
+        if (!UpdateLayeredWindow(hwnd_, screen, &destination, &size, memory, &source, 0, &blend,
+                ULW_ALPHA)
+            && !layerReported_) {
+            layerReported_ = true;
+            std::printf("[overlay] UpdateLayeredWindow failed %lu\n", GetLastError());
         }
-        return true;
+
+        SelectObject(memory, previous);
+        DeleteDC(memory);
+        ReleaseDC(nullptr, screen);
     }
 
     void fitToGame()
@@ -269,44 +359,14 @@ private:
         const int h = client.bottom - client.top;
         if (w <= 0 || h <= 0) return;
 
-        SetWindowPos(hwnd_, HWND_TOPMOST, origin.x, origin.y, w, h,
-            SWP_NOACTIVATE | SWP_SHOWWINDOW);
         if (w != width_ || h != height_) {
             width_ = w;
             height_ = h;
-            resize_(true);
         }
-    }
-
-    void ensureTarget(int w, int h)
-    {
-        if (w <= 0 || h <= 0) return;
-        if (!renderTarget_ && swapchain_) resize_(false);
-        if (renderTarget_ && w == renderedW_ && h == renderedH_) return;
-        resize_(false);
-    }
-
-    void resize_(bool releaseBuffers)
-    {
-        releaseTarget();
-        if (!swapchain_) return;
-        if (releaseBuffers) {
-            swapchain_->ResizeBuffers(0, static_cast<UINT>(width_), static_cast<UINT>(height_),
-                DXGI_FORMAT_UNKNOWN, 0);
-        }
-        ID3D11Texture2D* back = nullptr;
-        if (FAILED(swapchain_->GetBuffer(0, IID_PPV_ARGS(&back)))) return;
-        device_->CreateRenderTargetView(back, nullptr, &renderTarget_);
-        back->Release();
-        renderedW_ = width_;
-        renderedH_ = height_;
-    }
-
-    void releaseTarget()
-    {
-        if (renderTarget_) { renderTarget_->Release(); renderTarget_ = nullptr; }
-        renderedW_ = 0;
-        renderedH_ = 0;
+        // UpdateLayeredWindow positions the surface; this only keeps the window
+        // topmost and the right size for hit-testing when the menu is open.
+        SetWindowPos(hwnd_, HWND_TOPMOST, origin.x, origin.y, w, h,
+            SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }
 
     static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -314,34 +374,32 @@ private:
         if (ImGui::GetCurrentContext() != nullptr) {
             if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) return 1;
         }
-        switch (msg) {
-        case WM_DESTROY:
+        if (msg == WM_DESTROY) {
             PostQuitMessage(0);
             return 0;
-        default:
-            break;
         }
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
-
-    struct EnumCtx {
-        DWORD pid = 0;
-        HWND found = nullptr;
-    };
 
     HWND hwnd_ = nullptr;
     HWND target_ = nullptr;
     DWORD targetPid_ = 0;
     ID3D11Device* device_ = nullptr;
     ID3D11DeviceContext* context_ = nullptr;
-    IDXGISwapChain1* swapchain_ = nullptr;
+    ID3D11Texture2D* texture_ = nullptr;
+    ID3D11Texture2D* staging_ = nullptr;
     ID3D11RenderTargetView* renderTarget_ = nullptr;
+    HBITMAP dib_ = nullptr;
+    void* dibBits_ = nullptr;
     int width_ = 0;
     int height_ = 0;
-    int renderedW_ = 0;
-    int renderedH_ = 0;
+    int surfaceW_ = 0;
+    int surfaceH_ = 0;
     bool interactive_ = false;
     bool imguiReady_ = false;
+    bool solid_ = false;
+    bool layerReported_ = false;
+    ULONGLONG lastFrameTick_ = 0;
 };
 
 } // namespace wraith
