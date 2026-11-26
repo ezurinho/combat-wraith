@@ -14,6 +14,8 @@ State readState(wraith::Game& game)
     st.me = game.localPlayer();
     st.listOk = game.readPlayers(st.players);
     st.roots = game.rootCount();
+    st.listPtr = game.listPtr();
+    st.listSize = game.listSize();
     st.camera = game.camera(st.players);
     return st;
 }

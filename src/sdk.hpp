@@ -322,6 +322,10 @@ public:
     // the transform filter: 0 with a live match means the list is wrong, more
     // than 0 means the roots are there but their transforms are not.
     size_t rootCount() const { return lastRoots_; }
+    // Raw diagnostics from the last readPlayers call, valid even when the list
+    // is rejected: the pointer and the size field the game reports.
+    uintptr_t listPtr() const { return lastList_; }
+    int32_t listSize() const { return lastListSize_; }
 
     bool bootstrap(const std::vector<uint8_t>& image)
     {
@@ -376,6 +380,8 @@ public:
         if (!staticBlock_) return false;
 
         const uintptr_t list = process_.readOr<uintptr_t>(staticBlock_ + offsets_.allPlayers, 0);
+        lastList_ = list;
+        lastListSize_ = process_.readOr<int32_t>(list + offsets_.listSize, -1);
         std::vector<uintptr_t> roots;
         if (!readList(list, roots)) return false;
         lastRoots_ = roots.size();
@@ -905,6 +911,8 @@ private:
     Offsets offsets_;
     uintptr_t staticBlock_ = 0;
     size_t lastRoots_ = 0;
+    uintptr_t lastList_ = 0;
+    int32_t lastListSize_ = -1;
 };
 
 } // namespace wraith

@@ -64,6 +64,8 @@ struct State {
     uintptr_t me = 0;
     size_t roots = 0; // raw all_players entries before the transform filter
     bool listOk = false;
+    uintptr_t listPtr = 0;
+    int32_t listSize = -1;
 };
 
 struct Snapshot {
