@@ -5,8 +5,9 @@
 #include <imgui.h>
 
 // Ported from the LianFlow ImGui kit: purple accent, deep neutral surfaces,
-// 20 px window rounding and 2 px frames, plus Poppins 17/21 embedded as zlib
-// streams. The kit's own custom widgets and example folder are not used.
+// 20 px window rounding and 2 px frames, plus Poppins 17/21 embedded as raw
+// TTF bytes in fonts_poppins.cpp. The kit's own custom widgets and example
+// folder are not used.
 namespace theme {
 
 inline ImVec4 rgba(int r, int g, int b, float a)
@@ -94,7 +95,8 @@ inline void applyStyle()
 }
 
 // Poppins 17 becomes the default font; Poppins 21 is kept for the HUD line and
-// any heading that wants weight. Both stay alive as static arrays.
+// any heading that wants weight. Both live in fonts_poppins.cpp and outlive the
+// atlas, which only borrows them.
 inline void loadFonts()
 {
     ImGuiIO& io = ImGui::GetIO();
@@ -108,9 +110,9 @@ inline void loadFonts()
     // ImGui's "compressed" path is stb's own format, not zlib, so the TTF bytes
     // go in raw and the atlas borrows them.
     ImFont* regular = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsRegular),
-        static_cast<int>(sizeof(kPoppinsRegular)), 17.f, &cfg, io.Fonts->GetGlyphRangesDefault());
+        static_cast<int>(kPoppinsRegularSize), 17.f, &cfg, io.Fonts->GetGlyphRangesDefault());
     mediumFont = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kPoppinsMedium),
-        static_cast<int>(sizeof(kPoppinsMedium)), 21.f, &cfg, io.Fonts->GetGlyphRangesDefault());
+        static_cast<int>(kPoppinsMediumSize), 21.f, &cfg, io.Fonts->GetGlyphRangesDefault());
 
     if (regular) io.FontDefault = regular;
 }
