@@ -1,0 +1,256 @@
+#include "app.hpp"
+
+#include <windows.h>
+
+#include <cstdio>
+#include <fstream>
+
+namespace app {
+
+std::atomic<bool> gStop{ false };
+std::atomic<int> gScreenWidth{ 0 };
+std::atomic<int> gScreenHeight{ 0 };
+
+Settings gSet;
+Snapshot gSnapshot;
+std::vector<Patch> gPatches;
+
+// ---- util ------------------------------------------------------------------
+
+std::string toNarrow(const std::wstring& wide)
+{
+    if (wide.empty()) return {};
+    const int needed = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(),
+        static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
+    if (needed <= 0) return {};
+    std::string out(static_cast<size_t>(needed), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()),
+        out.data(), needed, nullptr, nullptr);
+    return out;
+}
+
+std::string exeDir()
+{
+    wchar_t path[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, path, MAX_PATH);
+    std::wstring wide(path);
+    const size_t slash = wide.find_last_of(L"\\/");
+    if (slash == std::wstring::npos) return std::string(".");
+    return toNarrow(wide.substr(0, slash + 1));
+}
+
+std::wstring widen(const std::string& text)
+{
+    if (text.empty()) return {};
+    const int needed = MultiByteToWideChar(CP_UTF8, 0, text.c_str(),
+        static_cast<int>(text.size()), nullptr, 0);
+    if (needed <= 0) return {};
+    std::wstring out(static_cast<size_t>(needed), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()),
+        out.data(), needed);
+    return out;
+}
+
+bool keyDown(int vk)
+{
+    return (GetAsyncKeyState(vk) & 0x8000) != 0;
+}
+
+namespace {
+
+bool jsonBool(const nlohmann::json& j, const char* key, bool fallback)
+{
+    return j.contains(key) && j[key].is_boolean() ? j[key].get<bool>() : fallback;
+}
+
+float jsonFloat(const nlohmann::json& j, const char* key, float fallback)
+{
+    return j.contains(key) && j[key].is_number() ? j[key].get<float>() : fallback;
+}
+
+int jsonInt(const nlohmann::json& j, const char* key, int fallback)
+{
+    return j.contains(key) && j[key].is_number() ? j[key].get<int>() : fallback;
+}
+
+std::string jsonString(const nlohmann::json& j, const char* key, const std::string& fallback)
+{
+    return j.contains(key) && j[key].is_string() ? j[key].get<std::string>() : fallback;
+}
+
+} // namespace
+
+// ---- settings --------------------------------------------------------------
+
+void loadSettings(const nlohmann::json& j)
+{
+    if (!j.contains("settings")) return;
+    const auto& s = j["settings"];
+    gSet.menuKey = jsonInt(s, "menu_key", gSet.menuKey.load());
+    gSet.aimKey = jsonInt(s, "aim_key", gSet.aimKey.load());
+    gSet.triggerKey = jsonInt(s, "trigger_key", gSet.triggerKey.load());
+    gSet.esp = jsonBool(s, "esp_enabled", gSet.esp);
+    gSet.box = jsonBool(s, "box", gSet.box);
+    gSet.healthBar = jsonBool(s, "health_bar", gSet.healthBar);
+    gSet.distance = jsonBool(s, "distance", gSet.distance);
+    gSet.snaplines = jsonBool(s, "snaplines", gSet.snaplines);
+    gSet.teamCheck = jsonBool(s, "team_check", gSet.teamCheck);
+    gSet.aimbot = jsonBool(s, "aimbot", gSet.aimbot);
+    gSet.aimMethod = jsonInt(s, "aimbot_method", gSet.aimMethod.load());
+    gSet.aimFov = jsonFloat(s, "aim_fov", gSet.aimFov);
+    gSet.aimSmooth = jsonFloat(s, "aim_smooth", gSet.aimSmooth);
+    gSet.maxDistance = jsonFloat(s, "max_distance", gSet.maxDistance);
+    gSet.triggerbot = jsonBool(s, "triggerbot", gSet.triggerbot);
+    gSet.triggerRadius = jsonFloat(s, "trigger_radius", gSet.triggerRadius);
+    gSet.radar = jsonBool(s, "radar", gSet.radar);
+    gSet.radarSize = jsonFloat(s, "radar_size", gSet.radarSize);
+    gSet.radarRange = jsonFloat(s, "radar_range", gSet.radarRange);
+}
+
+bool saveSettings(const std::string& path)
+{
+    std::ifstream in(path);
+    if (!in) return false;
+    nlohmann::json j;
+    try {
+        in >> j;
+    } catch (const std::exception&) {
+        return false;
+    }
+    in.close();
+
+    j["settings"] = {
+        { "menu_key", gSet.menuKey.load() },
+        { "aim_key", gSet.aimKey.load() },
+        { "trigger_key", gSet.triggerKey.load() },
+        { "esp_enabled", gSet.esp.load() },
+        { "box", gSet.box.load() },
+        { "health_bar", gSet.healthBar.load() },
+        { "distance", gSet.distance.load() },
+        { "snaplines", gSet.snaplines.load() },
+        { "team_check", gSet.teamCheck.load() },
+        { "aimbot", gSet.aimbot.load() },
+        { "aimbot_method", gSet.aimMethod.load() },
+        { "aim_fov", gSet.aimFov.load() },
+        { "aim_smooth", gSet.aimSmooth.load() },
+        { "max_distance", gSet.maxDistance.load() },
+        { "triggerbot", gSet.triggerbot.load() },
+        { "trigger_radius", gSet.triggerRadius.load() },
+        { "radar", gSet.radar.load() },
+        { "radar_size", gSet.radarSize.load() },
+        { "radar_range", gSet.radarRange.load() }
+    };
+
+    std::ofstream out(path);
+    if (!out) return false;
+    out << j.dump(2);
+    return true;
+}
+
+// ---- patches ---------------------------------------------------------------
+
+bool loadPatches(const nlohmann::json& j)
+{
+    gPatches.clear();
+    if (!j.contains("patches") || !j["patches"].is_array()) return false;
+
+    for (const auto& entry : j["patches"]) {
+        Patch p;
+        p.name = jsonString(entry, "name", "unnamed");
+        p.signature = jsonString(entry, "signature", "");
+        p.note = jsonString(entry, "note", "");
+        p.rva = static_cast<uintptr_t>(jsonInt(entry, "rva", 0));
+        p.original = wraith::parseBytes(jsonString(entry, "original", ""));
+        p.patched = wraith::parseBytes(jsonString(entry, "patched", ""));
+        if (p.original.empty() || p.patched.size() != p.original.size()) continue;
+        gPatches.push_back(std::move(p));
+    }
+    return !gPatches.empty();
+}
+
+// A signature is authoritative; a lone RVA is trusted only while the bytes on
+// disk still match the expected original.
+bool resolvePatch(wraith::Process& process, const std::vector<uint8_t>& image, Patch& patch)
+{
+    if (!patch.signature.empty()) {
+        const auto found = wraith::findPattern(image, patch.signature);
+        patch.matches = found.size();
+        patch.hits.assign(found.begin(), found.end());
+        if (found.size() == 1) {
+            patch.rva = found[0];
+            patch.status = "signature";
+            return true;
+        }
+        patch.status = found.empty() ? "signature: no match" : "signature: ambiguous";
+        return false;
+    }
+
+    if (patch.rva == 0) {
+        patch.status = "no signature, no rva";
+        return false;
+    }
+
+    std::vector<uint8_t> current(patch.original.size());
+    if (!process.read(process.base() + patch.rva, current.data(), current.size())) {
+        patch.status = "rva unreadable";
+        return false;
+    }
+    if (current != patch.original) {
+        patch.status = "rva bytes changed";
+        return false;
+    }
+    patch.status = "rva verified";
+    return true;
+}
+
+bool applyPatch(wraith::Process& process, Patch& patch, bool enable)
+{
+    if (patch.rva == 0) {
+        patch.state = 2;
+        return false;
+    }
+
+    std::vector<uint8_t> current(patch.original.size());
+    if (!process.read(process.base() + patch.rva, current.data(), current.size())) {
+        patch.state = 2;
+        return false;
+    }
+
+    if (enable) {
+        if (current != patch.original) {
+            patch.state = 2;
+            return false;
+        }
+        if (!process.enableWrite()) {
+            patch.state = 2;
+            return false;
+        }
+        if (!process.write(process.base() + patch.rva, patch.patched.data(), patch.patched.size())) {
+            patch.state = 2;
+            return false;
+        }
+        patch.state = 1;
+        return true;
+    }
+
+    if (current == patch.original) {
+        patch.state = 0;
+        return true;
+    }
+    if (current != patch.patched) {
+        patch.state = 2;
+        return false;
+    }
+    if (!process.enableWrite()) {
+        patch.state = 2;
+        return false;
+    }
+    if (!process.write(process.base() + patch.rva, patch.original.data(), patch.original.size())) {
+        patch.state = 2;
+        return false;
+    }
+    patch.state = 0;
+    return true;
+}
+
+} // namespace app

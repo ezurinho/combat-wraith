@@ -11,6 +11,10 @@
 
 #include <cstdio>
 
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+
 // Declared in imgui_impl_win32.h only inside an '#if 0' block, so forward it here.
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -73,6 +77,11 @@ public:
 
         ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
         UpdateWindow(hwnd_);
+
+        // Keeps the overlay out of screenshots, recordings and stream captures.
+        if (!SetWindowDisplayAffinity(hwnd_, WDA_EXCLUDEFROMCAPTURE))
+            SetWindowDisplayAffinity(hwnd_, WDA_MONITOR);
+
         imguiReady_ = true;
         return true;
     }

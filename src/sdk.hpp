@@ -37,6 +37,42 @@ inline bool finite(const Vec3& v)
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 
+// ---- pure predicates shared by detection and tests -------------------------
+
+inline bool isUnitQuat(const float q[4], float tolerance = 0.05f)
+{
+    const float mag = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+    return std::isfinite(mag) && std::fabs(mag - 1.f) <= tolerance;
+}
+
+inline bool isSaneScale(const float scale[3])
+{
+    for (int i = 0; i < 3; ++i) {
+        if (!std::isfinite(scale[i]) || scale[i] < 0.001f || scale[i] > 1000.f) return false;
+    }
+    return true;
+}
+
+inline bool isOrthonormalBasis(const Vec3& r, const Vec3& u, const Vec3& f, float tolerance = 0.02f)
+{
+    if (!finite(r) || !finite(u) || !finite(f)) return false;
+    if (std::fabs(length(r) - 1.f) > tolerance) return false;
+    if (std::fabs(length(u) - 1.f) > tolerance) return false;
+    if (std::fabs(length(f) - 1.f) > tolerance) return false;
+    if (std::fabs(dot(r, u)) > tolerance) return false;
+    if (std::fabs(dot(r, f)) > tolerance) return false;
+    return true;
+}
+
+// A camera sits near the player it is following; anything else is a false
+// positive from an unrelated 4x4 in memory.
+inline bool plausibleCameraOrigin(const Vec3& origin, const Vec3& reference, float maxRange = 200.f)
+{
+    if (!finite(origin) || !finite(reference)) return false;
+    const float distance = length(origin - reference);
+    return distance > 0.05f && distance <= maxRange;
+}
+
 struct Quat {
     float x = 0.f, y = 0.f, z = 0.f, w = 1.f;
 };
@@ -471,10 +507,13 @@ public:
             }
         }
 
+        Vec3 reference{};
+        const bool haveReference = headPosition(me, reference);
+
         cal.health = findHealth(me, cal.healthField, cal.healthValueOffset, cal.healthSample);
         cal.team = findTeam(players, me, cal.teamOffset, cal.teamSample);
-        cal.camera = findCamera(me, cal.cameraControllerField, cal.cameraObjectField,
-            cal.cameraMatrix, cal.cameraPtr, cal.cameraOrigin);
+        cal.camera = findCamera(me, reference, haveReference, cal.cameraControllerField,
+            cal.cameraObjectField, cal.cameraMatrix, cal.cameraPtr, cal.cameraOrigin);
         return cal;
     }
 
@@ -516,8 +555,7 @@ public:
         for (uint32_t off = 0x10; off + 0x38 <= buffer.size(); off += 4) {
             float q[4]{};
             std::memcpy(q, buffer.data() + off, sizeof(q));
-            const float mag = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
-            if (!(mag > 0.95f && mag < 1.05f)) continue;
+            if (!isUnitQuat(q)) continue;
 
             float pos[3]{};
             std::memcpy(pos, buffer.data() + off + 0x10, sizeof(pos));
@@ -525,11 +563,7 @@ public:
 
             float scale[3]{};
             std::memcpy(scale, buffer.data() + off + 0x1C, sizeof(scale));
-            bool scaleOk = true;
-            for (float s : scale) {
-                if (!std::isfinite(s) || s < 0.001f || s > 1000.f) { scaleOk = false; break; }
-            }
-            if (!scaleOk) continue;
+            if (!isSaneScale(scale)) continue;
 
             uint64_t father = 0;
             std::memcpy(&father, buffer.data() + off + 0x30, sizeof(father));
@@ -810,8 +844,11 @@ private:
         return false;
     }
 
-    bool findCamera(uintptr_t me, uint32_t& controllerField, uint32_t& objectField,
-        uint32_t& matrixOffset, uintptr_t& cameraPtrOut, Vec3& originOut) const
+    // An orthonormal 12-float window alone is far too common (quaternion+pos
+    // pairs pass it), so the derived origin must also sit near the player.
+    bool findCamera(uintptr_t me, const Vec3& reference, bool haveReference,
+        uint32_t& controllerField, uint32_t& objectField, uint32_t& matrixOffset,
+        uintptr_t& cameraPtrOut, Vec3& originOut) const
     {
         controllerField = offsets_.cameraController;
         const uintptr_t controller = process_.readOr<uintptr_t>(me + controllerField, 0);
@@ -828,15 +865,14 @@ private:
                 const Vec3 r{ rows[0], rows[1], rows[2] };
                 const Vec3 u{ rows[4], rows[5], rows[6] };
                 const Vec3 f{ rows[8], rows[9], rows[10] };
-                if (!finite(r) || !finite(u) || !finite(f)) continue;
-                if (std::fabs(length(r) - 1.f) > 0.02f) continue;
-                if (std::fabs(length(u) - 1.f) > 0.02f) continue;
-                if (std::fabs(length(f) - 1.f) > 0.02f) continue;
-                if (std::fabs(dot(r, u)) > 0.02f) continue;
-                if (std::fabs(dot(r, f)) > 0.02f) continue;
+                if (!isOrthonormalBasis(r, u, f)) continue;
 
                 const Vec3 origin = cameraOriginFromRows(rows);
-                if (!finite(origin) || length(origin) < 1.f || length(origin) > 100000.f) continue;
+                if (haveReference) {
+                    if (!plausibleCameraOrigin(origin, reference)) continue;
+                } else if (!finite(origin) || length(origin) < 1.f || length(origin) > 100000.f) {
+                    continue;
+                }
 
                 objectField = field;
                 matrixOffset = matrix;
