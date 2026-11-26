@@ -96,8 +96,6 @@ struct Offsets {
     std::string module = "Project.dll";
 
     // IL2CPP object model
-    uint32_t cachedPtr = 0x10;
-    uint32_t componentGameObject = 0x18;
     uint32_t listItems = 0x10;
     uint32_t listSize = 0x18;
     uint32_t arrayLength = 0x18;
@@ -117,9 +115,7 @@ struct Offsets {
     uint32_t headHitbox = 0x58;
     uint32_t bodyHitbox = 0x50;
     uint32_t health = 0xB8;
-    uint32_t armor = 0xC0;
     uint32_t teamId = 0xE0;
-    uint32_t cameraController = 0x48;
     uint32_t maxPlayers = 64;
 
     // Camera
@@ -164,8 +160,6 @@ struct Offsets {
 
         if (j.contains("il2cpp")) {
             const auto& n = j["il2cpp"];
-            cachedPtr = u32(n, "object_cached_ptr", cachedPtr);
-            componentGameObject = u32(n, "component_game_object", componentGameObject);
             listItems = u32(n, "list_items", listItems);
             listSize = u32(n, "list_size", listSize);
             arrayLength = u32(n, "array_length", arrayLength);
@@ -188,9 +182,7 @@ struct Offsets {
             headHitbox = u32(p, "head_hitbox", headHitbox);
             bodyHitbox = u32(p, "body_hitbox", bodyHitbox);
             health = u32(p, "health", health);
-            armor = u32(p, "armor", armor);
             teamId = u32(p, "team_id", teamId);
-            cameraController = u32(p, "camera_controller", cameraController);
             maxPlayers = u32(p, "max_players", maxPlayers);
         }
         if (j.contains("camera")) {
@@ -207,12 +199,19 @@ struct Offsets {
     }
 };
 
+struct TransformLayout {
+    uint32_t rotation = 0;
+    uint32_t position = 0;
+    uint32_t scale = 0;
+    uint32_t father = 0;
+    uintptr_t fatherPtr = 0;
+};
+
 struct Player {
     uintptr_t root = 0;
     Vec3 head{};
     Vec3 body{};
     float health = 0.f;
-    float armor = 0.f;
     int team = 0;
     float distance = 0.f;
     bool hasHead = false;
@@ -298,7 +297,6 @@ public:
             Player p{};
             p.root = root;
             p.health = process_.readOr<float>(root + offsets_.health, 0.f);
-            p.armor = process_.readOr<float>(root + offsets_.armor, 0.f);
             p.team = static_cast<int>(process_.readOr<int32_t>(root + offsets_.teamId, 0));
 
             Vec3 head{};
@@ -362,6 +360,86 @@ public:
         if (!std::isfinite(value) || std::fabs(value) > 720.f) return false;
         out = value;
         return true;
+    }
+
+    // ---- self-dump helpers -------------------------------------------------
+
+    enum class SlotKind { Null, GameClass, GameObject, Other };
+
+    static const char* kindName(SlotKind kind)
+    {
+        switch (kind) {
+        case SlotKind::Null: return "null";
+        case SlotKind::GameClass: return "class";
+        case SlotKind::GameObject: return "object";
+        default: return "pointer";
+        }
+    }
+
+    SlotKind classify(uintptr_t value) const
+    {
+        if (value == 0) return SlotKind::Null;
+        if (!Process::plausible(value)) return SlotKind::Other;
+        const uintptr_t klass = process_.readOr<uintptr_t>(value, 0);
+        return inModule(klass) ? SlotKind::GameObject : SlotKind::Other;
+    }
+
+    bool inModule(uintptr_t value) const
+    {
+        return value >= process_.base() && value < process_.base() + process_.size();
+    }
+
+    // A Transform is recognised by a unit quaternion followed by a finite
+    // position, a sane scale and a father that shares its class.
+    bool detectTransformLayout(uintptr_t transform, TransformLayout* out) const
+    {
+        if (classify(transform) != SlotKind::GameObject) return false;
+        const uintptr_t klass = process_.readOr<uintptr_t>(transform, 0);
+
+        std::vector<uint8_t> buffer(0x140, 0);
+        if (!process_.read(transform, buffer.data(), buffer.size())) return false;
+
+        for (uint32_t off = 0x10; off + 0x38 <= buffer.size(); off += 4) {
+            float q[4]{};
+            std::memcpy(q, buffer.data() + off, sizeof(q));
+            const float mag = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+            if (!(mag > 0.95f && mag < 1.05f)) continue;
+
+            float pos[3]{};
+            std::memcpy(pos, buffer.data() + off + 0x10, sizeof(pos));
+            if (!finite({ pos[0], pos[1], pos[2] })) continue;
+
+            float scale[3]{};
+            std::memcpy(scale, buffer.data() + off + 0x1C, sizeof(scale));
+            bool scaleOk = true;
+            for (float s : scale) {
+                if (!std::isfinite(s) || s < 0.001f || s > 1000.f) { scaleOk = false; break; }
+            }
+            if (!scaleOk) continue;
+
+            uint64_t father = 0;
+            std::memcpy(&father, buffer.data() + off + 0x30, sizeof(father));
+            if (father != 0) {
+                const uintptr_t parent = static_cast<uintptr_t>(father);
+                if (classify(parent) != SlotKind::GameObject) continue;
+                if (process_.readOr<uintptr_t>(parent, 0) != klass) continue;
+            }
+
+            if (out) {
+                out->rotation = off;
+                out->position = off + 0x10;
+                out->scale = off + 0x1C;
+                out->father = off + 0x30;
+                out->fatherPtr = static_cast<uintptr_t>(father);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    bool looksLikeTransform(uintptr_t value) const
+    {
+        return detectTransformLayout(value, nullptr);
     }
 
     bool writeAngle(const std::vector<uint32_t>& chain, uintptr_t root, float value) const

@@ -49,31 +49,31 @@
   "patches": [
     {
       "name": "infinite_ammo",
-      "rva": 9140608,
+      "signature": "42 89 7C C2 20",
       "original": "42 89 7C C2 20",
       "patched": "90 90 90 90 90",
-      "note": "public 2024 dump; byte-checked before write"
+      "note": "UNRESOLVED: 5-byte signature from the 2024 dump, not unique. Widen with a fresh in-game window."
     },
     {
       "name": "infinite_grenades",
-      "rva": 9135686,
+      "signature": "89 7C C2 20",
       "original": "89 7C C2 20",
       "patched": "90 90 90 90",
-      "note": "public 2024 dump; byte-checked before write"
+      "note": "UNRESOLVED: 4-byte signature, far too short to be unique."
     },
     {
       "name": "posec_ammo",
-      "rva": 9141319,
+      "signature": "89 7C C2 20",
       "original": "89 7C C2 20",
       "patched": "90 90 90 90",
-      "note": "public 2024 dump; byte-checked before write"
+      "note": "UNRESOLVED: same 4-byte signature as grenades; needs a distinct window."
     },
     {
       "name": "no_recoil_headbob",
-      "rva": 3520556,
+      "signature": "44 89 77 54",
       "original": "44 89 77 54",
       "patched": "90 90 90 90",
-      "note": "public 2024 dump; byte-checked before write"
+      "note": "UNRESOLVED: 4-byte signature from the 2024 dump, not unique."
     }
   ],
 

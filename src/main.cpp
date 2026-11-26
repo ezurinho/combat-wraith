@@ -22,6 +22,8 @@ std::atomic<bool> g_stop{ false };
 std::atomic<int> g_screenW{ 0 };
 std::atomic<int> g_screenH{ 0 };
 
+// ---- settings --------------------------------------------------------------
+
 struct Settings {
     std::atomic<int> menuKey{ VK_INSERT };
     std::atomic<int> aimKey{ VK_RBUTTON };
@@ -39,30 +41,46 @@ struct Settings {
     std::atomic<float> aimSmooth{ 8.f };
     std::atomic<float> maxDistance{ 400.f };
     std::atomic<float> triggerRadius{ 3.f };
-    std::atomic<bool> dirty{ false };
+};
+
+Settings g_set;
+
+// ---- game state ------------------------------------------------------------
+
+struct State {
+    std::vector<wraith::Player> players;
+    wraith::Camera camera{};
+    uintptr_t me = 0;
+    bool listOk = false;
 };
 
 struct Snapshot {
     std::mutex mtx;
-    std::vector<wraith::Player> players;
-    wraith::Camera camera{};
-    uintptr_t me = 0;
+    State state;
     bool ready = false;
 };
 
-// Touched only from the UI thread, so plain fields are enough.
+Snapshot g_snap;
+
+// ---- patches ---------------------------------------------------------------
+
 struct Patch {
     std::string name;
+    std::string signature;
+    std::string note;
     uintptr_t rva = 0;
     std::vector<uint8_t> original;
     std::vector<uint8_t> patched;
+    size_t matches = 0;
+    std::vector<size_t> hits;
+    std::string status = "unresolved";
     bool enabled = false;
-    int state = 0; // 0 unknown, 1 applied, 2 mismatch
+    int state = 0; // 0 idle, 1 applied, 2 refused
 };
 
-Settings g_set;
-Snapshot g_snap;
 std::vector<Patch> g_patches;
+
+// ---- text helpers ----------------------------------------------------------
 
 std::string toNarrow(const std::wstring& wide)
 {
@@ -103,61 +121,48 @@ bool keyDown(int vk)
     return (GetAsyncKeyState(vk) & 0x8000) != 0;
 }
 
-bool parseBool(const nlohmann::json& j, const char* key, bool fallback)
+bool jsonBool(const nlohmann::json& j, const char* key, bool fallback)
 {
-    if (!j.contains(key) || !j[key].is_boolean()) return fallback;
-    return j[key].get<bool>();
+    return j.contains(key) && j[key].is_boolean() ? j[key].get<bool>() : fallback;
 }
 
-float parseFloat(const nlohmann::json& j, const char* key, float fallback)
+float jsonFloat(const nlohmann::json& j, const char* key, float fallback)
 {
-    if (!j.contains(key) || !j[key].is_number()) return fallback;
-    return j[key].get<float>();
+    return j.contains(key) && j[key].is_number() ? j[key].get<float>() : fallback;
 }
 
-int parseInt(const nlohmann::json& j, const char* key, int fallback)
+int jsonInt(const nlohmann::json& j, const char* key, int fallback)
 {
-    if (!j.contains(key) || !j[key].is_number()) return fallback;
-    return j[key].get<int>();
+    return j.contains(key) && j[key].is_number() ? j[key].get<int>() : fallback;
 }
+
+std::string jsonString(const nlohmann::json& j, const char* key, const std::string& fallback)
+{
+    return j.contains(key) && j[key].is_string() ? j[key].get<std::string>() : fallback;
+}
+
+// ---- config ----------------------------------------------------------------
 
 void loadSettings(const nlohmann::json& j)
 {
     if (!j.contains("settings")) return;
     const auto& s = j["settings"];
-    g_set.menuKey = parseInt(s, "menu_key", g_set.menuKey.load());
-    g_set.aimKey = parseInt(s, "aim_key", g_set.aimKey.load());
-    g_set.triggerKey = parseInt(s, "trigger_key", g_set.triggerKey.load());
-    g_set.esp = parseBool(s, "esp_enabled", g_set.esp);
-    g_set.box = parseBool(s, "box", g_set.box);
-    g_set.healthBar = parseBool(s, "health_bar", g_set.healthBar);
-    g_set.distance = parseBool(s, "distance", g_set.distance);
-    g_set.snaplines = parseBool(s, "snaplines", g_set.snaplines);
-    g_set.teamCheck = parseBool(s, "team_check", g_set.teamCheck);
-    g_set.aimbot = parseBool(s, "aimbot", g_set.aimbot);
-    g_set.aimMethod = parseInt(s, "aimbot_method", g_set.aimMethod.load());
-    g_set.aimFov = parseFloat(s, "aim_fov", g_set.aimFov);
-    g_set.aimSmooth = parseFloat(s, "aim_smooth", g_set.aimSmooth);
-    g_set.maxDistance = parseFloat(s, "max_distance", g_set.maxDistance);
-    g_set.triggerbot = parseBool(s, "triggerbot", g_set.triggerbot);
-    g_set.triggerRadius = parseFloat(s, "trigger_radius", g_set.triggerRadius);
-    g_set.dirty = false;
-}
-
-bool loadPatches(const nlohmann::json& j)
-{
-    g_patches.clear();
-    if (!j.contains("patches") || !j["patches"].is_array()) return false;
-    for (const auto& entry : j["patches"]) {
-        Patch p;
-        p.name = entry.value("name", std::string("unnamed"));
-        p.rva = static_cast<uintptr_t>(entry.value("rva", static_cast<uint64_t>(0)));
-        p.original = wraith::parseBytes(entry.value("original", std::string()));
-        p.patched = wraith::parseBytes(entry.value("patched", std::string()));
-        if (p.rva == 0 || p.original.empty() || p.patched.size() != p.original.size()) continue;
-        g_patches.push_back(std::move(p));
-    }
-    return !g_patches.empty();
+    g_set.menuKey = jsonInt(s, "menu_key", g_set.menuKey.load());
+    g_set.aimKey = jsonInt(s, "aim_key", g_set.aimKey.load());
+    g_set.triggerKey = jsonInt(s, "trigger_key", g_set.triggerKey.load());
+    g_set.esp = jsonBool(s, "esp_enabled", g_set.esp);
+    g_set.box = jsonBool(s, "box", g_set.box);
+    g_set.healthBar = jsonBool(s, "health_bar", g_set.healthBar);
+    g_set.distance = jsonBool(s, "distance", g_set.distance);
+    g_set.snaplines = jsonBool(s, "snaplines", g_set.snaplines);
+    g_set.teamCheck = jsonBool(s, "team_check", g_set.teamCheck);
+    g_set.aimbot = jsonBool(s, "aimbot", g_set.aimbot);
+    g_set.aimMethod = jsonInt(s, "aimbot_method", g_set.aimMethod.load());
+    g_set.aimFov = jsonFloat(s, "aim_fov", g_set.aimFov);
+    g_set.aimSmooth = jsonFloat(s, "aim_smooth", g_set.aimSmooth);
+    g_set.maxDistance = jsonFloat(s, "max_distance", g_set.maxDistance);
+    g_set.triggerbot = jsonBool(s, "triggerbot", g_set.triggerbot);
+    g_set.triggerRadius = jsonFloat(s, "trigger_radius", g_set.triggerRadius);
 }
 
 bool saveSettings(const std::string& path)
@@ -197,8 +202,67 @@ bool saveSettings(const std::string& path)
     return true;
 }
 
+bool loadPatches(const nlohmann::json& j)
+{
+    g_patches.clear();
+    if (!j.contains("patches") || !j["patches"].is_array()) return false;
+
+    for (const auto& entry : j["patches"]) {
+        Patch p;
+        p.name = jsonString(entry, "name", "unnamed");
+        p.signature = jsonString(entry, "signature", "");
+        p.note = jsonString(entry, "note", "");
+        p.rva = static_cast<uintptr_t>(jsonInt(entry, "rva", 0));
+        p.original = wraith::parseBytes(jsonString(entry, "original", ""));
+        p.patched = wraith::parseBytes(jsonString(entry, "patched", ""));
+        if (p.original.empty() || p.patched.size() != p.original.size()) continue;
+        g_patches.push_back(std::move(p));
+    }
+    return !g_patches.empty();
+}
+
+// A signature is authoritative; a lone RVA is trusted only while the bytes on
+// disk still match the expected original.
+bool resolvePatch(wraith::Process& process, const std::vector<uint8_t>& image, Patch& patch)
+{
+    if (!patch.signature.empty()) {
+        const auto found = wraith::findPattern(image, patch.signature);
+        patch.matches = found.size();
+        patch.hits.assign(found.begin(), found.end());
+        if (found.size() == 1) {
+            patch.rva = found[0];
+            patch.status = "signature";
+            return true;
+        }
+        patch.status = found.empty() ? "signature: no match" : "signature: ambiguous";
+        return false;
+    }
+
+    if (patch.rva == 0) {
+        patch.status = "no signature, no rva";
+        return false;
+    }
+
+    std::vector<uint8_t> current(patch.original.size());
+    if (!process.read(process.base() + patch.rva, current.data(), current.size())) {
+        patch.status = "rva unreadable";
+        return false;
+    }
+    if (current != patch.original) {
+        patch.status = "rva bytes changed";
+        return false;
+    }
+    patch.status = "rva verified";
+    return true;
+}
+
 bool applyPatch(wraith::Process& process, Patch& patch, bool enable)
 {
+    if (patch.rva == 0) {
+        patch.state = 2;
+        return false;
+    }
+
     std::vector<uint8_t> current(patch.original.size());
     if (!process.read(process.base() + patch.rva, current.data(), current.size())) {
         patch.state = 2;
@@ -234,11 +298,218 @@ bool applyPatch(wraith::Process& process, Patch& patch, bool enable)
     return true;
 }
 
-float wrapDegrees(float value)
+// ---- state -----------------------------------------------------------------
+
+State readState(wraith::Game& game)
 {
-    while (value > 180.f) value -= 360.f;
-    while (value < -180.f) value += 360.f;
-    return value;
+    State st;
+    st.me = game.localPlayer();
+    st.listOk = game.readPlayers(st.players);
+    st.camera = game.camera(st.players);
+    return st;
+}
+
+void printState(const State& st)
+{
+    std::printf("[state] local 0x%llX list %s players %zu\n",
+        static_cast<unsigned long long>(st.me), st.listOk ? "ok" : "unreadable", st.players.size());
+    std::printf("[state] camera origin %.2f %.2f %.2f yaw %.1f pitch %.1f valid %d\n",
+        st.camera.origin.x, st.camera.origin.y, st.camera.origin.z,
+        st.camera.yaw, st.camera.pitch, st.camera.valid ? 1 : 0);
+
+    for (size_t i = 0; i < st.players.size() && i < 16; ++i) {
+        const auto& p = st.players[i];
+        std::printf("[state] #%zu root 0x%llX hp %.0f team %d dist %.1f head %.2f %.2f %.2f\n",
+            i, static_cast<unsigned long long>(p.root), p.health, p.team, p.distance,
+            p.head.x, p.head.y, p.head.z);
+    }
+}
+
+// ---- class dump ------------------------------------------------------------
+
+void dumpObject(wraith::Process& process, wraith::Game& game, const char* label,
+    uintptr_t object, size_t bytes)
+{
+    if (!object) {
+        std::printf("\n[classes] %s: null\n", label);
+        return;
+    }
+
+    std::printf("\n[classes] %s 0x%llX   (object bytes, non-null slots only)\n",
+        label, static_cast<unsigned long long>(object));
+
+    for (size_t off = 0; off + 8 <= bytes; off += 8) {
+        uint64_t raw = 0;
+        if (!process.read(object + off, &raw, sizeof(raw))) {
+            std::printf("  0x%03zX  <unreadable>\n", off);
+            break;
+        }
+        if (raw == 0) continue;
+
+        const uintptr_t value = static_cast<uintptr_t>(raw);
+        if (!wraith::Process::plausible(value)) {
+            // Not pointer shaped: show both 32-bit halves, they are usually the
+            // real fields (ints, floats, bools) packed in a qword.
+            const int32_t lo = static_cast<int32_t>(raw & 0xFFFFFFFFu);
+            const int32_t hi = static_cast<int32_t>(raw >> 32);
+            float loF = 0.f, hiF = 0.f;
+            std::memcpy(&loF, &lo, sizeof(loF));
+            std::memcpy(&hiF, &hi, sizeof(hiF));
+            std::printf("  0x%03zX  0x%012llX  int %d/%d  float %.3f/%.3f\n", off,
+                static_cast<unsigned long long>(raw), lo, hi, loF, hiF);
+            continue;
+        }
+
+        const auto kind = game.classify(value);
+        const bool transform = kind == wraith::Game::SlotKind::GameObject && game.looksLikeTransform(value);
+        std::printf("  0x%03zX  0x%012llX  %-7s%s\n", off,
+            static_cast<unsigned long long>(raw), wraith::Game::kindName(kind),
+            transform ? "  <- transform" : "");
+    }
+}
+
+void dumpFloatCandidates(wraith::Process& process, uintptr_t object, size_t bytes,
+    float low, float high, const char* label)
+{
+    if (!object) return;
+    std::printf("\n[classes] %s: floats in [%.0f, %.0f]\n", label, low, high);
+
+    for (size_t off = 0x10; off + 4 <= bytes; off += 4) {
+        float value = 0.f;
+        if (!process.read(object + off, &value, sizeof(value))) break;
+        if (!std::isfinite(value) || value < low || value > high) continue;
+        if (std::fabs(value) < 0.001f) continue; // padding zeros are noise
+        std::printf("  0x%03zX  %.3f\n", off, value);
+    }
+}
+
+void reportTransform(wraith::Process& process, wraith::Game& game, const char* label,
+    uintptr_t owner, uint32_t fieldOffset)
+{
+    if (!owner) {
+        std::printf("[classes] %s: no owner\n", label);
+        return;
+    }
+
+    const uintptr_t transform = process.readOr<uintptr_t>(owner + fieldOffset, 0);
+    if (!transform) {
+        std::printf("[classes] %s: field 0x%X is null\n", label, fieldOffset);
+        return;
+    }
+
+    wraith::TransformLayout layout{};
+    if (!game.detectTransformLayout(transform, &layout)) {
+        std::printf("[classes] %s: 0x%llX does not look like a Transform\n",
+            label, static_cast<unsigned long long>(transform));
+        return;
+    }
+
+    const auto& cfg = game.offsets();
+    const bool matches = layout.rotation == cfg.trsRotation
+        && layout.position == cfg.trsPosition
+        && layout.scale == cfg.trsScale
+        && layout.father == cfg.trsFather;
+
+    std::printf("[classes] %s: transform 0x%llX rotation 0x%X position 0x%X scale 0x%X father 0x%X (%s)\n",
+        label, static_cast<unsigned long long>(transform),
+        layout.rotation, layout.position, layout.scale, layout.father,
+        matches ? "matches offsets.json" : "DIFFERS from offsets.json");
+}
+
+void dumpClasses(wraith::Process& process, wraith::Game& game, const State& st)
+{
+    const auto& cfg = game.offsets();
+
+    dumpObject(process, game, "PlayerRoot static block", game.staticBlock(), 0x40);
+    dumpObject(process, game, "local player", st.me, 0x200);
+
+    uintptr_t other = 0;
+    for (const auto& p : st.players) {
+        if (p.root != st.me && p.root) { other = p.root; break; }
+    }
+    if (other) dumpObject(process, game, "remote player", other, 0x200);
+
+    std::printf("\n[classes] transform layout probe\n");
+    reportTransform(process, game, "local head hitbox", st.me, cfg.headHitbox);
+    reportTransform(process, game, "local body hitbox", st.me, cfg.bodyHitbox);
+    if (other) reportTransform(process, game, "remote head hitbox", other, cfg.headHitbox);
+
+    std::printf("\n[classes] note: outside a match the \"local player\" is a profile object,\n");
+    std::printf("[classes]       so transform fields read null and the offsets only align in-game.\n");
+
+    dumpFloatCandidates(process, st.me, 0x300, 1.f, 150.f, "possible health floats on local player");
+    dumpFloatCandidates(process, st.me, 0x300, -1.f, 1.f, "possible rotation/aim floats (-1..1)");
+
+    wraith::TransformLayout layout{};
+    const uintptr_t headTransform = st.me ? process.readOr<uintptr_t>(st.me + cfg.headHitbox, 0) : 0;
+    if (headTransform && game.detectTransformLayout(headTransform, &layout)) {
+        std::printf("\n[classes] suggested offsets.json snippet\n");
+        std::printf("  \"transform\": {\n"
+                    "    \"local_rotation\": %u,\n"
+                    "    \"local_position\": %u,\n"
+                    "    \"local_scale\": %u,\n"
+                    "    \"father\": %u\n"
+                    "  }\n",
+            layout.rotation, layout.position, layout.scale, layout.father);
+    } else {
+        std::printf("\n[classes] no transform layout detected - no offset suggestion written\n");
+    }
+}
+
+void printPatchTable()
+{
+    std::printf("\n[patches] %zu entries\n", g_patches.size());
+    for (const auto& p : g_patches) {
+        std::printf("  %-22s rva 0x%08llX  matches %zu  %s\n", p.name.c_str(),
+            static_cast<unsigned long long>(p.rva), p.matches, p.status.c_str());
+        if (!p.note.empty()) std::printf("  %-22s note: %s\n", "", p.note.c_str());
+
+        // Ambiguous signatures still name their candidates so a fresh window
+        // can be built by hand.
+        if (p.matches > 1) {
+            std::printf("  %-22s candidates:", "");
+            const size_t shown = p.hits.size() < 6 ? p.hits.size() : 6;
+            for (size_t i = 0; i < shown; ++i)
+                std::printf(" 0x%llX", static_cast<unsigned long long>(p.hits[i]));
+            if (p.hits.size() > shown) std::printf(" ...");
+            std::printf("\n");
+        }
+    }
+}
+
+// ---- gameplay --------------------------------------------------------------
+
+struct Target {
+    bool found = false;
+    wraith::Vec3 head{};
+    float screenDistance = 1e9f;
+};
+
+Target pickTarget(const std::vector<wraith::Player>& players, const wraith::Camera& cam,
+    uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam)
+{
+    Target best{};
+    const float cx = static_cast<float>(cam.width) * 0.5f;
+    const float cy = static_cast<float>(cam.height) * 0.5f;
+
+    for (const auto& p : players) {
+        if (p.root == me || !p.hasHead) continue;
+        if (g_set.teamCheck.load() && p.team != 0 && p.team == myTeam) continue;
+        if (maxDistance > 0.f && p.distance > maxDistance) continue;
+
+        float sx = 0.f, sy = 0.f;
+        if (!wraith::worldToScreen(cam, p.head, sx, sy)) continue;
+
+        const float dx = sx - cx;
+        const float dy = sy - cy;
+        const float dist = std::sqrt(dx * dx + dy * dy);
+        if (dist > maxScreenDistance || dist >= best.screenDistance) continue;
+
+        best.found = true;
+        best.head = p.head;
+        best.screenDistance = dist;
+    }
+    return best;
 }
 
 void moveMouse(int dx, int dy)
@@ -266,44 +537,15 @@ void click()
     SendInput(1, &up, sizeof(INPUT));
 }
 
-struct Target {
-    bool found = false;
-    wraith::Vec3 head{};
-    float px = 0.f;
-    float py = 0.f;
-    float screenDistance = 1e9f;
-};
-
-Target pickTarget(const std::vector<wraith::Player>& players, const wraith::Camera& cam, uintptr_t me,
-    float maxScreenDistance, bool teamCheck, int myTeam, float maxDistance)
+float wrapDegrees(float value)
 {
-    Target best{};
-    const float cx = static_cast<float>(cam.width) * 0.5f;
-    const float cy = static_cast<float>(cam.height) * 0.5f;
-
-    for (const auto& p : players) {
-        if (p.root == me || !p.hasHead) continue;
-        if (teamCheck && p.team != 0 && p.team == myTeam) continue;
-        if (maxDistance > 0.f && p.distance > maxDistance) continue;
-
-        float sx = 0.f, sy = 0.f;
-        if (!wraith::worldToScreen(cam, p.head, sx, sy)) continue;
-
-        const float dx = sx - cx;
-        const float dy = sy - cy;
-        const float dist = std::sqrt(dx * dx + dy * dy);
-        if (dist > maxScreenDistance || dist >= best.screenDistance) continue;
-
-        best.found = true;
-        best.head = p.head;
-        best.px = sx;
-        best.py = sy;
-        best.screenDistance = dist;
-    }
-    return best;
+    while (value > 180.f) value -= 360.f;
+    while (value < -180.f) value += 360.f;
+    return value;
 }
 
-void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me, const std::vector<wraith::Player>& players)
+void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
+    const std::vector<wraith::Player>& players)
 {
     if (!g_set.aimbot.load() || !keyDown(g_set.aimKey.load())) return;
 
@@ -311,39 +553,31 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me, const std::ve
     cam.height = g_screenH.load();
     if (!cam.valid || cam.width <= 0) return;
 
-    const int myTeam = 0;
-    const Target target = pickTarget(players, cam, me,
-        g_set.aimFov.load(), g_set.teamCheck.load(), myTeam, g_set.maxDistance.load());
+    const Target target = pickTarget(players, cam, me, g_set.aimFov.load(),
+        g_set.maxDistance.load(), 0);
     if (!target.found) return;
-
-    if (g_set.aimMethod.load() == 1) {
-        const auto& offsets = game.offsets();
-        const wraith::Vec3 dir = wraith::normalize(target.head - cam.origin);
-        const float yaw = std::atan2(dir.x, dir.z) * 180.f / 3.14159265f;
-        const float pitch = -std::asin(dir.y) * 180.f / 3.14159265f;
-        if (game.writeAngle(offsets.writeYawChain, me, yaw)
-            && game.writeAngle(offsets.writePitchChain, me, pitch)) {
-            return;
-        }
-    }
 
     const wraith::Vec3 dir = wraith::normalize(target.head - cam.origin);
     const float desiredYaw = std::atan2(dir.x, dir.z) * 180.f / 3.14159265f;
     const float desiredPitch = -std::asin(dir.y) * 180.f / 3.14159265f;
 
-    const float dYaw = wrapDegrees(desiredYaw - cam.yaw);
-    const float dPitch = wrapDegrees(desiredPitch - cam.pitch);
+    if (g_set.aimMethod.load() == 1) {
+        const auto& offsets = game.offsets();
+        if (game.writeAngle(offsets.writeYawChain, me, desiredYaw)
+            && game.writeAngle(offsets.writePitchChain, me, desiredPitch)) {
+            return;
+        }
+    }
 
     const float aspect = static_cast<float>(cam.width) / static_cast<float>(cam.height);
     const float tanHalfY = std::tan(cam.fovY * 0.5f * 3.14159265f / 180.f);
     const float tanHalfX = tanHalfY * aspect;
-
     const float smooth = g_set.aimSmooth.load() < 1.f ? 1.f : g_set.aimSmooth.load();
-    float px = std::tan(dYaw * 3.14159265f / 180.f) / tanHalfX * (static_cast<float>(cam.width) * 0.5f);
-    float py = std::tan(dPitch * 3.14159265f / 180.f) / tanHalfY * (static_cast<float>(cam.height) * 0.5f);
 
-    px /= smooth;
-    py /= smooth;
+    const float px = std::tan(wrapDegrees(desiredYaw - cam.yaw) * 3.14159265f / 180.f)
+        / tanHalfX * (static_cast<float>(cam.width) * 0.5f) / smooth;
+    const float py = std::tan(wrapDegrees(desiredPitch - cam.pitch) * 3.14159265f / 180.f)
+        / tanHalfY * (static_cast<float>(cam.height) * 0.5f) / smooth;
 
     const int dx = static_cast<int>(std::lround(px));
     const int dy = static_cast<int>(std::lround(py));
@@ -358,9 +592,10 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     cam.height = g_screenH.load();
     if (!cam.valid) return;
 
-    const Target target = pickTarget(players, cam, me,
-        g_set.triggerRadius.load(), g_set.teamCheck.load(), 0, g_set.maxDistance.load());
-    if (target.found) click();
+    if (pickTarget(players, cam, me, g_set.triggerRadius.load(),
+            g_set.maxDistance.load(), 0).found) {
+        click();
+    }
 }
 
 void cheatLoop(wraith::Game& game)
@@ -369,43 +604,36 @@ void cheatLoop(wraith::Game& game)
     while (!g_stop.load()) {
         next += std::chrono::milliseconds(8);
 
-        std::vector<wraith::Player> players;
-        if (game.readPlayers(players)) {
-            wraith::Camera cam = game.camera(players);
-            const uintptr_t me = game.localPlayer();
-
-            std::vector<wraith::Player> copy = players;
+        State st = readState(game);
+        if (st.listOk) {
             {
                 std::lock_guard<std::mutex> lock(g_snap.mtx);
-                g_snap.players = std::move(players);
-                g_snap.camera = cam;
-                g_snap.me = me;
+                g_snap.state = st;
                 g_snap.ready = true;
             }
-            aimStep(game, cam, me, copy);
-            triggerStep(cam, me, copy);
+            aimStep(game, st.camera, st.me, st.players);
+            triggerStep(st.camera, st.me, st.players);
         }
 
         std::this_thread::sleep_until(next);
     }
 }
 
+// ---- rendering -------------------------------------------------------------
+
 void drawEsp()
 {
     if (!g_set.esp.load()) return;
 
-    std::vector<wraith::Player> players;
-    wraith::Camera cam;
-    uintptr_t me = 0;
+    State st;
     {
         std::lock_guard<std::mutex> lock(g_snap.mtx);
         if (!g_snap.ready) return;
-        players = g_snap.players;
-        cam = g_snap.camera;
-        me = g_snap.me;
+        st = g_snap.state;
     }
 
     const ImVec2 display = ImGui::GetIO().DisplaySize;
+    wraith::Camera cam = st.camera;
     cam.width = static_cast<int>(display.x);
     cam.height = static_cast<int>(display.y);
     if (!cam.valid || cam.width <= 0) return;
@@ -413,8 +641,8 @@ void drawEsp()
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const float cx = display.x * 0.5f;
 
-    for (const auto& p : players) {
-        if (p.root == me) continue;
+    for (const auto& p : st.players) {
+        if (p.root == st.me) continue;
         if (g_set.maxDistance.load() > 0.f && p.distance > g_set.maxDistance.load()) continue;
 
         const wraith::Vec3 top = p.hasHead ? p.head : p.body;
@@ -438,14 +666,11 @@ void drawEsp()
 
         if (g_set.healthBar.load()) {
             const float hp = p.health < 0.f ? 0.f : (p.health > 100.f ? 100.f : p.health);
-            const float barW = 3.f;
-            draw->AddRectFilled(ImVec2(hx - width * 0.5f - 6.f, hy),
-                ImVec2(hx - width * 0.5f - 6.f + barW, hy + height),
+            const float barX = hx - width * 0.5f - 6.f;
+            draw->AddRectFilled(ImVec2(barX, hy), ImVec2(barX + 3.f, hy + height),
                 IM_COL32(0, 0, 0, 170));
-            draw->AddRectFilled(
-                ImVec2(hx - width * 0.5f - 6.f, hy + height * (1.f - hp / 100.f)),
-                ImVec2(hx - width * 0.5f - 6.f + barW, hy + height),
-                IM_COL32(80, 220, 120, 235));
+            draw->AddRectFilled(ImVec2(barX, hy + height * (1.f - hp / 100.f)),
+                ImVec2(barX + 3.f, hy + height), IM_COL32(80, 220, 120, 235));
         }
 
         if (g_set.snaplines.load()) {
@@ -464,62 +689,48 @@ void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool
 {
     if (!menuOpen) return;
 
-    ImGui::SetNextWindowSize(ImVec2(430, 420), ImGuiCond_FirstUseEver);
-    ImGui::Begin("cm external", nullptr, ImGuiWindowFlags_NoCollapse);
+    ImGui::SetNextWindowSize(ImVec2(460, 440), ImGuiCond_FirstUseEver);
+    ImGui::Begin("combat wraith", nullptr, ImGuiWindowFlags_NoCollapse);
 
     if (ImGui::BeginTabBar("tabs")) {
         if (ImGui::BeginTabItem("Visuals")) {
             bool esp = g_set.esp.load();
-            if (ImGui::Checkbox("ESP", &esp)) { g_set.esp = esp; g_set.dirty = true; }
+            if (ImGui::Checkbox("ESP", &esp)) g_set.esp = esp;
             bool box = g_set.box.load();
-            if (ImGui::Checkbox("Boxes", &box)) { g_set.box = box; g_set.dirty = true; }
+            if (ImGui::Checkbox("Boxes", &box)) g_set.box = box;
             bool hp = g_set.healthBar.load();
-            if (ImGui::Checkbox("Health bars", &hp)) { g_set.healthBar = hp; g_set.dirty = true; }
+            if (ImGui::Checkbox("Health bars", &hp)) g_set.healthBar = hp;
             bool dist = g_set.distance.load();
-            if (ImGui::Checkbox("Distance", &dist)) { g_set.distance = dist; g_set.dirty = true; }
+            if (ImGui::Checkbox("Distance", &dist)) g_set.distance = dist;
             bool snap = g_set.snaplines.load();
-            if (ImGui::Checkbox("Snaplines", &snap)) { g_set.snaplines = snap; g_set.dirty = true; }
+            if (ImGui::Checkbox("Snaplines", &snap)) g_set.snaplines = snap;
             bool team = g_set.teamCheck.load();
-            if (ImGui::Checkbox("Team filter", &team)) { g_set.teamCheck = team; g_set.dirty = true; }
+            if (ImGui::Checkbox("Team filter", &team)) g_set.teamCheck = team;
 
             float maxDistance = g_set.maxDistance.load();
-            if (ImGui::SliderFloat("Max distance", &maxDistance, 0.f, 1000.f, "%.0f")) {
+            if (ImGui::SliderFloat("Max distance", &maxDistance, 0.f, 1000.f, "%.0f"))
                 g_set.maxDistance = maxDistance;
-                g_set.dirty = true;
-            }
             ImGui::EndTabItem();
         }
 
         if (ImGui::BeginTabItem("Aimbot")) {
             bool aim = g_set.aimbot.load();
-            if (ImGui::Checkbox("Aimbot", &aim)) { g_set.aimbot = aim; g_set.dirty = true; }
+            if (ImGui::Checkbox("Aimbot", &aim)) g_set.aimbot = aim;
             bool trig = g_set.triggerbot.load();
-            if (ImGui::Checkbox("Triggerbot", &trig)) { g_set.triggerbot = trig; g_set.dirty = true; }
+            if (ImGui::Checkbox("Triggerbot", &trig)) g_set.triggerbot = trig;
 
             int method = g_set.aimMethod.load();
-            if (ImGui::Combo("Method", &method, "Mouse\0Angle write\0")) {
-                g_set.aimMethod = method;
-                g_set.dirty = true;
-            }
+            if (ImGui::Combo("Method", &method, "Mouse\0Angle write\0")) g_set.aimMethod = method;
 
             float fov = g_set.aimFov.load();
-            if (ImGui::SliderFloat("FOV px", &fov, 10.f, 600.f, "%.0f")) {
-                g_set.aimFov = fov;
-                g_set.dirty = true;
-            }
+            if (ImGui::SliderFloat("FOV px", &fov, 10.f, 600.f, "%.0f")) g_set.aimFov = fov;
             float smooth = g_set.aimSmooth.load();
-            if (ImGui::SliderFloat("Smoothing", &smooth, 1.f, 30.f, "%.1f")) {
-                g_set.aimSmooth = smooth;
-                g_set.dirty = true;
-            }
+            if (ImGui::SliderFloat("Smoothing", &smooth, 1.f, 30.f, "%.1f")) g_set.aimSmooth = smooth;
             float radius = g_set.triggerRadius.load();
-            if (ImGui::SliderFloat("Trigger radius", &radius, 1.f, 40.f, "%.1f")) {
+            if (ImGui::SliderFloat("Trigger radius", &radius, 1.f, 40.f, "%.1f"))
                 g_set.triggerRadius = radius;
-                g_set.dirty = true;
-            }
-            ImGui::TextDisabled("Hold %s to aim, %s to trigger",
-                g_set.aimKey.load() == VK_RBUTTON ? "RMB" : "the bound key",
-                g_set.triggerKey.load() == VK_XBUTTON2 ? "MB4" : "the bound key");
+
+            ImGui::TextDisabled("Hold the bound keys to aim / trigger");
             ImGui::EndTabItem();
         }
 
@@ -527,18 +738,15 @@ void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool
             for (auto& patch : g_patches) {
                 bool enabled = patch.enabled;
                 if (ImGui::Checkbox(patch.name.c_str(), &enabled)) {
-                    if (applyPatch(process, patch, enabled)) {
-                        patch.enabled = enabled;
-                    } else {
-                        g_set.dirty = true;
-                    }
+                    if (applyPatch(process, patch, enabled)) patch.enabled = enabled;
                 }
                 ImGui::SameLine();
-                switch (patch.state) {
-                case 1: ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.5f, 1.f), "applied"); break;
-                case 2: ImGui::TextColored(ImVec4(0.95f, 0.4f, 0.4f, 1.f), "bytes changed - reload offsets"); break;
-                default: ImGui::TextDisabled("ready"); break;
-                }
+                if (patch.state == 2)
+                    ImGui::TextColored(ImVec4(0.95f, 0.4f, 0.4f, 1.f), "refused");
+                else if (patch.state == 1)
+                    ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.5f, 1.f), "applied");
+                else
+                    ImGui::TextDisabled("%s", patch.status.c_str());
             }
             if (g_patches.empty()) ImGui::TextDisabled("no patches in offsets.json");
             ImGui::EndTabItem();
@@ -550,19 +758,11 @@ void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool
                 static_cast<unsigned long long>(process.base()));
             ImGui::Text("static block 0x%llX", static_cast<unsigned long long>(game.staticBlock()));
             ImGui::Text("local player 0x%llX", static_cast<unsigned long long>(game.localPlayer()));
-
-            size_t count = 0;
             {
                 std::lock_guard<std::mutex> lock(g_snap.mtx);
-                count = g_snap.players.size();
+                ImGui::Text("players %zu", g_snap.state.players.size());
             }
-            ImGui::Text("players %zu", count);
             ImGui::Separator();
-            if (ImGui::Button("Save settings")) {
-                saveSettings(exeDir() + "offsets.json");
-                g_set.dirty = false;
-            }
-            ImGui::SameLine();
             if (ImGui::Button("Quit")) quit = true;
             ImGui::EndTabItem();
         }
@@ -571,11 +771,16 @@ void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool
     ImGui::End();
 }
 
+// ---- entry -----------------------------------------------------------------
+
 void printUsage()
 {
-    std::printf("combat-wraith [--verify] [--dump]\n");
-    std::printf("  --verify  check every chain and exit\n");
-    std::printf("  --dump    print the player list once and exit\n");
+    std::printf("combat-wraith [mode]\n");
+    std::printf("  --verify        check every chain and exit\n");
+    std::printf("  --dump          print the player list once\n");
+    std::printf("  --dump-classes  walk reachable IL2CPP objects and report real offsets\n");
+    std::printf("  --scan-patches  resolve the patch table against the live module\n");
+    std::printf("  (no mode)       overlay + menu\n");
 }
 
 } // namespace
@@ -584,16 +789,16 @@ int main(int argc, char** argv)
 {
     SetProcessDPIAware();
 
-    bool verify = false;
-    bool dump = false;
+    bool verify = false, dump = false, classes = false, scanPatches = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--verify") == 0) verify = true;
         else if (std::strcmp(argv[i], "--dump") == 0) dump = true;
+        else if (std::strcmp(argv[i], "--dump-classes") == 0) classes = true;
+        else if (std::strcmp(argv[i], "--scan-patches") == 0) scanPatches = true;
         else { printUsage(); return 1; }
     }
 
-    const std::string dir = exeDir();
-    const std::string configPath = dir + "offsets.json";
+    const std::string configPath = exeDir() + "offsets.json";
 
     wraith::Offsets offsets;
     std::string error;
@@ -625,37 +830,36 @@ int main(int argc, char** argv)
         static_cast<unsigned long long>(process.base()), process.size());
 
     const std::vector<uint8_t> image = process.readImage();
+
     wraith::Game game(process, offsets);
     if (!game.bootstrap(image)) {
-        std::printf("[bootstrap] PlayerRoot static block not found - refresh offsets.json from a fresh dump\n");
+        std::printf("[bootstrap] PlayerRoot static block not found - refresh offsets.json\n");
         return 2;
     }
     std::printf("[bootstrap] static block 0x%llX\n", static_cast<unsigned long long>(game.staticBlock()));
 
-    std::vector<wraith::Player> players;
-    game.readPlayers(players);
-    const wraith::Camera cam = game.camera(players);
+    for (auto& patch : g_patches) resolvePatch(process, image, patch);
+
+    const State state = readState(game);
 
     if (verify) {
-        std::printf("[verify] local player 0x%llX\n", static_cast<unsigned long long>(game.localPlayer()));
-        std::printf("[verify] players %zu\n", players.size());
-        std::printf("[verify] camera origin %.2f %.2f %.2f yaw %.1f pitch %.1f valid %d\n",
-            cam.origin.x, cam.origin.y, cam.origin.z, cam.yaw, cam.pitch, cam.valid ? 1 : 0);
-        for (size_t i = 0; i < players.size() && i < 8; ++i) {
-            const auto& p = players[i];
-            std::printf("[verify] #%zu hp %.0f team %d dist %.1f head %.1f %.1f %.1f\n",
-                i, p.health, p.team, p.distance, p.head.x, p.head.y, p.head.z);
-        }
-        return players.empty() ? 3 : 0;
+        printState(state);
+        printPatchTable();
+        return state.listOk && !state.players.empty() ? 0 : 3;
     }
 
     if (dump) {
-        for (size_t i = 0; i < players.size(); ++i) {
-            const auto& p = players[i];
-            std::printf("#%zu root 0x%llX hp %.0f team %d dist %.1f head(%.2f %.2f %.2f) body(%.2f %.2f %.2f)\n",
-                i, static_cast<unsigned long long>(p.root), p.health, p.team, p.distance,
-                p.head.x, p.head.y, p.head.z, p.body.x, p.body.y, p.body.z);
-        }
+        printState(state);
+        return 0;
+    }
+
+    if (classes) {
+        dumpClasses(process, game, state);
+        return 0;
+    }
+
+    if (scanPatches) {
+        printPatchTable();
         return 0;
     }
 
@@ -691,7 +895,6 @@ int main(int argc, char** argv)
         overlay.endFrame();
     }
 
-    quit = true;
     g_stop = true;
     if (worker.joinable()) worker.join();
 
