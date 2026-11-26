@@ -72,6 +72,20 @@ public:
         ImGui::CreateContext();
         ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         ImGui::StyleColorsDark();
+        ImGuiStyle& style = ImGui::GetStyle();
+        style.WindowRounding = 6.f;
+        style.FrameRounding = 4.f;
+        style.PopupRounding = 4.f;
+        style.WindowBorderSize = 0.f;
+        style.WindowPadding = ImVec2(12.f, 10.f);
+        style.Colors[ImGuiCol_WindowBg] = ImVec4(0.045f, 0.05f, 0.07f, 0.95f);
+        style.Colors[ImGuiCol_TitleBgActive] = ImVec4(0.10f, 0.13f, 0.18f, 1.f);
+        style.Colors[ImGuiCol_Header] = ImVec4(0.18f, 0.26f, 0.36f, 1.f);
+        style.Colors[ImGuiCol_Button] = ImVec4(0.16f, 0.22f, 0.31f, 1.f);
+        style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.24f, 0.33f, 0.45f, 1.f);
+        style.Colors[ImGuiCol_CheckMark] = ImVec4(1.f, 0.80f, 0.30f, 1.f);
+        style.Colors[ImGuiCol_SliderGrab] = ImVec4(1.f, 0.80f, 0.30f, 1.f);
+        style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(1.f, 0.86f, 0.45f, 1.f);
         ImGui_ImplWin32_Init(hwnd_);
         ImGui_ImplDX11_Init(device_, context_);
 

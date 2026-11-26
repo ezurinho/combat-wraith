@@ -39,7 +39,19 @@ struct Settings {
     std::atomic<bool> radar{ true };
     std::atomic<float> radarSize{ 160.f };
     std::atomic<float> radarRange{ 120.f };
+    std::atomic<bool> radarCone{ true };
+    std::atomic<bool> fovCircle{ true };
+    std::atomic<int> triggerDelay{ 120 };
 };
+
+// Current aimbot target root, 0 when nothing is locked. Read by the renderer.
+extern std::atomic<uintptr_t> gAimTarget;
+
+// True when the camera basis came from the game matrix instead of a transform.
+extern std::atomic<bool> gCameraMatrix;
+
+// Set while the menu is open so input never leaks into aim or trigger.
+extern std::atomic<bool> gMenuOpen;
 
 extern Settings gSet;
 
@@ -106,7 +118,8 @@ void triggerStep(wraith::Camera cam, uintptr_t me,
 
 void drawEsp();
 void drawRadar();
-void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool& quit);
+void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& configPath,
+    bool& menuOpen, bool& quit);
 
 // ---- modes -----------------------------------------------------------------
 

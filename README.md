@@ -18,6 +18,17 @@ Overlay                 -> D3D11 flip-model swapchain + ImGui, WS_EX_LAYERED | W
 - **Patches** — signature or RVA driven, byte-verified before every write.
 - **Calibration** — solves transform, health, team and camera offsets in the running game.
 
+## Quick start
+
+```bat
+build.bat
+build\combat-wraith.exe
+```
+
+`offsets.json` is copied next to the exe, so `build\` is a self-contained folder.
+The menu opens with `INSERT`; aim and trigger only fire while the menu is closed.
+Settings save on exit and from the Config tab.
+
 ## Layout
 
 ```

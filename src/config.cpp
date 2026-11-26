@@ -10,6 +10,9 @@ namespace app {
 std::atomic<bool> gStop{ false };
 std::atomic<int> gScreenWidth{ 0 };
 std::atomic<int> gScreenHeight{ 0 };
+std::atomic<uintptr_t> gAimTarget{ 0 };
+std::atomic<bool> gCameraMatrix{ false };
+std::atomic<bool> gMenuOpen{ false };
 
 Settings gSet;
 Snapshot gSnapshot;
@@ -105,6 +108,9 @@ void loadSettings(const nlohmann::json& j)
     gSet.radar = jsonBool(s, "radar", gSet.radar);
     gSet.radarSize = jsonFloat(s, "radar_size", gSet.radarSize);
     gSet.radarRange = jsonFloat(s, "radar_range", gSet.radarRange);
+    gSet.radarCone = jsonBool(s, "radar_cone", gSet.radarCone);
+    gSet.fovCircle = jsonBool(s, "fov_circle", gSet.fovCircle);
+    gSet.triggerDelay = jsonInt(s, "trigger_delay_ms", gSet.triggerDelay.load());
 }
 
 bool saveSettings(const std::string& path)
@@ -138,7 +144,10 @@ bool saveSettings(const std::string& path)
         { "trigger_radius", gSet.triggerRadius.load() },
         { "radar", gSet.radar.load() },
         { "radar_size", gSet.radarSize.load() },
-        { "radar_range", gSet.radarRange.load() }
+        { "radar_range", gSet.radarRange.load() },
+        { "radar_cone", gSet.radarCone.load() },
+        { "fov_circle", gSet.fovCircle.load() },
+        { "trigger_delay_ms", gSet.triggerDelay.load() }
     };
 
     std::ofstream out(path);
