@@ -124,6 +124,37 @@ void rebindRow(const char* label, int slot, std::atomic<int>& binding)
 
 } // namespace
 
+// One line that answers "is this thing even reading the game?". Without it a
+// silent ESP is indistinguishable from an overlay that never started.
+void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesApplied)
+{
+    if (!gSet.hud.load()) return;
+
+    const bool inMatch = roots > 0 || players > 0;
+    char text[224]{};
+    std::snprintf(text, sizeof(text),
+        "wraith  players %zu/%zu  camera %s  patches %zu/4  %.0f fps",
+        players, roots,
+        cameraValid ? (gCameraMatrix.load() ? "matrix" : "transform") : "none",
+        patchesApplied, ImGui::GetIO().Framerate);
+
+    const ImU32 color = !inMatch ? IM_COL32(255, 190, 80, 235)
+                                 : (cameraValid ? IM_COL32(120, 230, 150, 235)
+                                                : IM_COL32(255, 120, 110, 235));
+    const char* hint = "";
+    if (!inMatch) hint = "waiting for a match";
+    else if (players == 0) hint = "list read, transforms rejected - run --dump-classes";
+    else if (!cameraValid) hint = "camera unresolved - run --calibrate --write";
+
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    const ImVec2 at(18.f, 14.f);
+    const ImVec2 size = ImGui::CalcTextSize(text);
+    draw->AddRectFilled(ImVec2(at.x - 8.f, at.y - 5.f),
+        ImVec2(at.x + size.x + 8.f, at.y + size.y + 5.f), IM_COL32(0, 0, 0, 140), 4.f);
+    draw->AddText(at, color, text);
+    if (*hint) draw->AddText(ImVec2(at.x, at.y + size.y + 2.f), color, hint);
+}
+
 void drawEsp()
 {
     if (!gSet.esp.load() || !snapshotReady()) return;

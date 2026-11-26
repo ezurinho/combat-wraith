@@ -4,6 +4,7 @@
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -22,6 +23,7 @@ struct Flags {
     bool trace = false;
     bool wait = false;
     bool openMenu = false;
+    bool prepare = false;
     bool capturable = false;
     bool solid = false;
     bool write = false;
@@ -40,6 +42,7 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         else if (std::strcmp(argv[i], "--write") == 0) flags.write = true;
         else if (std::strcmp(argv[i], "--wait") == 0) flags.wait = true;
         else if (std::strcmp(argv[i], "--menu") == 0) flags.openMenu = true;
+        else if (std::strcmp(argv[i], "--prepare") == 0) { flags.prepare = true; flags.wait = true; }
         else if (std::strcmp(argv[i], "--capturable") == 0) flags.capturable = true;
         else if (std::strcmp(argv[i], "--solid") == 0) flags.solid = true;
         else if (std::strcmp(argv[i], "--trace") == 0) {
@@ -73,6 +76,37 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         return false;
     }
     return true;
+}
+
+// Holds the process until a match is actually running, so a calibration or a
+// dump never records the menu's profile object.
+bool waitForMatch(wraith::Game& game, double maxSeconds)
+{
+    using clock = std::chrono::steady_clock;
+    const auto start = clock::now();
+    int announced = -1;
+    std::printf("[wait] looking for a match (up to %.0f min)...\n", maxSeconds / 60.0);
+
+    for (;;) {
+        const app::State st = app::readState(game);
+        if (!st.players.empty()) {
+            std::printf("[wait] match found: %zu players\n", st.players.size());
+            return true;
+        }
+
+        const double elapsed = std::chrono::duration<double>(clock::now() - start).count();
+        if (elapsed >= maxSeconds) {
+            std::printf("[wait] no match after %.0fs\n", elapsed);
+            return false;
+        }
+
+        const int slot = static_cast<int>(elapsed / 10.0);
+        if (slot != announced) {
+            announced = slot;
+            std::printf("[wait] %.0fs - still out of match\n", elapsed);
+        }
+        Sleep(500);
+    }
 }
 
 bool loadConfig(const std::string& path, nlohmann::json& out)
@@ -126,6 +160,19 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         app::gScreenWidth = static_cast<int>(display.x);
         app::gScreenHeight = static_cast<int>(display.y);
 
+        size_t playerCount = 0;
+        size_t rootCount = 0;
+        bool cameraValid = false;
+        size_t patchesApplied = 0;
+        {
+            std::lock_guard<std::mutex> lock(app::gSnapshot.mtx);
+            playerCount = app::gSnapshot.state.players.size();
+            rootCount = app::gSnapshot.state.roots;
+            cameraValid = app::gSnapshot.state.camera.valid;
+        }
+        for (const auto& patch : app::gPatches) if (patch.state == 1) ++patchesApplied;
+
+        app::drawHud(playerCount, rootCount, cameraValid || app::gCameraMatrix.load(), patchesApplied);
         app::drawEsp();
         app::drawRadar();
         app::drawMenu(process, game, configPath, menuOpen, quit);
@@ -194,6 +241,11 @@ int main(int argc, char** argv)
 
     for (auto& patch : app::gPatches) app::resolvePatch(process, image, patch);
 
+    if (flags.wait && !flags.trace
+        && (flags.verify || flags.dump || flags.calibrate || flags.classes || flags.prepare)) {
+        if (!waitForMatch(game, 1800.0)) return 3;
+    }
+
     const app::State state = app::readState(game);
 
     if (flags.verify) {
@@ -209,6 +261,20 @@ int main(int argc, char** argv)
 
     if (flags.classes) {
         app::dumpClasses(process, game, state);
+        return 0;
+    }
+
+    // One shot for a live match: walk the objects, solve every offset, persist
+    // what was found. Redirect the output to a file and it is the whole report.
+    if (flags.prepare) {
+        app::printState(state);
+        app::dumpClasses(process, game, state);
+        const wraith::Calibration cal = game.calibrate(state.players);
+        app::printCalibration(cal, game.offsets());
+        if (app::writeCalibration(configPath, cal))
+            std::printf("\n[prepare] offsets.json updated (%s)\n", configPath.c_str());
+        else
+            std::printf("\n[prepare] nothing written, offsets.json untouched\n");
         return 0;
     }
 

@@ -305,11 +305,12 @@ void printUsage()
     std::printf("  --verify        check every chain and exit\n");
     std::printf("  --dump          print the player list once\n");
     std::printf("  --dump-classes  walk reachable IL2CPP objects and report real offsets\n");
+    std::printf("  --prepare       wait for a match, dump classes, calibrate and write offsets.json\n");
     std::printf("  --calibrate     solve transform / health / team / camera offsets live\n");
     std::printf("  --scan-patches  resolve the patch table and widen ambiguous signatures\n");
     std::printf("  --trace <secs>  record players, camera and transform per frame to --out\n");
     std::printf("  --out <path>    with --trace: destination file (default trace.json)\n");
-    std::printf("  --wait          with --trace: wait for players before recording\n");
+    std::printf("  --wait          wait for a match: with --trace, --verify, --dump or --calibrate\n");
     std::printf("  --write         with --calibrate: persist the result into offsets.json\n");
     std::printf("  (no mode)       overlay + menu\n");
 }

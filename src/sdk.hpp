@@ -318,6 +318,10 @@ public:
 
     const Offsets& offsets() const { return offsets_; }
     uintptr_t staticBlock() const { return staticBlock_; }
+    // Raw entries the all_players list held on the last readPlayers call, before
+    // the transform filter: 0 with a live match means the list is wrong, more
+    // than 0 means the roots are there but their transforms are not.
+    size_t rootCount() const { return lastRoots_; }
 
     bool bootstrap(const std::vector<uint8_t>& image)
     {
@@ -374,6 +378,7 @@ public:
         const uintptr_t list = process_.readOr<uintptr_t>(staticBlock_ + offsets_.allPlayers, 0);
         std::vector<uintptr_t> roots;
         if (!readList(list, roots)) return false;
+        lastRoots_ = roots.size();
 
         const uintptr_t me = localPlayer();
         Vec3 myPos{};
@@ -887,6 +892,7 @@ private:
     Process& process_;
     Offsets offsets_;
     uintptr_t staticBlock_ = 0;
+    size_t lastRoots_ = 0;
 };
 
 } // namespace wraith
