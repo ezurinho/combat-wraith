@@ -49,6 +49,25 @@ offsets.json      every version-dependent number, hot-editable
 third_party/      ImGui v1.91.5, nlohmann/json v3.11.3 (vendored, offline build)
 ```
 
+## Run
+
+```bat
+run.bat
+```
+
+Starts `build\combat-wraith.exe` from the project folder, so `offsets.json` is
+always found no matter where the shell is.
+
+While a match is running:
+
+```bat
+prepare.bat
+```
+
+Waits for the match, dumps the reachable objects, calibrates the transform /
+health / camera offsets and rewrites `offsets.json`. Output goes to
+`prepare.txt`; nothing else needs to be typed.
+
 ## Build
 
 ```bat
