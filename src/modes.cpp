@@ -12,15 +12,18 @@ void printState(const State& st)
     std::printf("[state] local 0x%llX list %s 0x%llX size %d players %zu roots %zu\n",
         static_cast<unsigned long long>(st.me), st.listOk ? "ok" : "unreadable",
         static_cast<unsigned long long>(st.listPtr), st.listSize, st.players.size(), st.roots);
-    std::printf("[state] camera origin %.2f %.2f %.2f yaw %.1f pitch %.1f valid %d\n",
+    const char* aim = "none";
+    if (st.camera.valid)
+        aim = st.camera.source == 1 ? "matrix" : st.camera.source == 3 ? "movement" : "transform";
+    std::printf("[state] camera origin %.2f %.2f %.2f yaw %.1f pitch %.1f valid %d aim %s\n",
         st.camera.origin.x, st.camera.origin.y, st.camera.origin.z,
-        st.camera.yaw, st.camera.pitch, st.camera.valid ? 1 : 0);
+        st.camera.yaw, st.camera.pitch, st.camera.valid ? 1 : 0, aim);
 
     for (size_t i = 0; i < st.players.size() && i < 16; ++i) {
         const auto& p = st.players[i];
-        std::printf("[state] #%zu root 0x%llX hp %.0f team %d dist %.1f head %.2f %.2f %.2f\n",
+        std::printf("[state] #%zu root 0x%llX hp %.0f team %d dist %.1f head %.2f %.2f %.2f pos %s\n",
             i, static_cast<unsigned long long>(p.root), p.health, p.team, p.distance,
-            p.head.x, p.head.y, p.head.z);
+            p.head.x, p.head.y, p.head.z, p.source == 1 ? "field" : "transform");
     }
 }
 

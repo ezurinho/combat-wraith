@@ -98,6 +98,7 @@ struct Camera {
     int height = 0;
     bool hasBasis = false;
     bool valid = false;
+    int source = 0; // 1 matrix, 2 transform, 3 PlayerMovement angles
 };
 
 inline Vec3 forwardOf(float yawDeg, float pitchDeg)
@@ -163,6 +164,7 @@ struct Player {
     float distance = 0.f;
     bool hasHead = false;
     bool hasBody = false;
+    int source = 0; // 0 transform, 1 PlayerRoot+0x110 field
 };
 
 struct Calibration {
@@ -215,6 +217,13 @@ struct Offsets {
     uint32_t mobView = 0x58;
     uint32_t mobHead = 0x40;
     uint32_t mobChest = 0x58;
+
+    // Transform-free fallbacks, straight from the 21934483 dump:
+    // PlayerRoot+0x110 (_lastMyPositionSpectatorHeard) and PlayerMovement.
+    uint32_t positionField = 0;
+    uint32_t playerMovement = 0xB0;
+    uint32_t movementPitch = 0x60;
+    uint32_t movementHead = 0x70;
 
     // PlayerRoot+0xB8 is a PlayerHealth*, and health lives inside it
     uint32_t playerHealth = 0xB8;
@@ -292,6 +301,10 @@ struct Offsets {
             mobView = u32(p, "mob_view", mobView);
             mobHead = u32(p, "mob_head", mobHead);
             mobChest = u32(p, "mob_chest", mobChest);
+            positionField = u32(p, "position_field", positionField);
+            playerMovement = u32(p, "player_movement", playerMovement);
+            movementPitch = u32(p, "movement_pitch", movementPitch);
+            movementHead = u32(p, "movement_head", movementHead);
             playerHealth = u32(p, "player_health", playerHealth);
             healthValue = u32(p, "health_value", healthValue);
         }
@@ -404,9 +417,9 @@ public:
                 : 0;
 
             Vec3 head{};
-            if (headPosition(root, head)) { p.head = head; p.hasHead = true; }
+            if (headPosition(root, head, &p.source)) { p.head = head; p.hasHead = true; }
             Vec3 body{};
-            if (bodyPosition(root, body)) { p.body = body; p.hasBody = true; }
+            if (bodyPosition(root, body, &p.source)) { p.body = body; p.hasBody = true; }
 
             if (!p.hasHead && !p.hasBody) continue;
             if (!p.hasBody) p.body = p.head;
@@ -440,14 +453,22 @@ public:
         const bool chainYaw = readAngle(offsets_.yawChain, me, yaw);
         const bool chainPitch = readAngle(offsets_.pitchChain, me, pitch);
         if (!chainYaw || !chainPitch) {
-            const uintptr_t headTransform = mobTransform(me, offsets_.mobHead);
+            const uintptr_t headTransform = transformFor(me, offsets_.headHitbox);
             Quat q{};
-            if (!headTransform || !readQuat(headTransform, q)) return cam;
-            const Vec3 fwd = normalize(rotate(q, { 0.f, 0.f, 1.f }));
-            if (!chainYaw) yaw = std::atan2(fwd.x, fwd.z) * 180.f / 3.14159265f;
-            if (!chainPitch) pitch = -std::asin(fwd.y) * 180.f / 3.14159265f;
+            if (headTransform && readQuat(headTransform, q)) {
+                const Vec3 fwd = normalize(rotate(q, { 0.f, 0.f, 1.f }));
+                if (!chainYaw) yaw = std::atan2(fwd.x, fwd.z) * 180.f / 3.14159265f;
+                if (!chainPitch) pitch = -std::asin(fwd.y) * 180.f / 3.14159265f;
+            } else {
+                float movementYaw = 0.f, movementPitchAngle = 0.f;
+                if (!movementAngles(me, movementYaw, movementPitchAngle)) return cam;
+                if (!chainYaw) yaw = movementYaw;
+                if (!chainPitch) pitch = movementPitchAngle;
+                cam.source = 3;
+            }
         }
 
+        cam.source = 2;
         cam.yaw = yaw;
         cam.pitch = pitch;
         ensureBasis(cam);
@@ -481,6 +502,7 @@ public:
         if (!(std::fabs(length(u) - 1.f) < 0.05f)) return false;
         if (!(std::fabs(length(f) - 1.f) < 0.05f)) return false;
 
+        cam.source = 1;
         cam.origin = cameraOriginFromRows(rows);
         cam.right = r;
         cam.up = u;
@@ -642,44 +664,119 @@ public:
 
     // PlayerRoot+0x50/0x58 may be a Transform directly or a hitbox component
     // that owns one. Probe both once and remember which shape the build uses.
+    static int hitboxSlot(uint32_t field, uint32_t head, uint32_t body)
+    {
+        if (field == head) return 0;
+        if (field == body) return 1;
+        return -1;
+    }
+
     uintptr_t transformFor(uintptr_t owner, uint32_t field) const
     {
         const uintptr_t direct = process_.readOr<uintptr_t>(owner + field, 0);
         if (!Process::plausible(direct)) return 0;
 
-        if (componentTransform_ == -1) return direct;
-        if (componentTransform_ >= 0) {
+        const int slot = hitboxSlot(field, offsets_.headHitbox, offsets_.bodyHitbox);
+        const int32_t cached = slot >= 0 ? componentTransform_[slot] : -2;
+
+        if (cached == -1) return direct;
+        if (cached >= 0) {
             const uintptr_t nested = process_.readOr<uintptr_t>(
-                direct + static_cast<uint32_t>(componentTransform_), 0);
+                direct + static_cast<uint32_t>(cached), 0);
             return Process::plausible(nested) ? nested : direct;
         }
 
         if (detectTransformLayout(direct, nullptr)) {
-            componentTransform_ = -1;
+            if (slot >= 0) componentTransform_[slot] = -1;
             return direct;
         }
         for (uint32_t off = 0x10; off < 0x80; off += 8) {
             const uintptr_t nested = process_.readOr<uintptr_t>(direct + off, 0);
             if (!Process::plausible(nested) || nested == direct) continue;
             if (!detectTransformLayout(nested, nullptr)) continue;
-            componentTransform_ = static_cast<int32_t>(off);
+            if (slot >= 0) componentTransform_[slot] = static_cast<int32_t>(off);
             return nested;
         }
+        // Leave the slot unknown on failure: the next frame retries instead of
+        // sticking to a path that never resolved.
         return direct;
     }
 
-    bool headPosition(uintptr_t root, Vec3& out) const
+    bool fieldPosition(uintptr_t root, Vec3& out) const
     {
-        const uintptr_t direct = mobTransform(root, offsets_.mobHead);
-        if (direct && worldPositionOf(direct, out)) return true;
-        return worldPositionOf(transformFor(root, offsets_.headHitbox), out);
+        if (!offsets_.positionField) return false;
+        float raw[3]{};
+        if (!process_.read(root + offsets_.positionField, raw, sizeof(raw))) return false;
+        const Vec3 p{ raw[0], raw[1], raw[2] };
+        if (!finite(p)) return false;
+        if (std::fabs(p.x) > 20000.f || std::fabs(p.y) > 20000.f || std::fabs(p.z) > 20000.f)
+            return false;
+        if (p.x == 0.f && p.y == 0.f && p.z == 0.f) return false;
+        out = p;
+        return true;
     }
 
-    bool bodyPosition(uintptr_t root, Vec3& out) const
+    // PlayerMovement keeps the look angles as plain floats, so aim survives when
+    // the transform chain does not resolve.
+    bool movementAngles(uintptr_t root, float& yaw, float& pitch) const
+    {
+        if (!offsets_.playerMovement) return false;
+        const uintptr_t movement = process_.readOr<uintptr_t>(root + offsets_.playerMovement, 0);
+        if (!Process::plausible(movement)) return false;
+
+        float rawPitch = 0.f;
+        if (!process_.readT(movement + offsets_.movementPitch, rawPitch)) return false;
+        float head[3]{};
+        if (!process_.read(movement + offsets_.movementHead, head, sizeof(head))) return false;
+
+        const auto toDegrees = [](float v) {
+            return (std::fabs(v) <= 6.3f ? v * 57.2957795f : v);
+        };
+        const float p = toDegrees(rawPitch);
+        float y = toDegrees(head[1]);
+        if (std::fabs(y) < 0.001f) y = toDegrees(head[0]);
+        if (!std::isfinite(p) || !std::isfinite(y)) return false;
+        if (std::fabs(p) > 89.5f || std::fabs(y) > 360.f) return false;
+
+        pitch = p;
+        yaw = y;
+        return true;
+    }
+
+    bool headPosition(uintptr_t root, Vec3& out, int* source = nullptr) const
+    {
+        const uintptr_t direct = mobTransform(root, offsets_.mobHead);
+        if (direct && worldPositionOf(direct, out)) {
+            if (source) *source = 0;
+            return true;
+        }
+        if (worldPositionOf(transformFor(root, offsets_.headHitbox), out)) {
+            if (source) *source = 0;
+            return true;
+        }
+        Vec3 body{};
+        if (!fieldPosition(root, body)) return false;
+        out = Vec3{ body.x, body.y + 1.7f, body.z };
+        if (source) *source = 1;
+        return true;
+    }
+
+    bool bodyPosition(uintptr_t root, Vec3& out, int* source = nullptr) const
     {
         const uintptr_t direct = mobTransform(root, offsets_.mobChest);
-        if (direct && worldPositionOf(direct, out)) return true;
-        return worldPositionOf(transformFor(root, offsets_.bodyHitbox), out);
+        if (direct && worldPositionOf(direct, out)) {
+            if (source) *source = 0;
+            return true;
+        }
+        if (worldPositionOf(transformFor(root, offsets_.bodyHitbox), out)) {
+            if (source) *source = 0;
+            return true;
+        }
+        if (fieldPosition(root, out)) {
+            if (source) *source = 1;
+            return true;
+        }
+        return false;
     }
 
     float readHealth(uintptr_t root) const
@@ -961,9 +1058,10 @@ private:
     size_t lastRoots_ = 0;
     uintptr_t lastList_ = 0;
     int32_t lastListSize_ = -1;
-    // -2 unknown, -1 hitbox field already points at a Transform, >=0 field
-    // inside the hitbox component where the Transform pointer lives.
-    mutable int32_t componentTransform_ = -2;
+    // Per hitbox slot (head, body): -2 unknown, -1 the field is already a
+    // Transform, >=0 offset inside the hitbox component that owns the Transform.
+    // Head and body can resolve through different shapes, so they never share it.
+    mutable int32_t componentTransform_[2] = { -2, -2 };
 };
 
 } // namespace wraith
