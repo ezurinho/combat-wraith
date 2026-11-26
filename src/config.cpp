@@ -158,6 +158,71 @@ bool saveSettings(const std::string& path)
     return true;
 }
 
+// ---- presets ---------------------------------------------------------------
+
+// Three starting points, not magic: each one only moves the sliders that exist
+// today. "Legit" keeps the aim slow and the ESP lean, "rage" spends everything.
+void applyPreset(int preset)
+{
+    gSet.esp = true;
+    gSet.box = true;
+    gSet.teamCheck = preset != 2;
+
+    switch (preset) {
+    case 0: // legit
+        gSet.aimbot = true;
+        gSet.aimMethod = 0;
+        gSet.aimFov = 90.f;
+        gSet.aimSmooth = 14.f;
+        gSet.fovCircle = false;
+        gSet.triggerbot = false;
+        gSet.triggerDelay = 200;
+        gSet.triggerRadius = 2.5f;
+        gSet.healthBar = false;
+        gSet.distance = true;
+        gSet.snaplines = false;
+        gSet.maxDistance = 250.f;
+        gSet.radar = true;
+        gSet.radarRange = 60.f;
+        gSet.radarCone = true;
+        break;
+    case 1: // semi-rage
+        gSet.aimbot = true;
+        gSet.aimMethod = 0;
+        gSet.aimFov = 200.f;
+        gSet.aimSmooth = 6.f;
+        gSet.fovCircle = true;
+        gSet.triggerbot = true;
+        gSet.triggerDelay = 80;
+        gSet.triggerRadius = 4.f;
+        gSet.healthBar = true;
+        gSet.distance = true;
+        gSet.snaplines = false;
+        gSet.maxDistance = 400.f;
+        gSet.radar = true;
+        gSet.radarRange = 120.f;
+        gSet.radarCone = true;
+        break;
+    default: // rage
+        gSet.aimbot = true;
+        gSet.aimMethod = 0;
+        gSet.aimFov = 420.f;
+        gSet.aimSmooth = 1.5f;
+        gSet.fovCircle = true;
+        gSet.triggerbot = true;
+        gSet.triggerDelay = 0;
+        gSet.triggerRadius = 8.f;
+        gSet.healthBar = true;
+        gSet.distance = true;
+        gSet.snaplines = true;
+        gSet.maxDistance = 1000.f;
+        gSet.radar = true;
+        gSet.radarRange = 200.f;
+        gSet.radarCone = true;
+        break;
+    }
+}
+
 // ---- patches ---------------------------------------------------------------
 
 bool loadPatches(const nlohmann::json& j)

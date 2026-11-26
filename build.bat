@@ -10,16 +10,26 @@ if errorlevel 1 (
 
 if not exist build mkdir build
 
-cl /nologo /std:c++20 /EHsc /W4 /permissive- /utf-8 /O2 /MD ^
-  /I src /I third_party/imgui /I third_party/imgui/backends /I third_party/json ^
-  src\main.cpp src\config.cpp src\gameplay.cpp src\render.cpp src\modes.cpp src\trace.cpp ^
-  src\fonts_poppins.cpp ^
+rem The vendored ImGui is the kit's 1.90 WIP tree: it is not /W4-clean and its
+rem settings header uses identifiers MSVC only accepts in non-conforming mode,
+rem so it builds at /W0 while everything under src\ stays strict.
+cl /nologo /c /std:c++20 /EHsc /W0 /utf-8 /O2 /MD ^
+  /I third_party/imgui /I third_party/imgui/backends ^
   third_party\imgui\imgui.cpp ^
   third_party\imgui\imgui_draw.cpp ^
   third_party\imgui\imgui_tables.cpp ^
   third_party\imgui\imgui_widgets.cpp ^
   third_party\imgui\backends\imgui_impl_dx11.cpp ^
   third_party\imgui\backends\imgui_impl_win32.cpp ^
+  /Fo:build\
+if errorlevel 1 exit /b 1
+
+cl /nologo /std:c++20 /EHsc /W4 /permissive- /utf-8 /O2 /MD ^
+  /I src /I third_party/imgui /I third_party/imgui/backends /I third_party/json ^
+  src\main.cpp src\config.cpp src\gameplay.cpp src\render.cpp src\modes.cpp src\trace.cpp ^
+  src\fonts_poppins.cpp ^
+  build\imgui.obj build\imgui_draw.obj build\imgui_tables.obj build\imgui_widgets.obj ^
+  build\imgui_impl_dx11.obj build\imgui_impl_win32.obj ^
   /Fe:build\combat-wraith.exe /Fo:build\ ^
   /link d3d11.lib dxgi.lib dwmapi.lib user32.lib gdi32.lib shell32.lib
 if errorlevel 1 exit /b 1

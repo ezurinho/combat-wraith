@@ -83,10 +83,9 @@ inline void applyStyle()
     c[ImGuiCol_ResizeGripActive] = mainColor;
     c[ImGuiCol_Tab] = childBackground;
     c[ImGuiCol_TabHovered] = rgba(173, 143, 233, 0.35f);
-    c[ImGuiCol_TabSelected] = rgba(173, 143, 233, 0.25f);
-    c[ImGuiCol_TabSelectedOverline] = mainColor;
-    c[ImGuiCol_TabDimmed] = childBackground;
-    c[ImGuiCol_TabDimmedSelected] = rgba(173, 143, 233, 0.15f);
+    c[ImGuiCol_TabActive] = rgba(173, 143, 233, 0.25f);
+    c[ImGuiCol_TabUnfocused] = childBackground;
+    c[ImGuiCol_TabUnfocusedActive] = rgba(173, 143, 233, 0.15f);
     c[ImGuiCol_PlotLines] = mainColor;
     c[ImGuiCol_PlotHistogram] = mainColor;
     c[ImGuiCol_TextSelectedBg] = rgba(173, 143, 233, 0.35f);
