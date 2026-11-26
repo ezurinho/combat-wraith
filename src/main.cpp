@@ -41,6 +41,9 @@ struct Settings {
     std::atomic<float> aimSmooth{ 8.f };
     std::atomic<float> maxDistance{ 400.f };
     std::atomic<float> triggerRadius{ 3.f };
+    std::atomic<bool> radar{ true };
+    std::atomic<float> radarSize{ 160.f };
+    std::atomic<float> radarRange{ 120.f };
 };
 
 Settings g_set;
@@ -163,6 +166,9 @@ void loadSettings(const nlohmann::json& j)
     g_set.maxDistance = jsonFloat(s, "max_distance", g_set.maxDistance);
     g_set.triggerbot = jsonBool(s, "triggerbot", g_set.triggerbot);
     g_set.triggerRadius = jsonFloat(s, "trigger_radius", g_set.triggerRadius);
+    g_set.radar = jsonBool(s, "radar", g_set.radar);
+    g_set.radarSize = jsonFloat(s, "radar_size", g_set.radarSize);
+    g_set.radarRange = jsonFloat(s, "radar_range", g_set.radarRange);
 }
 
 bool saveSettings(const std::string& path)
@@ -193,7 +199,10 @@ bool saveSettings(const std::string& path)
         { "aim_smooth", g_set.aimSmooth.load() },
         { "max_distance", g_set.maxDistance.load() },
         { "triggerbot", g_set.triggerbot.load() },
-        { "trigger_radius", g_set.triggerRadius.load() }
+        { "trigger_radius", g_set.triggerRadius.load() },
+        { "radar", g_set.radar.load() },
+        { "radar_size", g_set.radarSize.load() },
+        { "radar_range", g_set.radarRange.load() }
     };
 
     std::ofstream out(path);
@@ -477,6 +486,129 @@ void printPatchTable()
     }
 }
 
+// ---- calibration -----------------------------------------------------------
+
+void printCalibration(const wraith::Calibration& cal, const wraith::Offsets& cfg)
+{
+    std::printf("\n[calibrate] mob view: %s 0x%llX (field 0x%X)\n",
+        cal.mobView ? "found" : "missing",
+        static_cast<unsigned long long>(cal.mobViewPtr), cfg.mobView);
+
+    if (cal.transform) {
+        const bool matches = cal.layout.rotation == cfg.trsRotation
+            && cal.layout.position == cfg.trsPosition
+            && cal.layout.scale == cfg.trsScale
+            && cal.layout.father == cfg.trsFather;
+        std::printf("[calibrate] transform: rotation 0x%X position 0x%X scale 0x%X father 0x%X (%s)\n",
+            cal.layout.rotation, cal.layout.position, cal.layout.scale, cal.layout.father,
+            matches ? "matches offsets.json" : "DIFFERS - run with --write");
+    } else {
+        std::printf("[calibrate] transform: no transform recognised (join a match first)\n");
+    }
+
+    if (cal.health)
+        std::printf("[calibrate] health: PlayerRoot+0x%X -> +0x%X = %.1f\n",
+            cal.healthField, cal.healthValueOffset, cal.healthSample);
+    else
+        std::printf("[calibrate] health: not found\n");
+
+    if (cal.team) {
+        std::printf("[calibrate] team: 0x%X sample", cal.teamOffset);
+        for (const auto& [offset, value] : cal.teamSample) {
+            (void)offset;
+            std::printf(" %d", value);
+        }
+        std::printf("\n");
+    } else {
+        std::printf("[calibrate] team: not found (needs at least two players)\n");
+    }
+
+    if (cal.camera)
+        std::printf("[calibrate] camera: controller+0x%X -> 0x%llX, view matrix +0x%X, origin %.1f %.1f %.1f\n",
+            cal.cameraObjectField, static_cast<unsigned long long>(cal.cameraPtr),
+            cal.cameraMatrix, cal.cameraOrigin.x, cal.cameraOrigin.y, cal.cameraOrigin.z);
+    else
+        std::printf("[calibrate] camera: matrix not found, ESP keeps the head-rotation fallback\n");
+
+    std::printf("\n[calibrate] offsets.json block\n");
+    if (cal.transform)
+        std::printf("  \"transform\": { \"local_rotation\": %u, \"local_position\": %u, \"local_scale\": %u, \"father\": %u },\n",
+            cal.layout.rotation, cal.layout.position, cal.layout.scale, cal.layout.father);
+    if (cal.health)
+        std::printf("  \"player\": { \"player_health\": %u, \"health_value\": %u },\n",
+            cal.healthField, cal.healthValueOffset);
+    if (cal.team)
+        std::printf("  \"player\": { \"team_id\": %u },\n", cal.teamOffset);
+    if (cal.camera)
+        std::printf("  \"camera\": { \"controller_field\": %u, \"object_field\": %u, \"view_matrix\": %u }\n",
+            cal.cameraControllerField, cal.cameraObjectField, cal.cameraMatrix);
+}
+
+bool writeCalibration(const std::string& path, const wraith::Calibration& cal)
+{
+    std::ifstream in(path);
+    if (!in) return false;
+    nlohmann::json j;
+    try {
+        in >> j;
+    } catch (const std::exception&) {
+        return false;
+    }
+    in.close();
+
+    if (cal.transform) {
+        j["transform"]["local_rotation"] = cal.layout.rotation;
+        j["transform"]["local_position"] = cal.layout.position;
+        j["transform"]["local_scale"] = cal.layout.scale;
+        j["transform"]["father"] = cal.layout.father;
+    }
+    if (cal.health) {
+        j["player"]["player_health"] = cal.healthField;
+        j["player"]["health_value"] = cal.healthValueOffset;
+    }
+    if (cal.team) j["player"]["team_id"] = cal.teamOffset;
+    if (cal.camera) {
+        j["camera"]["controller_field"] = cal.cameraControllerField;
+        j["camera"]["object_field"] = cal.cameraObjectField;
+        j["camera"]["view_matrix"] = cal.cameraMatrix;
+    }
+
+    std::ofstream out(path);
+    if (!out) return false;
+    out << j.dump(2);
+    return true;
+}
+
+// Grows an ambiguous hit into a window that matches exactly once, printed ready
+// to paste. Which candidate is the right instruction still needs a live test.
+void printWidened(const std::vector<uint8_t>& image, const Patch& patch)
+{
+    if (patch.hits.empty() || patch.hits.size() > 16) return;
+    const size_t limit = patch.hits.size() < 3 ? patch.hits.size() : 3;
+
+    for (size_t i = 0; i < limit; ++i) {
+        const size_t hit = patch.hits[i];
+        for (size_t len : { size_t{ 32 }, size_t{ 48 } }) {
+            const size_t start = hit > 8 ? hit - 8 : 0;
+            if (start + len > image.size()) break;
+
+            std::string signature;
+            char byte[4]{};
+            for (size_t k = 0; k < len; ++k) {
+                std::snprintf(byte, sizeof(byte), "%02X ", image[start + k]);
+                signature += byte;
+            }
+
+            const auto found = wraith::findPattern(image, signature);
+            if (found.size() != 1) continue;
+
+            std::printf("      hit 0x%llX -> unique %zu-byte window:\n        \"%s\"\n",
+                static_cast<unsigned long long>(hit), len, signature.c_str());
+            break;
+        }
+    }
+}
+
 // ---- gameplay --------------------------------------------------------------
 
 struct Target {
@@ -685,6 +817,62 @@ void drawEsp()
     }
 }
 
+void drawRadar()
+{
+    if (!g_set.radar.load()) return;
+
+    State st;
+    {
+        std::lock_guard<std::mutex> lock(g_snap.mtx);
+        if (!g_snap.ready) return;
+        st = g_snap.state;
+    }
+
+    wraith::Vec3 origin{};
+    bool haveOrigin = false;
+    for (const auto& p : st.players) {
+        if (p.root == st.me && p.hasBody) { origin = p.body; haveOrigin = true; break; }
+    }
+    if (!haveOrigin && st.camera.valid) { origin = st.camera.origin; haveOrigin = true; }
+    if (!haveOrigin) return;
+
+    const float rad = st.camera.yaw * 3.14159265f / 180.f;
+    const wraith::Vec3 forward{ std::sin(rad), 0.f, std::cos(rad) };
+    const wraith::Vec3 right{ std::cos(rad), 0.f, -std::sin(rad) };
+
+    const float size = g_set.radarSize.load();
+    const float range = g_set.radarRange.load() <= 0.f ? 100.f : g_set.radarRange.load();
+    const float radius = size * 0.5f;
+    const float scale = radius / range;
+
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const ImVec2 center(24.f + radius, display.y - 24.f - radius);
+
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    draw->AddCircleFilled(center, radius, IM_COL32(8, 10, 12, 150), 64);
+    draw->AddCircle(center, radius, IM_COL32(235, 235, 235, 70), 64, 1.5f);
+    draw->AddCircle(center, radius * 0.5f, IM_COL32(235, 235, 235, 35), 64, 1.f);
+
+    for (const auto& p : st.players) {
+        if (p.root == st.me) continue;
+        const wraith::Vec3 delta = p.body - origin;
+        const float lx = wraith::dot(delta, right);
+        const float lz = wraith::dot(delta, forward);
+        if (std::fabs(lx) > range || std::fabs(lz) > range) continue;
+
+        const ImVec2 blip(center.x + lx * scale, center.y - lz * scale);
+        const ImU32 color = p.team == 1 ? IM_COL32(255, 90, 90, 235)
+            : p.team == 2 ? IM_COL32(90, 170, 255, 235)
+            : IM_COL32(235, 235, 235, 235);
+        draw->AddCircleFilled(blip, 3.5f, color);
+    }
+
+    // Own facing marker, always straight up because the radar is rotated by yaw.
+    draw->AddTriangleFilled(ImVec2(center.x, center.y - 7.f),
+        ImVec2(center.x - 5.f, center.y + 5.f),
+        ImVec2(center.x + 5.f, center.y + 5.f), IM_COL32(255, 255, 255, 220));
+}
+
 void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool& quit)
 {
     if (!menuOpen) return;
@@ -734,6 +922,17 @@ void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool
             ImGui::EndTabItem();
         }
 
+        if (ImGui::BeginTabItem("Radar")) {
+            bool radar = g_set.radar.load();
+            if (ImGui::Checkbox("Radar", &radar)) g_set.radar = radar;
+            float size = g_set.radarSize.load();
+            if (ImGui::SliderFloat("Size", &size, 80.f, 360.f, "%.0f")) g_set.radarSize = size;
+            float range = g_set.radarRange.load();
+            if (ImGui::SliderFloat("Range m", &range, 20.f, 400.f, "%.0f")) g_set.radarRange = range;
+            ImGui::TextDisabled("Rotates with your own yaw, no camera needed");
+            ImGui::EndTabItem();
+        }
+
         if (ImGui::BeginTabItem("Patches")) {
             for (auto& patch : g_patches) {
                 bool enabled = patch.enabled;
@@ -775,11 +974,13 @@ void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool
 
 void printUsage()
 {
-    std::printf("combat-wraith [mode]\n");
+    std::printf("combat-wraith [mode] [--write]\n");
     std::printf("  --verify        check every chain and exit\n");
     std::printf("  --dump          print the player list once\n");
     std::printf("  --dump-classes  walk reachable IL2CPP objects and report real offsets\n");
-    std::printf("  --scan-patches  resolve the patch table against the live module\n");
+    std::printf("  --calibrate     solve transform / health / team / camera offsets live\n");
+    std::printf("  --scan-patches  resolve the patch table and widen ambiguous signatures\n");
+    std::printf("  --write         with --calibrate: persist the result into offsets.json\n");
     std::printf("  (no mode)       overlay + menu\n");
 }
 
@@ -790,11 +991,14 @@ int main(int argc, char** argv)
     SetProcessDPIAware();
 
     bool verify = false, dump = false, classes = false, scanPatches = false;
+    bool calibrate = false, write = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--verify") == 0) verify = true;
         else if (std::strcmp(argv[i], "--dump") == 0) dump = true;
         else if (std::strcmp(argv[i], "--dump-classes") == 0) classes = true;
+        else if (std::strcmp(argv[i], "--calibrate") == 0) calibrate = true;
         else if (std::strcmp(argv[i], "--scan-patches") == 0) scanPatches = true;
+        else if (std::strcmp(argv[i], "--write") == 0) write = true;
         else { printUsage(); return 1; }
     }
 
@@ -858,8 +1062,21 @@ int main(int argc, char** argv)
         return 0;
     }
 
+    if (calibrate) {
+        const wraith::Calibration cal = game.calibrate(state.players);
+        printCalibration(cal, game.offsets());
+        if (write) {
+            if (writeCalibration(configPath, cal))
+                std::printf("\n[calibrate] written to %s\n", configPath.c_str());
+            else
+                std::printf("\n[calibrate] write failed, offsets.json untouched\n");
+        }
+        return 0;
+    }
+
     if (scanPatches) {
         printPatchTable();
+        for (const auto& patch : g_patches) printWidened(image, patch);
         return 0;
     }
 
@@ -890,6 +1107,7 @@ int main(int argc, char** argv)
         g_screenH = static_cast<int>(display.y);
 
         drawEsp();
+        drawRadar();
         drawMenu(process, game, menuOpen, quit);
 
         overlay.endFrame();
