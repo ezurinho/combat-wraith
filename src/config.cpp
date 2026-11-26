@@ -111,6 +111,7 @@ void loadSettings(const nlohmann::json& j)
     gSet.radarCone = jsonBool(s, "radar_cone", gSet.radarCone);
     gSet.fovCircle = jsonBool(s, "fov_circle", gSet.fovCircle);
     gSet.triggerDelay = jsonInt(s, "trigger_delay_ms", gSet.triggerDelay.load());
+    gSet.hud = jsonBool(s, "hud", gSet.hud);
 }
 
 bool saveSettings(const std::string& path)
@@ -147,7 +148,8 @@ bool saveSettings(const std::string& path)
         { "radar_range", gSet.radarRange.load() },
         { "radar_cone", gSet.radarCone.load() },
         { "fov_circle", gSet.fovCircle.load() },
-        { "trigger_delay_ms", gSet.triggerDelay.load() }
+        { "trigger_delay_ms", gSet.triggerDelay.load() },
+        { "hud", gSet.hud.load() }
     };
 
     std::ofstream out(path);

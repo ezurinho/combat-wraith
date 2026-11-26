@@ -40,6 +40,7 @@ struct Settings {
     std::atomic<float> radarSize{ 160.f };
     std::atomic<float> radarRange{ 120.f };
     std::atomic<bool> radarCone{ true };
+    std::atomic<bool> hud{ true };
     std::atomic<bool> fovCircle{ true };
     std::atomic<int> triggerDelay{ 120 };
 };
@@ -61,6 +62,7 @@ struct State {
     std::vector<wraith::Player> players;
     wraith::Camera camera{};
     uintptr_t me = 0;
+    size_t roots = 0; // raw all_players entries before the transform filter
     bool listOk = false;
 };
 
@@ -116,6 +118,7 @@ void triggerStep(wraith::Camera cam, uintptr_t me,
 
 // ---- render ----------------------------------------------------------------
 
+void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesApplied);
 void drawEsp();
 void drawRadar();
 void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& configPath,
