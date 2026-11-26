@@ -117,5 +117,7 @@ void printCalibration(const wraith::Calibration& cal, const wraith::Offsets& cfg
 bool writeCalibration(const std::string& path, const wraith::Calibration& cal);
 void printWidened(const std::vector<uint8_t>& image, const Patch& patch);
 void printUsage();
+bool runTrace(wraith::Process& process, wraith::Game& game, double seconds,
+    const std::string& outPath, bool waitForMatch);
 
 } // namespace app
