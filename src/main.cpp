@@ -107,7 +107,9 @@ bool waitForMatch(wraith::Game& game, double maxSeconds)
         const int slot = static_cast<int>(elapsed / 10.0);
         if (slot != announced) {
             announced = slot;
-            std::printf("[wait] %.0fs - still out of match\n", elapsed);
+            std::printf("[wait] %.0fs - out of match, list 0x%llX size %d roots %zu players %zu\n",
+                elapsed, static_cast<unsigned long long>(st.listPtr), st.listSize, st.roots,
+                st.players.size());
         }
         Sleep(500);
     }
@@ -202,6 +204,8 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
 int main(int argc, char** argv)
 {
     SetProcessDPIAware();
+    // Redirected logs must show the wait loop as it happens, not at exit.
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
 
     Flags flags;
     if (!parseFlags(argc, argv, flags)) {
