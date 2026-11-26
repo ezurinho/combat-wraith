@@ -30,6 +30,7 @@ src/config.cpp    settings, patch table, signature/RVA resolution, write gate
 src/gameplay.cpp  state reader, aimbot, triggerbot, worker thread
 src/render.cpp    ESP, radar, menu
 src/modes.cpp     diagnostic output for --verify/--dump/--dump-classes/--calibrate
+src/trace.cpp     streaming per-frame recorder for offline analysis
 offsets.json      every version-dependent number, hot-editable
 third_party/      ImGui v1.91.5, nlohmann/json v3.11.3 (vendored, offline build)
 ```
@@ -66,6 +67,7 @@ or the overlay. Exit code 0 means every check passed.
 | `--dump-classes` | walks reachable IL2CPP objects, classifies every slot, detects the real Transform layout |
 | `--calibrate` | solves transform layout, health field, team field and the camera matrix; `--write` persists them |
 | `--scan-patches` | resolves the patch table, prints match counts, candidate RVAs and widened unique windows |
+| `--trace <s>` | records players, camera and transform every 16 ms for `<s>` seconds into `--out` (default `trace.json`); `--wait` holds until a match appears |
 
 All modes share one state reader, so they can never disagree about what the game looks like.
 

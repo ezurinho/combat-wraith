@@ -307,6 +307,9 @@ void printUsage()
     std::printf("  --dump-classes  walk reachable IL2CPP objects and report real offsets\n");
     std::printf("  --calibrate     solve transform / health / team / camera offsets live\n");
     std::printf("  --scan-patches  resolve the patch table and widen ambiguous signatures\n");
+    std::printf("  --trace <secs>  record players, camera and transform per frame to --out\n");
+    std::printf("  --out <path>    with --trace: destination file (default trace.json)\n");
+    std::printf("  --wait          with --trace: wait for players before recording\n");
     std::printf("  --write         with --calibrate: persist the result into offsets.json\n");
     std::printf("  (no mode)       overlay + menu\n");
 }

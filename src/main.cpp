@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <thread>
@@ -18,7 +19,11 @@ struct Flags {
     bool classes = false;
     bool calibrate = false;
     bool scanPatches = false;
+    bool trace = false;
+    bool wait = false;
     bool write = false;
+    double traceSeconds = 0.0;
+    std::string outPath;
 };
 
 bool parseFlags(int argc, char** argv, Flags& flags)
@@ -30,7 +35,36 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         else if (std::strcmp(argv[i], "--calibrate") == 0) flags.calibrate = true;
         else if (std::strcmp(argv[i], "--scan-patches") == 0) flags.scanPatches = true;
         else if (std::strcmp(argv[i], "--write") == 0) flags.write = true;
-        else return false;
+        else if (std::strcmp(argv[i], "--wait") == 0) flags.wait = true;
+        else if (std::strcmp(argv[i], "--trace") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("[flags] --trace needs a duration in seconds\n");
+                return false;
+            }
+            ++i;
+            char* end = nullptr;
+            const double value = std::strtod(argv[i], &end);
+            if (end == argv[i] || (end && *end != '\0')) {
+                std::printf("[flags] --trace value is not a number: %s\n", argv[i]);
+                return false;
+            }
+            flags.trace = true;
+            flags.traceSeconds = value;
+        } else if (std::strcmp(argv[i], "--out") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("[flags] --out needs a path\n");
+                return false;
+            }
+            flags.outPath = argv[++i];
+        } else {
+            std::printf("[flags] unknown argument: %s\n", argv[i]);
+            return false;
+        }
+    }
+
+    if (!flags.outPath.empty() && !flags.trace) {
+        std::printf("[flags] --out is only used by --trace\n");
+        return false;
     }
     return true;
 }
@@ -160,6 +194,11 @@ int main(int argc, char** argv)
     if (flags.classes) {
         app::dumpClasses(process, game, state);
         return 0;
+    }
+
+    if (flags.trace) {
+        const std::string path = flags.outPath.empty() ? (app::exeDir() + "trace.json") : flags.outPath;
+        return app::runTrace(process, game, flags.traceSeconds, path, flags.wait) ? 0 : 4;
     }
 
     if (flags.calibrate) {
