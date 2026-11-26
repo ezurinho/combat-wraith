@@ -37,6 +37,8 @@ src/sdk.hpp       IL2CPP reader, mob-view chain, PlayerHealth indirection, camer
                   transform-layout detection, calibration solvers
 src/overlay.hpp   layered click-through window: D3D11 to an offscreen target, read back into a
                   DIB and composited with UpdateLayeredWindow for per-pixel alpha
+src/theme.hpp     palette and roundings ported from the LianFlow ImGui kit
+src/fonts_poppins.h  Poppins 17/21 embedded as raw TTF arrays (SIL OFL 1.1)
 src/main.cpp      entry point: flags, attach, bootstrap, mode dispatch, overlay loop
 src/config.cpp    settings, patch table, signature/RVA resolution, write gate
 src/gameplay.cpp  state reader, aimbot, triggerbot, worker thread
