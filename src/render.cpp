@@ -148,15 +148,22 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
     else if (players == 0) hint = "list read, transforms rejected - run --dump-classes";
     else if (!cameraValid) hint = "camera unresolved - run --calibrate --write";
 
-    if (theme::mediumFont) ImGui::PushFont(theme::mediumFont);
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const ImVec2 at(18.f, 14.f);
-    const ImVec2 size = ImGui::CalcTextSize(text);
+    // Drawn with an explicit font so the HUD does not depend on PushFont being
+    // public in the vendored ImGui version.
+    ImFont* font = theme::mediumFont;
+    const ImVec2 size = font ? font->CalcTextSizeA(21.f, 100000.f, 0.f, text)
+                             : ImGui::CalcTextSize(text);
     draw->AddRectFilled(ImVec2(at.x - 8.f, at.y - 5.f),
         ImVec2(at.x + size.x + 8.f, at.y + size.y + 5.f), IM_COL32(0, 0, 0, 140), 4.f);
-    draw->AddText(at, color, text);
-    if (*hint) draw->AddText(ImVec2(at.x, at.y + size.y + 2.f), color, hint);
-    if (theme::mediumFont) ImGui::PopFont();
+    if (font) draw->AddText(font, 21.f, at, color, text);
+    else draw->AddText(at, color, text);
+    if (*hint) {
+        const ImVec2 hintAt(at.x, at.y + size.y + 2.f);
+        if (font) draw->AddText(font, 21.f, hintAt, color, hint);
+        else draw->AddText(hintAt, color, hint);
+    }
 }
 
 void drawEsp()
@@ -342,6 +349,14 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
         }
 
         if (page == 1) {
+            ImGui::TextDisabled("Presets");
+            if (ImGui::Button("Legit", ImVec2(80.f, 0.f))) { applyPreset(0); status = "preset: legit"; }
+            ImGui::SameLine();
+            if (ImGui::Button("Semi-rage", ImVec2(90.f, 0.f))) { applyPreset(1); status = "preset: semi-rage"; }
+            ImGui::SameLine();
+            if (ImGui::Button("Rage", ImVec2(80.f, 0.f))) { applyPreset(2); status = "preset: rage"; }
+            ImGui::Separator();
+
             bool aim = gSet.aimbot.load();
             if (ImGui::Checkbox("Aimbot", &aim)) { gSet.aimbot = aim; if (!aim) gAimTarget = 0; }
             bool trig = gSet.triggerbot.load();

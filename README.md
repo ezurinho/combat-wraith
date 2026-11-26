@@ -48,7 +48,8 @@ src/render.cpp    ESP, radar, menu
 src/modes.cpp     diagnostic output for --verify/--dump/--dump-classes/--calibrate
 src/trace.cpp     streaming per-frame recorder for offline analysis
 offsets.json      every version-dependent number, hot-editable
-third_party/      ImGui v1.91.5, nlohmann/json v3.11.3 (vendored, offline build)
+third_party/      ImGui 1.90 WIP from the LianFlow kit (with its imgui_settings.h),
+                  nlohmann/json v3.11.3 (vendored, offline build)
 ```
 
 ## Run
@@ -83,6 +84,16 @@ cmake -B build -A x64 && cmake --build build --config Release
 ```
 
 Output: `build\combat-wraith.exe`, with `offsets.json` copied next to it.
+
+The vendored ImGui compiles at `/W0` in its own pass because the kit's tree is
+not `/W4`-clean; everything under `src\` still builds with `/W4 /permissive-`.
+Three edits were needed to make the kit's tree compile in conforming mode:
+`IMGUI_ENABLE_FREETYPE` is off (their FreeType binaries are not in the zip), its
+settings header renamed `default` to `default_color`, and one `GetColorU32` call
+in `imgui_widgets.cpp` got an explicit `ImVec4` cast.
+
+The Aimbot tab opens with three presets - `Legit`, `Semi-rage`, `Rage` - that
+rewrite the aim, trigger and ESP sliders in one click.
 
 ```bat
 tests.bat
