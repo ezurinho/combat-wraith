@@ -716,8 +716,9 @@ public:
         return true;
     }
 
-    // PlayerMovement keeps the look angles as plain floats, so aim survives when
-    // the transform chain does not resolve.
+    // PlayerMovement keeps the look angles, so aim survives when the transform
+    // chain does not resolve. _verticalRotation is the pitch; _headRotation is a
+    // quaternion at 0x70 in this build, so yaw comes from its forward axis.
     bool movementAngles(uintptr_t root, float& yaw, float& pitch) const
     {
         if (!offsets_.playerMovement) return false;
@@ -726,17 +727,31 @@ public:
 
         float rawPitch = 0.f;
         if (!process_.readT(movement + offsets_.movementPitch, rawPitch)) return false;
-        float head[3]{};
-        if (!process_.read(movement + offsets_.movementHead, head, sizeof(head))) return false;
-
         const auto toDegrees = [](float v) {
             return (std::fabs(v) <= 6.3f ? v * 57.2957795f : v);
         };
         const float p = toDegrees(rawPitch);
-        float y = toDegrees(head[1]);
-        if (std::fabs(y) < 0.001f) y = toDegrees(head[0]);
-        if (!std::isfinite(p) || !std::isfinite(y)) return false;
-        if (std::fabs(p) > 89.5f || std::fabs(y) > 360.f) return false;
+        if (!std::isfinite(p) || std::fabs(p) > 89.5f) return false;
+
+        float y = 0.f;
+        bool haveYaw = false;
+        float headQuat[4]{};
+        if (process_.read(movement + offsets_.movementHead, headQuat, sizeof(headQuat))
+            && isUnitQuat(headQuat)) {
+            const Quat q{ headQuat[0], headQuat[1], headQuat[2], headQuat[3] };
+            const Vec3 fwd = normalize(rotate(q, { 0.f, 0.f, 1.f }));
+            if (finite(fwd)) {
+                y = std::atan2(fwd.x, fwd.z) * 57.2957795f;
+                haveYaw = true;
+            }
+        }
+        if (!haveYaw) {
+            float horiz[2]{};
+            if (!process_.read(movement + offsets_.movementHead - 8, horiz, sizeof(horiz))) return false;
+            y = toDegrees(horiz[0]);
+            if (std::fabs(y) < 0.001f) y = toDegrees(horiz[1]);
+            if (!std::isfinite(y) || std::fabs(y) > 360.f) return false;
+        }
 
         pitch = p;
         yaw = y;
@@ -745,13 +760,14 @@ public:
 
     bool headPosition(uintptr_t root, Vec3& out, int* source = nullptr) const
     {
+        int route = 1;
         const uintptr_t direct = mobTransform(root, offsets_.mobHead);
-        if (direct && worldPositionOf(direct, out)) {
-            if (source) *source = 0;
+        if (direct && worldPositionOf(direct, out, &route)) {
+            if (source) *source = route == 2 ? 2 : 0;
             return true;
         }
-        if (worldPositionOf(transformFor(root, offsets_.headHitbox), out)) {
-            if (source) *source = 0;
+        if (worldPositionOf(transformFor(root, offsets_.headHitbox), out, &route)) {
+            if (source) *source = route == 2 ? 2 : 0;
             return true;
         }
         Vec3 body{};
@@ -763,13 +779,14 @@ public:
 
     bool bodyPosition(uintptr_t root, Vec3& out, int* source = nullptr) const
     {
+        int route = 1;
         const uintptr_t direct = mobTransform(root, offsets_.mobChest);
-        if (direct && worldPositionOf(direct, out)) {
-            if (source) *source = 0;
+        if (direct && worldPositionOf(direct, out, &route)) {
+            if (source) *source = route == 2 ? 2 : 0;
             return true;
         }
-        if (worldPositionOf(transformFor(root, offsets_.bodyHitbox), out)) {
-            if (source) *source = 0;
+        if (worldPositionOf(transformFor(root, offsets_.bodyHitbox), out, &route)) {
+            if (source) *source = route == 2 ? 2 : 0;
             return true;
         }
         if (fieldPosition(root, out)) {
@@ -823,7 +840,92 @@ public:
         return worldPositionOf(transform, out);
     }
 
-    bool worldPositionOf(uintptr_t transform, Vec3& out) const
+    struct TrsNode { Vec3 pos; Quat rot; Vec3 scale; };
+
+    bool readTrsNode(uintptr_t base, int32_t index, TrsNode& n) const
+    {
+        if (index < 0 || index > 1000000) return false;
+        const uintptr_t at = base + static_cast<uintptr_t>(index) * 0x30;
+        float raw[12]{};
+        if (!process_.read(at, raw, sizeof(raw))) return false;
+        if (!finite({ raw[0], raw[1], raw[2] })) return false;
+        if (!isUnitQuat(&raw[4])) return false;
+        if (!isSaneScale(&raw[8])) return false;
+        n.pos = { raw[0], raw[1], raw[2] };
+        n.rot = { raw[4], raw[5], raw[6], raw[7] };
+        n.scale = { raw[8], raw[9], raw[10] };
+        return true;
+    }
+
+    // Unity 6 does not expose TRS fields on the managed Transform: the object
+    // holds a hierarchy pointer plus an index, and the node arrays live behind
+    // it. Walking that chain gives the world position without injection.
+    bool hierarchyPosition(uintptr_t transform, Vec3& out) const
+    {
+        struct Layout { uint32_t hierarchy; uint32_t index; uint32_t nodes; uint32_t parents; };
+        const Layout layouts[] = {
+            { 0x28, 0x30, 0x18, 0x20 }, // Unity 6 hierarchy state
+            { 0x10, 0x18, 0x18, 0x20 }, // hierarchy pointer embedded in the Transform
+            { 0x28, 0x30, 0x08, 0x10 }, // older transform data arrays
+        };
+
+        for (const auto& layout : layouts) {
+            const uintptr_t state = process_.readOr<uintptr_t>(transform + layout.hierarchy, 0);
+            if (!Process::plausible(state)) continue;
+
+            int32_t index = -1;
+            if (!process_.readT(transform + layout.index, index) || index < 0) continue;
+
+            const uintptr_t nodes = process_.readOr<uintptr_t>(state + layout.nodes, 0);
+            const uintptr_t parents = process_.readOr<uintptr_t>(state + layout.parents, 0);
+            if (!Process::plausible(nodes) || !Process::plausible(parents)) continue;
+
+            TrsNode node{};
+            if (!readTrsNode(nodes, index, node)) continue;
+
+            Vec3 p = node.pos;
+            int32_t cursor = index;
+            bool ok = true;
+            for (int depth = 0; depth < 64; ++depth) {
+                int32_t parent = -1;
+                if (!process_.readT(parents + static_cast<uintptr_t>(cursor) * 4, parent)) {
+                    ok = false;
+                    break;
+                }
+                if (parent < 0) break;
+                TrsNode up{};
+                if (!readTrsNode(nodes, parent, up)) {
+                    ok = false;
+                    break;
+                }
+                const Vec3 scaled{ p.x * up.scale.x, p.y * up.scale.y, p.z * up.scale.z };
+                p = rotate(up.rot, scaled) + up.pos;
+                cursor = parent;
+            }
+            if (!ok || !finite(p)) continue;
+            if (std::fabs(p.x) > 20000.f || std::fabs(p.y) > 20000.f || std::fabs(p.z) > 20000.f)
+                continue;
+
+            out = p;
+            return true;
+        }
+        return false;
+    }
+
+    bool worldPositionOf(uintptr_t transform, Vec3& out, int* route = nullptr) const
+    {
+        if (standardPosition(transform, out)) {
+            if (route) *route = 1;
+            return true;
+        }
+        if (hierarchyPosition(transform, out)) {
+            if (route) *route = 2;
+            return true;
+        }
+        return false;
+    }
+
+    bool standardPosition(uintptr_t transform, Vec3& out) const
     {
         if (!Process::plausible(transform)) return false;
 
