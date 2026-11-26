@@ -12,18 +12,20 @@ Overlay                 -> D3D11 flip-model swapchain + ImGui, WS_EX_LAYERED | W
 ## Features
 
 - **ESP** — boxes, health bars, distance, snaplines, per-team colours, distance cutoff.
+- **Radar** — 2D blip map drawn from the player list alone, rotated with your own yaw; works without a camera.
 - **Aimbot** — smoothed relative mouse movement, or direct angle write when a writable chain is configured.
 - **Triggerbot** — fires when an enemy head sits inside a pixel radius around the crosshair.
 - **Patches** — signature or RVA driven, byte-verified before every write.
+- **Calibration** — solves transform, health, team and camera offsets in the running game.
 
 ## Layout
 
 ```
-src/memory.hpp    process attach by module, RPM/WPM, chunked image read, pattern scan
-src/sdk.hpp       IL2CPP object reader, transform chain, player list, camera, world-to-screen,
-                  self-dump helpers (object classification + transform layout detection)
+src/memory.hpp    process attach by module, RPM/WPM, chunked image read, memchr pattern scan
+src/sdk.hpp       IL2CPP reader, mob-view chain, PlayerHealth indirection, camera view matrix,
+                  transform-layout detection, calibration solvers
 src/overlay.hpp   D3D11 layered click-through window + ImGui
-src/main.cpp      modes, ESP, aimbot, triggerbot, patches, menu
+src/main.cpp      modes, ESP, radar, aimbot, triggerbot, patches, menu
 offsets.json      every version-dependent number, hot-editable
 third_party/      ImGui v1.91.5, nlohmann/json v3.11.3 (vendored, offline build)
 ```
@@ -49,51 +51,68 @@ Output: `build\combat-wraith.exe`, with `offsets.json` copied next to it.
 | *(none)* | overlay + menu, `INSERT` toggles mouse capture |
 | `--verify` | state summary: static block, local player, camera, players, patch table |
 | `--dump` | player list once |
-| `--dump-classes` | walks the reachable IL2CPP objects (static block, local player, remote player) and prints every non-null slot as `class` / `object` / `pointer` / packed int+float, flags slots that look like a Transform, and emits a ready-to-paste `transform` block when it detects the real layout |
-| `--scan-patches` | resolves the patch table against the live module and prints match counts plus candidate RVAs |
+| `--dump-classes` | walks reachable IL2CPP objects, classifies every slot, detects the real Transform layout |
+| `--calibrate` | solves transform layout, health field, team field and the camera matrix; `--write` persists them |
+| `--scan-patches` | resolves the patch table, prints match counts, candidate RVAs and widened unique windows |
 
-All modes share one state reader, so `--verify`, `--dump` and the overlay loop can never disagree about what the game looks like.
+All modes share one state reader, so they can never disagree about what the game looks like.
+
+## Object chains
+
+```
+PlayerRoot static block
+ ├─ my_player  (0x8)   -> local PlayerRoot
+ └─ all_players(0x18)  -> List<PlayerRoot>
+
+PlayerRoot
+ ├─ mob_view (0x58) -> PlayerMobView
+ │                    ├─ head  (0x40) -> Transform
+ │                    └─ chest (0x58) -> Transform
+ ├─ player_health (0xB8) -> PlayerHealth object -> health float (offset solved live)
+ └─ camera_controller (0x48) -> controller -> Camera object -> worldToCameraMatrix
+```
+
+`PlayerRoot+0xB8` is a **pointer**, not a health value: reading it as a float is why early builds showed garbage health. Health is read through the indirection when `health_value` is set, with a fallback to the direct float.
+
+The camera path is exact: the ESP reads the camera's `worldToCameraMatrix`, derives `right/up/forward` and the camera origin from its rows, and projects with that basis. Only when the matrix is unavailable does it fall back to head rotation + FOV.
 
 ## How it finds the game
 
-There is no hardcoded RVA for the player list. On start the tool reads `GameAssembly.dll`, walks its initialised sections and probes pointer-shaped values until one satisfies the IL2CPP object shape rules:
+No hardcoded RVA for the player list. On start the tool reads `GameAssembly.dll`, walks its initialised sections and probes pointer-shaped values until one satisfies the IL2CPP object shape rules:
 
 - `block + all_players` must be an IL2CPP object (first qword points at a class inside the module),
 - `block + my_player` and `block + 0x10` must be null or such an object,
 - the player list must be walkable and bounded.
 
-`player.root_static` can pin a known-good RVA to skip the scan.
+## Calibration
 
-## Offsets
+`--calibrate` (in a match, not in the menu) reports and can persist:
 
-| Key | Meaning |
+| Solver | Method |
 |---|---|
-| `player.my_player` / `all_players` | `PlayerRoot` static fields (`0x8` / `0x18`) |
-| `player.health` / `team_id` | `0xB8` / `0xE0` |
-| `player.head_hitbox` / `body_hitbox` | transform pointers `0x58` / `0x50` |
-| `transform.local_rotation / local_position / local_scale / father` | Unity 2022+/6 layout `0x40 / 0x50 / 0x5C / 0x70` |
-| `camera.yaw_chain` / `pitch_chain` | pointer chains to engine aim angles; empty = derive from head rotation |
-| `patches[]` | `signature` (with `??` wildcards) or `rva`, plus `original` / `patched` bytes |
+| Transform layout | scan a live Transform for a unit quaternion, finite position, sane scale and a father of the same class |
+| Health | walk the `PlayerHealth` object for a float equal to 100, else the largest value ≤ 100 |
+| Team | scan PlayerRoot fields for an int in `0..4` that differs between players |
+| Camera | scan the camera controller for an object whose row-orthonormal 4×4 sits at some offset, then derive the origin |
 
-After a game update run `--dump-classes` **in a match**: it prints the real transform layout and a JSON block to paste. `--verify` afterwards confirms the chains read sane players.
+```bash
+combat-wraith --calibrate          # report only
+combat-wraith --calibrate --write  # persist into offsets.json
+```
 
-## Patch table
+## Client protection notes (0.30.2, July 2026)
 
-Signatures are authoritative. A lone RVA is accepted only while the bytes on disk still match `original`, and the app refuses to write otherwise.
+From the public dump thread for this build:
 
-Current state on build `21934483` (July 2026 client), measured with `--scan-patches`:
+- `GameAssembly.dll` is the on-disk name again and appears packed / semi-encrypted,
+- `global-metadata.dat` is embedded and encrypted,
+- **IL2CPP engine structs are scrambled**: dummy fields added, order changed — stock Unity headers (and hardcoded Transform offsets) are unreliable.
 
-| Patch | Signature | Matches | Status |
-|---|---|---|---|
-| `infinite_ammo` | `42 89 7C C2 20` | 4 | ambiguous |
-| `infinite_grenades` | `89 7C C2 20` | 175 | ambiguous |
-| `posec_ammo` | `89 7C C2 20` | 175 | ambiguous |
-| `no_recoil_headbob` | `44 89 77 54` | 0 | no match |
-
-All four are **unresolved**: the 2024 windows are too short to identify a single instruction. To fix one, take 16–40 bytes around the instruction in a fresh dump, replace `signature`, and re-run `--scan-patches` until it reports exactly one match.
+That is why the transform offsets in `offsets.json` are marked unverified and why `--calibrate` exists: it derives them from the live process instead of trusting a header.
 
 ## Status
 
 - Compiles clean with `cl /W4 /permissive- /std:c++20`: no warnings.
-- Live-tested: attach, static-block discovery, local-player pointer, all diagnostic modes.
-- In-match ESP and aim behaviour are still unvalidated on the current build.
+- Live-verified on build `21934483` / July 2026 client: attach, static-block discovery, object classification, calibration run (menu shows no mob view — expected), patch resolution and 32-byte signature widening (0.4 s per full-module sweep).
+- **Not yet verified in a match**: transform layout detection, health/team solvers, camera matrix discovery, ESP and radar rendering.
+- Patch table stays unresolved: 2024 windows are too short, and the widened candidates need a live test to pick the right one.

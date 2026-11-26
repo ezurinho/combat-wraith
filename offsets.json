@@ -3,12 +3,10 @@
     "game": "Combat Master (Steam app 2281730)",
     "module": "GameAssembly.dll",
     "dump_build": "21934483",
-    "note": "Unit offsets come from the public dump, whose 'Project.dll' is the managed assembly name; on disk the code lives in GameAssembly.dll, so module is that. Verify with --verify after every update; a stale chain fails closed."
+    "note": "Client 0.30.2 ships a packed GameAssembly.dll and scrambled Unity structs, so the four transform offsets are guesses until --calibrate runs in a match. Everything else comes from metadata dumps."
   },
 
   "il2cpp": {
-    "object_cached_ptr": 16,
-    "component_game_object": 24,
     "list_items": 16,
     "list_size": 24,
     "array_length": 24,
@@ -21,7 +19,7 @@
     "local_scale": 92,
     "father": 112,
     "max_depth": 64,
-    "note": "Unity 2022+/6 IL2CPP layout: Object(0x10) Component.m_GameObject(0x18). If --verify shows garbage positions, dump Transform and fix these four."
+    "note": "Unverified defaults. --calibrate --write replaces them with values detected in the running game."
   },
 
   "player": {
@@ -31,19 +29,29 @@
     "head_hitbox": 88,
     "body_hitbox": 80,
     "health": 184,
-    "armor": 192,
     "team_id": 224,
-    "camera_controller": 72,
-    "max_players": 64
+    "max_players": 64,
+
+    "mob_view": 88,
+    "mob_head": 64,
+    "mob_chest": 88,
+
+    "player_health": 184,
+    "health_value": 0
   },
 
   "camera": {
     "use_head_origin": true,
     "eye_height": 0.06,
     "vertical_fov": 60.0,
+    "controller_field": 72,
+    "object_field": 0,
+    "view_matrix": 0,
     "yaw_chain": [],
     "pitch_chain": [],
-    "note": "Empty chains mean: read yaw/pitch from the local player's head transform rotation. Fill a chain to read the engine's own aim angles instead."
+    "write_yaw_chain": [],
+    "write_pitch_chain": [],
+    "note": "object_field + view_matrix are filled by --calibrate; while they are 0 the ESP falls back to the head-rotation approximation."
   },
 
   "patches": [
@@ -52,28 +60,28 @@
       "signature": "42 89 7C C2 20",
       "original": "42 89 7C C2 20",
       "patched": "90 90 90 90 90",
-      "note": "UNRESOLVED: 5-byte signature from the 2024 dump, not unique. Widen with a fresh in-game window."
+      "note": "UNRESOLVED: 5-byte window from the 2024 dump, 4 matches on this build."
     },
     {
       "name": "infinite_grenades",
       "signature": "89 7C C2 20",
       "original": "89 7C C2 20",
       "patched": "90 90 90 90",
-      "note": "UNRESOLVED: 4-byte signature, far too short to be unique."
+      "note": "UNRESOLVED: 4-byte window, 175 matches, never unique."
     },
     {
       "name": "posec_ammo",
       "signature": "89 7C C2 20",
       "original": "89 7C C2 20",
       "patched": "90 90 90 90",
-      "note": "UNRESOLVED: same 4-byte signature as grenades; needs a distinct window."
+      "note": "UNRESOLVED: identical to grenades, needs a different anchor."
     },
     {
       "name": "no_recoil_headbob",
       "signature": "44 89 77 54",
       "original": "44 89 77 54",
       "patched": "90 90 90 90",
-      "note": "UNRESOLVED: 4-byte signature from the 2024 dump, not unique."
+      "note": "UNRESOLVED: no match on this build; the call site moved."
     }
   ],
 
@@ -93,6 +101,9 @@
     "aim_smooth": 8.0,
     "max_distance": 400.0,
     "triggerbot": false,
-    "trigger_radius": 3.0
+    "trigger_radius": 3.0,
+    "radar": true,
+    "radar_size": 160.0,
+    "radar_range": 120.0
   }
 }

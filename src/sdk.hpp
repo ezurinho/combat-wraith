@@ -41,7 +41,6 @@ struct Quat {
     float x = 0.f, y = 0.f, z = 0.f, w = 1.f;
 };
 
-// Row-vector style accumulation: caller owns the ordering.
 inline Vec3 rotate(const Quat& q, const Vec3& v)
 {
     const Vec3 u{ q.x, q.y, q.z };
@@ -49,17 +48,22 @@ inline Vec3 rotate(const Quat& q, const Vec3& v)
     return v + t * q.w + cross(u, t);
 }
 
+// A camera is either matrix-backed (rows of a Unity world-to-camera matrix) or
+// angle-backed (yaw/pitch derived from a transform), never both.
 struct Camera {
     Vec3 origin{};
-    float yaw = 0.f;    // degrees, 0 = +Z
-    float pitch = 0.f;  // degrees, positive = looking down
-    float fovY = 60.f;  // degrees, vertical
+    Vec3 right{ 1.f, 0.f, 0.f };
+    Vec3 up{ 0.f, 1.f, 0.f };
+    Vec3 forward{ 0.f, 0.f, 1.f };
+    float yaw = 0.f;
+    float pitch = 0.f;
+    float fovY = 60.f;
     int width = 0;
     int height = 0;
+    bool hasBasis = false;
     bool valid = false;
 };
 
-// Unity forward basis for yaw/pitch in degrees, pitch positive = down.
 inline Vec3 forwardOf(float yawDeg, float pitchDeg)
 {
     const float yaw = yawDeg * 3.14159265f / 180.f;
@@ -68,32 +72,85 @@ inline Vec3 forwardOf(float yawDeg, float pitchDeg)
     return { std::sin(yaw) * cp, -std::sin(pitch), std::cos(yaw) * cp };
 }
 
+inline void ensureBasis(Camera& cam)
+{
+    if (cam.hasBasis) return;
+    cam.forward = forwardOf(cam.yaw, cam.pitch);
+    const float yawRad = cam.yaw * 3.14159265f / 180.f;
+    cam.right = { std::cos(yawRad), 0.f, -std::sin(yawRad) };
+    cam.up = cross(cam.forward, cam.right);
+    cam.hasBasis = true;
+}
+
 inline bool worldToScreen(const Camera& cam, const Vec3& world, float& sx, float& sy)
 {
     if (!cam.valid || cam.width <= 0 || cam.height <= 0) return false;
 
-    const Vec3 fwd = forwardOf(cam.yaw, cam.pitch);
-    const float yawRad = cam.yaw * 3.14159265f / 180.f;
-    const Vec3 right{ std::cos(yawRad), 0.f, -std::sin(yawRad) };
-    const Vec3 up = cross(fwd, right);
-
     const Vec3 rel = world - cam.origin;
-    const float z = dot(rel, fwd);
+    const float z = dot(rel, cam.forward);
     if (z <= 0.05f) return false;
 
     const float tanHalf = std::tan(cam.fovY * 0.5f * 3.14159265f / 180.f);
     const float aspect = static_cast<float>(cam.width) / static_cast<float>(cam.height);
 
-    const float ndcX = dot(rel, right) / (z * tanHalf * aspect);
-    const float ndcY = dot(rel, up) / (z * tanHalf);
+    const float ndcX = dot(rel, cam.right) / (z * tanHalf * aspect);
+    const float ndcY = dot(rel, cam.up) / (z * tanHalf);
 
     sx = (0.5f + ndcX * 0.5f) * static_cast<float>(cam.width);
     sy = (0.5f - ndcY * 0.5f) * static_cast<float>(cam.height);
     return std::isfinite(sx) && std::isfinite(sy);
 }
 
+// Camera position from a world-to-camera matrix: C = -(t.x*R0 + t.y*R1 + t.z*R2).
+inline Vec3 cameraOriginFromRows(const float rows[12])
+{
+    const Vec3 r{ rows[0], rows[1], rows[2] };
+    const Vec3 u{ rows[4], rows[5], rows[6] };
+    const Vec3 f{ rows[8], rows[9], rows[10] };
+    return (r * rows[3] + u * rows[7] + f * rows[11]) * -1.f;
+}
+
+struct TransformLayout {
+    uint32_t rotation = 0;
+    uint32_t position = 0;
+    uint32_t scale = 0;
+    uint32_t father = 0;
+    uintptr_t fatherPtr = 0;
+};
+
+struct Player {
+    uintptr_t root = 0;
+    Vec3 head{};
+    Vec3 body{};
+    float health = 0.f;
+    int team = 0;
+    float distance = 0.f;
+    bool hasHead = false;
+    bool hasBody = false;
+};
+
+struct Calibration {
+    bool mobView = false;
+    uintptr_t mobViewPtr = 0;
+    bool transform = false;
+    TransformLayout layout{};
+    bool health = false;
+    uint32_t healthField = 0;
+    uint32_t healthValueOffset = 0;
+    float healthSample = 0.f;
+    bool team = false;
+    uint32_t teamOffset = 0;
+    std::vector<std::pair<int, int>> teamSample; // offset, value
+    bool camera = false;
+    uint32_t cameraControllerField = 0;
+    uint32_t cameraObjectField = 0;
+    uint32_t cameraMatrix = 0;
+    uintptr_t cameraPtr = 0;
+    Vec3 cameraOrigin{};
+};
+
 struct Offsets {
-    std::string module = "Project.dll";
+    std::string module = "GameAssembly.dll";
 
     // IL2CPP object model
     uint32_t listItems = 0x10;
@@ -101,7 +158,7 @@ struct Offsets {
     uint32_t arrayLength = 0x18;
     uint32_t arrayData = 0x20;
 
-    // UnityEngine.Transform
+    // UnityEngine.Transform (scrambled by the client's protection, calibrate first)
     uint32_t trsRotation = 0x40;
     uint32_t trsPosition = 0x50;
     uint32_t trsScale = 0x5C;
@@ -118,10 +175,22 @@ struct Offsets {
     uint32_t teamId = 0xE0;
     uint32_t maxPlayers = 64;
 
+    // PlayerMobView chain (preferred when it resolves)
+    uint32_t mobView = 0x58;
+    uint32_t mobHead = 0x40;
+    uint32_t mobChest = 0x58;
+
+    // PlayerRoot+0xB8 is a PlayerHealth*, and health lives inside it
+    uint32_t playerHealth = 0xB8;
+    uint32_t healthValue = 0;
+
     // Camera
     bool cameraHeadOrigin = true;
     float eyeHeight = 0.06f;
     float verticalFov = 60.f;
+    uint32_t cameraController = 0x48;
+    uint32_t cameraObject = 0;
+    uint32_t cameraMatrix = 0;
     std::vector<uint32_t> yawChain;
     std::vector<uint32_t> pitchChain;
     std::vector<uint32_t> writeYawChain;
@@ -184,12 +253,20 @@ struct Offsets {
             health = u32(p, "health", health);
             teamId = u32(p, "team_id", teamId);
             maxPlayers = u32(p, "max_players", maxPlayers);
+            mobView = u32(p, "mob_view", mobView);
+            mobHead = u32(p, "mob_head", mobHead);
+            mobChest = u32(p, "mob_chest", mobChest);
+            playerHealth = u32(p, "player_health", playerHealth);
+            healthValue = u32(p, "health_value", healthValue);
         }
         if (j.contains("camera")) {
             const auto& c = j["camera"];
             if (c.contains("use_head_origin")) cameraHeadOrigin = c["use_head_origin"].get<bool>();
             if (c.contains("eye_height")) eyeHeight = c["eye_height"].get<float>();
             if (c.contains("vertical_fov")) verticalFov = c["vertical_fov"].get<float>();
+            cameraController = u32(c, "controller_field", cameraController);
+            cameraObject = u32(c, "object_field", cameraObject);
+            cameraMatrix = u32(c, "view_matrix", cameraMatrix);
             yawChain = chain(c, "yaw_chain");
             pitchChain = chain(c, "pitch_chain");
             writeYawChain = chain(c, "write_yaw_chain");
@@ -199,35 +276,13 @@ struct Offsets {
     }
 };
 
-struct TransformLayout {
-    uint32_t rotation = 0;
-    uint32_t position = 0;
-    uint32_t scale = 0;
-    uint32_t father = 0;
-    uintptr_t fatherPtr = 0;
-};
-
-struct Player {
-    uintptr_t root = 0;
-    Vec3 head{};
-    Vec3 body{};
-    float health = 0.f;
-    int team = 0;
-    float distance = 0.f;
-    bool hasHead = false;
-    bool hasBody = false;
-};
-
 class Game {
 public:
     Game(Process& process, Offsets offsets) : process_(process), offsets_(offsets) {}
 
     const Offsets& offsets() const { return offsets_; }
     uintptr_t staticBlock() const { return staticBlock_; }
-    bool bootstrapped() const { return staticBlock_ != 0; }
 
-    // Fast path when the dump RVA is known, otherwise walk the writable image
-    // sections for the PlayerRoot static_fields block.
     bool bootstrap(const std::vector<uint8_t>& image)
     {
         staticBlock_ = 0;
@@ -247,7 +302,6 @@ public:
             sections.size(), image.size());
         if (sections.empty()) return false;
 
-        // One read per candidate, so cap the sweep and report if it runs dry.
         constexpr size_t probeBudget = 2000000;
         size_t probes = 0;
 
@@ -287,27 +341,28 @@ public:
 
         const uintptr_t me = localPlayer();
         Vec3 myPos{};
-        const bool haveMe = me && worldPosition(me, offsets_.headHitbox, myPos);
+        const bool haveMe = me && headPosition(me, myPos);
 
         const uint32_t cap = offsets_.maxPlayers ? offsets_.maxPlayers : 64;
         if (roots.size() > cap) return false;
+
         for (uintptr_t root : roots) {
             if (!Process::plausible(root)) continue;
 
             Player p{};
             p.root = root;
-            p.health = process_.readOr<float>(root + offsets_.health, 0.f);
+            p.health = readHealth(root);
             p.team = static_cast<int>(process_.readOr<int32_t>(root + offsets_.teamId, 0));
 
             Vec3 head{};
-            if (worldPosition(root, offsets_.headHitbox, head)) { p.head = head; p.hasHead = true; }
+            if (headPosition(root, head)) { p.head = head; p.hasHead = true; }
             Vec3 body{};
-            if (worldPosition(root, offsets_.bodyHitbox, body)) { p.body = body; p.hasBody = true; }
+            if (bodyPosition(root, body)) { p.body = body; p.hasBody = true; }
 
             if (!p.hasHead && !p.hasBody) continue;
             if (!p.hasBody) p.body = p.head;
-
             if (haveMe) p.distance = length(p.body - myPos);
+
             out.push_back(p);
         }
         return true;
@@ -317,12 +372,18 @@ public:
     {
         Camera cam{};
         cam.fovY = offsets_.verticalFov;
+        (void)players;
+
+        if (cameraBasis(cam)) {
+            cam.valid = true;
+            return cam;
+        }
 
         const uintptr_t me = localPlayer();
         if (!me) return cam;
 
         Vec3 origin{};
-        if (!worldPosition(me, offsets_.headHitbox, origin)) return cam;
+        if (!headPosition(me, origin)) return cam;
         origin.y += offsets_.eyeHeight;
         cam.origin = origin;
 
@@ -330,36 +391,91 @@ public:
         const bool chainYaw = readAngle(offsets_.yawChain, me, yaw);
         const bool chainPitch = readAngle(offsets_.pitchChain, me, pitch);
         if (!chainYaw || !chainPitch) {
+            const uintptr_t headTransform = mobTransform(me, offsets_.mobHead);
             Quat q{};
-            const uintptr_t head = process_.readOr<uintptr_t>(me + offsets_.headHitbox, 0);
-            if (!head || !readQuat(head, q)) return cam;
+            if (!headTransform || !readQuat(headTransform, q)) return cam;
             const Vec3 fwd = normalize(rotate(q, { 0.f, 0.f, 1.f }));
             if (!chainYaw) yaw = std::atan2(fwd.x, fwd.z) * 180.f / 3.14159265f;
             if (!chainPitch) pitch = -std::asin(fwd.y) * 180.f / 3.14159265f;
         }
 
-        (void)players;
         cam.yaw = yaw;
         cam.pitch = pitch;
+        ensureBasis(cam);
         cam.valid = true;
         return cam;
     }
 
-    // Chain semantics: every entry but the last is a pointer hop, the last is
-    // the field offset inside the final object. Empty chain = unsupported.
-    bool readAngle(const std::vector<uint32_t>& chain, uintptr_t root, float& out) const
+    // Reads the live camera's world-to-camera matrix and rebuilds the basis from
+    // it, which is exact even when the transform chain is unavailable.
+    bool cameraBasis(Camera& cam) const
     {
-        if (chain.empty()) return false;
-        uintptr_t node = root;
-        for (size_t i = 0; i + 1 < chain.size(); ++i) {
-            node = process_.readOr<uintptr_t>(node + chain[i], 0);
-            if (!Process::plausible(node)) return false;
+        if (!offsets_.cameraObject || !offsets_.cameraMatrix) return false;
+
+        const uintptr_t me = localPlayer();
+        if (!me) return false;
+
+        const uintptr_t controller = process_.readOr<uintptr_t>(me + offsets_.cameraController, 0);
+        if (!Process::plausible(controller)) return false;
+
+        const uintptr_t camera = process_.readOr<uintptr_t>(controller + offsets_.cameraObject, 0);
+        if (!Process::plausible(camera)) return false;
+
+        float rows[12]{};
+        if (!process_.read(camera + offsets_.cameraMatrix, rows, sizeof(rows))) return false;
+
+        const Vec3 r{ rows[0], rows[1], rows[2] };
+        const Vec3 u{ rows[4], rows[5], rows[6] };
+        const Vec3 f{ rows[8], rows[9], rows[10] };
+        if (!finite(r) || !finite(u) || !finite(f)) return false;
+        if (!(std::fabs(length(r) - 1.f) < 0.05f)) return false;
+        if (!(std::fabs(length(u) - 1.f) < 0.05f)) return false;
+        if (!(std::fabs(length(f) - 1.f) < 0.05f)) return false;
+
+        cam.origin = cameraOriginFromRows(rows);
+        cam.right = r;
+        cam.up = u;
+        cam.forward = f * -1.f;
+        cam.yaw = std::atan2(cam.forward.x, cam.forward.z) * 180.f / 3.14159265f;
+        cam.pitch = -std::asin(cam.forward.y) * 180.f / 3.14159265f;
+        cam.hasBasis = true;
+        return finite(cam.origin);
+    }
+
+    // ---- calibration -------------------------------------------------------
+
+    Calibration calibrate(const std::vector<Player>& players)
+    {
+        Calibration cal{};
+        const uintptr_t me = localPlayer();
+        if (!me) return cal;
+
+        const uintptr_t mob = process_.readOr<uintptr_t>(me + offsets_.mobView, 0);
+        if (classify(mob) == SlotKind::GameObject) {
+            cal.mobView = true;
+            cal.mobViewPtr = mob;
+            TransformLayout layout{};
+            const uintptr_t head = process_.readOr<uintptr_t>(mob + offsets_.mobHead, 0);
+            if (head && detectTransformLayout(head, &layout)) {
+                cal.transform = true;
+                cal.layout = layout;
+            }
         }
-        float value = 0.f;
-        if (!process_.readT(node + chain.back(), value)) return false;
-        if (!std::isfinite(value) || std::fabs(value) > 720.f) return false;
-        out = value;
-        return true;
+
+        if (!cal.transform) {
+            TransformLayout layout{};
+            const uintptr_t head = process_.readOr<uintptr_t>(me + offsets_.headHitbox, 0);
+            if (head && detectTransformLayout(head, &layout)) {
+                cal.transform = true;
+                cal.layout = layout;
+            }
+        }
+
+        cal.health = findHealth(me, cal.healthField, cal.healthValueOffset, cal.healthSample);
+        cal.team = findTeam(players, me, cal.teamOffset, cal.teamSample);
+        cal.camera = findCamera(me, cal.cameraControllerField, cal.cameraObjectField,
+            cal.cameraMatrix, cal.cameraPtr, cal.cameraOrigin);
+        return cal;
     }
 
     // ---- self-dump helpers -------------------------------------------------
@@ -389,8 +505,6 @@ public:
         return value >= process_.base() && value < process_.base() + process_.size();
     }
 
-    // A Transform is recognised by a unit quaternion followed by a finite
-    // position, a sane scale and a father that shares its class.
     bool detectTransformLayout(uintptr_t transform, TransformLayout* out) const
     {
         if (classify(transform) != SlotKind::GameObject) return false;
@@ -442,6 +556,54 @@ public:
         return detectTransformLayout(value, nullptr);
     }
 
+    uintptr_t mobTransform(uintptr_t root, uint32_t mobField) const
+    {
+        const uintptr_t mob = process_.readOr<uintptr_t>(root + offsets_.mobView, 0);
+        if (!Process::plausible(mob)) return 0;
+        return process_.readOr<uintptr_t>(mob + mobField, 0);
+    }
+
+    bool headPosition(uintptr_t root, Vec3& out) const
+    {
+        const uintptr_t direct = mobTransform(root, offsets_.mobHead);
+        if (direct && worldPositionOf(direct, out)) return true;
+        return worldPosition(root, offsets_.headHitbox, out);
+    }
+
+    bool bodyPosition(uintptr_t root, Vec3& out) const
+    {
+        const uintptr_t direct = mobTransform(root, offsets_.mobChest);
+        if (direct && worldPositionOf(direct, out)) return true;
+        return worldPosition(root, offsets_.bodyHitbox, out);
+    }
+
+    float readHealth(uintptr_t root) const
+    {
+        if (offsets_.healthValue) {
+            const uintptr_t healthObject = process_.readOr<uintptr_t>(root + offsets_.playerHealth, 0);
+            if (Process::plausible(healthObject)) {
+                const float value = process_.readOr<float>(healthObject + offsets_.healthValue, -1.f);
+                if (std::isfinite(value) && value >= 0.f && value <= 100000.f) return value;
+            }
+        }
+        return process_.readOr<float>(root + offsets_.health, 0.f);
+    }
+
+    bool readAngle(const std::vector<uint32_t>& chain, uintptr_t root, float& out) const
+    {
+        if (chain.empty()) return false;
+        uintptr_t node = root;
+        for (size_t i = 0; i + 1 < chain.size(); ++i) {
+            node = process_.readOr<uintptr_t>(node + chain[i], 0);
+            if (!Process::plausible(node)) return false;
+        }
+        float value = 0.f;
+        if (!process_.readT(node + chain.back(), value)) return false;
+        if (!std::isfinite(value) || std::fabs(value) > 720.f) return false;
+        out = value;
+        return true;
+    }
+
     bool writeAngle(const std::vector<uint32_t>& chain, uintptr_t root, float value) const
     {
         if (chain.empty() || !std::isfinite(value)) return false;
@@ -453,107 +615,14 @@ public:
         return process_.writeT(node + chain.back(), value);
     }
 
-private:
-    struct SectionRange {
-        size_t offset = 0;
-        size_t size = 0;
-    };
-
-    static std::vector<SectionRange> writableSections(const std::vector<uint8_t>& image)
-    {
-        std::vector<SectionRange> out;
-        if (image.size() < 0x200) return out;
-        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image.data());
-        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return out;
-        const size_t ntOff = static_cast<size_t>(dos->e_lfanew);
-        if (ntOff + sizeof(IMAGE_NT_HEADERS64) > image.size()) return out;
-        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(image.data() + ntOff);
-        if (nt->Signature != IMAGE_NT_SIGNATURE) return out;
-
-        const auto* sections = IMAGE_FIRST_SECTION(nt);
-        for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
-            const auto& s = sections[i];
-            // Static field slots live in .data, but some builds park the codegen
-            // guard in .rdata, so every initialised section is fair game.
-            if (!(s.Characteristics & IMAGE_SCN_CNT_INITIALIZED_DATA)) continue;
-            const size_t off = static_cast<size_t>(s.VirtualAddress);
-            if (off >= image.size()) continue;
-            size_t size = static_cast<size_t>(s.Misc.VirtualSize);
-            if (off + size > image.size()) size = image.size() - off;
-            if (size >= 8) out.push_back({ off, size });
-        }
-        return out;
-    }
-
-    // An IL2CPP object's first word is its class pointer, and classes live in
-    // the game module. That is the cheapest reliable shape test we have.
-    bool isGameObject(uintptr_t object) const
-    {
-        if (!Process::plausible(object)) return false;
-        const uintptr_t klass = process_.readOr<uintptr_t>(object, 0);
-        return klass >= process_.base() && klass < process_.base() + process_.size();
-    }
-
-    bool validStaticBlock(uintptr_t block) const
-    {
-        if (!Process::plausible(block)) return false;
-
-        const uintptr_t all = process_.readOr<uintptr_t>(block + offsets_.allPlayers, 0);
-        if (!isGameObject(all)) return false;
-
-        const uintptr_t me = process_.readOr<uintptr_t>(block + offsets_.myPlayer, 0);
-        if (me && !isGameObject(me)) return false;
-
-        const uintptr_t spectator = process_.readOr<uintptr_t>(block + 0x10, 0);
-        if (spectator && !isGameObject(spectator)) return false;
-
-        // The player list must be walkable right now.
-        std::vector<uintptr_t> roots;
-        if (!readList(all, roots)) return false;
-        return roots.size() <= offsets_.maxPlayers;
-    }
-
-    bool readList(uintptr_t list, std::vector<uintptr_t>& out) const
-    {
-        out.clear();
-        if (!Process::plausible(list)) return false;
-
-        const uintptr_t items = process_.readOr<uintptr_t>(list + offsets_.listItems, 0);
-        const int32_t size = process_.readOr<int32_t>(list + offsets_.listSize, -1);
-
-        if (Process::plausible(items) && size >= 0 && size <= static_cast<int32_t>(offsets_.maxPlayers)) {
-            out.reserve(static_cast<size_t>(size));
-            for (int32_t i = 0; i < size; ++i) {
-                const uintptr_t item = process_.readOr<uintptr_t>(items + offsets_.arrayData + sizeof(uintptr_t) * static_cast<size_t>(i), 0);
-                if (Process::plausible(item)) out.push_back(item);
-            }
-            return true;
-        }
-
-        const int32_t arrayLen = process_.readOr<int32_t>(list + offsets_.arrayLength, -1);
-        if (arrayLen < 0 || arrayLen > static_cast<int32_t>(offsets_.maxPlayers)) return false;
-        out.reserve(static_cast<size_t>(arrayLen));
-        for (int32_t i = 0; i < arrayLen; ++i) {
-            const uintptr_t item = process_.readOr<uintptr_t>(list + offsets_.arrayData + sizeof(uintptr_t) * static_cast<size_t>(i), 0);
-            if (Process::plausible(item)) out.push_back(item);
-        }
-        return true;
-    }
-
-    bool readQuat(uintptr_t transform, Quat& q) const
-    {
-        if (!Process::plausible(transform)) return false;
-        float raw[4]{};
-        if (!process_.read(transform + offsets_.trsRotation, raw, sizeof(raw))) return false;
-        q = { raw[0], raw[1], raw[2], raw[3] };
-        const float mag = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
-        return std::isfinite(mag) && mag > 0.5f && mag < 1.5f;
-    }
-
-    // PlayerRoot -> hitbox transform field -> world position via the parent chain.
     bool worldPosition(uintptr_t owner, uint32_t fieldOffset, Vec3& out) const
     {
         const uintptr_t transform = process_.readOr<uintptr_t>(owner + fieldOffset, 0);
+        return worldPositionOf(transform, out);
+    }
+
+    bool worldPositionOf(uintptr_t transform, Vec3& out) const
+    {
         if (!Process::plausible(transform)) return false;
 
         struct Node { Vec3 pos; Quat rot; Vec3 scale; };
@@ -577,9 +646,6 @@ private:
             if (!finite(n.pos) || !finite(n.scale)) return false;
             chain.push_back(n);
 
-            if (chain.size() == 1) {
-                // First node contributes its own position only.
-            }
             node = process_.readOr<uintptr_t>(node + offsets_.trsFather, 0);
         }
         if (chain.empty()) return false;
@@ -592,6 +658,194 @@ private:
 
         out = p;
         return finite(p);
+    }
+
+private:
+    struct SectionRange {
+        size_t offset = 0;
+        size_t size = 0;
+    };
+
+    static std::vector<SectionRange> writableSections(const std::vector<uint8_t>& image)
+    {
+        std::vector<SectionRange> out;
+        if (image.size() < 0x200) return out;
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image.data());
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return out;
+        const size_t ntOff = static_cast<size_t>(dos->e_lfanew);
+        if (ntOff + sizeof(IMAGE_NT_HEADERS64) > image.size()) return out;
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(image.data() + ntOff);
+        if (nt->Signature != IMAGE_NT_SIGNATURE) return out;
+
+        const auto* sections = IMAGE_FIRST_SECTION(nt);
+        for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
+            const auto& s = sections[i];
+            if (!(s.Characteristics & IMAGE_SCN_CNT_INITIALIZED_DATA)) continue;
+            const size_t off = static_cast<size_t>(s.VirtualAddress);
+            if (off >= image.size()) continue;
+            size_t size = static_cast<size_t>(s.Misc.VirtualSize);
+            if (off + size > image.size()) size = image.size() - off;
+            if (size >= 8) out.push_back({ off, size });
+        }
+        return out;
+    }
+
+    bool isGameObject(uintptr_t object) const
+    {
+        if (!Process::plausible(object)) return false;
+        const uintptr_t klass = process_.readOr<uintptr_t>(object, 0);
+        return klass >= process_.base() && klass < process_.base() + process_.size();
+    }
+
+    bool validStaticBlock(uintptr_t block) const
+    {
+        if (!Process::plausible(block)) return false;
+
+        const uintptr_t all = process_.readOr<uintptr_t>(block + offsets_.allPlayers, 0);
+        if (!isGameObject(all)) return false;
+
+        const uintptr_t me = process_.readOr<uintptr_t>(block + offsets_.myPlayer, 0);
+        if (me && !isGameObject(me)) return false;
+
+        const uintptr_t spectator = process_.readOr<uintptr_t>(block + 0x10, 0);
+        if (spectator && !isGameObject(spectator)) return false;
+
+        std::vector<uintptr_t> roots;
+        if (!readList(all, roots)) return false;
+        return roots.size() <= offsets_.maxPlayers;
+    }
+
+    bool readList(uintptr_t list, std::vector<uintptr_t>& out) const
+    {
+        out.clear();
+        if (!Process::plausible(list)) return false;
+
+        const uintptr_t items = process_.readOr<uintptr_t>(list + offsets_.listItems, 0);
+        const int32_t size = process_.readOr<int32_t>(list + offsets_.listSize, -1);
+
+        if (Process::plausible(items) && size >= 0 && size <= static_cast<int32_t>(offsets_.maxPlayers)) {
+            out.reserve(static_cast<size_t>(size));
+            for (int32_t i = 0; i < size; ++i) {
+                const uintptr_t item = process_.readOr<uintptr_t>(
+                    items + offsets_.arrayData + sizeof(uintptr_t) * static_cast<size_t>(i), 0);
+                if (Process::plausible(item)) out.push_back(item);
+            }
+            return true;
+        }
+
+        const int32_t arrayLen = process_.readOr<int32_t>(list + offsets_.arrayLength, -1);
+        if (arrayLen < 0 || arrayLen > static_cast<int32_t>(offsets_.maxPlayers)) return false;
+        out.reserve(static_cast<size_t>(arrayLen));
+        for (int32_t i = 0; i < arrayLen; ++i) {
+            const uintptr_t item = process_.readOr<uintptr_t>(
+                list + offsets_.arrayData + sizeof(uintptr_t) * static_cast<size_t>(i), 0);
+            if (Process::plausible(item)) out.push_back(item);
+        }
+        return true;
+    }
+
+    bool readQuat(uintptr_t transform, Quat& q) const
+    {
+        if (!Process::plausible(transform)) return false;
+        float raw[4]{};
+        if (!process_.read(transform + offsets_.trsRotation, raw, sizeof(raw))) return false;
+        q = { raw[0], raw[1], raw[2], raw[3] };
+        const float mag = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+        return std::isfinite(mag) && mag > 0.5f && mag < 1.5f;
+    }
+
+    bool findHealth(uintptr_t me, uint32_t& field, uint32_t& valueOffset, float& sample) const
+    {
+        const uintptr_t healthObject = process_.readOr<uintptr_t>(me + offsets_.playerHealth, 0);
+        if (!isGameObject(healthObject)) return false;
+
+        field = offsets_.playerHealth;
+        float best = -1.f;
+        uint32_t bestOffset = 0;
+
+        for (uint32_t off = 0x10; off < 0x200; off += 4) {
+            float value = 0.f;
+            if (!process_.read(healthObject + off, &value, sizeof(value))) break;
+            if (!std::isfinite(value) || value <= 0.f || value > 1000.f) continue;
+            if (std::fabs(value - 100.f) < 0.01f) { valueOffset = off; sample = value; return true; }
+            if (value > best && value <= 100.f) { best = value; bestOffset = off; }
+        }
+
+        if (best <= 0.f) return false;
+        valueOffset = bestOffset;
+        sample = best;
+        return true;
+    }
+
+    bool findTeam(const std::vector<Player>& players, uintptr_t me, uint32_t& offset,
+        std::vector<std::pair<int, int>>& sample) const
+    {
+        sample.clear();
+        if (players.size() < 2) return false;
+
+        for (uint32_t off = 0x10; off < 0x300; off += 4) {
+            int32_t mine = 0;
+            if (!process_.read(me + off, &mine, sizeof(mine))) break;
+            if (mine < 0 || mine > 4) continue;
+
+            bool plausibleTeam = true;
+            bool sawDifferent = false;
+            std::vector<std::pair<int, int>> values;
+            values.emplace_back(static_cast<int>(off), static_cast<int>(mine));
+
+            for (const auto& p : players) {
+                if (p.root == me) continue;
+                int32_t theirs = 0;
+                if (!process_.read(p.root + off, &theirs, sizeof(theirs))) { plausibleTeam = false; break; }
+                if (theirs < 0 || theirs > 4) { plausibleTeam = false; break; }
+                if (theirs != mine) sawDifferent = true;
+                if (values.size() < 8) values.emplace_back(static_cast<int>(off), static_cast<int>(theirs));
+            }
+            if (!plausibleTeam || !sawDifferent) continue;
+
+            offset = off;
+            sample = values;
+            return true;
+        }
+        return false;
+    }
+
+    bool findCamera(uintptr_t me, uint32_t& controllerField, uint32_t& objectField,
+        uint32_t& matrixOffset, uintptr_t& cameraPtrOut, Vec3& originOut) const
+    {
+        controllerField = offsets_.cameraController;
+        const uintptr_t controller = process_.readOr<uintptr_t>(me + controllerField, 0);
+        if (!isGameObject(controller)) return false;
+
+        for (uint32_t field = 0x10; field < 0x200; field += 8) {
+            const uintptr_t candidate = process_.readOr<uintptr_t>(controller + field, 0);
+            if (!isGameObject(candidate)) continue;
+
+            for (uint32_t matrix = 0x100; matrix < 0x400; matrix += 4) {
+                float rows[12]{};
+                if (!process_.read(candidate + matrix, rows, sizeof(rows))) break;
+
+                const Vec3 r{ rows[0], rows[1], rows[2] };
+                const Vec3 u{ rows[4], rows[5], rows[6] };
+                const Vec3 f{ rows[8], rows[9], rows[10] };
+                if (!finite(r) || !finite(u) || !finite(f)) continue;
+                if (std::fabs(length(r) - 1.f) > 0.02f) continue;
+                if (std::fabs(length(u) - 1.f) > 0.02f) continue;
+                if (std::fabs(length(f) - 1.f) > 0.02f) continue;
+                if (std::fabs(dot(r, u)) > 0.02f) continue;
+                if (std::fabs(dot(r, f)) > 0.02f) continue;
+
+                const Vec3 origin = cameraOriginFromRows(rows);
+                if (!finite(origin) || length(origin) < 1.f || length(origin) > 100000.f) continue;
+
+                objectField = field;
+                matrixOffset = matrix;
+                cameraPtrOut = candidate;
+                originOut = origin;
+                return true;
+            }
+        }
+        return false;
     }
 
     Process& process_;

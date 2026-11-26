@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -228,12 +229,33 @@ inline std::vector<size_t> findPattern(const std::vector<uint8_t>& image, const 
     std::vector<size_t> hits;
     if (bytes.empty() || bytes.size() > image.size()) return hits;
 
-    for (size_t off = 0; off + bytes.size() <= image.size(); ++off) {
+    const size_t last = image.size() - bytes.size();
+    if (!mask[0]) {
+        for (size_t off = 0; off <= last; ++off) {
+            bool ok = true;
+            for (size_t k = 0; k < bytes.size(); ++k) {
+                if (mask[k] && image[off + k] != bytes[k]) { ok = false; break; }
+            }
+            if (ok) hits.push_back(off);
+        }
+        return hits;
+    }
+
+    // First byte is concrete, so memchr carries the scan: a 120 MB module with a
+    // 40 byte window is otherwise tens of billions of comparisons.
+    const uint8_t* cursor = image.data();
+    size_t remaining = image.size();
+    while (remaining >= bytes.size()) {
+        const void* found = std::memchr(cursor, bytes[0], remaining - bytes.size() + 1);
+        if (!found) break;
+        const size_t off = static_cast<size_t>(static_cast<const uint8_t*>(found) - image.data());
         bool ok = true;
-        for (size_t k = 0; k < bytes.size(); ++k) {
+        for (size_t k = 1; k < bytes.size(); ++k) {
             if (mask[k] && image[off + k] != bytes[k]) { ok = false; break; }
         }
         if (ok) hits.push_back(off);
+        cursor = static_cast<const uint8_t*>(found) + 1;
+        remaining = image.size() - (off + 1);
     }
     return hits;
 }
