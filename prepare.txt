@@ -1,0 +1,1 @@
+[bootstrap] scanning 8 sections of 0x7616000 bytes

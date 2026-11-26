@@ -93,7 +93,9 @@ settings header renamed `default` to `default_color`, and one `GetColorU32` call
 in `imgui_widgets.cpp` got an explicit `ImVec4` cast.
 
 The Aimbot tab opens with three presets - `Legit`, `Semi-rage`, `Rage` - that
-rewrite the aim, trigger and ESP sliders in one click.
+rewrite the aim, trigger and ESP sliders in one click and save themselves right
+after. The button of the profile whose values are live is highlighted and named
+next to the row; move anything and the row says `custom` instead.
 
 ```bat
 tests.bat

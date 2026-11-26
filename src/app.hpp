@@ -103,8 +103,10 @@ bool keyDown(int vk);
 
 void loadSettings(const nlohmann::json& j);
 bool saveSettings(const std::string& path);
-// 0 legit, 1 semi-rage, 2 rage: rewrites the aim/trigger/ESP sliders in one go.
+// 0 legit, 1 semi-rage, 2 rage: rewrites the aim/trigger/ESP sliders in one go
+// and saves them straight away. -1 means the sliders match no preset.
 void applyPreset(int preset);
+int detectPreset();
 bool loadPatches(const nlohmann::json& j);
 bool resolvePatch(wraith::Process& process, const std::vector<uint8_t>& image, Patch& patch);
 bool applyPatch(wraith::Process& process, Patch& patch, bool enable);
