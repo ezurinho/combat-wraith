@@ -13,6 +13,7 @@ if not exist build mkdir build
 cl /nologo /std:c++20 /EHsc /W4 /permissive- /utf-8 /O2 /MD ^
   /I src /I third_party/imgui /I third_party/imgui/backends /I third_party/json ^
   src\main.cpp src\config.cpp src\gameplay.cpp src\render.cpp src\modes.cpp src\trace.cpp ^
+  src\fonts_poppins.cpp ^
   third_party\imgui\imgui.cpp ^
   third_party\imgui\imgui_draw.cpp ^
   third_party\imgui\imgui_tables.cpp ^
