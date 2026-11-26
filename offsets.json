@@ -37,7 +37,12 @@
     "mob_chest": 88,
 
     "player_health": 184,
-    "health_value": 208
+    "health_value": 208,
+
+    "position_field": 272,
+    "player_movement": 176,
+    "movement_pitch": 96,
+    "movement_head": 112
   },
 
   "camera": {

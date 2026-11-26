@@ -23,3 +23,17 @@
 [wait] 180s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
 [wait] 190s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
 [wait] 200s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 210s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 220s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 230s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 240s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 250s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 260s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 270s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 280s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 290s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 300s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 310s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 320s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 330s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 340s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
