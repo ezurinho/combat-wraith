@@ -191,6 +191,14 @@ private:
     std::wstring moduleName_;
 };
 
+inline int hexNibble(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
 // "42 89 7C C2 20" / "48 8B ?? ??" -> byte mask scan, every match returned.
 inline std::vector<size_t> findPattern(const std::vector<uint8_t>& image, const std::string& pattern)
 {
@@ -208,16 +216,8 @@ inline std::vector<size_t> findPattern(const std::vector<uint8_t>& image, const 
             while (i < pattern.size() && pattern[i] != ' ') ++i;
             continue;
         }
-        const char hi = pattern[i];
-        const char lo = (i + 1 < pattern.size()) ? pattern[i + 1] : '\0';
-        auto hex = [](char c) -> int {
-            if (c >= '0' && c <= '9') return c - '0';
-            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-            return -1;
-        };
-        const int h = hex(hi);
-        const int l = hex(lo);
+        const int h = hexNibble(pattern[i]);
+        const int l = (i + 1 < pattern.size()) ? hexNibble(pattern[i + 1]) : -1;
         if (h < 0 || l < 0) break;
         bytes.push_back(static_cast<uint8_t>((h << 4) | l));
         mask.push_back(0xFF);
@@ -246,14 +246,8 @@ inline std::vector<uint8_t> parseBytes(const std::string& text)
     while (i < text.size()) {
         while (i < text.size() && text[i] == ' ') ++i;
         if (i + 1 >= text.size()) break;
-        auto hex = [](char c) -> int {
-            if (c >= '0' && c <= '9') return c - '0';
-            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-            return -1;
-        };
-        const int h = hex(text[i]);
-        const int l = hex(text[i + 1]);
+        const int h = hexNibble(text[i]);
+        const int l = hexNibble(text[i + 1]);
         if (h < 0 || l < 0) break;
         out.push_back(static_cast<uint8_t>((h << 4) | l));
         i += 2;
