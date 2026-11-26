@@ -23,7 +23,8 @@ void printState(const State& st)
         const auto& p = st.players[i];
         std::printf("[state] #%zu root 0x%llX hp %.0f team %d dist %.1f head %.2f %.2f %.2f pos %s\n",
             i, static_cast<unsigned long long>(p.root), p.health, p.team, p.distance,
-            p.head.x, p.head.y, p.head.z, p.source == 1 ? "field" : "transform");
+            p.head.x, p.head.y, p.head.z,
+            p.source == 1 ? "field" : p.source == 2 ? "hierarchy" : "transform");
     }
 }
 
