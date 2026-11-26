@@ -38,7 +38,7 @@ add_executable(combat-wraith
 target_include_directories(combat-wraith PRIVATE src third_party/json)
 target_link_libraries(combat-wraith PRIVATE imgui_lib d3d11 dxgi dwmapi user32 gdi32 shell32)
 
-add_executable(combat-wraith-tests tests.cpp)
+add_executable(combat-wraith-tests tests.cpp fixture.cpp)
 target_include_directories(combat-wraith-tests PRIVATE src third_party/json)
 target_link_libraries(combat-wraith-tests PRIVATE user32)
 

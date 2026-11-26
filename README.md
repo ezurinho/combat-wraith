@@ -53,9 +53,19 @@ Output: `build\combat-wraith.exe`, with `offsets.json` copied next to it.
 tests.bat
 ```
 
-Compiles `tests.cpp` and runs the assertions over the pure helpers (projection,
-camera origin, pattern scan, byte parsing, offset plausibility) without the game
-or the overlay. Exit code 0 means every check passed.
+Compiles `tests.cpp` plus `fixture.cpp` and runs the assertions over the pure
+helpers (projection, camera origin, pattern scan, byte parsing, offset
+plausibility) and the integration tests, without the game or the overlay. Exit
+code 0 means every check passed.
+
+The integration tests spawn a second copy of the test binary (`--fixture`), which
+builds an arena shaped like an IL2CPP process: a module-resident static block
+slot, `List<Player>` with an array object, mob views, transforms carrying a
+quaternion/position/scale/father, a `PlayerHealth` object and a camera controller
+with a world-to-camera matrix. The parent then attaches with the real
+`ReadProcessMemory` path, so `bootstrap`, `readPlayers`, `findHealth`, `findTeam`
+and `findCamera` are exercised end to end. The second fixture puts the camera
+1.3 km from the player to prove `findCamera` rejects an absurd origin.
 
 ## Modes
 
