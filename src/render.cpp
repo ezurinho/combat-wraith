@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "theme.hpp"
+#include "widgets.hpp"
 
 #include <imgui.h>
 #include <windows.h>
@@ -309,8 +310,18 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
     ImGui::SetNextWindowSize(ImVec2(500, 520), ImGuiCond_FirstUseEver);
     ImGui::Begin("combat wraith", nullptr, ImGuiWindowFlags_NoCollapse);
 
-    if (ImGui::BeginTabBar("tabs")) {
-        if (ImGui::BeginTabItem("Visuals")) {
+    static int page = 0;
+    const char* pages[] = { "Visuals", "Aimbot", "Radar", "Patches", "Config", "Info" };
+    for (int i = 0; i < 6; ++i) {
+        if (i) ImGui::SameLine(0.f, 4.f);
+        widgets::tab("menu", pages[i], &page, i);
+    }
+    widgets::tabUnderline("menu", page);
+    ImGui::Dummy(ImVec2(0.f, 6.f));
+
+    ImGui::BeginChild("page", ImVec2(0.f, 352.f));
+    {
+        if (page == 0) {
             bool esp = gSet.esp.load();
             if (ImGui::Checkbox("ESP", &esp)) gSet.esp = esp;
             bool box = gSet.box.load();
@@ -328,10 +339,9 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
             if (ImGui::SliderFloat("Max distance", &maxDistance, 0.f, 1000.f, "%.0f m"))
                 gSet.maxDistance = maxDistance;
             ImGui::TextDisabled("0 means no limit");
-            ImGui::EndTabItem();
         }
 
-        if (ImGui::BeginTabItem("Aimbot")) {
+        if (page == 1) {
             bool aim = gSet.aimbot.load();
             if (ImGui::Checkbox("Aimbot", &aim)) { gSet.aimbot = aim; if (!aim) gAimTarget = 0; }
             bool trig = gSet.triggerbot.load();
@@ -358,10 +368,9 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
             ImGui::Text("Aim key: %s", keyName(gSet.aimKey.load()));
             ImGui::Text("Trigger key: %s", keyName(gSet.triggerKey.load()));
             ImGui::TextDisabled("Bind them in the Config tab");
-            ImGui::EndTabItem();
         }
 
-        if (ImGui::BeginTabItem("Radar")) {
+        if (page == 2) {
             bool radar = gSet.radar.load();
             if (ImGui::Checkbox("Radar", &radar)) gSet.radar = radar;
             bool cone = gSet.radarCone.load();
@@ -371,10 +380,9 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
             float range = gSet.radarRange.load();
             if (ImGui::SliderFloat("Range m", &range, 20.f, 400.f, "%.0f")) gSet.radarRange = range;
             ImGui::TextDisabled("Rotates with your own yaw, needs no camera");
-            ImGui::EndTabItem();
         }
 
-        if (ImGui::BeginTabItem("Patches")) {
+        if (page == 3) {
             if (ImGui::Button("Rescan signatures", ImVec2(150.f, 0.f))) {
                 const std::vector<uint8_t> image = process.readImage();
                 size_t resolved = 0;
@@ -412,10 +420,9 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
                     ImGui::TextDisabled("%s", patch.status.c_str());
             }
             if (gPatches.empty()) ImGui::TextDisabled("no patches in offsets.json");
-            ImGui::EndTabItem();
         }
 
-        if (ImGui::BeginTabItem("Config")) {
+        if (page == 4) {
             rebindRow("Menu key", 0, gSet.menuKey);
             rebindRow("Aim key", 1, gSet.aimKey);
             rebindRow("Trigger key", 2, gSet.triggerKey);
@@ -425,10 +432,9 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
             }
             ImGui::SameLine();
             ImGui::TextDisabled("%s", configPath.c_str());
-            ImGui::EndTabItem();
         }
 
-        if (ImGui::BeginTabItem("Info")) {
+        if (page == 5) {
             ImGui::Text("pid %lu", static_cast<unsigned long>(process.pid()));
             ImGui::Text("%s base 0x%llX", app::toNarrow(process.moduleName()).c_str(),
                 static_cast<unsigned long long>(process.base()));
@@ -448,10 +454,9 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
 
             ImGui::Separator();
             if (ImGui::Button("Quit", ImVec2(120.f, 0.f))) quit = true;
-            ImGui::EndTabItem();
         }
-        ImGui::EndTabBar();
     }
+    ImGui::EndChild();
 
     if (!status.empty()) {
         ImGui::Separator();
