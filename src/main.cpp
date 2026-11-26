@@ -106,13 +106,18 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         }
         menuWasDown = menuDown;
 
+        // The game hides its cursor, so the menu draws its own and input stops
+        // reaching the aim and trigger paths while it is open.
+        ImGui::GetIO().MouseDrawCursor = menuOpen;
+        app::gMenuOpen = menuOpen;
+
         const ImVec2 display = ImGui::GetIO().DisplaySize;
         app::gScreenWidth = static_cast<int>(display.x);
         app::gScreenHeight = static_cast<int>(display.y);
 
         app::drawEsp();
         app::drawRadar();
-        app::drawMenu(process, game, menuOpen, quit);
+        app::drawMenu(process, game, configPath, menuOpen, quit);
 
         overlay.endFrame();
     }

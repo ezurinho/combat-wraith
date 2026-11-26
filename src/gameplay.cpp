@@ -21,6 +21,7 @@ namespace {
 
 struct Target {
     bool found = false;
+    uintptr_t root = 0;
     wraith::Vec3 head{};
     float screenDistance = 1e9f;
 };
@@ -46,6 +47,7 @@ Target pickTarget(const std::vector<wraith::Player>& players, const wraith::Came
         if (dist > maxScreenDistance || dist >= best.screenDistance) continue;
 
         best.found = true;
+        best.root = p.root;
         best.head = p.head;
         best.screenDistance = dist;
     }
@@ -89,6 +91,8 @@ float wrapDegrees(float value)
 void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const std::vector<wraith::Player>& players)
 {
+    gAimTarget = 0;
+    if (gMenuOpen.load()) return;
     if (!gSet.aimbot.load() || !keyDown(gSet.aimKey.load())) return;
 
     cam.width = gScreenWidth.load();
@@ -98,6 +102,7 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const Target target = pickTarget(players, cam, me, gSet.aimFov.load(),
         gSet.maxDistance.load(), 0);
     if (!target.found) return;
+    gAimTarget = target.root;
 
     const wraith::Vec3 dir = wraith::normalize(target.head - cam.origin);
     const float desiredYaw = std::atan2(dir.x, dir.z) * 180.f / 3.14159265f;
@@ -128,15 +133,22 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
 
 void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Player>& players)
 {
+    if (gMenuOpen.load()) return;
     if (!gSet.triggerbot.load() || !keyDown(gSet.triggerKey.load())) return;
 
     cam.width = gScreenWidth.load();
     cam.height = gScreenHeight.load();
     if (!cam.valid) return;
 
+    static auto lastShot = std::chrono::steady_clock::now()
+        - std::chrono::seconds(10);
+    const int delay = gSet.triggerDelay.load() < 0 ? 0 : gSet.triggerDelay.load();
+    if (std::chrono::steady_clock::now() - lastShot < std::chrono::milliseconds(delay)) return;
+
     if (pickTarget(players, cam, me, gSet.triggerRadius.load(),
             gSet.maxDistance.load(), 0).found) {
         click();
+        lastShot = std::chrono::steady_clock::now();
     }
 }
 
@@ -147,6 +159,10 @@ void cheatLoop(wraith::Game& game)
         next += std::chrono::milliseconds(8);
 
         State st = readState(game);
+        {
+            wraith::Camera probe{};
+            gCameraMatrix = game.cameraBasis(probe);
+        }
         if (st.listOk) {
             {
                 std::lock_guard<std::mutex> lock(gSnapshot.mtx);

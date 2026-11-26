@@ -1,6 +1,7 @@
 #include "app.hpp"
 
 #include <imgui.h>
+#include <windows.h>
 
 #include <cmath>
 #include <cstdio>
@@ -8,6 +9,19 @@
 namespace app {
 
 namespace {
+
+constexpr int kVkCount = 256;
+
+struct KeyCapture {
+    int slot = -1; // 0 menu, 1 aim, 2 trigger
+    bool previous[kVkCount]{};
+};
+
+KeyCapture& capture()
+{
+    static KeyCapture state;
+    return state;
+}
 
 State copyState()
 {
@@ -28,6 +42,86 @@ ImU32 teamColor(int team)
     return IM_COL32(235, 235, 235, 235);
 }
 
+// Green at full health, amber near half, red when nearly dead.
+ImU32 healthColor(float hp)
+{
+    const float t = hp <= 0.f ? 0.f : (hp >= 100.f ? 1.f : hp / 100.f);
+    const int r = static_cast<int>(235.f * (1.f - t));
+    const int g = static_cast<int>(200.f * t);
+    return IM_COL32(r, g, 45, 240);
+}
+
+const char* keyName(int vk)
+{
+    static char buffer[24];
+    switch (vk) {
+    case VK_LBUTTON: return "MOUSE1";
+    case VK_RBUTTON: return "MOUSE2";
+    case VK_MBUTTON: return "MOUSE3";
+    case VK_XBUTTON1: return "MOUSE4";
+    case VK_XBUTTON2: return "MOUSE5";
+    case VK_INSERT: return "INSERT";
+    case VK_DELETE: return "DELETE";
+    case VK_HOME: return "HOME";
+    case VK_END: return "END";
+    case VK_PRIOR: return "PGUP";
+    case VK_NEXT: return "PGDN";
+    case VK_SPACE: return "SPACE";
+    case VK_LSHIFT: return "LSHIFT";
+    case VK_RSHIFT: return "RSHIFT";
+    case VK_LCONTROL: return "LCTRL";
+    case VK_RCONTROL: return "RCTRL";
+    case VK_TAB: return "TAB";
+    case VK_CAPITAL: return "CAPS";
+    default:
+        break;
+    }
+    if (vk >= VK_F1 && vk <= VK_F12) {
+        std::snprintf(buffer, sizeof(buffer), "F%d", vk - VK_F1 + 1);
+        return buffer;
+    }
+    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) {
+        buffer[0] = static_cast<char>(vk);
+        buffer[1] = '\0';
+        return buffer;
+    }
+    std::snprintf(buffer, sizeof(buffer), "VK 0x%02X", vk);
+    return buffer;
+}
+
+void pollKeyCapture()
+{
+    KeyCapture& state = capture();
+    for (int vk = 1; vk < kVkCount; ++vk) {
+        const bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
+        if (state.slot >= 0 && down && !state.previous[vk]) {
+            if (vk != VK_ESCAPE) {
+                if (state.slot == 0) gSet.menuKey = vk;
+                else if (state.slot == 1) gSet.aimKey = vk;
+                else if (state.slot == 2) gSet.triggerKey = vk;
+            }
+            state.slot = -1;
+        }
+        state.previous[vk] = down;
+    }
+}
+
+void rebindRow(const char* label, int slot, std::atomic<int>& binding)
+{
+    KeyCapture& state = capture();
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine(170.f);
+    ImGui::TextColored(ImVec4(0.65f, 0.85f, 1.f, 1.f), "%s", keyName(binding.load()));
+    ImGui::SameLine(300.f);
+    char id[64]{};
+    std::snprintf(id, sizeof(id), "rebind##%d", slot);
+    if (state.slot == slot) {
+        if (ImGui::Button("press a key...", ImVec2(140.f, 0.f))) state.slot = -1;
+    } else if (ImGui::Button("set key", ImVec2(140.f, 0.f))) {
+        state.slot = slot;
+    }
+}
+
 } // namespace
 
 void drawEsp()
@@ -36,6 +130,7 @@ void drawEsp()
 
     const State st = copyState();
     const ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (display.x <= 1.f || display.y <= 1.f) return;
 
     wraith::Camera cam = st.camera;
     cam.width = static_cast<int>(display.x);
@@ -44,6 +139,13 @@ void drawEsp()
 
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const float cx = display.x * 0.5f;
+    const float cy = display.y * 0.5f;
+    const uintptr_t target = gAimTarget.load();
+
+    if (gSet.aimbot.load() && gSet.fovCircle.load()) {
+        draw->AddCircle(ImVec2(cx, cy), gSet.aimFov.load(), IM_COL32(255, 200, 60, 55), 64, 1.4f);
+        draw->AddCircleFilled(ImVec2(cx, cy), 2.f, IM_COL32(255, 200, 60, 180));
+    }
 
     for (const auto& p : st.players) {
         if (p.root == st.me) continue;
@@ -59,20 +161,27 @@ void drawEsp()
         float width = height * 0.42f;
         if (width < 6.f) width = 6.f;
 
-        const ImU32 color = teamColor(p.team);
+        const bool locked = target != 0 && p.root == target;
+        const ImU32 color = locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team);
 
         if (gSet.box.load()) {
             draw->AddRect(ImVec2(hx - width * 0.5f, hy), ImVec2(hx + width * 0.5f, hy + height),
-                color, 0.f, 0, 1.6f);
+                color, 0.f, 0, locked ? 2.4f : 1.6f);
+            // Corner ticks keep the box readable against bright scenery.
+            const float tick = width * 0.28f;
+            const ImU32 edge = IM_COL32(0, 0, 0, 120);
+            draw->AddLine(ImVec2(hx - width * 0.5f, hy), ImVec2(hx - width * 0.5f + tick, hy), edge, 1.f);
+            draw->AddLine(ImVec2(hx + width * 0.5f - tick, hy + height),
+                ImVec2(hx + width * 0.5f, hy + height), edge, 1.f);
         }
 
-        if (gSet.healthBar.load()) {
-            const float hp = p.health < 0.f ? 0.f : (p.health > 100.f ? 100.f : p.health);
-            const float barX = hx - width * 0.5f - 6.f;
+        if (gSet.healthBar.load() && p.health >= 0.f) {
+            const float hp = p.health > 100.f ? 100.f : p.health;
+            const float barX = hx - width * 0.5f - 7.f;
             draw->AddRectFilled(ImVec2(barX, hy), ImVec2(barX + 3.f, hy + height),
                 IM_COL32(0, 0, 0, 170));
             draw->AddRectFilled(ImVec2(barX, hy + height * (1.f - hp / 100.f)),
-                ImVec2(barX + 3.f, hy + height), IM_COL32(80, 220, 120, 235));
+                ImVec2(barX + 3.f, hy + height), healthColor(hp));
         }
 
         if (gSet.snaplines.load()) {
@@ -82,7 +191,11 @@ void drawEsp()
         if (gSet.distance.load()) {
             char text[64]{};
             std::snprintf(text, sizeof(text), "%.0f m", p.distance);
-            draw->AddText(ImVec2(hx - width * 0.5f, hy + height + 2.f), color, text);
+            draw->AddText(ImVec2(hx - width * 0.5f, hy + height + 3.f), color, text);
+        }
+
+        if (locked && p.hasHead) {
+            draw->AddCircle(ImVec2(hx, hy), 4.f, IM_COL32(255, 205, 70, 220), 12, 1.6f);
         }
     }
 }
@@ -118,6 +231,22 @@ void drawRadar()
     draw->AddCircle(center, radius, IM_COL32(235, 235, 235, 70), 64, 1.5f);
     draw->AddCircle(center, radius * 0.5f, IM_COL32(235, 235, 235, 35), 64, 1.f);
 
+    if (gSet.radarCone.load() && st.camera.valid && st.camera.fovY > 1.f) {
+        const float aspect = display.y > 1.f ? display.x / display.y : 1.6f;
+        const float halfY = st.camera.fovY * 0.5f * 3.14159265f / 180.f;
+        float halfAngle = std::atan(std::tan(halfY) * aspect);
+        if (halfAngle > 1.5f) halfAngle = 1.5f;
+        if (halfAngle < 0.1f) halfAngle = 0.1f;
+
+        const ImVec2 left(center.x - std::sin(halfAngle) * radius,
+            center.y - std::cos(halfAngle) * radius);
+        const ImVec2 rightEdge(center.x + std::sin(halfAngle) * radius,
+            center.y - std::cos(halfAngle) * radius);
+        draw->AddTriangleFilled(center, left, rightEdge, IM_COL32(120, 190, 255, 26));
+        draw->AddLine(center, left, IM_COL32(120, 190, 255, 90), 1.f);
+        draw->AddLine(center, rightEdge, IM_COL32(120, 190, 255, 90), 1.f);
+    }
+
     for (const auto& p : st.players) {
         if (p.root == st.me) continue;
         const wraith::Vec3 delta = p.body - origin;
@@ -125,8 +254,9 @@ void drawRadar()
         const float lz = wraith::dot(delta, forward);
         if (std::fabs(lx) > range || std::fabs(lz) > range) continue;
 
-        draw->AddCircleFilled(ImVec2(center.x + lx * scale, center.y - lz * scale), 3.5f,
-            teamColor(p.team));
+        const bool locked = gAimTarget.load() != 0 && p.root == gAimTarget.load();
+        draw->AddCircleFilled(ImVec2(center.x + lx * scale, center.y - lz * scale),
+            locked ? 5.f : 3.5f, locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team));
     }
 
     // Own facing marker, always straight up because the radar is rotated by yaw.
@@ -135,11 +265,14 @@ void drawRadar()
         ImVec2(center.x + 5.f, center.y + 5.f), IM_COL32(255, 255, 255, 220));
 }
 
-void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool& quit)
+void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& configPath,
+    bool& menuOpen, bool& quit)
 {
     if (!menuOpen) return;
+    pollKeyCapture();
 
-    ImGui::SetNextWindowSize(ImVec2(460, 440), ImGuiCond_FirstUseEver);
+    static std::string status;
+    ImGui::SetNextWindowSize(ImVec2(500, 520), ImGuiCond_FirstUseEver);
     ImGui::Begin("combat wraith", nullptr, ImGuiWindowFlags_NoCollapse);
 
     if (ImGui::BeginTabBar("tabs")) {
@@ -158,16 +291,19 @@ void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool
             if (ImGui::Checkbox("Team filter", &team)) gSet.teamCheck = team;
 
             float maxDistance = gSet.maxDistance.load();
-            if (ImGui::SliderFloat("Max distance", &maxDistance, 0.f, 1000.f, "%.0f"))
+            if (ImGui::SliderFloat("Max distance", &maxDistance, 0.f, 1000.f, "%.0f m"))
                 gSet.maxDistance = maxDistance;
+            ImGui::TextDisabled("0 means no limit");
             ImGui::EndTabItem();
         }
 
         if (ImGui::BeginTabItem("Aimbot")) {
             bool aim = gSet.aimbot.load();
-            if (ImGui::Checkbox("Aimbot", &aim)) gSet.aimbot = aim;
+            if (ImGui::Checkbox("Aimbot", &aim)) { gSet.aimbot = aim; if (!aim) gAimTarget = 0; }
             bool trig = gSet.triggerbot.load();
             if (ImGui::Checkbox("Triggerbot", &trig)) gSet.triggerbot = trig;
+            bool circle = gSet.fovCircle.load();
+            if (ImGui::Checkbox("FOV circle", &circle)) gSet.fovCircle = circle;
 
             int method = gSet.aimMethod.load();
             if (ImGui::Combo("Method", &method, "Mouse\0Angle write\0")) gSet.aimMethod = method;
@@ -180,27 +316,59 @@ void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool
             if (ImGui::SliderFloat("Trigger radius", &radius, 1.f, 40.f, "%.1f"))
                 gSet.triggerRadius = radius;
 
-            ImGui::TextDisabled("Hold the bound keys to aim / trigger");
+            int delay = gSet.triggerDelay.load();
+            if (ImGui::SliderInt("Trigger delay", &delay, 0, 1000, "%d ms"))
+                gSet.triggerDelay = delay;
+
+            ImGui::Separator();
+            ImGui::Text("Aim key: %s", keyName(gSet.aimKey.load()));
+            ImGui::Text("Trigger key: %s", keyName(gSet.triggerKey.load()));
+            ImGui::TextDisabled("Bind them in the Config tab");
             ImGui::EndTabItem();
         }
 
         if (ImGui::BeginTabItem("Radar")) {
             bool radar = gSet.radar.load();
             if (ImGui::Checkbox("Radar", &radar)) gSet.radar = radar;
+            bool cone = gSet.radarCone.load();
+            if (ImGui::Checkbox("View cone", &cone)) gSet.radarCone = cone;
             float size = gSet.radarSize.load();
             if (ImGui::SliderFloat("Size", &size, 80.f, 360.f, "%.0f")) gSet.radarSize = size;
             float range = gSet.radarRange.load();
             if (ImGui::SliderFloat("Range m", &range, 20.f, 400.f, "%.0f")) gSet.radarRange = range;
-            ImGui::TextDisabled("Rotates with your own yaw, no camera needed");
+            ImGui::TextDisabled("Rotates with your own yaw, needs no camera");
             ImGui::EndTabItem();
         }
 
         if (ImGui::BeginTabItem("Patches")) {
+            if (ImGui::Button("Rescan signatures", ImVec2(150.f, 0.f))) {
+                const std::vector<uint8_t> image = process.readImage();
+                size_t resolved = 0;
+                for (auto& patch : gPatches) {
+                    app::resolvePatch(process, image, patch);
+                    if (patch.rva) ++resolved;
+                }
+                status = "rescan: " + std::to_string(resolved) + " of "
+                    + std::to_string(gPatches.size()) + " resolved";
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Restore all", ImVec2(120.f, 0.f))) {
+                for (auto& patch : gPatches) {
+                    if (!patch.enabled) continue;
+                    if (app::applyPatch(process, patch, false)) patch.enabled = false;
+                }
+                status = "all patches restored";
+            }
+
+            ImGui::Separator();
             for (auto& patch : gPatches) {
                 bool enabled = patch.enabled;
+                const bool canToggle = patch.rva != 0;
+                if (!canToggle) ImGui::BeginDisabled();
                 if (ImGui::Checkbox(patch.name.c_str(), &enabled)) {
-                    if (applyPatch(process, patch, enabled)) patch.enabled = enabled;
+                    if (app::applyPatch(process, patch, enabled)) patch.enabled = enabled;
                 }
+                if (!canToggle) ImGui::EndDisabled();
                 ImGui::SameLine();
                 if (patch.state == 2)
                     ImGui::TextColored(ImVec4(0.95f, 0.4f, 0.4f, 1.f), "refused");
@@ -213,9 +381,22 @@ void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool
             ImGui::EndTabItem();
         }
 
+        if (ImGui::BeginTabItem("Config")) {
+            rebindRow("Menu key", 0, gSet.menuKey);
+            rebindRow("Aim key", 1, gSet.aimKey);
+            rebindRow("Trigger key", 2, gSet.triggerKey);
+            ImGui::Separator();
+            if (ImGui::Button("Save settings", ImVec2(150.f, 0.f))) {
+                status = app::saveSettings(configPath) ? "settings saved" : "save failed";
+            }
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", configPath.c_str());
+            ImGui::EndTabItem();
+        }
+
         if (ImGui::BeginTabItem("Info")) {
             ImGui::Text("pid %lu", static_cast<unsigned long>(process.pid()));
-            ImGui::Text("%ls base 0x%llX", process.moduleName().c_str(),
+            ImGui::Text("%s base 0x%llX", app::toNarrow(process.moduleName()).c_str(),
                 static_cast<unsigned long long>(process.base()));
             ImGui::Text("static block 0x%llX", static_cast<unsigned long long>(game.staticBlock()));
             ImGui::Text("local player 0x%llX", static_cast<unsigned long long>(game.localPlayer()));
@@ -223,11 +404,24 @@ void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool
                 std::lock_guard<std::mutex> lock(gSnapshot.mtx);
                 ImGui::Text("players %zu", gSnapshot.state.players.size());
             }
+            ImGui::Text("camera %s", gCameraMatrix.load() ? "matrix" : "transform fallback");
+            ImGui::Text("aim target 0x%llX", static_cast<unsigned long long>(gAimTarget.load()));
+            ImGui::Text("fps %.0f", ImGui::GetIO().Framerate);
+
+            size_t applied = 0;
+            for (const auto& patch : gPatches) if (patch.state == 1) ++applied;
+            ImGui::Text("patches applied %zu", applied);
+
             ImGui::Separator();
-            if (ImGui::Button("Quit")) quit = true;
+            if (ImGui::Button("Quit", ImVec2(120.f, 0.f))) quit = true;
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();
+    }
+
+    if (!status.empty()) {
+        ImGui::Separator();
+        ImGui::TextDisabled("%s", status.c_str());
     }
     ImGui::End();
 }
