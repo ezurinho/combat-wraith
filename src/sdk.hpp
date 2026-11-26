@@ -393,7 +393,9 @@ public:
             Player p{};
             p.root = root;
             p.health = readHealth(root);
-            p.team = static_cast<int>(process_.readOr<int32_t>(root + offsets_.teamId, 0));
+            p.team = offsets_.teamId
+                ? static_cast<int>(process_.readOr<int32_t>(root + offsets_.teamId, 0))
+                : 0;
 
             Vec3 head{};
             if (headPosition(root, head)) { p.head = head; p.hasHead = true; }
@@ -595,8 +597,11 @@ public:
         return detectTransformLayout(value, nullptr);
     }
 
+    // 0 disables the chain: on 0.30.2 PlayerRoot+0x58 is the head hitbox itself,
+    // so reading it as a container pointer only produces garbage.
     uintptr_t mobTransform(uintptr_t root, uint32_t mobField) const
     {
+        if (!offsets_.mobView || !mobField) return 0;
         const uintptr_t mob = process_.readOr<uintptr_t>(root + offsets_.mobView, 0);
         if (!Process::plausible(mob)) return 0;
         return process_.readOr<uintptr_t>(mob + mobField, 0);
