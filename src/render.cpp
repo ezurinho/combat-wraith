@@ -349,12 +349,30 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
         }
 
         if (page == 1) {
+            static const char* kPresets[] = { "Legit", "Semi-rage", "Rage" };
+            const int activePreset = detectPreset();
+
             ImGui::TextDisabled("Presets");
-            if (ImGui::Button("Legit", ImVec2(80.f, 0.f))) { applyPreset(0); status = "preset: legit"; }
+            auto presetButton = [&](const char* label, int value, float width) {
+                const bool active = activePreset == value;
+                if (active) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.68f, 0.56f, 0.91f, 0.45f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.68f, 0.56f, 0.91f, 0.65f));
+                }
+                const bool clicked = ImGui::Button(label, ImVec2(width, 0.f));
+                if (active) ImGui::PopStyleColor(2);
+                return clicked;
+            };
+            if (presetButton(kPresets[0], 0, 80.f)) { applyPreset(0); status = "preset: legit (saved)"; }
             ImGui::SameLine();
-            if (ImGui::Button("Semi-rage", ImVec2(90.f, 0.f))) { applyPreset(1); status = "preset: semi-rage"; }
+            if (presetButton(kPresets[1], 1, 90.f)) { applyPreset(1); status = "preset: semi-rage (saved)"; }
             ImGui::SameLine();
-            if (ImGui::Button("Rage", ImVec2(80.f, 0.f))) { applyPreset(2); status = "preset: rage"; }
+            if (presetButton(kPresets[2], 2, 80.f)) { applyPreset(2); status = "preset: rage (saved)"; }
+            ImGui::SameLine();
+            if (activePreset >= 0)
+                ImGui::TextColored(ImVec4(0.68f, 0.56f, 0.91f, 1.f), "active: %s", kPresets[activePreset]);
+            else
+                ImGui::TextDisabled("custom");
             ImGui::Separator();
 
             bool aim = gSet.aimbot.load();

@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 
@@ -221,6 +222,45 @@ void applyPreset(int preset)
         gSet.radarCone = true;
         break;
     }
+
+    // A preset is just a batch of ordinary settings, so saving here is enough for
+    // the next launch to come back on the same profile.
+    saveSettings(exeDir() + "offsets.json");
+}
+
+int detectPreset()
+{
+    // Not "near": windef.h leaves that as an empty macro.
+    const auto closeTo = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
+
+    if (!gSet.esp.load() || !gSet.box.load() || !gSet.aimbot.load()) return -1;
+
+    const float fov = gSet.aimFov.load();
+    const float smooth = gSet.aimSmooth.load();
+    const float radius = gSet.triggerRadius.load();
+    const int delay = gSet.triggerDelay.load();
+    const bool trigger = gSet.triggerbot.load();
+    const bool health = gSet.healthBar.load();
+    const bool snaplines = gSet.snaplines.load();
+    const float distance = gSet.maxDistance.load();
+    const float radarRange = gSet.radarRange.load();
+
+    if (!trigger && closeTo(fov, 90.f) && closeTo(smooth, 14.f) && delay == 200 && closeTo(radius, 2.5f)
+        && !health && !snaplines && gSet.distance.load() && closeTo(distance, 250.f)
+        && closeTo(radarRange, 60.f) && gSet.teamCheck.load())
+        return 0;
+
+    if (trigger && closeTo(fov, 200.f) && closeTo(smooth, 6.f) && delay == 80 && closeTo(radius, 4.f)
+        && health && !snaplines && gSet.distance.load() && closeTo(distance, 400.f)
+        && closeTo(radarRange, 120.f) && gSet.teamCheck.load() && gSet.fovCircle.load())
+        return 1;
+
+    if (trigger && closeTo(fov, 420.f) && closeTo(smooth, 1.5f) && delay == 0 && closeTo(radius, 8.f)
+        && health && snaplines && gSet.distance.load() && closeTo(distance, 1000.f)
+        && closeTo(radarRange, 200.f) && !gSet.teamCheck.load() && gSet.fovCircle.load())
+        return 2;
+
+    return -1;
 }
 
 // ---- patches ---------------------------------------------------------------
