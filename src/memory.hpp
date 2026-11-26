@@ -52,6 +52,23 @@ public:
 
     void detach() { close(); }
 
+    // Escalates to a writable handle on demand. Returns false if the open fails.
+    bool enableWrite()
+    {
+        if (writable_) return true;
+        if (!pid_) return false;
+        const HANDLE h = OpenProcess(
+            PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION,
+            FALSE, pid_);
+        if (!h) return false;
+        if (handle_ && handle_ != INVALID_HANDLE_VALUE) CloseHandle(handle_);
+        handle_ = h;
+        writable_ = true;
+        return true;
+    }
+
+    bool writable() const { return writable_; }
+
     bool alive() const
     {
         return handle_ && handle_ != INVALID_HANDLE_VALUE && WaitForSingleObject(handle_, 0) == WAIT_TIMEOUT;
@@ -90,7 +107,7 @@ public:
 
     bool write(uintptr_t address, const void* buffer, size_t bytes) const
     {
-        if (!handle_ || address == 0 || bytes == 0 || bytes > 0x1000000) return false;
+        if (!handle_ || !writable_ || address == 0 || bytes == 0 || bytes > 0x1000000) return false;
         SIZE_T done = 0;
         return WriteProcessMemory(handle_, reinterpret_cast<void*>(address), buffer, bytes, &done)
             && done == bytes;
@@ -130,19 +147,22 @@ private:
     {
         if (handle_ && handle_ != INVALID_HANDLE_VALUE) CloseHandle(handle_);
         handle_ = nullptr;
+        writable_ = false;
         pid_ = 0;
         base_ = 0;
         size_ = 0;
     }
 
+    // Read-only by default: VM_WRITE is only requested when a patch is about to
+    // be applied, so an idle run never holds a writable handle.
     bool open(DWORD pid)
     {
         const HANDLE h = OpenProcess(
-            PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION,
-            FALSE, pid);
+            PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, pid);
         if (!h) return false;
         handle_ = h;
         pid_ = pid;
+        writable_ = false;
         return true;
     }
 
@@ -186,6 +206,7 @@ private:
     }
 
     HANDLE handle_ = nullptr;
+    bool writable_ = false;
     DWORD  pid_ = 0;
     uintptr_t base_ = 0;
     size_t size_ = 0;

@@ -27,15 +27,28 @@ add_library(imgui_lib STATIC
 )
 target_include_directories(imgui_lib PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 
-add_executable(combat-wraith src/main.cpp)
+add_executable(combat-wraith
+    src/main.cpp
+    src/config.cpp
+    src/gameplay.cpp
+    src/render.cpp
+    src/modes.cpp
+)
 target_include_directories(combat-wraith PRIVATE src third_party/json)
 target_link_libraries(combat-wraith PRIVATE imgui_lib d3d11 dxgi dwmapi user32 gdi32 shell32)
 
+add_executable(combat-wraith-tests tests.cpp)
+target_include_directories(combat-wraith-tests PRIVATE src third_party/json)
+target_link_libraries(combat-wraith-tests PRIVATE user32)
+
 if (MSVC)
     target_compile_options(combat-wraith PRIVATE /W4 /permissive- /utf-8 /EHsc)
+    target_compile_options(combat-wraith-tests PRIVATE /W4 /permissive- /utf-8 /EHsc)
     target_compile_definitions(combat-wraith PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_compile_definitions(combat-wraith-tests PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
 else()
     target_compile_options(combat-wraith PRIVATE -Wall -Wextra)
+    target_compile_options(combat-wraith-tests PRIVATE -Wall -Wextra)
 endif()
 
 add_custom_command(TARGET combat-wraith POST_BUILD

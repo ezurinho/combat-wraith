@@ -24,8 +24,12 @@ Overlay                 -> D3D11 flip-model swapchain + ImGui, WS_EX_LAYERED | W
 src/memory.hpp    process attach by module, RPM/WPM, chunked image read, memchr pattern scan
 src/sdk.hpp       IL2CPP reader, mob-view chain, PlayerHealth indirection, camera view matrix,
                   transform-layout detection, calibration solvers
-src/overlay.hpp   D3D11 layered click-through window + ImGui
-src/main.cpp      modes, ESP, radar, aimbot, triggerbot, patches, menu
+src/overlay.hpp   D3D11 layered click-through window + ImGui, excluded from captures
+src/main.cpp      entry point: flags, attach, bootstrap, mode dispatch, overlay loop
+src/config.cpp    settings, patch table, signature/RVA resolution, write gate
+src/gameplay.cpp  state reader, aimbot, triggerbot, worker thread
+src/render.cpp    ESP, radar, menu
+src/modes.cpp     diagnostic output for --verify/--dump/--dump-classes/--calibrate
 offsets.json      every version-dependent number, hot-editable
 third_party/      ImGui v1.91.5, nlohmann/json v3.11.3 (vendored, offline build)
 ```
@@ -43,6 +47,14 @@ cmake -B build -A x64 && cmake --build build --config Release
 ```
 
 Output: `build\combat-wraith.exe`, with `offsets.json` copied next to it.
+
+```bat
+tests.bat
+```
+
+Compiles `tests.cpp` and runs the assertions over the pure helpers (projection,
+camera origin, pattern scan, byte parsing, offset plausibility) without the game
+or the overlay. Exit code 0 means every check passed.
 
 ## Modes
 

@@ -1,0 +1,121 @@
+#pragma once
+
+#include "memory.hpp"
+#include "sdk.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <atomic>
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace app {
+
+extern std::atomic<bool> gStop;
+extern std::atomic<int> gScreenWidth;
+extern std::atomic<int> gScreenHeight;
+
+// ---- settings --------------------------------------------------------------
+
+struct Settings {
+    std::atomic<int> menuKey{ VK_INSERT };
+    std::atomic<int> aimKey{ VK_RBUTTON };
+    std::atomic<int> triggerKey{ VK_XBUTTON2 };
+    std::atomic<bool> esp{ true };
+    std::atomic<bool> box{ true };
+    std::atomic<bool> healthBar{ true };
+    std::atomic<bool> distance{ true };
+    std::atomic<bool> snaplines{ false };
+    std::atomic<bool> teamCheck{ true };
+    std::atomic<bool> aimbot{ false };
+    std::atomic<bool> triggerbot{ false };
+    std::atomic<int> aimMethod{ 0 };
+    std::atomic<float> aimFov{ 140.f };
+    std::atomic<float> aimSmooth{ 8.f };
+    std::atomic<float> maxDistance{ 400.f };
+    std::atomic<float> triggerRadius{ 3.f };
+    std::atomic<bool> radar{ true };
+    std::atomic<float> radarSize{ 160.f };
+    std::atomic<float> radarRange{ 120.f };
+};
+
+extern Settings gSet;
+
+// ---- game state ------------------------------------------------------------
+
+struct State {
+    std::vector<wraith::Player> players;
+    wraith::Camera camera{};
+    uintptr_t me = 0;
+    bool listOk = false;
+};
+
+struct Snapshot {
+    std::mutex mtx;
+    State state;
+    bool ready = false;
+};
+
+extern Snapshot gSnapshot;
+
+// ---- patches ---------------------------------------------------------------
+
+struct Patch {
+    std::string name;
+    std::string signature;
+    std::string note;
+    uintptr_t rva = 0;
+    std::vector<uint8_t> original;
+    std::vector<uint8_t> patched;
+    size_t matches = 0;
+    std::vector<size_t> hits;
+    std::string status = "unresolved";
+    bool enabled = false;
+    int state = 0; // 0 idle, 1 applied, 2 refused
+};
+
+extern std::vector<Patch> gPatches;
+
+// ---- util ------------------------------------------------------------------
+
+std::string toNarrow(const std::wstring& wide);
+std::string exeDir();
+std::wstring widen(const std::string& text);
+bool keyDown(int vk);
+
+// ---- config ----------------------------------------------------------------
+
+void loadSettings(const nlohmann::json& j);
+bool saveSettings(const std::string& path);
+bool loadPatches(const nlohmann::json& j);
+bool resolvePatch(wraith::Process& process, const std::vector<uint8_t>& image, Patch& patch);
+bool applyPatch(wraith::Process& process, Patch& patch, bool enable);
+
+// ---- gameplay --------------------------------------------------------------
+
+State readState(wraith::Game& game);
+void cheatLoop(wraith::Game& game);
+void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
+    const std::vector<wraith::Player>& players);
+void triggerStep(wraith::Camera cam, uintptr_t me,
+    const std::vector<wraith::Player>& players);
+
+// ---- render ----------------------------------------------------------------
+
+void drawEsp();
+void drawRadar();
+void drawMenu(wraith::Process& process, wraith::Game& game, bool& menuOpen, bool& quit);
+
+// ---- modes -----------------------------------------------------------------
+
+void printState(const State& state);
+void dumpClasses(wraith::Process& process, wraith::Game& game, const State& state);
+void printPatchTable();
+void printCalibration(const wraith::Calibration& cal, const wraith::Offsets& cfg);
+bool writeCalibration(const std::string& path, const wraith::Calibration& cal);
+void printWidened(const std::vector<uint8_t>& image, const Patch& patch);
+void printUsage();
+
+} // namespace app
