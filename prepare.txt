@@ -4,3 +4,22 @@
 [wait] looking for a match (up to 30 min)...
 [wait] 0s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
 [wait] 10s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 20s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 30s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 40s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 50s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 60s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 70s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 80s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 90s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 100s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 110s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 120s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 130s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 140s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 150s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 160s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 170s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 180s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 190s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0
+[wait] 200s - out of match, list 0x7FF854A44A00 size 0 roots 0 players 0

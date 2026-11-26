@@ -518,7 +518,7 @@ public:
         if (!cal.transform) {
             for (const uint32_t field : { offsets_.headHitbox, offsets_.bodyHitbox }) {
                 TransformLayout layout{};
-                const uintptr_t hitbox = process_.readOr<uintptr_t>(me + field, 0);
+                const uintptr_t hitbox = transformFor(me, field);
                 if (hitbox && detectTransformLayout(hitbox, &layout)) {
                     cal.transform = true;
                     cal.layout = layout;
@@ -585,20 +585,40 @@ public:
             std::memcpy(scale, buffer.data() + off + 0x1C, sizeof(scale));
             if (!isSaneScale(scale)) continue;
 
-            uint64_t father = 0;
-            std::memcpy(&father, buffer.data() + off + 0x30, sizeof(father));
-            if (father != 0) {
-                const uintptr_t parent = static_cast<uintptr_t>(father);
-                if (classify(parent) != SlotKind::GameObject) continue;
-                if (process_.readOr<uintptr_t>(parent, 0) != klass) continue;
+            // Unity's managed Transform keeps m_Father right after m_Children,
+            // while other builds put it after the scale block. Accept either by
+            // preferring a real same-class pointer, then a null parent (root).
+            uint32_t fatherOffset = 0;
+            uintptr_t fatherPtr = 0;
+            bool fatherFound = false;
+            for (int pass = 0; pass < 2 && !fatherFound; ++pass) {
+                for (const int32_t delta : { 0x30, -8, 0x28, 0x38 }) {
+                    const int32_t at = static_cast<int32_t>(off) + delta;
+                    if (at < 0 || static_cast<size_t>(at) + sizeof(uint64_t) > buffer.size()) continue;
+                    uint64_t raw = 0;
+                    std::memcpy(&raw, buffer.data() + static_cast<size_t>(at), sizeof(raw));
+                    if (raw == 0) {
+                        if (pass == 0) continue;
+                    } else {
+                        if (pass == 1) continue;
+                        const uintptr_t parent = static_cast<uintptr_t>(raw);
+                        if (classify(parent) != SlotKind::GameObject) continue;
+                        if (process_.readOr<uintptr_t>(parent, 0) != klass) continue;
+                    }
+                    fatherOffset = static_cast<uint32_t>(at);
+                    fatherPtr = static_cast<uintptr_t>(raw);
+                    fatherFound = true;
+                    break;
+                }
             }
+            if (!fatherFound) continue;
 
             if (out) {
                 out->rotation = off;
                 out->position = off + 0x10;
                 out->scale = off + 0x1C;
-                out->father = off + 0x30;
-                out->fatherPtr = static_cast<uintptr_t>(father);
+                out->father = fatherOffset;
+                out->fatherPtr = fatherPtr;
             }
             return true;
         }
@@ -620,18 +640,46 @@ public:
         return process_.readOr<uintptr_t>(mob + mobField, 0);
     }
 
+    // PlayerRoot+0x50/0x58 may be a Transform directly or a hitbox component
+    // that owns one. Probe both once and remember which shape the build uses.
+    uintptr_t transformFor(uintptr_t owner, uint32_t field) const
+    {
+        const uintptr_t direct = process_.readOr<uintptr_t>(owner + field, 0);
+        if (!Process::plausible(direct)) return 0;
+
+        if (componentTransform_ == -1) return direct;
+        if (componentTransform_ >= 0) {
+            const uintptr_t nested = process_.readOr<uintptr_t>(
+                direct + static_cast<uint32_t>(componentTransform_), 0);
+            return Process::plausible(nested) ? nested : direct;
+        }
+
+        if (detectTransformLayout(direct, nullptr)) {
+            componentTransform_ = -1;
+            return direct;
+        }
+        for (uint32_t off = 0x10; off < 0x80; off += 8) {
+            const uintptr_t nested = process_.readOr<uintptr_t>(direct + off, 0);
+            if (!Process::plausible(nested) || nested == direct) continue;
+            if (!detectTransformLayout(nested, nullptr)) continue;
+            componentTransform_ = static_cast<int32_t>(off);
+            return nested;
+        }
+        return direct;
+    }
+
     bool headPosition(uintptr_t root, Vec3& out) const
     {
         const uintptr_t direct = mobTransform(root, offsets_.mobHead);
         if (direct && worldPositionOf(direct, out)) return true;
-        return worldPosition(root, offsets_.headHitbox, out);
+        return worldPositionOf(transformFor(root, offsets_.headHitbox), out);
     }
 
     bool bodyPosition(uintptr_t root, Vec3& out) const
     {
         const uintptr_t direct = mobTransform(root, offsets_.mobChest);
         if (direct && worldPositionOf(direct, out)) return true;
-        return worldPosition(root, offsets_.bodyHitbox, out);
+        return worldPositionOf(transformFor(root, offsets_.bodyHitbox), out);
     }
 
     float readHealth(uintptr_t root) const
@@ -913,6 +961,9 @@ private:
     size_t lastRoots_ = 0;
     uintptr_t lastList_ = 0;
     int32_t lastListSize_ = -1;
+    // -2 unknown, -1 hitbox field already points at a Transform, >=0 field
+    // inside the hitbox component where the Transform pointer lives.
+    mutable int32_t componentTransform_ = -2;
 };
 
 } // namespace wraith
