@@ -29,6 +29,9 @@ add_library(imgui_lib STATIC
 )
 target_include_directories(imgui_lib PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/.github/version" WRAITH_VERSION)
+string(STRIP "${WRAITH_VERSION}" WRAITH_VERSION)
+
 add_executable(combat-wraith
     src/main.cpp
     src/config.cpp
@@ -40,6 +43,7 @@ add_executable(combat-wraith
 )
 target_include_directories(combat-wraith PRIVATE src third_party/json)
 target_link_libraries(combat-wraith PRIVATE imgui_lib d3d11 dxgi dwmapi user32 gdi32 shell32)
+target_compile_definitions(combat-wraith PRIVATE WRAITH_VERSION="${WRAITH_VERSION}")
 
 add_executable(combat-wraith-tests tests.cpp fixture.cpp)
 target_include_directories(combat-wraith-tests PRIVATE src third_party/json)
