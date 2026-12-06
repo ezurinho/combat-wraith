@@ -25,16 +25,6 @@ KeyCapture& capture()
     return state;
 }
 
-// El equipo del jugador local, para que el filtro de equipo del menu descarte
-// companeros tambien en el dibujo: antes solo se consultaba el checkbox.
-int localTeam(const State& st)
-{
-    for (const auto& p : st.players) {
-        if (p.root == st.me) return p.team;
-    }
-    return 0;
-}
-
 State copyState()
 {
     std::lock_guard<std::mutex> lock(gSnapshot.mtx);
@@ -194,7 +184,7 @@ void drawEsp()
     const float cy = display.y * 0.5f;
     const uintptr_t target = gAimTarget.load();
     const bool skipMates = gSet.teamCheck.load();
-    const int myTeam = skipMates ? localTeam(st) : 0;
+    const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
 
     if (gSet.aimbot.load() && gSet.fovCircle.load()) {
         draw->AddCircle(ImVec2(cx, cy), gSet.aimFov.load(), IM_COL32(255, 200, 60, 55), 64, 1.4f);
@@ -303,7 +293,7 @@ void drawRadar()
     }
 
     const bool skipMates = gSet.teamCheck.load();
-    const int myTeam = skipMates ? localTeam(st) : 0;
+    const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
     for (const auto& p : st.players) {
         if (p.root == st.me) continue;
         if (skipMates && p.team != 0 && p.team == myTeam) continue;
