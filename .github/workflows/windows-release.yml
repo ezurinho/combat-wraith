@@ -1,0 +1,75 @@
+name: Windows .exe release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build the overlay
+        run: cmake --build build --config Release
+      - name: Run the native tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package the executable and its data
+        shell: pwsh
+        run: |
+          $version = (Get-Content .github/version -Raw).Trim()
+          if ("${{ github.event_name }}" -eq "push" -and "${{ github.ref_name }}" -ne "v$version") {
+            throw "Tag ${{ github.ref_name }} does not match release version $version"
+          }
+          $exe = "build/Release/combat-wraith.exe"
+          if (-not (Test-Path $exe)) { throw "Missing expected executable: $exe" }
+          if (-not (Test-Path offsets.json)) { throw "Missing offsets.json" }
+          $bundle = "dist/CombatWraith-$version-windows-x64"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          New-Item -ItemType Directory -Force -Path $bundle | Out-Null
+          Copy-Item $exe $bundle/
+          Copy-Item offsets.json, README.md, LICENSE, SECURITY.md $bundle/
+          Compress-Archive -Path "$bundle/*" -DestinationPath "dist/CombatWraith-$version-windows-x64.zip"
+          $hashes = foreach ($file in @($exe, "dist/CombatWraith-$version-windows-x64.zip", "$bundle/offsets.json")) {
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+            "$hash  $(Split-Path $file -Leaf)"
+          }
+          $hashes | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+      - name: Publish the unsigned Windows preview
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content .github/version -Raw).Trim()
+          $tag = "v$version"
+          $notes = @"
+          Unsigned Windows preview build for Combat Wraith $version.
+
+          This .exe is a working unsigned preview, not a signed production release. Download the zip so combat-wraith.exe and offsets.json stay together, and verify downloads against SHA256SUMS.txt. Windows SmartScreen may warn because no trusted code-signing certificate is configured.
+          "@
+          $notes | Set-Content -Encoding utf8 dist/RELEASE_NOTES.txt
+          $files = @(
+            "dist/CombatWraith-$version-windows-x64.zip",
+            "build/Release/combat-wraith.exe",
+            "dist/CombatWraith-$version-windows-x64/offsets.json",
+            "dist/SHA256SUMS.txt",
+            "dist/RELEASE_NOTES.txt",
+            "LICENSE",
+            "SECURITY.md"
+          )
+          if (gh release view $tag 2>$null) {
+            gh release upload $tag $files --clobber
+          } else {
+            gh release create $tag $files --title "Combat Wraith $version (unsigned Windows preview)" --notes-file dist/RELEASE_NOTES.txt --prerelease
+          }

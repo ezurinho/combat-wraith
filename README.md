@@ -26,6 +26,13 @@ reuse and no use against an account you do not own or control.
 - **Patches** — signature or RVA driven, byte-verified before every write.
 - **Calibration** — solves transform, health, team and camera offsets in the running game.
 
+## Download for Windows
+
+GitHub Releases publishes `CombatWraith-*-windows-x64.zip` and the bare
+`combat-wraith.exe`, with `SHA256SUMS.txt`. These are unsigned preview
+builds, so Windows may warn. Download the zip so `offsets.json` stays next to
+the executable.
+
 ## Quick start
 
 ```bat
