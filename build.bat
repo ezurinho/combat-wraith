@@ -41,7 +41,15 @@ cl /nologo /std:c++20 /EHsc /W4 /permissive- /utf-8 /O2 /MD /DWRAITH_VERSION=\"%
 if errorlevel 1 exit /b 1
 
 copy /y offsets.json build\offsets.json >nul
-build\combat-wraith.exe --version
-if errorlevel 1 exit /b 1
+for /f "delims=" %%V in ('build\combat-wraith.exe --version') do set "REPORTED_VERSION=%%V"
+if not defined REPORTED_VERSION (
+  echo [build] combat-wraith.exe --version printed nothing
+  exit /b 1
+)
+if not "%REPORTED_VERSION%"=="combat-wraith %WRAITH_VERSION%" (
+  echo [build] version mismatch: "%REPORTED_VERSION%"
+  exit /b 1
+)
+echo [build] %REPORTED_VERSION%
 echo [build] build\combat-wraith.exe ready
 endlocal
