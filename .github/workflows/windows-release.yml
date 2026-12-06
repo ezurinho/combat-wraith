@@ -34,6 +34,11 @@ jobs:
           $exe = "build/Release/combat-wraith.exe"
           if (-not (Test-Path $exe)) { throw "Missing expected executable: $exe" }
           if (-not (Test-Path offsets.json)) { throw "Missing offsets.json" }
+          $printed = & $exe --version
+          if ($LASTEXITCODE -ne 0) { throw "combat-wraith.exe --version failed" }
+          if ($printed -notmatch [regex]::Escape($version)) {
+            throw "combat-wraith.exe --version did not report $version"
+          }
           $bundle = "dist/CombatWraith-$version-windows-x64"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           New-Item -ItemType Directory -Force -Path $bundle | Out-Null
