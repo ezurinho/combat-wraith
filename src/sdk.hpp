@@ -165,6 +165,7 @@ struct Player {
     bool hasHead = false;
     bool hasBody = false;
     int source = 0; // 0 transform, 1 PlayerRoot+0x110 field
+    int bodySource = 0; // the body's route: `source` describes the head
 };
 
 struct Calibration {
@@ -419,7 +420,7 @@ public:
             Vec3 head{};
             if (headPosition(root, head, &p.source)) { p.head = head; p.hasHead = true; }
             Vec3 body{};
-            if (bodyPosition(root, body, &p.source)) { p.body = body; p.hasBody = true; }
+            if (bodyPosition(root, body, &p.bodySource)) { p.body = body; p.hasBody = true; }
 
             if (!p.hasHead && !p.hasBody) continue;
             if (!p.hasBody) p.body = p.head;

@@ -29,6 +29,18 @@ struct Target {
     float screenDistance = 1e9f;
 };
 
+// El equipo propio sale de la lista: el filtro solo descarta a alguien si se
+// compara con este numero, y antes se pasaba siempre 0, asi que la condicion
+// `p.team == myTeam` no podia cumplirse y los companeros seguian siendo
+// objetivo.
+int teamOf(const std::vector<wraith::Player>& players, uintptr_t root)
+{
+    for (const auto& p : players) {
+        if (p.root == root) return p.team;
+    }
+    return 0;
+}
+
 Target pickTarget(const std::vector<wraith::Player>& players, const wraith::Camera& cam,
     uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam)
 {
@@ -103,7 +115,7 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     if (!cam.valid || cam.width <= 0) return;
 
     const Target target = pickTarget(players, cam, me, gSet.aimFov.load(),
-        gSet.maxDistance.load(), 0);
+        gSet.maxDistance.load(), teamOf(players, me));
     if (!target.found) return;
     gAimTarget = target.root;
 
@@ -149,7 +161,7 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     if (std::chrono::steady_clock::now() - lastShot < std::chrono::milliseconds(delay)) return;
 
     if (pickTarget(players, cam, me, gSet.triggerRadius.load(),
-            gSet.maxDistance.load(), 0).found) {
+            gSet.maxDistance.load(), teamOf(players, me)).found) {
         click();
         lastShot = std::chrono::steady_clock::now();
     }
