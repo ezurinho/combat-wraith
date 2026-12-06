@@ -9,6 +9,13 @@ Anti-cheat              -> in-house, user mode, no kernel driver
 Overlay                 -> D3D11 flip-model swapchain + ImGui, WS_EX_LAYERED | WS_EX_TRANSPARENT
 ```
 
+## Risk
+
+This tool reads another process's memory and draws an overlay in an online game
+with an anti-cheat. Using it can get the account banned and may carry legal
+exposure. The repository is private; treat it as research, not a product, and
+do not run it on an account you care about.
+
 ## Features
 
 - **ESP** — boxes, health bars, distance, snaplines, per-team colours, distance cutoff.
