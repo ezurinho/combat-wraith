@@ -34,8 +34,8 @@ jobs:
             -NoNewWindow -RedirectStandardOutput $outFile -RedirectStandardError $errFile
           $output = (Get-Content $outFile -Raw -ErrorAction SilentlyContinue) +
             (Get-Content $errFile -Raw -ErrorAction SilentlyContinue)
-          if ($process.ExitCode -ne 1) {
-            throw "expected exit 1, got $($process.ExitCode): $output"
+          if ($process.ExitCode -ne 2) {
+            throw "expected exit 2, got $($process.ExitCode): $output"
           }
           if ($output -notmatch "--write is only used with --calibrate") {
             throw "the rejected flag combination did not name the missing flag: $output"

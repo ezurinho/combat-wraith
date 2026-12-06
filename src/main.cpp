@@ -221,7 +221,7 @@ int main(int argc, char** argv)
     Flags flags;
     if (!parseFlags(argc, argv, flags)) {
         app::printUsage();
-        return 1;
+        return 2;
     }
     if (flags.version) {
         std::printf("combat-wraith %s\n", WRAITH_VERSION);
