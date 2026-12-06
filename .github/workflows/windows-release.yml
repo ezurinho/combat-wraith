@@ -38,7 +38,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           New-Item -ItemType Directory -Force -Path $bundle | Out-Null
           Copy-Item $exe $bundle/
-          Copy-Item offsets.json, README.md, LICENSE, SECURITY.md $bundle/
+          Copy-Item offsets.json, README.md, LICENSE $bundle/
           Compress-Archive -Path "$bundle/*" -DestinationPath "dist/CombatWraith-$version-windows-x64.zip"
           $hashes = foreach ($file in @($exe, "dist/CombatWraith-$version-windows-x64.zip", "$bundle/offsets.json")) {
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
@@ -66,7 +66,6 @@ jobs:
             "dist/SHA256SUMS.txt",
             "dist/RELEASE_NOTES.txt",
             "LICENSE",
-            "SECURITY.md"
           )
           if (gh release view $tag 2>$null) {
             gh release upload $tag $files --clobber
