@@ -82,6 +82,10 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         std::printf("[flags] --out is only used by --trace\n");
         return false;
     }
+    if (flags.write && !flags.calibrate) {
+        std::printf("[flags] --write is only used with --calibrate\n");
+        return false;
+    }
     return true;
 }
 
