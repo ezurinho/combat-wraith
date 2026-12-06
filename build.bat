@@ -8,6 +8,12 @@ if errorlevel 1 (
   exit /b 1
 )
 
+set /p WRAITH_VERSION=<.github\version
+if not defined WRAITH_VERSION (
+  echo [build] .github\version is missing
+  exit /b 1
+)
+
 if not exist build mkdir build
 
 rem The vendored ImGui is the kit's 1.90 WIP tree: it is not /W4-clean and its
@@ -24,7 +30,7 @@ cl /nologo /c /std:c++20 /EHsc /W0 /utf-8 /O2 /MD ^
   /Fo:build\
 if errorlevel 1 exit /b 1
 
-cl /nologo /std:c++20 /EHsc /W4 /permissive- /utf-8 /O2 /MD ^
+cl /nologo /std:c++20 /EHsc /W4 /permissive- /utf-8 /O2 /MD /DWRAITH_VERSION=\"%WRAITH_VERSION%\" ^
   /I src /I third_party/imgui /I third_party/imgui/backends /I third_party/json ^
   src\main.cpp src\config.cpp src\gameplay.cpp src\render.cpp src\modes.cpp src\trace.cpp ^
   src\fonts_poppins.cpp ^
@@ -35,5 +41,15 @@ cl /nologo /std:c++20 /EHsc /W4 /permissive- /utf-8 /O2 /MD ^
 if errorlevel 1 exit /b 1
 
 copy /y offsets.json build\offsets.json >nul
+for /f "delims=" %%V in ('build\combat-wraith.exe --version') do set "REPORTED_VERSION=%%V"
+if not defined REPORTED_VERSION (
+  echo [build] combat-wraith.exe --version printed nothing
+  exit /b 1
+)
+if not "%REPORTED_VERSION%"=="combat-wraith %WRAITH_VERSION%" (
+  echo [build] version mismatch: "%REPORTED_VERSION%"
+  exit /b 1
+)
+echo [build] %REPORTED_VERSION%
 echo [build] build\combat-wraith.exe ready
 endlocal

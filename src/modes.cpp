@@ -307,6 +307,7 @@ void printWidened(const std::vector<uint8_t>& image, const Patch& patch)
 void printUsage()
 {
     std::printf("combat-wraith [mode] [--write]\n");
+    std::printf("  --version       print the packaged version and exit\n");
     std::printf("  --verify        check every chain and exit\n");
     std::printf("  --dump          print the player list once\n");
     std::printf("  --dump-classes  walk reachable IL2CPP objects and report real offsets\n");

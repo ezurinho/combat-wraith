@@ -14,7 +14,13 @@
 
 namespace {
 
+#ifndef WRAITH_VERSION
+#define WRAITH_VERSION "dev"
+#endif
+
+
 struct Flags {
+    bool version = false;
     bool verify = false;
     bool dump = false;
     bool classes = false;
@@ -34,7 +40,8 @@ struct Flags {
 bool parseFlags(int argc, char** argv, Flags& flags)
 {
     for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--verify") == 0) flags.verify = true;
+        if (std::strcmp(argv[i], "--version") == 0) flags.version = true;
+        else if (std::strcmp(argv[i], "--verify") == 0) flags.verify = true;
         else if (std::strcmp(argv[i], "--dump") == 0) flags.dump = true;
         else if (std::strcmp(argv[i], "--dump-classes") == 0) flags.classes = true;
         else if (std::strcmp(argv[i], "--calibrate") == 0) flags.calibrate = true;
@@ -211,6 +218,10 @@ int main(int argc, char** argv)
     if (!parseFlags(argc, argv, flags)) {
         app::printUsage();
         return 1;
+    }
+    if (flags.version) {
+        std::printf("combat-wraith %s\n", WRAITH_VERSION);
+        return 0;
     }
 
     const std::string configPath = app::exeDir() + "offsets.json";

@@ -33,6 +33,10 @@ GitHub Releases publishes `CombatWraith-*-windows-x64.zip` and the bare
 builds, so Windows may warn. Download the zip so `offsets.json` stays next to
 the executable.
 
+`combat-wraith.exe --version` prints the packaged version without opening the
+game, the overlay, or reading another process. The release runs it before
+publishing.
+
 ## Quick start
 
 ```bat

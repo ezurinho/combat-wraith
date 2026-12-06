@@ -34,11 +34,16 @@ jobs:
           $exe = "build/Release/combat-wraith.exe"
           if (-not (Test-Path $exe)) { throw "Missing expected executable: $exe" }
           if (-not (Test-Path offsets.json)) { throw "Missing offsets.json" }
+          $printed = & $exe --version
+          if ($LASTEXITCODE -ne 0) { throw "combat-wraith.exe --version failed" }
+          if ($printed -notmatch [regex]::Escape($version)) {
+            throw "combat-wraith.exe --version did not report $version"
+          }
           $bundle = "dist/CombatWraith-$version-windows-x64"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           New-Item -ItemType Directory -Force -Path $bundle | Out-Null
           Copy-Item $exe $bundle/
-          Copy-Item offsets.json, README.md, LICENSE, SECURITY.md $bundle/
+          Copy-Item offsets.json, README.md, LICENSE $bundle/
           Compress-Archive -Path "$bundle/*" -DestinationPath "dist/CombatWraith-$version-windows-x64.zip"
           $hashes = foreach ($file in @($exe, "dist/CombatWraith-$version-windows-x64.zip", "$bundle/offsets.json")) {
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
@@ -65,8 +70,7 @@ jobs:
             "dist/CombatWraith-$version-windows-x64/offsets.json",
             "dist/SHA256SUMS.txt",
             "dist/RELEASE_NOTES.txt",
-            "LICENSE",
-            "SECURITY.md"
+            "LICENSE"
           )
           if (gh release view $tag 2>$null) {
             gh release upload $tag $files --clobber
