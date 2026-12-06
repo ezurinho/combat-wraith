@@ -14,7 +14,8 @@ Overlay                 -> D3D11 flip-model swapchain + ImGui, WS_EX_LAYERED | W
 This tool reads another process's memory and draws an overlay in an online game
 with an anti-cheat. Using it can get the account banned and may carry legal
 exposure. The repository is private; treat it as research, not a product, and
-do not run it on an account you care about.
+do not run it on an account you care about. The [LICENSE](LICENSE) grants no
+reuse and no use against an account you do not own or control.
 
 ## Features
 
