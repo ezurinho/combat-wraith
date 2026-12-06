@@ -65,7 +65,7 @@ jobs:
             "dist/CombatWraith-$version-windows-x64/offsets.json",
             "dist/SHA256SUMS.txt",
             "dist/RELEASE_NOTES.txt",
-            "LICENSE",
+            "LICENSE"
           )
           if (gh release view $tag 2>$null) {
             gh release upload $tag $files --clobber
