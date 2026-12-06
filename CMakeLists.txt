@@ -49,6 +49,9 @@ enable_testing()
 add_test(NAME combat-wraith-tests COMMAND combat-wraith-tests)
 
 if (MSVC)
+    # The vendored kit tree is not /W4-clean; build.bat and the README already
+    # document /W0 for it while src stays strict. Keep CMake on the same rule.
+    target_compile_options(imgui_lib PRIVATE /W0)
     target_compile_options(combat-wraith PRIVATE /W4 /permissive- /utf-8 /EHsc)
     target_compile_options(combat-wraith-tests PRIVATE /W4 /permissive- /utf-8 /EHsc)
     target_compile_definitions(combat-wraith PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
