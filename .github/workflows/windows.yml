@@ -23,6 +23,14 @@ jobs:
         run: cmake --build build --config Release
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Reject --write without --calibrate
+        shell: pwsh
+        run: |
+          $output = & "build\Release\combat-wraith.exe" --write 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 1) { throw "expected exit 1, got $LASTEXITCODE" }
+          if ($output -notmatch "--write is only used with --calibrate") {
+            throw "the rejected flag combination did not name the missing flag"
+          }
 
   action-pins:
     # Tags are mutable: a moved v5 tag runs new code with this repo's token.
