@@ -64,6 +64,33 @@ build\combat-wraith.exe
 The menu opens with `INSERT`; aim and trigger only fire while the menu is closed.
 Settings save on exit and from the Config tab.
 
+## Menu
+
+The interface is a sidebar plus cards, not a stack of stock ImGui widgets: one
+row owns one setting, the label sits on the left and the control is right
+aligned, so every page lines up without positioning anything by hand.
+
+- **Navigation** — six grouped items with stroke icons and one accent pill that
+  glides to the selected page instead of six separate highlights.
+- **Controls** — animated pill toggles, sliders with a gradient fill, a live
+  value chip you can click to type an exact number, custom dropdowns, key chips
+  that pulse while they wait for a key, and a segmented preset control.
+- **Motion** — every state change (hover, toggle, page, pill, reveal) goes
+  through one exponential smoothing helper, so it looks the same at 30 and
+  240 fps and costs nothing once it settles.
+- **Icons** — drawn as stroke polylines on a 16x16 grid, so they need no icon
+  font, no atlas space and stay sharp at any size.
+- **Tokens** — colours, radii and metrics live in `theme.hpp`; the accent violet
+  means "interactive", the cold cyan means "this value came from the game".
+
+`--shot <file.png>` renders the menu offscreen with no game attached and writes a
+PNG. `--page <0-5>` picks the page. It is how the layout was tuned and it runs in
+CI, so a broken page fails the build instead of shipping.
+
+```bash
+combat-wraith --shot menu.png --page 1
+```
+
 ## Layout
 
 ```
@@ -72,16 +99,17 @@ src/sdk.hpp       IL2CPP reader, mob-view chain, PlayerHealth indirection, camer
                   transform-layout detection, calibration solvers
 src/overlay.hpp   layered click-through window: D3D11 to an offscreen target, read back into a
                   DIB and composited with UpdateLayeredWindow for per-pixel alpha
-src/theme.hpp     palette and roundings ported from the LianFlow ImGui kit
-src/widgets.hpp   animated tab row ported from the kit's custom::Tab, plus the
-                  sliding accent underline
-src/fonts_poppins.h  Poppins 17/21 embedded as raw TTF arrays (SIL OFL 1.1)
+src/theme.hpp     design tokens: palette, radii, metrics and the three Poppins sizes
+src/widgets.hpp   the widget kit: cards, rows, toggles, sliders, combos, key chips,
+                  a gliding nav pill and stroke icons, all drawn from the public API
+src/fonts_poppins.h  Poppins 15/17/21 embedded as raw TTF arrays (SIL OFL 1.1)
 src/main.cpp      entry point: flags, attach, bootstrap, mode dispatch, overlay loop
 src/config.cpp    settings, patch table, signature/RVA resolution, write gate
 src/gameplay.cpp  state reader, aimbot, triggerbot, worker thread
-src/render.cpp    ESP, radar, menu
+src/render.cpp    ESP, radar, HUD and the menu pages
 src/modes.cpp     diagnostic output for --verify/--dump/--dump-classes/--calibrate
 src/trace.cpp     streaming per-frame recorder for offline analysis
+src/shot.cpp      offscreen menu renderer behind --shot (D3D11 to a PNG, no game)
 offsets.json      every version-dependent number, hot-editable
 third_party/      ImGui 1.90 WIP from the LianFlow kit (with its imgui_settings.h),
                   nlohmann/json v3.11.3 (vendored, offline build)
@@ -164,6 +192,7 @@ and `findCamera` are exercised end to end. The second fixture puts the camera
 | `--menu` | starts with the overlay menu already open |
 | `--capturable` | keeps the overlay inside screen captures (diagnostics only) |
 | `--solid` | fills the overlay instead of staying transparent (diagnostics only) |
+| `--shot <png>` | renders the menu offscreen to a PNG, no game needed (diagnostics only) |
 
 All modes share one state reader, so they can never disagree about what the game looks like.
 
@@ -175,12 +204,18 @@ PlayerRoot static block
  └─ all_players(0x18)  -> List<PlayerRoot>
 
 PlayerRoot
- ├─ mob_view (0x58) -> PlayerMobView
- │                    ├─ head  (0x40) -> Transform
- │                    └─ chest (0x58) -> Transform
+ ├─ head_hitbox (0x58) -> Transform        (0.30.2: the hitbox itself, not a container)
+ ├─ body_hitbox (0x50) -> Transform / hitbox component
  ├─ player_health (0xB8) -> PlayerHealth object -> health float (offset solved live)
  └─ camera_controller (0x48) -> controller -> Camera object -> worldToCameraMatrix
 ```
+
+`mob_view` is set to `0` in the shipped `offsets.json`, which turns the
+`PlayerMobView` chain off (`sdk.hpp` defaults it to `0x58`, and only the JSON can
+disable it). On 0.30.2 `PlayerRoot+0x58` is the head hitbox itself, so reading it
+as a container pointer only yields garbage. Head and body come straight from
+`head_hitbox` / `body_hitbox`; `--calibrate` is what would re-enable the mob chain
+if a build ever moves it back behind a container.
 
 `PlayerRoot+0xB8` is a **pointer**, not a health value: reading it as a float is why early builds showed garbage health. Health is read through the indirection when `health_value` is set, with a fallback to the direct float.
 
@@ -223,6 +258,7 @@ That is why the transform offsets in `offsets.json` are marked unverified and wh
 ## Status
 
 - Compiles clean with `cl /W4 /permissive- /std:c++20`: no warnings.
+- The menu renders and every page is checked offscreen by `--shot`, which CI runs on each push: sidebar, cards, controls, icons and the reveal animation all render without a game attached. What that does not prove is how it looks over a live frame, which is the only part left to see in a match.
 - Live-verified on build `21934483` / July 2026 client: attach, static-block discovery, object classification, calibration run (menu shows no mob view — expected), patch resolution and 32-byte signature widening (0.4 s per full-module sweep).
 - **Not yet verified in a match**: transform layout detection, health/team solvers, camera matrix discovery, ESP and radar rendering.
 - Patch table stays unresolved: 2024 windows are too short, and the widened candidates need a live test to pick the right one.
