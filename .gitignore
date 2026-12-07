@@ -6,3 +6,15 @@ out/
 *.exe
 imgui.ini
 .vs/
+*.log
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Local data
+*.db
+*.sqlite
+*.sqlite3
+logs/
