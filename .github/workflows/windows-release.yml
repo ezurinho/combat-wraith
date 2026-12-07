@@ -49,9 +49,18 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           New-Item -ItemType Directory -Force -Path $bundle | Out-Null
           Copy-Item $exe $bundle/
-          Copy-Item offsets.json, README.md, LICENSE $bundle/
+          Copy-Item offsets.json "$bundle/offsets.default.json"
+          Copy-Item README.md, LICENSE $bundle/
           Compress-Archive -Path "$bundle/*" -DestinationPath "dist/CombatWraith-$version-windows-x64.zip"
-          $hashes = foreach ($file in @($exe, "dist/CombatWraith-$version-windows-x64.zip", "$bundle/offsets.json")) {
+          $check = Join-Path $env:RUNNER_TEMP "combat-zip-check"
+          Expand-Archive "dist/CombatWraith-$version-windows-x64.zip" $check -Force
+          if (Test-Path (Join-Path $check "offsets.json")) {
+            throw "The release zip must not replace an existing offsets.json"
+          }
+          if (-not (Test-Path (Join-Path $check "offsets.default.json"))) {
+            throw "The release zip is missing offsets.default.json"
+          }
+          $hashes = foreach ($file in @($exe, "dist/CombatWraith-$version-windows-x64.zip", "$bundle/offsets.default.json")) {
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
             "$hash  $(Split-Path $file -Leaf)"
           }
@@ -73,7 +82,7 @@ jobs:
           $files = @(
             "dist/CombatWraith-$version-windows-x64.zip",
             "build/Release/combat-wraith.exe",
-            "dist/CombatWraith-$version-windows-x64/offsets.json",
+            "dist/CombatWraith-$version-windows-x64/offsets.default.json",
             "dist/SHA256SUMS.txt",
             "dist/RELEASE_NOTES.txt",
             "LICENSE"

@@ -141,7 +141,7 @@ bool loadConfig(const std::string& path, nlohmann::json& out)
     return true;
 }
 
-int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& configPath,
+int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& settingsPath,
     bool startWithMenu, bool capturable, bool solid)
 {
     wraith::Overlay overlay;
@@ -194,7 +194,7 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         app::drawHud(playerCount, rootCount, cameraValid || app::gCameraMatrix.load(), patchesApplied);
         app::drawEsp();
         app::drawRadar();
-        app::drawMenu(process, game, configPath, menuOpen, quit);
+        app::drawMenu(process, game, settingsPath, menuOpen, quit);
 
         overlay.endFrame();
     }
@@ -205,7 +205,7 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
     for (auto& patch : app::gPatches) {
         if (patch.enabled) app::applyPatch(process, patch, false);
     }
-    app::saveSettings(configPath);
+    app::saveSettings(settingsPath);
 
     overlay.shutdown();
     std::printf("[exit] clean\n");
@@ -235,18 +235,37 @@ int main(int argc, char** argv)
     }
 
     const std::string configPath = app::exeDir() + "offsets.json";
+    std::string readPath = configPath;
 
     wraith::Offsets offsets;
     std::string error;
-    if (!offsets.load(configPath, error)) {
-        std::printf("[config] %s\n", error.c_str());
-        return 1;
+    if (!offsets.load(readPath, error)) {
+        // The release archive ships offsets.default.json, not offsets.json, so
+        // extracting over an old folder keeps the user's calibrated file. A
+        // fresh install has no offsets.json and starts from the default.
+        const std::string defaultPath = app::exeDir() + "offsets.default.json";
+        std::ifstream existing(configPath);
+        if (existing || !offsets.load(defaultPath, error)) {
+            std::printf("[config] %s\n", error.c_str());
+            return 1;
+        }
+        readPath = defaultPath;
     }
 
     nlohmann::json config;
-    if (!loadConfig(configPath, config)) return 1;
+    if (!loadConfig(readPath, config)) return 1;
 
-    app::loadSettings(config);
+    // 1.1.3 and older kept settings inside offsets.json, which the old
+    // release archive replaced. Read that shape once, then keep the user's
+    // values in a file the archive does not carry.
+    const std::string settingsPath = app::exeDir() + "settings.json";
+    nlohmann::json settings;
+    if (loadConfig(settingsPath, settings)) {
+        app::loadSettings(settings);
+    } else {
+        app::loadSettings(config);
+        app::saveSettings(settingsPath);
+    }
     app::loadPatches(config);
 
     wraith::Process process;
@@ -330,5 +349,5 @@ int main(int argc, char** argv)
         return 0;
     }
 
-    return runOverlay(process, game, configPath, flags.openMenu, flags.capturable, flags.solid);
+    return runOverlay(process, game, settingsPath, flags.openMenu, flags.capturable, flags.solid);
 }

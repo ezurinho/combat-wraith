@@ -30,13 +30,26 @@ reuse and no use against an account you do not own or control.
 
 GitHub Releases publishes `CombatWraith-*-windows-x64.zip` and the bare
 `combat-wraith.exe`, with `SHA256SUMS.txt`. These are unsigned preview
-builds, so Windows may warn. Download the zip so `offsets.json` stays next to
-the executable.
+builds, so Windows may warn. Download the zip: it carries
+`offsets.default.json`, and the exe uses it when no `offsets.json` exists yet.
 
 `combat-wraith.exe --version` prints the packaged version without opening the
 game, the overlay, or reading another process. `combat-wraith.exe --help` lists
 every flag, including `--menu`, `--capturable` and `--solid`. The release runs
 both before publishing.
+
+### Upgrade and rollback
+
+Starting with 1.1.4 settings live in `settings.json`, not in `offsets.json`.
+Extract the new zip over the old folder: the archive carries
+`offsets.default.json`, so it does not replace your calibrated `offsets.json`,
+and the first launch reads the old `settings` block once and writes
+`settings.json`. Back up both files before a version jump. Fresh installs have
+no `offsets.json` and use the default. To roll back, keep the previous folder
+or download the previous release and copy your `settings.json` into it; a newer
+settings file is read field by field, so unknown keys are ignored. The old
+build ignores `settings.json` and still reads its settings from the old
+`offsets.json`, so keep that file until the rollback is done.
 
 ## Quick start
 

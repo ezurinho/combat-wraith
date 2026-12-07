@@ -117,15 +117,18 @@ void loadSettings(const nlohmann::json& j)
 
 bool saveSettings(const std::string& path)
 {
+    // Settings live beside offsets.json, not inside it: extracting a release
+    // over the folder must not take the user's keys and sliders with it. A
+    // missing file is the first save, not an error.
+    nlohmann::json j = nlohmann::json::object();
     std::ifstream in(path);
-    if (!in) return false;
-    nlohmann::json j;
-    try {
-        in >> j;
-    } catch (const std::exception&) {
-        return false;
+    if (in) {
+        try {
+            in >> j;
+        } catch (const std::exception&) {
+            return false;
+        }
     }
-    in.close();
 
     j["settings"] = {
         { "menu_key", gSet.menuKey.load() },
@@ -225,7 +228,7 @@ void applyPreset(int preset)
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
-    saveSettings(exeDir() + "offsets.json");
+    saveSettings(exeDir() + "settings.json");
 }
 
 int detectPreset()
