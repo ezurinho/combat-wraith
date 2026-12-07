@@ -124,6 +124,9 @@ void triggerStep(wraith::Camera cam, uintptr_t me,
 
 // ---- render ----------------------------------------------------------------
 
+// Menu page the overlay opens on. The shot mode sets it before rendering.
+extern int gMenuPage;
+
 void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesApplied);
 void drawEsp();
 void drawRadar();
@@ -139,6 +142,9 @@ void printCalibration(const wraith::Calibration& cal, const wraith::Offsets& cfg
 bool writeCalibration(const std::string& path, const wraith::Calibration& cal);
 void printWidened(const std::vector<uint8_t>& image, const Patch& patch);
 void printUsage();
+// Renders the menu offscreen to a PNG without the game. Used by --shot and by
+// the visual check in CI.
+bool renderShot(const std::string& path, int page, int width, int height);
 bool runTrace(wraith::Process& process, wraith::Game& game, double seconds,
     const std::string& outPath, bool waitForMatch);
 

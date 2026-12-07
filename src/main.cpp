@@ -34,8 +34,12 @@ struct Flags {
     bool capturable = false;
     bool solid = false;
     bool write = false;
+    bool shot = false;
+    bool pageSet = false;
+    int page = 0;
     double traceSeconds = 0.0;
     std::string outPath;
+    std::string shotPath;
 };
 
 bool parseFlags(int argc, char** argv, Flags& flags)
@@ -54,7 +58,28 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         else if (std::strcmp(argv[i], "--prepare") == 0) { flags.prepare = true; flags.wait = true; }
         else if (std::strcmp(argv[i], "--capturable") == 0) flags.capturable = true;
         else if (std::strcmp(argv[i], "--solid") == 0) flags.solid = true;
-        else if (std::strcmp(argv[i], "--trace") == 0) {
+        else if (std::strcmp(argv[i], "--shot") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("[flags] --shot needs a path\n");
+                return false;
+            }
+            flags.shot = true;
+            flags.shotPath = argv[++i];
+        } else if (std::strcmp(argv[i], "--page") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("[flags] --page needs a number\n");
+                return false;
+            }
+            const char* text = argv[++i];
+            char* end = nullptr;
+            const long value = std::strtol(text, &end, 10);
+            if (end == text || (end && *end != '\0') || value < 0 || value > 5) {
+                std::printf("[flags] --page wants 0..5, got %s\n", text);
+                return false;
+            }
+            flags.pageSet = true;
+            flags.page = static_cast<int>(value);
+        } else if (std::strcmp(argv[i], "--trace") == 0) {
             if (i + 1 >= argc) {
                 std::printf("[flags] --trace needs a duration in seconds\n");
                 return false;
@@ -86,6 +111,10 @@ bool parseFlags(int argc, char** argv, Flags& flags)
     }
     if (flags.write && !flags.calibrate) {
         std::printf("[flags] --write is only used with --calibrate\n");
+        return false;
+    }
+    if (flags.pageSet && !flags.shot) {
+        std::printf("[flags] --page is only used with --shot\n");
         return false;
     }
     return true;
@@ -284,6 +313,11 @@ int main(int argc, char** argv)
         app::saveSettings(settingsPath);
     }
     app::loadPatches(config);
+
+    // --shot renders the menu with no game attached: it needs the config for the
+    // patch table but never opens a process or the overlay.
+    if (flags.shot)
+        return app::renderShot(flags.shotPath, flags.page, 720, 680) ? 0 : 1;
 
     wraith::Process process;
     if (!process.attach(app::widen(offsets.module).c_str())) {

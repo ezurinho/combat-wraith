@@ -32,8 +32,22 @@ jobs:
             -NoNewWindow -RedirectStandardOutput $outFile -RedirectStandardError (Join-Path $env:RUNNER_TEMP "combat-help.err")
           $output = Get-Content $outFile -Raw -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { throw "expected help exit 0, got $($process.ExitCode): $output" }
-          foreach ($flag in @("--help", "--version", "--calibrate", "--write", "--menu", "--capturable", "--solid")) {
+          foreach ($flag in @("--help", "--version", "--calibrate", "--write", "--menu", "--capturable", "--solid", "--shot", "--page")) {
             if ($output -notmatch [regex]::Escape($flag)) { throw "help does not list $flag" }
+          }
+
+      - name: Render every menu page offscreen
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD "build\Release\combat-wraith.exe"
+          foreach ($page in 0..5) {
+            $shot = Join-Path $env:RUNNER_TEMP "menu-$page.png"
+            & $exe --shot $shot --page $page
+            if ($LASTEXITCODE -ne 0) { throw "--shot page $page exited $LASTEXITCODE" }
+            $file = Get-Item $shot -ErrorAction SilentlyContinue
+            if (-not $file) { throw "page $page wrote no PNG" }
+            # A blank or single-colour frame compresses to almost nothing.
+            if ($file.Length -lt 6000) { throw "page $page shot is only $($file.Length) bytes" }
           }
 
       - name: A fresh folder creates offsets.json from the default
@@ -79,6 +93,8 @@ jobs:
           if ($output -notmatch "--write is only used with --calibrate") {
             throw "the rejected flag combination did not name the missing flag: $output"
           }
+          & $exe --page 2 *> $null
+          if ($LASTEXITCODE -ne 2) { throw "--page without --shot should exit 2, got $LASTEXITCODE" }
 
   action-pins:
     # Tags are mutable: a moved v5 tag runs new code with this repo's token.
