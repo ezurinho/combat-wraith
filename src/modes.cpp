@@ -306,7 +306,8 @@ void printWidened(const std::vector<uint8_t>& image, const Patch& patch)
 
 void printUsage()
 {
-    std::printf("combat-wraith [mode] [--write]\n");
+    std::printf("combat-wraith [mode] [options]\n");
+    std::printf("  --help, -h      print this usage and exit\n");
     std::printf("  --version       print the packaged version and exit\n");
     std::printf("  --verify        check every chain and exit\n");
     std::printf("  --dump          print the player list once\n");
@@ -318,6 +319,9 @@ void printUsage()
     std::printf("  --out <path>    with --trace: destination file (default trace.json)\n");
     std::printf("  --wait          wait for a match: with --trace, --verify, --dump or --calibrate\n");
     std::printf("  --write         with --calibrate: persist the result into offsets.json\n");
+    std::printf("  --menu          open the overlay with the menu visible\n");
+    std::printf("  --capturable    let a screen recorder capture the overlay\n");
+    std::printf("  --solid         draw an opaque overlay background\n");
     std::printf("  (no mode)       overlay + menu\n");
 }
 

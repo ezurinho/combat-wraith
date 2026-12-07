@@ -21,6 +21,7 @@ namespace {
 
 struct Flags {
     bool version = false;
+    bool help = false;
     bool verify = false;
     bool dump = false;
     bool classes = false;
@@ -41,6 +42,7 @@ bool parseFlags(int argc, char** argv, Flags& flags)
 {
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--version") == 0) flags.version = true;
+        else if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) flags.help = true;
         else if (std::strcmp(argv[i], "--verify") == 0) flags.verify = true;
         else if (std::strcmp(argv[i], "--dump") == 0) flags.dump = true;
         else if (std::strcmp(argv[i], "--dump-classes") == 0) flags.classes = true;
@@ -222,6 +224,10 @@ int main(int argc, char** argv)
     if (!parseFlags(argc, argv, flags)) {
         app::printUsage();
         return 2;
+    }
+    if (flags.help) {
+        app::printUsage();
+        return 0;
     }
     if (flags.version) {
         std::printf("combat-wraith %s\n", WRAITH_VERSION);

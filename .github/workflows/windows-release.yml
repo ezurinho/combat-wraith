@@ -40,6 +40,11 @@ jobs:
           if ($printed -notmatch [regex]::Escape($version)) {
             throw "combat-wraith.exe --version did not report $version"
           }
+          $help = & $exe --help
+          if ($LASTEXITCODE -ne 0) { throw "combat-wraith.exe --help failed" }
+          foreach ($flag in @("--help", "--menu", "--capturable", "--solid")) {
+            if (($help -join "`n") -notmatch [regex]::Escape($flag)) { throw "combat-wraith.exe --help does not list $flag" }
+          }
           $bundle = "dist/CombatWraith-$version-windows-x64"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           New-Item -ItemType Directory -Force -Path $bundle | Out-Null
