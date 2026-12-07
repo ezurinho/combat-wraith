@@ -93,8 +93,15 @@ jobs:
           if ($output -notmatch "--write is only used with --calibrate") {
             throw "the rejected flag combination did not name the missing flag: $output"
           }
-          & $exe --page 2 *> $null
-          if ($LASTEXITCODE -ne 2) { throw "--page without --shot should exit 2, got $LASTEXITCODE" }
+          # Start-Process, not the call operator: pwsh turns a native command's
+          # stderr into a terminating error when ErrorActionPreference is Stop.
+          $pageOut = Join-Path $env:RUNNER_TEMP "combat-page.out"
+          $pageErr = Join-Path $env:RUNNER_TEMP "combat-page.err"
+          $pageRun = Start-Process -FilePath $exe -ArgumentList "--page","2" -Wait -PassThru `
+            -NoNewWindow -RedirectStandardOutput $pageOut -RedirectStandardError $pageErr
+          if ($pageRun.ExitCode -ne 2) {
+            throw "--page without --shot should exit 2, got $($pageRun.ExitCode)"
+          }
 
   action-pins:
     # Tags are mutable: a moved v5 tag runs new code with this repo's token.
