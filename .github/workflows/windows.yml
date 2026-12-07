@@ -36,6 +36,28 @@ jobs:
             if ($output -notmatch [regex]::Escape($flag)) { throw "help does not list $flag" }
           }
 
+      - name: A fresh folder creates offsets.json from the default
+        shell: pwsh
+        run: |
+          $fresh = Join-Path $env:RUNNER_TEMP "combat-fresh"
+          New-Item -ItemType Directory -Force -Path $fresh | Out-Null
+          Copy-Item "build\Release\combat-wraith.exe" $fresh
+          Copy-Item offsets.json (Join-Path $fresh "offsets.default.json")
+          Push-Location $fresh
+          try {
+            & .\combat-wraith.exe --verify *> $null
+            if (-not (Test-Path offsets.json)) {
+              throw "first launch did not create offsets.json"
+            }
+            $defaultHash = (Get-FileHash offsets.default.json -Algorithm SHA256).Hash
+            $createdHash = (Get-FileHash offsets.json -Algorithm SHA256).Hash
+            if ($defaultHash -ne $createdHash) {
+              throw "offsets.json was not seeded from offsets.default.json"
+            }
+          } finally {
+            Pop-Location
+          }
+
       - name: Reject --write without --calibrate
         shell: pwsh
         run: |

@@ -76,7 +76,7 @@ jobs:
           $notes = @"
           Unsigned Windows preview build for Combat Wraith $version.
 
-          This .exe is a working unsigned preview, not a signed production release. Download the zip so combat-wraith.exe and offsets.json stay together, and verify downloads against SHA256SUMS.txt. Windows SmartScreen may warn because no trusted code-signing certificate is configured.
+          This .exe is a working unsigned preview, not a signed production release. Download the zip and extract it over your folder: it carries combat-wraith.exe and offsets.default.json, never offsets.json, so a calibrated file is kept. The first launch creates offsets.json from the default. Verify downloads against SHA256SUMS.txt. Windows SmartScreen may warn because no trusted code-signing certificate is configured.
           "@
           $notes | Set-Content -Encoding utf8 dist/RELEASE_NOTES.txt
           $files = @(
@@ -90,5 +90,5 @@ jobs:
           if (gh release view $tag 2>$null) {
             gh release upload $tag $files --clobber
           } else {
-            gh release create $tag $files --title "Combat Wraith $version (unsigned Windows preview)" --notes-file dist/RELEASE_NOTES.txt --prerelease
+            gh release create $tag $files --title "Combat Wraith $version (unsigned Windows preview)" --notes-file dist/RELEASE_NOTES.txt
           }

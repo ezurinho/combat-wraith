@@ -252,6 +252,23 @@ int main(int argc, char** argv)
         readPath = defaultPath;
     }
 
+    // Calibration writes offsets.json, so a fresh install has to get one first.
+    // Copy the default once; later archives still never carry offsets.json and
+    // cannot overwrite a calibrated file.
+    if (readPath != configPath) {
+        std::ifstream src(readPath, std::ios::binary);
+        std::ofstream dst(configPath, std::ios::binary);
+        if (src && dst) {
+            dst << src.rdbuf();
+            dst.close();
+        }
+        if (src && dst) {
+            readPath = configPath;
+        } else {
+            std::printf("[config] could not create offsets.json; calibration writes will fail\n");
+        }
+    }
+
     nlohmann::json config;
     if (!loadConfig(readPath, config)) return 1;
 
