@@ -346,8 +346,7 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
 
     const ImVec2 logoMin(origin.x + 18.f, origin.y + 14.f);
     const ImVec2 logoMax(logoMin.x + 26.f, logoMin.y + 26.f);
-    dl->AddRectFilledMultiColor(logoMin, logoMax, widgets::col(theme::accentDeep),
-        widgets::col(theme::accent), widgets::col(theme::accent), widgets::col(theme::accentDeep), 9.f);
+    dl->AddRectFilled(logoMin, logoMax, widgets::col(theme::accentDeep), 9.f);
     dl->AddRect(logoMin, logoMax, widgets::col(theme::accentLine), 9.f, 0, 1.f);
     widgets::icon(widgets::Icon::Bolt,
         ImVec2((logoMin.x + logoMax.x) * 0.5f, (logoMin.y + logoMax.y) * 0.5f), 15.f,
@@ -404,16 +403,9 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
     widgets::navEnd("##nav", &page);
 
     char footer[72]{};
-    std::snprintf(footer, sizeof(footer), "v%s", WRAITH_VERSION);
-    widgets::drawText(dl, theme::fontSmall, 15.f, ImVec2(origin.x + 16.f, origin.y + size.y - 46.f),
-        widgets::col(theme::textDim), footer);
     std::snprintf(footer, sizeof(footer), "%.0f fps", io.Framerate);
     widgets::drawText(dl, theme::fontSmall, 15.f, ImVec2(origin.x + 16.f, origin.y + size.y - 26.f),
         widgets::col(theme::textDim), footer);
-    widgets::drawText(dl, theme::fontSmall, 15.f,
-        ImVec2(origin.x + 16.f + widgets::textWidth(theme::fontSmall, 15.f, footer) + 10.f,
-            origin.y + size.y - 26.f),
-        widgets::col(stateColor), live ? "live" : "offline");
 
     // ---- content -----------------------------------------------------------
     const float contentX = origin.x + theme::sidebarWidth + 20.f;
