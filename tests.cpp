@@ -8,6 +8,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <vector>
 
 namespace {
@@ -145,6 +147,29 @@ void testParsing()
     check(wraith::parseBytes("4").empty(), "parseBytes: odd nibble yields nothing");
 }
 
+void testOffsetsLoading()
+{
+    const std::filesystem::path path =
+        std::filesystem::temp_directory_path() / "combat-wraith-offsets-test.json";
+
+    {
+        std::ofstream out(path);
+        out << "{not json";
+    }
+    wraith::Offsets bad;
+    std::string error;
+    check(!bad.load(path.string(), error), "offsets: invalid JSON rejected");
+    check(error.find("bad json") != std::string::npos, "offsets: invalid JSON names the parse failure");
+
+    {
+        std::ofstream out(path);
+        out << "{}";
+    }
+    wraith::Offsets good;
+    check(good.load(path.string(), error), "offsets: a valid object loads");
+    std::filesystem::remove(path);
+}
+
 void testFindPattern()
 {
     const std::vector<uint8_t> image{
@@ -280,6 +305,8 @@ int main(int argc, char** argv)
     testPredicates();
     std::printf("[parsing]\n");
     testParsing();
+    std::printf("[offsets]\n");
+    testOffsetsLoading();
     std::printf("[pattern scan]\n");
     testFindPattern();
     std::printf("[fixture integration]\n");
