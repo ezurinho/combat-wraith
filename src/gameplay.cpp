@@ -159,7 +159,13 @@ void cheatLoop(wraith::Game& game)
 {
     auto next = std::chrono::steady_clock::now();
     while (!gStop.load()) {
-        next += std::chrono::milliseconds(8);
+        // The overlay is the only consumer while the menu is open, and it draws
+        // at 60 fps. Polling memory at 125 Hz there only burns CPU; keep the
+        // fast path for aim and trigger when the menu is closed.
+        const auto interval = std::chrono::milliseconds(gMenuOpen.load() ? 40 : 8);
+        const auto now = std::chrono::steady_clock::now();
+        if (next < now) next = now;
+        next += interval;
 
         State st = readState(game);
         {

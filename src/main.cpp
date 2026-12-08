@@ -163,8 +163,9 @@ bool loadConfig(const std::string& path, nlohmann::json& out)
     if (!in) return false;
     try {
         in >> out;
-    } catch (const std::exception& e) {
-        std::printf("[config] %s\n", e.what());
+    } catch (const std::exception&) {
+        std::printf("[config] %s is not valid JSON; fix or delete it and run again.\n",
+            path.c_str());
         return false;
     }
     return true;
@@ -274,7 +275,17 @@ int main(int argc, char** argv)
         // fresh install has no offsets.json and starts from the default.
         const std::string defaultPath = app::exeDir() + "offsets.default.json";
         std::ifstream existing(configPath);
-        if (existing || !offsets.load(defaultPath, error)) {
+        if (existing) {
+            // A truncated file is a failed calibration, not a reason to leave
+            // the user with a program that will not open. Keep the old bytes
+            // beside the exe and start from the shipped defaults.
+            std::rename(configPath.c_str(), (configPath + ".invalid").c_str());
+            if (!offsets.load(defaultPath, error)) {
+                std::printf("[config] offsets.json is unreadable and offsets.default.json is missing; reinstall the release.\n");
+                return 1;
+            }
+            std::printf("[config] offsets.json was unreadable; moved it to offsets.json.invalid and loaded offsets.default.json.\n");
+        } else if (!offsets.load(defaultPath, error)) {
             std::printf("[config] %s\n", error.c_str());
             return 1;
         }
