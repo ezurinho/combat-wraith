@@ -19,6 +19,8 @@ jobs:
           persist-credentials: false
       - name: Check the user-facing copy is English
         run: python tools/check_english.py
+      - name: Check the README names real flags
+        run: python tools/check_readme_flags.py
       - name: Configure
         run: cmake -S . -B build -A x64
       - name: Build
