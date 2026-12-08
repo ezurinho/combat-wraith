@@ -4,7 +4,7 @@ combat wraith is an external ESP and aim overlay for Combat Master on Windows, f
 
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.2.4](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.4) carries `combat-wraith.exe`, `CombatWraith-1.2.4-windows-x64.zip`, `offsets.default.json` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
+Release [1.2.5](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.5) carries `combat-wraith.exe`, `CombatWraith-1.2.5-windows-x64.zip`, `offsets.default.json` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
 
 ## Build
 
@@ -22,15 +22,25 @@ cmake --build build --config Release
 
 The build copies `offsets.json` next to the exe, so `build\` is self-contained. Visual Studio with the C++ desktop workload is required; the project is Windows-only.
 
-## Run
+## Run the release zip
+
+Unzip the release and double-click `combat-wraith.exe`. The first launch copies `offsets.default.json` to `offsets.json` next to the executable. The menu opens with `INSERT`. Aim and trigger only fire while the menu is closed. Settings save on exit and from the Config tab.
+
+`combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. `combat-wraith.exe --help` lists the flags, including `--menu`, `--capturable` and `--solid`.
+
+## Run from a source checkout
+
+`run.bat`, `build.bat` and `prepare.bat` are checkout helpers; they are not in the release zip. From a checkout:
 
 ```bat
 run.bat
 ```
 
-The menu opens with `INSERT`. Aim and trigger only fire while the menu is closed. Settings save on exit and from the Config tab.
+`prepare.bat` waits for a match, calibrates the offsets and writes them to `offsets.json`.
 
-`combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. `combat-wraith.exe --help` lists the flags, including `--menu`, `--capturable` and `--solid`. `prepare.bat` waits for a match, calibrates the offsets and writes them to `offsets.json`.
+## Remove it
+
+Close the overlay and delete the extracted folder. There is no installer, service or registry entry; `offsets.json` and settings live in that folder.
 
 ## What it does not do
 
