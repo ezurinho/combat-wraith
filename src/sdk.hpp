@@ -168,8 +168,8 @@ struct Player {
     int bodySource = 0; // the body's route: `source` describes the head
 };
 
-// El equipo de un jugador sale de la misma lista que se dibuja: el filtro de
-// equipo y el trazado necesitan el mismo dato, y nadie lo pasa a mano.
+// A player's team comes from the same list that is drawn: the team filter
+// and the tracer need the same value, and nobody passes it by hand.
 inline int teamOf(const std::vector<Player>& players, uintptr_t root)
 {
     for (const auto& p : players) {
