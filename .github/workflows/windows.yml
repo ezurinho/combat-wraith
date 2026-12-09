@@ -23,6 +23,8 @@ jobs:
           python tools/check_english.py
       - name: Check the README names real flags
         run: python tools/check_readme_flags.py
+      - name: Check the overlay has no gradients or glows
+        run: python tools/check_ui_style.py --self-test && python tools/check_ui_style.py
       - name: Configure
         run: cmake -S . -B build -A x64
       - name: Build

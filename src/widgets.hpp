@@ -365,21 +365,11 @@ inline bool toggleAt(const char* id, const Row& row, bool* value)
 
     const float on = anim(widgetId, *value ? 1.f : 0.f, 16.f);
     const float hov = anim(widgetId ^ 0x9e37u, hovered ? 1.f : 0.f, 14.f);
-    const float glow = anim(widgetId ^ 0x51u, (*value && hovered) ? 1.f : 0.f, 12.f);
 
     ImDrawList* dl = row.dl;
-    if (glow > 0.01f) {
-        dl->AddRectFilled(ImVec2(min.x - 3.f, min.y - 3.f), ImVec2(max.x + 3.f, max.y + 3.f),
-            col(theme::accent, 0.10f * glow), theme::radiusPill);
-    }
-
     const ImVec4 off = mix(theme::track, theme::surfaceActive, hov);
-    const ImVec4 fill = mix(off, theme::accentDeep, on);
+    const ImVec4 fill = mix(off, theme::accent, on);
     dl->AddRectFilled(min, max, col(fill, 1.f), theme::radiusPill);
-    if (on > 0.01f) {
-        dl->AddRectFilledMultiColor(min, max, col(theme::accentDeep, on), col(theme::accent, on),
-            col(theme::accent, on), col(theme::accentDeep, on), theme::radiusPill);
-    }
     dl->AddRect(min, max, col(mix(theme::border, theme::accentLine, on), 1.f), theme::radiusPill, 0, 1.f);
 
     const float travel = toggleWidth - toggleHeight;
@@ -461,12 +451,10 @@ inline bool slider(const char* id, const char* text, float* value, float low, fl
     dl->AddRectFilled(trackMin, trackMax, col(theme::track, 1.f), theme::radiusPill);
     const float fillX = trackMin.x + (trackMax.x - trackMin.x) * filled;
     if (fillX > trackMin.x + 1.f) {
-        dl->AddRectFilledMultiColor(trackMin, ImVec2(fillX, trackMax.y), col(theme::accentDeep),
-            col(theme::accent), col(theme::accent), col(theme::accentDeep), theme::radiusPill);
+        dl->AddRectFilled(trackMin, ImVec2(fillX, trackMax.y), col(theme::accent), theme::radiusPill);
     }
 
     const ImVec2 knob(fillX, row.centerY);
-    if (hov > 0.02f) dl->AddCircleFilled(knob, 8.f, col(theme::accent, 0.16f * hov), 20);
     dl->AddCircleFilled(knob, 4.2f + 0.7f * hov, col(mix(theme::accent, theme::accentBright, hov), 1.f), 20);
 
     const ImVec4 chipBg = mix(theme::surface, theme::surfaceHover, chipHovered ? 1.f : 0.f);
@@ -601,9 +589,8 @@ inline bool accentButton(const char* id, const char* text, ImVec2 pos, ImVec2 si
 
     const float hov = anim(ImGui::GetID(id) ^ 0x5u, hovered ? 1.f : 0.f, 14.f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec4 from = mix(theme::accentDeep, theme::accent, hov);
-    const ImVec4 to = mix(theme::accent, theme::accentBright, hov * 0.8f);
-    dl->AddRectFilledMultiColor(min, max, col(from), col(to), col(to), col(from), theme::radiusControl);
+    const ImVec4 fill = mix(theme::accentDeep, theme::accentBright, hov);
+    dl->AddRectFilled(min, max, col(fill), theme::radiusControl);
     const ImVec2 textSize = measure(theme::fontSmall, 15.f, text);
     drawText(dl, theme::fontSmall, 15.f,
         ImVec2(min.x + (size.x - textSize.x) * 0.5f, min.y + (size.y - textSize.y) * 0.5f),
