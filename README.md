@@ -4,7 +4,7 @@ combat wraith is an external ESP and aim overlay for Combat Master on Windows, f
 
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.2.7](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.6) carries `combat-wraith.exe`, `CombatWraith-1.2.6-windows-x64.zip`, `offsets.default.json` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
+Release [1.2.10](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.10) carries `combat-wraith.exe`, `CombatWraith-1.2.10-windows-x64.zip`, `offsets.default.json` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
 
 ## Build
 
@@ -28,7 +28,7 @@ Unzip the release and double-click `combat-wraith.exe`. The first launch copies 
 
 The menu is a plain list of rectangles, lines and text in `src/drawlist.h`; one ImGui backend and one software backend read it. The menu can be rendered without the game: `--shot menu.png` writes the page to a PNG. On Linux the same menu builds as `combat-wraith-menu`, a small software renderer that CI checks against `tests/fixtures/menu-720x680.png`; it needs no Windows API and no GPU.
 
-`combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. `combat-wraith.exe --help` lists the flags, including `--menu`, `--capturable` and `--solid`.
+`combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. `combat-wraith.exe --help` lists the flags, including `--menu`, `--preview`, `--capturable` and `--solid`. `--preview` opens the menu in a plain window with no game attached.
 
 ## Run from a source checkout
 

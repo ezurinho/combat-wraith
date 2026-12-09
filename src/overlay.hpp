@@ -101,6 +101,57 @@ public:
         return true;
     }
 
+    // A plain desktop window for --preview. It renders the menu without a
+    // game process, which is what lets a Windows runner capture the UI.
+    bool initPreview(bool capturable = false)
+    {
+        target_ = nullptr;
+        targetPid_ = 0;
+
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.style = CS_HREDRAW | CS_VREDRAW;
+        wc.lpfnWndProc = &Overlay::wndProc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorA(nullptr, IDC_ARROW);
+        wc.lpszClassName = L"wraith_overlay_wnd";
+        if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+            std::printf("[overlay] RegisterClassEx failed %lu\n", GetLastError());
+            return false;
+        }
+
+        hwnd_ = CreateWindowExW(
+            WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            wc.lpszClassName, L"combat wraith preview", WS_POPUP,
+            80, 80, 720, 680, nullptr, nullptr, wc.hInstance, this);
+        if (!hwnd_) {
+            std::printf("[overlay] CreateWindowEx failed %lu\n", GetLastError());
+            return false;
+        }
+
+        if (!createDevice()) return false;
+        IMGUI_CHECKVERSION();
+        ImGui::CreateContext();
+        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+        ImGui::StyleColorsDark();
+        theme::applyStyle();
+        theme::loadFonts();
+        ImGui_ImplWin32_Init(hwnd_);
+        ImGui_ImplDX11_Init(device_, context_);
+
+        ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
+        UpdateWindow(hwnd_);
+        if (!capturable) SetWindowDisplayAffinity(hwnd_, WDA_EXCLUDEFROMCAPTURE);
+
+        imguiReady_ = true;
+        width_ = 720;
+        height_ = 680;
+        if (!resizeSurface(width_, height_)) return false;
+        std::printf("[overlay] preview %dx%d visible %d\n", width_, height_,
+            IsWindowVisible(hwnd_) ? 1 : 0);
+        return true;
+    }
+
     void shutdown()
     {
         if (imguiReady_) {
@@ -116,7 +167,7 @@ public:
         hwnd_ = nullptr;
     }
 
-    bool running() const { return target_ && IsWindow(target_) && IsWindow(hwnd_); }
+    bool running() const { return hwnd_ && IsWindow(hwnd_) && (!target_ || IsWindow(target_)); }
     HWND hwnd() const { return hwnd_; }
     int width() const { return width_; }
     int height() const { return height_; }

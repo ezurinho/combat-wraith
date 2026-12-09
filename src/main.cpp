@@ -35,6 +35,7 @@ struct Flags {
     bool solid = false;
     bool write = false;
     bool shot = false;
+    bool preview = false;
     bool pageSet = false;
     int page = 0;
     double traceSeconds = 0.0;
@@ -55,6 +56,7 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         else if (std::strcmp(argv[i], "--write") == 0) flags.write = true;
         else if (std::strcmp(argv[i], "--wait") == 0) flags.wait = true;
         else if (std::strcmp(argv[i], "--menu") == 0) flags.openMenu = true;
+        else if (std::strcmp(argv[i], "--preview") == 0) flags.preview = true;
         else if (std::strcmp(argv[i], "--prepare") == 0) { flags.prepare = true; flags.wait = true; }
         else if (std::strcmp(argv[i], "--capturable") == 0) flags.capturable = true;
         else if (std::strcmp(argv[i], "--solid") == 0) flags.solid = true;
@@ -172,10 +174,12 @@ bool loadConfig(const std::string& path, nlohmann::json& out)
 }
 
 int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& settingsPath,
-    bool startWithMenu, bool capturable, bool solid)
+    bool startWithMenu, bool capturable, bool solid, bool preview = false)
 {
     wraith::Overlay overlay;
-    if (!overlay.init(process.pid(), capturable, solid)) {
+    const bool ready = preview ? overlay.initPreview(capturable)
+        : overlay.init(process.pid(), capturable, solid);
+    if (!ready) {
         std::printf("[overlay] init failed\n");
         return 1;
     }
@@ -183,7 +187,8 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(overlay.hwnd())),
         static_cast<unsigned long>(process.pid()));
 
-    std::thread worker(app::cheatLoop, std::ref(game));
+    std::thread worker;
+    if (!preview) worker = std::thread(app::cheatLoop, std::ref(game));
 
     bool menuOpen = startWithMenu;
     bool quit = false;
@@ -221,9 +226,11 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         }
         for (const auto& patch : app::gPatches) if (patch.state == 1) ++patchesApplied;
 
-        app::drawHud(playerCount, rootCount, cameraValid || app::gCameraMatrix.load(), patchesApplied);
-        app::drawEsp();
-        app::drawRadar();
+        if (!preview) {
+            app::drawHud(playerCount, rootCount, cameraValid || app::gCameraMatrix.load(), patchesApplied);
+            app::drawEsp();
+            app::drawRadar();
+        }
         app::drawMenu(process, game, settingsPath, menuOpen, quit);
 
         overlay.endFrame();
@@ -232,8 +239,10 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
     app::gStop = true;
     if (worker.joinable()) worker.join();
 
-    for (auto& patch : app::gPatches) {
-        if (patch.enabled) app::applyPatch(process, patch, false);
+    if (!preview) {
+        for (auto& patch : app::gPatches) {
+            if (patch.enabled) app::applyPatch(process, patch, false);
+        }
     }
     app::saveSettings(settingsPath);
 
@@ -329,6 +338,12 @@ int main(int argc, char** argv)
     // patch table but never opens a process or the overlay.
     if (flags.shot)
         return app::renderShot(flags.shotPath, flags.page, 720, 680) ? 0 : 1;
+
+    if (flags.preview) {
+        wraith::Process process;
+        wraith::Game game(process, offsets);
+        return runOverlay(process, game, settingsPath, true, true, false, true);
+    }
 
     wraith::Process process;
     if (!process.attach(app::widen(offsets.module).c_str())) {

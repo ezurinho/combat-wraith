@@ -40,7 +40,7 @@ jobs:
             -NoNewWindow -RedirectStandardOutput $outFile -RedirectStandardError (Join-Path $env:RUNNER_TEMP "combat-help.err")
           $output = Get-Content $outFile -Raw -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { throw "expected help exit 0, got $($process.ExitCode): $output" }
-          foreach ($flag in @("--help", "--version", "--calibrate", "--write", "--menu", "--capturable", "--solid", "--shot", "--page")) {
+          foreach ($flag in @("--help", "--version", "--calibrate", "--write", "--menu", "--preview", "--capturable", "--solid", "--shot", "--page")) {
             if ($output -notmatch [regex]::Escape($flag)) { throw "help does not list $flag" }
           }
 

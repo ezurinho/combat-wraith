@@ -14,17 +14,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download the release executable
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Configure and build the overlay
         run: |
-          New-Item -ItemType Directory -Force smoke | Out-Null
-          gh release download --pattern "CombatWraith-*-windows-x64.zip" --dir smoke
-          $zip = Get-ChildItem "smoke/CombatWraith-*-windows-x64.zip" | Select-Object -First 1
-          if (-not $zip) { throw "the release zip was not downloaded" }
-          Expand-Archive $zip.FullName "smoke/app" -Force
-          if (-not (Test-Path "smoke/app/combat-wraith.exe")) { throw "combat-wraith.exe is not in the zip" }
+          cmake -S . -B build -A x64
+          cmake --build build --config Release
       - name: Start the menu and capture its window
         shell: pwsh
         run: |
