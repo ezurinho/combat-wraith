@@ -86,3 +86,55 @@ jobs:
             smoke/overlay/window-smoke.out.txt
             smoke/overlay/window-smoke.err.txt
           if-no-files-found: warn
+
+  release-e2e:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the published exe from an empty folder
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content .github/version -Raw).Trim()
+          $root = Join-Path $env:RUNNER_TEMP "combat-release-e2e"
+          Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          gh release download "v$version" `
+            --pattern "combat-wraith.exe" --pattern "offsets.default.json" `
+            --pattern "SHA256SUMS.txt" --dir $root
+          $sums = @{}
+          Get-Content (Join-Path $root "SHA256SUMS.txt") | ForEach-Object {
+            if ($_ -match '^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$') {
+              $sums[$Matches[2]] = $Matches[1].ToLower()
+            }
+          }
+          foreach ($name in @("combat-wraith.exe", "offsets.default.json")) {
+            if (-not $sums.ContainsKey($name)) { throw "SHA256SUMS.txt does not list $name" }
+            $actual = (Get-FileHash (Join-Path $root $name) -Algorithm SHA256).Hash.ToLower()
+            if ($actual -ne $sums[$name]) { throw "$name does not match SHA256SUMS.txt" }
+          }
+          Push-Location $root
+          try {
+            $printed = & .\combat-wraith.exe --version
+            if ($LASTEXITCODE -ne 0) { throw "the published exe --version failed" }
+            if ($printed -notmatch [regex]::Escape($version)) {
+              throw "the published exe reported '$printed', not $version"
+            }
+            $help = & .\combat-wraith.exe --help
+            if ($LASTEXITCODE -ne 0) { throw "the published exe --help failed" }
+            if (($help -join "`n") -notmatch [regex]::Escape("--version")) {
+              throw "the published exe help does not list --version"
+            }
+            & .\combat-wraith.exe --shot menu.png --page 0
+            if ($LASTEXITCODE -ne 0) { throw "the published exe could not render a menu" }
+            if (-not (Test-Path "menu.png")) { throw "the published exe wrote no menu.png" }
+            if ((Get-Item "menu.png").Length -lt 1000) { throw "menu.png is too small" }
+          } finally {
+            Pop-Location
+          }
+          Write-Output "release e2e: the published exe ran alone from $root"
