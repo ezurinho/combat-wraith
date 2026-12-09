@@ -368,7 +368,7 @@ void rail(Canvas& c, State& state)
         } else if (c.hot(hit)) {
             c.rect(hit.x, hit.y, hit.w, hit.h, 8.f, kSurface);
         }
-        icon(c, i > 5 ? 5 : i, hit.x + 19.f, hit.y + 17.f, 15.f,
+        icon(c, i, hit.x + 19.f, hit.y + 17.f, 15.f,
             selected ? kAccent : (c.hot(hit) ? kText : kMuted));
         c.text(hit.x + 35.f, hit.y + 9.f, 15.f, kPages[i],
             selected ? kText : (c.hot(hit) ? kText : kMuted));
@@ -433,7 +433,7 @@ void pageAim(Canvas& c, Host& host, State& state)
     c.line(combo.x + combo.w - 14.f, combo.y + 14.f, combo.x + combo.w - 10.f, combo.y + 10.f, kDim, 1.3f);
     if (c.clicked(combo)) method = (method + 1) % 2;
     sliderRow(c, aim, 2.f, "FOV", fov, 10.f, 600.f, " px", 0);
-    sliderRow(c, aim, 3.f, "Smoothing", smooth, 1.f, 30.f, "", 1);
+    sliderRow(c, aim, 3.f, "Smoothing", smooth, 1.f, 30.f, "", 0);
     app::gSet.aimbot = aimbot;
     app::gSet.aimMethod = method;
     app::gSet.aimFov = fov;
@@ -444,7 +444,7 @@ void pageAim(Canvas& c, Host& host, State& state)
     float radius = app::gSet.triggerRadius.load();
     int delay = app::gSet.triggerDelay.load();
     toggleRow(c, trigger, 0.f, "Triggerbot", triggerbot);
-    sliderRow(c, trigger, 1.f, "Pixel radius", radius, 1.f, 40.f, " px", 1);
+    sliderRow(c, trigger, 1.f, "Pixel radius", radius, 1.f, 40.f, " px", 0);
     // Integer delay: the draw list helper takes a float view.
     float delayValue = static_cast<float>(delay);
     c.text(trigger.x + 13.f, trigger.rowY + 68.f + 8.f, 15.f, "Delay", kText);

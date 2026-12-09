@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.10 - 2026-12-09
+
+- The PNG preview now rasterizes the plain draw list itself with the embedded
+  Poppins bytes. It creates no ImGui context and links no ImGui code, so the
+  list really has two independent backends.
+- Smoothing and pixel radius show whole numbers.
+- Linux CI builds and runs both the shot check and the click test.
+
+
 ## 1.2.9 - 2026-12-09
 
 - The menu is a plain draw list of rectangles, lines, circles and text. The

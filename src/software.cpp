@@ -1,6 +1,15 @@
 #include "software.hpp"
 
-#include <imgui.h>
+#include "fonts_poppins.h"
+
+// The embedded TrueType bytes are rasterized here directly. STBTT_STATIC keeps
+// these helpers local, so the preview never links ImGui.
+#define STBTT_STATIC
+#define STB_TRUETYPE_IMPLEMENTATION
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#include <imstb_truetype.h>
+#pragma GCC diagnostic pop
 
 #include <algorithm>
 #include <cmath>
@@ -12,97 +21,168 @@ namespace software {
 
 namespace {
 
-uint8_t mixChannel(uint8_t src, uint8_t dst, float alpha)
-{
-    return static_cast<uint8_t>(std::clamp(src * alpha + dst * (1.f - alpha), 0.f, 255.f));
-}
-
-struct Texture {
-    const uint8_t* pixels = nullptr;
-    int width = 0;
-    int height = 0;
+struct FontFace {
+    stbtt_fontinfo info{};
+    bool ready = false;
 };
 
-// Bilinear sample; the font atlas is the only texture the menu uses.
-void sample(const Texture& tex, float u, float v, uint8_t out[4])
+FontFace& face(bool medium)
 {
-    if (!tex.pixels || tex.width <= 0 || tex.height <= 0) {
-        out[0] = out[1] = out[2] = out[3] = 255;
-        return;
+    static FontFace regular;
+    static FontFace bold;
+    FontFace& f = medium ? bold : regular;
+    if (!f.ready) {
+        const unsigned char* bytes = medium ? kPoppinsMedium : kPoppinsRegular;
+        f.ready = stbtt_InitFont(&f.info, bytes, stbtt_GetFontOffsetForIndex(bytes, 0)) != 0;
     }
-    const float x = std::clamp(u * static_cast<float>(tex.width - 1), 0.f, static_cast<float>(tex.width - 1));
-    const float y = std::clamp(v * static_cast<float>(tex.height - 1), 0.f, static_cast<float>(tex.height - 1));
-    const int x0 = static_cast<int>(x);
-    const int y0 = static_cast<int>(y);
-    const int x1 = std::min(x0 + 1, tex.width - 1);
-    const int y1 = std::min(y0 + 1, tex.height - 1);
-    const float fx = x - static_cast<float>(x0);
-    const float fy = y - static_cast<float>(y0);
-    for (int c = 0; c < 4; ++c) {
-        const float a = tex.pixels[(y0 * tex.width + x0) * 4 + c];
-        const float b = tex.pixels[(y0 * tex.width + x1) * 4 + c];
-        const float d = tex.pixels[(y1 * tex.width + x0) * 4 + c];
-        const float e = tex.pixels[(y1 * tex.width + x1) * 4 + c];
-        out[c] = static_cast<uint8_t>((a * (1.f - fx) + b * fx) * (1.f - fy)
-            + (d * (1.f - fx) + e * fx) * fy);
-    }
+    return f;
 }
 
-float edge(const ImVec2& a, const ImVec2& b, const ImVec2& p)
+uint8_t mix(uint8_t src, uint8_t dst, float a)
 {
-    return (p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x);
+    return static_cast<uint8_t>(std::clamp(src * a + dst * (1.f - a), 0.f, 255.f));
 }
 
-void triangle(Image& out, const Texture& tex, const ImDrawVert& v0, const ImDrawVert& v1,
-    const ImDrawVert& v2, float clipMinX, float clipMinY, float clipMaxX, float clipMaxY)
+void blend(Image& image, int x, int y, const draw::Color& color, float coverage)
 {
-    const ImVec2 p0 = v0.pos;
-    const ImVec2 p1 = v1.pos;
-    const ImVec2 p2 = v2.pos;
-    const float area = edge(p0, p1, p2);
-    if (std::fabs(area) < 0.0001f) return;
+    if (x < 0 || y < 0 || x >= image.width || y >= image.height) return;
+    const float a = std::clamp((static_cast<float>(color.a) / 255.f) * coverage, 0.f, 1.f);
+    if (a <= 0.f) return;
+    uint8_t* dst = image.pixels.data() + (static_cast<size_t>(y) * image.width + x) * 4;
+    dst[0] = mix(color.r, dst[0], a);
+    dst[1] = mix(color.g, dst[1], a);
+    dst[2] = mix(color.b, dst[2], a);
+}
 
-    const int minX = std::max(static_cast<int>(std::floor(std::min({ p0.x, p1.x, p2.x }))), static_cast<int>(clipMinX));
-    const int maxX = std::min(static_cast<int>(std::ceil(std::max({ p0.x, p1.x, p2.x }))), static_cast<int>(clipMaxX));
-    const int minY = std::max(static_cast<int>(std::floor(std::min({ p0.y, p1.y, p2.y }))), static_cast<int>(clipMinY));
-    const int maxY = std::min(static_cast<int>(std::ceil(std::max({ p0.y, p1.y, p2.y }))), static_cast<int>(clipMaxY));
-    if (minX >= maxX || minY >= maxY) return;
+// Signed distance to a rounded box centred at (cx, cy). Negative means inside.
+float roundedBox(float px, float py, float cx, float cy, float hw, float hh, float r)
+{
+    r = std::min(r, std::min(hw, hh));
+    const float qx = std::fabs(px - cx) - (hw - r);
+    const float qy = std::fabs(py - cy) - (hh - r);
+    const float ax = std::max(qx, 0.f);
+    const float ay = std::max(qy, 0.f);
+    return std::sqrt(ax * ax + ay * ay) + std::min(std::max(qx, qy), 0.f) - r;
+}
 
-    const float inv = 1.f / area;
-    for (int y = minY; y < maxY; ++y) {
-        for (int x = minX; x < maxX; ++x) {
-            const ImVec2 p(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
-            const float w0 = edge(p1, p2, p) * inv;
-            const float w1 = edge(p2, p0, p) * inv;
-            const float w2 = edge(p0, p1, p) * inv;
-            if (w0 < 0.f || w1 < 0.f || w2 < 0.f) continue;
+void rect(Image& image, const draw::Rect& r, float ox, float oy)
+{
+    if (r.w <= 0.f || r.h <= 0.f) return;
+    const float cx = ox + r.x + r.w * 0.5f;
+    const float cy = oy + r.y + r.h * 0.5f;
+    const float hw = r.w * 0.5f;
+    const float hh = r.h * 0.5f;
+    const int x0 = std::max(0, static_cast<int>(std::floor(cx - hw)) - 1);
+    const int x1 = std::min(image.width, static_cast<int>(std::ceil(cx + hw)) + 1);
+    const int y0 = std::max(0, static_cast<int>(std::floor(cy - hh)) - 1);
+    const int y1 = std::min(image.height, static_cast<int>(std::ceil(cy + hh)) + 1);
 
-            const float u = w0 * v0.uv.x + w1 * v1.uv.x + w2 * v2.uv.x;
-            const float v = w0 * v0.uv.y + w1 * v1.uv.y + w2 * v2.uv.y;
-            uint8_t pixel[4]{};
-            sample(tex, u, v, pixel);
-
-            auto channel = [&](int shift) {
-                return static_cast<float>((w0 * static_cast<float>((v0.col >> shift) & 0xFF))
-                    + (w1 * static_cast<float>((v1.col >> shift) & 0xFF))
-                    + (w2 * static_cast<float>((v2.col >> shift) & 0xFF)));
-            };
-            const float r = channel(0);
-            const float g = channel(8);
-            const float b = channel(16);
-            const float a = channel(24) / 255.f;
-            const float srcR = r * (static_cast<float>(pixel[0]) / 255.f);
-            const float srcG = g * (static_cast<float>(pixel[1]) / 255.f);
-            const float srcB = b * (static_cast<float>(pixel[2]) / 255.f);
-            const float srcA = a * (static_cast<float>(pixel[3]) / 255.f);
-            if (srcA <= 0.f) continue;
-
-            uint8_t* dst = out.pixels.data() + (static_cast<size_t>(y) * out.width + x) * 4;
-            dst[0] = mixChannel(static_cast<uint8_t>(srcR), dst[0], srcA);
-            dst[1] = mixChannel(static_cast<uint8_t>(srcG), dst[1], srcA);
-            dst[2] = mixChannel(static_cast<uint8_t>(srcB), dst[2], srcA);
-            dst[3] = 255;
+    for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+            const float sd = roundedBox(static_cast<float>(x) + 0.5f,
+                static_cast<float>(y) + 0.5f, cx, cy, hw, hh, r.radius);
+            if (r.fill.a > 0) {
+                const float cov = std::clamp(0.5f - sd, 0.f, 1.f);
+                if (cov > 0.f) blend(image, x, y, r.fill, cov);
+            }
+            if (r.stroke.a > 0 && r.strokeWidth > 0.f) {
+                const float cov = std::clamp(0.5f + r.strokeWidth * 0.5f - std::fabs(sd), 0.f, 1.f);
+                if (cov > 0.f) blend(image, x, y, r.stroke, cov);
+            }
         }
+    }
+}
+
+void line(Image& image, const draw::Line& l, float ox, float oy)
+{
+    const float ax = ox + l.x1;
+    const float ay = oy + l.y1;
+    const float bx = ox + l.x2;
+    const float by = oy + l.y2;
+    const float dx = bx - ax;
+    const float dy = by - ay;
+    const float len2 = dx * dx + dy * dy;
+    const float half = std::max(l.width, 1.f) * 0.5f;
+    const int x0 = std::max(0, static_cast<int>(std::floor(std::min(ax, bx) - half)) - 1);
+    const int x1 = std::min(image.width, static_cast<int>(std::ceil(std::max(ax, bx) + half)) + 1);
+    const int y0 = std::max(0, static_cast<int>(std::floor(std::min(ay, by) - half)) - 1);
+    const int y1 = std::min(image.height, static_cast<int>(std::ceil(std::max(ay, by) + half)) + 1);
+
+    for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+            const float px = static_cast<float>(x) + 0.5f;
+            const float py = static_cast<float>(y) + 0.5f;
+            const float t = len2 > 0.f
+                ? std::clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0.f, 1.f)
+                : 0.f;
+            const float ex = ax + dx * t - px;
+            const float ey = ay + dy * t - py;
+            const float dist = std::sqrt(ex * ex + ey * ey);
+            const float cov = std::clamp(half + 0.5f - dist, 0.f, 1.f);
+            if (cov > 0.f) blend(image, x, y, l.color, cov);
+        }
+    }
+}
+
+void circle(Image& image, const draw::Circle& c, float ox, float oy)
+{
+    const float cx = ox + c.x;
+    const float cy = oy + c.y;
+    const float edge = c.filled ? c.radius : 1.f;
+    const int x0 = std::max(0, static_cast<int>(std::floor(cx - c.radius - edge)) - 1);
+    const int x1 = std::min(image.width, static_cast<int>(std::ceil(cx + c.radius + edge)) + 1);
+    const int y0 = std::max(0, static_cast<int>(std::floor(cy - c.radius - edge)) - 1);
+    const int y1 = std::min(image.height, static_cast<int>(std::ceil(cy + c.radius + edge)) + 1);
+
+    for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+            const float dx = static_cast<float>(x) + 0.5f - cx;
+            const float dy = static_cast<float>(y) + 0.5f - cy;
+            const float dist = std::sqrt(dx * dx + dy * dy);
+            const float cov = c.filled
+                ? std::clamp(c.radius + 0.5f - dist, 0.f, 1.f)
+                : std::clamp(1.5f - std::fabs(dist - c.radius), 0.f, 1.f);
+            if (cov > 0.f) blend(image, x, y, c.color, cov);
+        }
+    }
+}
+
+void text(Image& image, const draw::Text& t, float ox, float oy)
+{
+    if (t.text.empty()) return;
+    FontFace& f = face(t.size >= 20.f);
+    if (!f.ready) return;
+
+    const float scale = stbtt_ScaleForPixelHeight(&f.info, t.size);
+    int ascent = 0;
+    int descent = 0;
+    int gap = 0;
+    stbtt_GetFontVMetrics(&f.info, &ascent, &descent, &gap);
+    const float baseline = oy + t.y + ascent * scale;
+
+    float pen = ox + t.x;
+    for (unsigned char ch : t.text) {
+        int advance = 0;
+        int bearing = 0;
+        stbtt_GetCodepointHMetrics(&f.info, ch, &advance, &bearing);
+
+        int w = 0;
+        int h = 0;
+        int xoff = 0;
+        int yoff = 0;
+        unsigned char* bitmap = stbtt_GetCodepointBitmap(&f.info, scale, scale, ch, &w, &h, &xoff, &yoff);
+        if (bitmap) {
+            const int gx = static_cast<int>(std::floor(pen)) + xoff;
+            const int gy = static_cast<int>(std::floor(baseline)) + yoff;
+            for (int y = 0; y < h; ++y) {
+                for (int x = 0; x < w; ++x) {
+                    const float cov = static_cast<float>(bitmap[y * w + x]) / 255.f;
+                    if (cov > 0.f) blend(image, gx + x, gy + y, t.color, cov);
+                }
+            }
+            stbtt_FreeBitmap(bitmap, nullptr);
+        }
+        pen += advance * scale;
     }
 }
 
@@ -127,46 +207,23 @@ void chunk(std::vector<uint8_t>& out, const char* type, const std::vector<uint8_
 
 } // namespace
 
-Image render(const ImDrawData& data, int width, int height)
+Image render(const draw::List& list, int width, int height, float offsetX, float offsetY)
 {
     Image image;
     image.width = width;
     image.height = height;
     image.pixels.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * 4, 0);
     for (size_t i = 0; i < image.pixels.size(); i += 4) {
-        image.pixels[i] = 14;
-        image.pixels[i + 1] = 16;
-        image.pixels[i + 2] = 20;
+        image.pixels[i] = 12;
+        image.pixels[i + 1] = 13;
+        image.pixels[i + 2] = 16;
         image.pixels[i + 3] = 255;
     }
 
-    unsigned char* atlas = nullptr;
-    int atlasWidth = 0;
-    int atlasHeight = 0;
-    ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&atlas, &atlasWidth, &atlasHeight);
-    const Texture tex{ atlas, atlasWidth, atlasHeight };
-
-    for (int listIndex = 0; listIndex < data.CmdListsCount; ++listIndex) {
-        const ImDrawList* list = data.CmdLists[listIndex];
-        for (const ImDrawCmd& cmd : list->CmdBuffer) {
-            if (cmd.UserCallback) continue;
-            const float cx = std::clamp(cmd.ClipRect.x, 0.f, static_cast<float>(width));
-            const float cy = std::clamp(cmd.ClipRect.y, 0.f, static_cast<float>(height));
-            const float cz = std::clamp(cmd.ClipRect.z, 0.f, static_cast<float>(width));
-            const float cw = std::clamp(cmd.ClipRect.w, 0.f, static_cast<float>(height));
-            if (cx >= cz || cy >= cw) continue;
-
-            for (unsigned int i = 0; i + 2 < cmd.ElemCount; i += 3) {
-                const ImDrawIdx i0 = list->IdxBuffer[cmd.IdxOffset + i];
-                const ImDrawIdx i1 = list->IdxBuffer[cmd.IdxOffset + i + 1];
-                const ImDrawIdx i2 = list->IdxBuffer[cmd.IdxOffset + i + 2];
-                const ImDrawVert& v0 = list->VtxBuffer[cmd.VtxOffset + i0];
-                const ImDrawVert& v1 = list->VtxBuffer[cmd.VtxOffset + i1];
-                const ImDrawVert& v2 = list->VtxBuffer[cmd.VtxOffset + i2];
-                triangle(image, tex, v0, v1, v2, cx, cy, cz, cw);
-            }
-        }
-    }
+    for (const draw::Rect& r : list.rects) rect(image, r, offsetX, offsetY);
+    for (const draw::Line& l : list.lines) line(image, l, offsetX, offsetY);
+    for (const draw::Circle& c : list.circles) circle(image, c, offsetX, offsetY);
+    for (const draw::Text& t : list.texts) text(image, t, offsetX, offsetY);
     return image;
 }
 

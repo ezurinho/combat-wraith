@@ -1,14 +1,13 @@
 #pragma once
 
+#include "drawlist.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
 
-struct ImDrawData;
-
-// A second backend that turns an ImGui draw list into pixels with no GPU and
-// no Windows API. The live overlay hands the same ImDrawData to the D3D11
-// backend.
+// The software backend: turns the plain draw list into pixels with no GPU, no
+// ImGui and no Windows API. The live overlay uses the ImGui backend instead.
 namespace software {
 
 struct Image {
@@ -17,7 +16,8 @@ struct Image {
     std::vector<uint8_t> pixels; // RGBA, row major
 };
 
-Image render(const ImDrawData& data, int width, int height);
+Image render(const draw::List& list, int width, int height, float offsetX = 0.f,
+    float offsetY = 0.f);
 
 // Writes RGBA pixels as a PNG.
 bool writePng(const std::string& path, const Image& image);

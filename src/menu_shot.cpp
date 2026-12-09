@@ -1,13 +1,9 @@
 // Linux preview: builds the real menu list with fixed values and writes a PNG
-// with the software backend. No Windows API, no D3D11, no game.
+// with the software backend. No ImGui, no Windows API, no game.
 #include "drawlist.h"
 #include "menu.hpp"
-#include "menu_imgui.hpp"
 #include "settings.hpp"
 #include "software.hpp"
-#include "theme.hpp"
-
-#include <imgui.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -89,42 +85,16 @@ int main(int argc, char** argv)
     const int width = 720;
     const int height = 680;
 
-    IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO();
-    io.IniFilename = nullptr;
-    io.LogFilename = nullptr;
-    io.DisplaySize = ImVec2(static_cast<float>(width), static_cast<float>(height));
-    io.DeltaTime = 1.f / 60.f;
-    ImGui::StyleColorsDark();
-    theme::applyStyle();
-    theme::loadFonts();
-
-    // No platform backend builds the atlas, so build it here and give it an id.
-    unsigned char* atlasPixels = nullptr;
-    int atlasWidth = 0;
-    int atlasHeight = 0;
-    io.Fonts->GetTexDataAsRGBA32(&atlasPixels, &atlasWidth, &atlasHeight);
-    io.Fonts->SetTexID(reinterpret_cast<ImTextureID>(static_cast<intptr_t>(1)));
-
     PreviewHost host;
     menu::State state;
     state.page = page;
     state.fps = 60.f;
     draw::List list;
-
-    ImGui::NewFrame();
-    io.DisplaySize = ImVec2(static_cast<float>(width), static_cast<float>(height));
     menu::build(host, state, draw::Input{}, list);
-    menu::replay(list, ImVec2((width - menu::kWidth) * 0.5f, (height - menu::kHeight) * 0.5f),
-        ImGui::GetBackgroundDrawList());
-    ImGui::Render();
 
-    const software::Image image = software::render(*ImGui::GetDrawData(), width, height);
-    const bool written = software::writePng(path, image);
-    ImGui::DestroyContext();
-
-    if (!written) {
+    const software::Image image = software::render(list, width, height,
+        (width - menu::kWidth) * 0.5f, (height - menu::kHeight) * 0.5f);
+    if (!software::writePng(path, image)) {
         std::printf("[shot] could not write %s\n", path.c_str());
         return 1;
     }

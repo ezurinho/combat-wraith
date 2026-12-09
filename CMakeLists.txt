@@ -57,31 +57,22 @@ target_link_libraries(combat-wraith-tests PRIVATE user32)
 enable_testing()
 add_test(NAME combat-wraith-tests COMMAND combat-wraith-tests)
 
-# The menu preview needs no Windows and no GPU. It builds the same menu.cpp the
-# overlay uses, draws into an ImGui draw list and rasterizes it in software.
+# The menu preview needs no Windows, no GPU and no ImGui. It builds the same
+# menu.cpp the overlay uses, then the software backend rasterizes the list.
 if(NOT WIN32)
     find_package(ZLIB REQUIRED)
-    add_library(imgui_core STATIC
-        ${IMGUI_DIR}/imgui.cpp
-        ${IMGUI_DIR}/imgui_draw.cpp
-        ${IMGUI_DIR}/imgui_tables.cpp
-        ${IMGUI_DIR}/imgui_widgets.cpp
-    )
-    target_include_directories(imgui_core PUBLIC ${IMGUI_DIR})
     add_executable(combat-wraith-menu
         src/menu.cpp
-        src/menu_imgui.cpp
         src/menu_shot.cpp
         src/keys.cpp
         src/settings.cpp
         src/software.cpp
         src/fonts_poppins.cpp
     )
-    target_include_directories(combat-wraith-menu PRIVATE src)
-    target_link_libraries(combat-wraith-menu PRIVATE imgui_core ZLIB::ZLIB)
+    target_include_directories(combat-wraith-menu PRIVATE src ${IMGUI_DIR})
+    target_link_libraries(combat-wraith-menu PRIVATE ZLIB::ZLIB)
     target_compile_definitions(combat-wraith-menu PRIVATE WRAITH_VERSION="${WRAITH_VERSION}")
-    target_compile_options(imgui_core PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/src/compat_math.h)
-    target_compile_options(combat-wraith-menu PRIVATE -Wall -Wextra -include ${CMAKE_CURRENT_SOURCE_DIR}/src/compat_math.h)
+    target_compile_options(combat-wraith-menu PRIVATE -Wall -Wextra)
     add_test(NAME menu-shot
         COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=
             python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_shot.py
