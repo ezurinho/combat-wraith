@@ -563,7 +563,10 @@ void pageInfo(Canvas& c, Host& host)
     valueRow(c, info, 5.f, "players", buffer, host.playerCount() ? kLive : kDim);
     valueRow(c, info, 6.f, "camera", host.cameraMatrix() ? "matrix" : "transform fallback",
         host.cameraMatrix() ? kLive : kWarning);
-    valueRow(c, info, 7.f, "aim target", "0x0", kDim);
+    std::snprintf(buffer, sizeof(buffer), "0x%llX",
+        static_cast<unsigned long long>(host.aimTarget()));
+    valueRow(c, info, 7.f, "aim target", buffer,
+        host.aimTarget() ? kAccent : kDim);
     std::snprintf(buffer, sizeof(buffer), "%zu / %zu", host.appliedPatches(), host.patchCount());
     valueRow(c, info, 8.f, "patches", buffer, kText);
 

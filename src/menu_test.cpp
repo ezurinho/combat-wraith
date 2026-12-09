@@ -18,6 +18,7 @@ struct TestHost : menu::Host {
     uintptr_t base() const override { return 0; }
     uintptr_t staticBlock() const override { return 0; }
     uintptr_t localPlayer() const override { return 0; }
+    uintptr_t aimTarget() const override { return 0x1234ABCD; }
     std::size_t playerCount() const override { return 0; }
     bool cameraMatrix() const override { return false; }
     std::size_t patchCount() const override { return 0; }
@@ -78,6 +79,10 @@ int main()
         menu::State state;
         menu::build(host, state, clickAt(menu::layout::nav(5)), list);
         check(state.page == 5, "the rail switches to info");
+        bool showsTarget = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == "0x1234ABCD") showsTarget = true;
+        check(showsTarget, "info: aim target reports the live pointer");
         menu::build(host, state, clickAt(menu::layout::quit()), list);
         check(host.quitCalled, "the quit button asks the host to quit");
     }
@@ -86,6 +91,6 @@ int main()
         std::printf("%d menu test(s) failed\n", failures);
         return 1;
     }
-    std::printf("menu tests: close, rail and quit pass\n");
+    std::printf("menu tests: close, rail, info target and quit pass\n");
     return 0;
 }

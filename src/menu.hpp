@@ -30,6 +30,7 @@ public:
     virtual uintptr_t base() const = 0;
     virtual uintptr_t staticBlock() const = 0;
     virtual uintptr_t localPlayer() const = 0;
+    virtual uintptr_t aimTarget() const = 0;
     virtual std::size_t playerCount() const = 0;
     virtual bool cameraMatrix() const = 0;
     virtual std::size_t patchCount() const = 0;

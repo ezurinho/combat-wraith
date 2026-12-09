@@ -330,6 +330,7 @@ struct WinHost : menu::Host {
     uintptr_t base() const override { return process.base(); }
     uintptr_t staticBlock() const override { return game.staticBlock(); }
     uintptr_t localPlayer() const override { return game.localPlayer(); }
+    uintptr_t aimTarget() const override { return gAimTarget.load(); }
     std::size_t playerCount() const override
     {
         std::lock_guard<std::mutex> lock(gSnapshot.mtx);

@@ -28,6 +28,7 @@ struct PreviewHost : menu::Host {
     uintptr_t base() const override { return 0; }
     uintptr_t staticBlock() const override { return 0; }
     uintptr_t localPlayer() const override { return 0; }
+    uintptr_t aimTarget() const override { return 0; }
     std::size_t playerCount() const override { return 0; }
     bool cameraMatrix() const override { return false; }
     std::size_t patchCount() const override { return rows.size(); }
