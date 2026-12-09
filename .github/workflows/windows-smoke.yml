@@ -21,7 +21,11 @@ jobs:
       - name: Start the menu and capture its window
         shell: pwsh
         run: |
-          ./tools/window-smoke.ps1 -Exe "smoke/app/combat-wraith.exe" -Arguments "--menu" `
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          Copy-Item offsets.json smoke/offsets.default.json
+          Copy-Item build/Release/combat-wraith.exe smoke/
+          ./tools/window-smoke.ps1 -Exe "smoke/combat-wraith.exe" -Arguments "--preview" `
+            -Out "smoke/window-smoke.png" -TimeoutSeconds 60
       - name: Keep the screenshot
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
