@@ -78,7 +78,10 @@ if ($SelfTest) {
     Write-Output "self-test: pass"
 }
 
-$started = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru
+$stdout = Join-Path $PWD "window-smoke.out.txt"
+$stderr = Join-Path $PWD "window-smoke.err.txt"
+$started = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru `
+    -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 Write-Output "started: pid $($started.Id)"
 
 try {
@@ -93,7 +96,9 @@ try {
         }
         if ($window) { break }
         if ($started.HasExited) {
-            throw "the process exited with code $($started.ExitCode) before it showed a window"
+            $out = if (Test-Path $stdout) { (Get-Content $stdout -Raw) } else { "" }
+            $err = if (Test-Path $stderr) { (Get-Content $stderr -Raw) } else { "" }
+            throw "the process exited with code $($started.ExitCode) before it showed a window`n$out`n$err"
         }
         Start-Sleep -Milliseconds 500
     }

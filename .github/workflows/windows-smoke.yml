@@ -20,12 +20,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           New-Item -ItemType Directory -Force smoke | Out-Null
-          gh release download --pattern "combat-wraith.exe" --dir smoke
-          if (-not (Test-Path "smoke/combat-wraith.exe")) { throw "combat-wraith.exe was not downloaded" }
+          gh release download --pattern "CombatWraith-*-windows-x64.zip" --dir smoke
+          $zip = Get-ChildItem "smoke/CombatWraith-*-windows-x64.zip" | Select-Object -First 1
+          if (-not $zip) { throw "the release zip was not downloaded" }
+          Expand-Archive $zip.FullName "smoke/app" -Force
+          if (-not (Test-Path "smoke/app/combat-wraith.exe")) { throw "combat-wraith.exe is not in the zip" }
       - name: Start the menu and capture its window
         shell: pwsh
         run: |
-          ./tools/window-smoke.ps1 -Exe "smoke/combat-wraith.exe" -Arguments "--menu" `
+          ./tools/window-smoke.ps1 -Exe "smoke/app/combat-wraith.exe" -Arguments "--menu" `
       - name: Keep the screenshot
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -34,4 +37,6 @@ jobs:
           path: |
             smoke/window-smoke.png
             smoke/window-smoke.json
+            smoke/window-smoke.out.txt
+            smoke/window-smoke.err.txt
           if-no-files-found: warn
