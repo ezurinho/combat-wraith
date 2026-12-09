@@ -3,7 +3,7 @@ name: menu shot
 on:
   workflow_dispatch:
   push:
-    branches: [master]
+    branches: [main, master]
   pull_request:
 
 permissions:
