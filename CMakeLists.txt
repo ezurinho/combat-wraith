@@ -35,6 +35,7 @@ string(STRIP "${WRAITH_VERSION}" WRAITH_VERSION)
 add_executable(combat-wraith
     src/main.cpp
     src/flags.cpp
+    src/usage.cpp
     src/config.cpp
     src/gameplay.cpp
     src/render.cpp
@@ -57,6 +58,12 @@ target_link_libraries(combat-wraith-tests PRIVATE user32)
 
 add_executable(combat-wraith-flags-test src/flags_test.cpp src/flags.cpp)
 target_include_directories(combat-wraith-flags-test PRIVATE src)
+
+# Same parser and help text as the overlay, with no game or Windows API. The
+# README truth check runs this on Linux and the full exe on Windows.
+add_executable(combat-wraith-help src/help_main.cpp src/flags.cpp src/usage.cpp)
+target_include_directories(combat-wraith-help PRIVATE src)
+target_compile_definitions(combat-wraith-help PRIVATE WRAITH_VERSION="${WRAITH_VERSION}")
 
 enable_testing()
 add_test(NAME combat-wraith-tests COMMAND combat-wraith-tests)
