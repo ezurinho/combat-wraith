@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The menu cards are flatter, the selected rail row is quieter and a whole
+  toggle row is clickable.
+- The patch page shows a real applied/total bar, and the header names the game
+  state with an ASCII separator.
+
 ## 1.2.15 - 2026-12-09
 
 - `--page` accepts only a whole number from 0 to 5. `--page abc` used to be

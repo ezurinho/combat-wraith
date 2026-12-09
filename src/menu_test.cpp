@@ -1,6 +1,7 @@
 // Click path tests for the plain draw list. No ImGui, no window, no game.
 #include "drawlist.h"
 #include "menu.hpp"
+#include "settings.hpp"
 
 #include <cstdio>
 #include <string>
@@ -9,6 +10,7 @@ namespace {
 
 struct TestHost : menu::Host {
     bool quitCalled = false;
+    bool rescanCalled = false;
     int startedCapture = -1;
     int appliedPreset = -1;
 
@@ -24,7 +26,7 @@ struct TestHost : menu::Host {
     std::size_t patchCount() const override { return 0; }
     std::size_t appliedPatches() const override { return 0; }
     menu::PatchRow patch(std::size_t) const override { return {}; }
-    std::string rescan() override { return "scan"; }
+    std::string rescan() override { rescanCalled = true; return "scan"; }
     std::string restoreAll() override { return "restore"; }
     std::string togglePatch(std::size_t, bool) override { return "patch"; }
     std::string save() override { return "save"; }
@@ -77,6 +79,43 @@ int main()
 
     {
         menu::State state;
+        const bool before = app::gSet.esp.load();
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 161.f, 374.f, 34.f }), list);
+        check(app::gSet.esp.load() != before, "clicking a row flips its toggle");
+    }
+
+    {
+        menu::State state;
+        menu::build(host, state, clickAt(menu::layout::nav(1)), list);
+        menu::build(host, state, clickAt(draw::Rect{ 481.f, 122.f, 116.f, 28.f }), list);
+        check(host.appliedPreset == 2, "the aim preset segment applies rage");
+    }
+
+    {
+        menu::State state;
+        const bool before = app::gSet.radar.load();
+        menu::build(host, state, clickAt(menu::layout::nav(2)), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 161.f, 374.f, 34.f }), list);
+        check(app::gSet.radar.load() != before, "the radar row toggles from the label");
+    }
+
+    {
+        menu::State state;
+        menu::build(host, state, clickAt(menu::layout::nav(3)), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 122.f, 104.f, 30.f }), list);
+        check(host.rescanCalled, "the patch page rescan button runs");
+    }
+
+    {
+        menu::State state;
+        menu::build(host, state, clickAt(menu::layout::nav(4)), list);
+        menu::build(host, state, clickAt(draw::Rect{ 401.f, 161.f, 132.f, 24.f }), list);
+        check(host.startedCapture == 0, "the config page starts key capture");
+        check(state.status.find("press a key") != std::string::npos, "key capture explains the next step");
+    }
+
+    {
+        menu::State state;
         menu::build(host, state, clickAt(menu::layout::nav(5)), list);
         check(state.page == 5, "the rail switches to info");
         bool showsTarget = false;
@@ -91,6 +130,6 @@ int main()
         std::printf("%d menu test(s) failed\n", failures);
         return 1;
     }
-    std::printf("menu tests: close, rail, info target and quit pass\n");
+    std::printf("menu tests: close, rail, toggles, preset, rescan, key capture, info and quit pass\n");
     return 0;
 }

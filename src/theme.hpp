@@ -55,9 +55,9 @@ inline const ImVec4 highlight = rgba(255, 255, 255, 0.055f); // 1 px top edge of
 
 // ---- geometry --------------------------------------------------------------
 
-inline constexpr float radiusWindow = 14.f;
-inline constexpr float radiusCard = 10.f;
-inline constexpr float radiusControl = 8.f;
+inline constexpr float radiusWindow = 10.f;
+inline constexpr float radiusCard = 6.f;
+inline constexpr float radiusControl = 5.f;
 inline constexpr float radiusPill = 999.f;
 
 inline constexpr float sidebarWidth = 158.f;
