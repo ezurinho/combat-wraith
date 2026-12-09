@@ -166,8 +166,8 @@ nlohmann::json offsetsJson(const wraith::Offsets& cfg)
 bool runTrace(wraith::Process& process, wraith::Game& game, double seconds,
     const std::string& outPath, bool waitForMatch)
 {
-    if (!(seconds >= 0.5 && seconds <= 3600.0)) {
-        std::printf("[trace] duration must be between 0.5 and 3600 seconds\n");
+    if (!(seconds >= 1.0 && seconds <= 3600.0)) {
+        std::printf("[trace] duration must be between 1 and 3600 seconds\n");
         return false;
     }
 

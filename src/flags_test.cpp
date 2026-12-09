@@ -1,0 +1,53 @@
+// The CLI parser must reject a bad duration before the app attaches to a game.
+#include "flags.hpp"
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+namespace {
+
+int failures = 0;
+
+void check(bool ok, const char* name)
+{
+    if (!ok) {
+        std::printf("FAIL %s\n", name);
+        ++failures;
+    }
+}
+
+bool parse(std::vector<std::string> args)
+{
+    std::vector<char*> argv;
+    argv.reserve(args.size());
+    for (std::string& arg : args) argv.push_back(arg.data());
+    wraith::cli::Flags flags;
+    return wraith::cli::parseFlags(static_cast<int>(argv.size()), argv.data(), flags);
+}
+
+} // namespace
+
+int main()
+{
+    check(parse({ "combat-wraith", "--trace", "1" }), "a normal trace duration is accepted");
+    check(!parse({ "combat-wraith", "--trace", "0" }),
+        "a zero trace duration is rejected before attach");
+    check(!parse({ "combat-wraith", "--trace", "0.4" }),
+        "a trace shorter than half a second is rejected");
+    check(!parse({ "combat-wraith", "--trace", "3601" }),
+        "a trace longer than one hour is rejected");
+    check(!parse({ "combat-wraith", "--trace", "nan" }),
+        "a non-finite trace duration is rejected");
+    check(!parse({ "combat-wraith", "--out", "trace.json" }),
+        "--out without --trace is rejected");
+    check(!parse({ "combat-wraith", "--page", "2" }),
+        "--page without --shot is rejected");
+
+    if (failures) {
+        std::printf("%d flag test(s) failed\n", failures);
+        return 1;
+    }
+    std::printf("flag tests: trace limits and flag conflicts pass\n");
+    return 0;
+}

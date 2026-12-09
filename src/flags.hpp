@@ -1,0 +1,34 @@
+#pragma once
+
+#include <string>
+
+namespace wraith::cli {
+
+struct Flags {
+    bool version = false;
+    bool help = false;
+    bool verify = false;
+    bool dump = false;
+    bool classes = false;
+    bool calibrate = false;
+    bool scanPatches = false;
+    bool trace = false;
+    bool wait = false;
+    bool openMenu = false;
+    bool prepare = false;
+    bool capturable = false;
+    bool solid = false;
+    bool write = false;
+    bool shot = false;
+    bool preview = false;
+    bool testOverlay = false;
+    bool pageSet = false;
+    int page = 0;
+    double traceSeconds = 0.0;
+    std::string outPath;
+    std::string shotPath;
+};
+
+bool parseFlags(int argc, char** argv, Flags& flags);
+
+} // namespace wraith::cli

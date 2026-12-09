@@ -34,6 +34,7 @@ string(STRIP "${WRAITH_VERSION}" WRAITH_VERSION)
 
 add_executable(combat-wraith
     src/main.cpp
+    src/flags.cpp
     src/config.cpp
     src/gameplay.cpp
     src/render.cpp
@@ -54,8 +55,12 @@ add_executable(combat-wraith-tests tests.cpp fixture.cpp)
 target_include_directories(combat-wraith-tests PRIVATE src third_party/json)
 target_link_libraries(combat-wraith-tests PRIVATE user32)
 
+add_executable(combat-wraith-flags-test src/flags_test.cpp src/flags.cpp)
+target_include_directories(combat-wraith-flags-test PRIVATE src)
+
 enable_testing()
 add_test(NAME combat-wraith-tests COMMAND combat-wraith-tests)
+add_test(NAME combat-wraith-flags-test COMMAND combat-wraith-flags-test)
 
 # The menu preview needs no Windows, no GPU and no ImGui. It builds the same
 # menu.cpp the overlay uses, then the software backend rasterizes the list.

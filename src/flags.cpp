@@ -1,0 +1,93 @@
+#include "flags.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace wraith::cli {
+
+bool parseFlags(int argc, char** argv, Flags& flags)
+{
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--version") == 0) flags.version = true;
+        else if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) flags.help = true;
+        else if (std::strcmp(argv[i], "--verify") == 0) flags.verify = true;
+        else if (std::strcmp(argv[i], "--dump") == 0) flags.dump = true;
+        else if (std::strcmp(argv[i], "--dump-classes") == 0) flags.classes = true;
+        else if (std::strcmp(argv[i], "--calibrate") == 0) flags.calibrate = true;
+        else if (std::strcmp(argv[i], "--scan-patches") == 0) flags.scanPatches = true;
+        else if (std::strcmp(argv[i], "--write") == 0) flags.write = true;
+        else if (std::strcmp(argv[i], "--wait") == 0) flags.wait = true;
+        else if (std::strcmp(argv[i], "--menu") == 0) flags.openMenu = true;
+        else if (std::strcmp(argv[i], "--preview") == 0) flags.preview = true;
+        else if (std::strcmp(argv[i], "--test-overlay") == 0) flags.testOverlay = true;
+        else if (std::strcmp(argv[i], "--prepare") == 0) { flags.prepare = true; flags.wait = true; }
+        else if (std::strcmp(argv[i], "--capturable") == 0) flags.capturable = true;
+        else if (std::strcmp(argv[i], "--solid") == 0) flags.solid = true;
+        else if (std::strcmp(argv[i], "--shot") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("[flags] --shot needs a path\n");
+                return false;
+            }
+            flags.shot = true;
+            flags.shotPath = argv[++i];
+        } else if (std::strcmp(argv[i], "--page") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("[flags] --page needs a number\n");
+                return false;
+            }
+            const char* text = argv[++i];
+            char* end = nullptr;
+            const long value = std::strtol(text, &end, 10);
+            if (end == text || (end && *end != '\0') || value < 0 || value > 5) {
+                std::printf("[flags] --page wants 0..5, got %s\n", text);
+                return false;
+            }
+            flags.pageSet = true;
+            flags.page = static_cast<int>(value);
+        } else if (std::strcmp(argv[i], "--trace") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("[flags] --trace needs a duration in seconds\n");
+                return false;
+            }
+            ++i;
+            char* end = nullptr;
+            const double value = std::strtod(argv[i], &end);
+            if (end == argv[i] || (end && *end != '\0')) {
+                std::printf("[flags] --trace value is not a number: %s\n", argv[i]);
+                return false;
+            }
+            if (!(value >= 1.0 && value <= 3600.0)) {
+                std::printf("[flags] --trace must be between 1 and 3600 seconds\n");
+                return false;
+            }
+            flags.trace = true;
+            flags.traceSeconds = value;
+        } else if (std::strcmp(argv[i], "--out") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("[flags] --out needs a path\n");
+                return false;
+            }
+            flags.outPath = argv[++i];
+        } else {
+            std::printf("[flags] unknown argument: %s\n", argv[i]);
+            return false;
+        }
+    }
+
+    if (!flags.outPath.empty() && !flags.trace) {
+        std::printf("[flags] --out is only used by --trace\n");
+        return false;
+    }
+    if (flags.write && !flags.calibrate) {
+        std::printf("[flags] --write is only used with --calibrate\n");
+        return false;
+    }
+    if (flags.pageSet && !flags.shot) {
+        std::printf("[flags] --page is only used with --shot\n");
+        return false;
+    }
+    return true;
+}
+
+} // namespace wraith::cli
