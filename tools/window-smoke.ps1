@@ -2,10 +2,12 @@ param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [string]$Arguments = "",
     [string]$WindowTitle = "",
+    [string]$WindowClass = "",
     [string]$Out = "window-smoke.png",
     [int]$TimeoutSeconds = 90,
     [switch]$SelfTest,
     [string]$SelfTestArguments = "--self-test",
+    [switch]$ScreenCapture,
     [switch]$KeepRunning
 )
 
@@ -94,6 +96,8 @@ try {
         $all = Get-WindowInfo
         if ($WindowTitle) {
             $window = $all | Where-Object { $_.Title -match $WindowTitle } | Select-Object -First 1
+        } elseif ($WindowClass) {
+            $window = $all | Where-Object { $_.Class -eq $WindowClass } | Select-Object -First 1
         } else {
             $window = $all | Where-Object { $_.ProcessId -eq $started.Id } | Select-Object -First 1
         }
@@ -112,13 +116,18 @@ try {
 
     $bitmap = New-Object System.Drawing.Bitmap($window.Width, $window.Height)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-    $hdc = $graphics.GetHdc()
-    $printed = [SmokeWin]::PrintWindow($window.Hwnd, $hdc, 2)
-    $graphics.ReleaseHdc($hdc)
-    $graphics.Dispose()
-    if (-not $printed) {
-        Write-Output "PrintWindow returned false; the bitmap may be blank"
+    if ($ScreenCapture) {
+        $graphics.CopyFromScreen($window.Left, $window.Top, 0, 0,
+            (New-Object System.Drawing.Size($window.Width, $window.Height)))
+    } else {
+        $hdc = $graphics.GetHdc()
+        $printed = [SmokeWin]::PrintWindow($window.Hwnd, $hdc, 2)
+        $graphics.ReleaseHdc($hdc)
+        if (-not $printed) {
+            Write-Output "PrintWindow returned false; the bitmap may be blank"
+        }
     }
+    $graphics.Dispose()
     $bitmap.Save($outPath, [System.Drawing.Imaging.ImageFormat]::Png)
 
     $data = $bitmap.LockBits(

@@ -30,7 +30,21 @@ jobs:
           Copy-Item build/Release/combat-wraith.exe smoke/
           ./tools/window-smoke.ps1 -Exe "smoke/combat-wraith.exe" -Arguments "--preview" `
             -Out "smoke/window-smoke.png" -TimeoutSeconds 60
-      - name: Keep the screenshot
+      - name: Draw the overlay over a full-screen test window
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke/overlay | Out-Null
+          Copy-Item offsets.json smoke/overlay/offsets.default.json
+          Copy-Item build/Release/combat-wraith.exe smoke/overlay/
+          Push-Location smoke/overlay
+          try {
+            & "$env:GITHUB_WORKSPACE/tools/window-smoke.ps1" -Exe "combat-wraith.exe" `
+              -Arguments "--test-overlay" -WindowClass "wraith_overlay_wnd" -ScreenCapture `
+              -Out "window-overlay.png" -TimeoutSeconds 60
+          } finally {
+            Pop-Location
+          }
+      - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -40,4 +54,8 @@ jobs:
             smoke/window-smoke.json
             smoke/window-smoke.out.txt
             smoke/window-smoke.err.txt
+            smoke/overlay/window-overlay.png
+            smoke/overlay/window-smoke.json
+            smoke/overlay/window-smoke.out.txt
+            smoke/overlay/window-smoke.err.txt
           if-no-files-found: warn

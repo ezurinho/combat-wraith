@@ -320,7 +320,8 @@ void printUsage()
     std::printf("  --wait          wait for a match: with --trace, --verify, --dump or --calibrate\n");
     std::printf("  --write         with --calibrate: persist the result into offsets.json\n");
     std::printf("  --menu          open the overlay with the menu visible\n"
-        "  --preview       open the menu in a plain window, with no game\n");
+        "  --preview       open the menu in a plain window, with no game\n"
+        "  --test-overlay  draw the overlay over a plain full-screen test window\n");
     std::printf("  --capturable    let a screen recorder capture the overlay\n");
     std::printf("  --solid         draw an opaque overlay background\n");
     std::printf("  --shot <path>   render the menu offscreen to a PNG, no game needed\n");

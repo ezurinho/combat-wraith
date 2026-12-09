@@ -36,6 +36,7 @@ struct Flags {
     bool write = false;
     bool shot = false;
     bool preview = false;
+    bool testOverlay = false;
     bool pageSet = false;
     int page = 0;
     double traceSeconds = 0.0;
@@ -57,6 +58,7 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         else if (std::strcmp(argv[i], "--wait") == 0) flags.wait = true;
         else if (std::strcmp(argv[i], "--menu") == 0) flags.openMenu = true;
         else if (std::strcmp(argv[i], "--preview") == 0) flags.preview = true;
+        else if (std::strcmp(argv[i], "--test-overlay") == 0) flags.testOverlay = true;
         else if (std::strcmp(argv[i], "--prepare") == 0) { flags.prepare = true; flags.wait = true; }
         else if (std::strcmp(argv[i], "--capturable") == 0) flags.capturable = true;
         else if (std::strcmp(argv[i], "--solid") == 0) flags.solid = true;
@@ -173,12 +175,54 @@ bool loadConfig(const std::string& path, nlohmann::json& out)
     return true;
 }
 
+LRESULT CALLBACK testWindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == WM_PAINT) {
+        PAINTSTRUCT paint{};
+        HDC dc = BeginPaint(hwnd, &paint);
+        RECT r{};
+        GetClientRect(hwnd, &r);
+        HBRUSH brush = CreateSolidBrush(RGB(24, 33, 48));
+        FillRect(dc, &r, brush);
+        DeleteObject(brush);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, RGB(230, 236, 248));
+        const wchar_t* label = L"overlay test window";
+        DrawTextW(dc, label, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        EndPaint(hwnd, &paint);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+HWND createTestWindow()
+{
+    const wchar_t* cls = L"UnityTestOverlay";
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = &testWindowProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hCursor = LoadCursorA(nullptr, IDC_ARROW);
+    wc.lpszClassName = cls;
+    RegisterClassExW(&wc);
+    const int width = GetSystemMetrics(SM_CXSCREEN);
+    const int height = GetSystemMetrics(SM_CYSCREEN);
+    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, cls, L"overlay test", WS_POPUP | WS_VISIBLE,
+        0, 0, width, height, nullptr, nullptr, wc.hInstance, nullptr);
+    if (hwnd) {
+        ShowWindow(hwnd, SW_SHOW);
+        UpdateWindow(hwnd);
+    }
+    return hwnd;
+}
+
 int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& settingsPath,
-    bool startWithMenu, bool capturable, bool solid, bool preview = false)
+    bool startWithMenu, bool capturable, bool solid, bool preview = false, bool testTarget = false)
 {
     wraith::Overlay overlay;
     const bool ready = preview ? overlay.initPreview(capturable)
-        : overlay.init(process.pid(), capturable, solid);
+        : (testTarget ? overlay.init(GetCurrentProcessId(), capturable, solid)
+            : overlay.init(process.pid(), capturable, solid));
     if (!ready) {
         std::printf("[overlay] init failed\n");
         return 1;
@@ -187,8 +231,9 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(overlay.hwnd())),
         static_cast<unsigned long>(process.pid()));
 
+    const bool idle = preview || testTarget;
     std::thread worker;
-    if (!preview) worker = std::thread(app::cheatLoop, std::ref(game));
+    if (!idle) worker = std::thread(app::cheatLoop, std::ref(game));
 
     bool menuOpen = startWithMenu;
     bool quit = false;
@@ -226,7 +271,7 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         }
         for (const auto& patch : app::gPatches) if (patch.state == 1) ++patchesApplied;
 
-        if (!preview) {
+        if (!idle) {
             app::drawHud(playerCount, rootCount, cameraValid || app::gCameraMatrix.load(), patchesApplied);
             app::drawEsp();
             app::drawRadar();
@@ -239,7 +284,7 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
     app::gStop = true;
     if (worker.joinable()) worker.join();
 
-    if (!preview) {
+    if (!idle) {
         for (auto& patch : app::gPatches) {
             if (patch.enabled) app::applyPatch(process, patch, false);
         }
@@ -343,6 +388,19 @@ int main(int argc, char** argv)
         wraith::Process process;
         wraith::Game game(process, offsets);
         return runOverlay(process, game, settingsPath, true, true, false, true);
+    }
+
+    if (flags.testOverlay) {
+        HWND target = createTestWindow();
+        if (!target) {
+            std::printf("[test-overlay] could not create the test window\n");
+            return 1;
+        }
+        wraith::Process process;
+        wraith::Game game(process, offsets);
+        const int rc = runOverlay(process, game, settingsPath, true, true, false, false, true);
+        DestroyWindow(target);
+        return rc;
     }
 
     wraith::Process process;
