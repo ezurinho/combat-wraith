@@ -24,4 +24,4 @@ jobs:
       - name: Build the menu preview
         run: cmake --build build --target combat-wraith-menu -j 2
       - name: Render and check the menu
-        run: ctest --test-dir build -R menu-shot --output-on-failure
+        run: ctest --test-dir build -R menu --output-on-failure

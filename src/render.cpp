@@ -1,5 +1,7 @@
 #include "app.hpp"
+#include "drawlist.h"
 #include "menu.hpp"
+#include "menu_imgui.hpp"
 #include "theme.hpp"
 #include "widgets.hpp"
 
@@ -401,7 +403,29 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
     if (!menuOpen) return;
     pollKeyCapture();
     WinHost host(process, game, configPath, quit);
-    menu::draw(host, gMenuPage, menuOpen, quit);
+
+    // The menu is a plain list; this adapter only turns ImGui's mouse into its
+    // input and replays the list on the foreground draw list.
+    static menu::State state;
+    state.page = gMenuPage;
+    state.open = menuOpen;
+    state.fps = ImGui::GetIO().Framerate;
+
+    const ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 origin((io.DisplaySize.x - menu::kWidth) * 0.5f,
+        (io.DisplaySize.y - menu::kHeight) * 0.5f);
+    draw::Input input;
+    input.mouseX = io.MousePos.x - origin.x;
+    input.mouseY = io.MousePos.y - origin.y;
+    input.clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    input.down = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+
+    draw::List list;
+    menu::build(host, state, input, list);
+    menu::replay(list, origin, ImGui::GetForegroundDrawList());
+
+    gMenuPage = state.page;
+    menuOpen = state.open;
 }
 
 } // namespace app

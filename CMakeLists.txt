@@ -38,6 +38,7 @@ add_executable(combat-wraith
     src/gameplay.cpp
     src/render.cpp
     src/menu.cpp
+    src/menu_imgui.cpp
     src/keys.cpp
     src/settings.cpp
     src/modes.cpp
@@ -69,6 +70,7 @@ if(NOT WIN32)
     target_include_directories(imgui_core PUBLIC ${IMGUI_DIR})
     add_executable(combat-wraith-menu
         src/menu.cpp
+        src/menu_imgui.cpp
         src/menu_shot.cpp
         src/keys.cpp
         src/settings.cpp
@@ -84,6 +86,17 @@ if(NOT WIN32)
         COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=
             python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_shot.py
             $<TARGET_FILE:combat-wraith-menu> ${CMAKE_CURRENT_BINARY_DIR}/menu-shot.png)
+
+    # The click path needs no window and no ImGui.
+    add_executable(combat-wraith-menu-test
+        src/menu_test.cpp
+        src/menu.cpp
+        src/keys.cpp
+        src/settings.cpp
+    )
+    target_include_directories(combat-wraith-menu-test PRIVATE src)
+    target_compile_options(combat-wraith-menu-test PRIVATE -Wall -Wextra)
+    add_test(NAME menu-clicks COMMAND combat-wraith-menu-test)
 endif()
 
 if (MSVC)

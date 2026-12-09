@@ -2,11 +2,9 @@
 
 #include "keys.hpp"
 #include "settings.hpp"
-#include "theme.hpp"
-#include "widgets.hpp"
 
-#include <imgui.h>
-
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -14,367 +12,618 @@
 #define WRAITH_VERSION "dev"
 #endif
 
-// The menu draws only through ImGui's draw list and reads only through Host.
-// Nothing here includes windows.h or d3d11.h, so the same file builds the live
-// overlay and the software preview that CI turns into a PNG.
+// The whole menu, expressed as draw::List primitives. No ImGui here: the
+// overlay replays this list into its draw list and the PNG backend rasterizes
+// it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
 namespace {
 
-const char* kMethods[] = { "mouse", "angle write" };
+const draw::Color kText = draw::rgba(236, 237, 242);
+const draw::Color kMuted = draw::rgba(154, 160, 180);
+const draw::Color kDim = draw::rgba(128, 135, 158);
+const draw::Color kAccent = draw::rgba(169, 139, 255);
+const draw::Color kAccentDeep = draw::rgba(106, 71, 224);
+const draw::Color kAccentLine = draw::rgba(169, 139, 255, 71);
+const draw::Color kLive = draw::rgba(94, 214, 234);
+const draw::Color kWarning = draw::rgba(245, 185, 66);
+const draw::Color kDanger = draw::rgba(248, 113, 113);
+const draw::Color kSuccess = draw::rgba(74, 222, 128);
+const draw::Color kWindow = draw::rgba(12, 13, 17, 251);
+const draw::Color kRailBg = draw::rgba(6, 7, 10, 210);
+const draw::Color kSurface = draw::rgba(255, 255, 255, 9);
+const draw::Color kHover = draw::rgba(255, 255, 255, 16);
+const draw::Color kBorder = draw::rgba(255, 255, 255, 18);
+const draw::Color kTrack = draw::rgba(0, 0, 0, 87);
 
 const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info" };
 const char* kHints[] = { "what is drawn over the game", "how the crosshair moves",
     "blip map, camera free", "signature driven byte edits", "keys and persistence",
     "live process state" };
-const widgets::Icon kNavIcons[] = { widgets::Icon::Eye, widgets::Icon::Crosshair,
-    widgets::Icon::Radar, widgets::Icon::Nut, widgets::Icon::Sliders, widgets::Icon::Info };
 constexpr int kPageCount = 6;
+
+float textWidth(const char* text, float size)
+{
+    if (!text) return 0.f;
+    return static_cast<float>(std::char_traits<char>::length(text)) * size * 0.51f;
+}
+
+class Canvas {
+public:
+    Canvas(draw::List& out, const draw::Input& input)
+        : out_(out), input_(input) {}
+
+    void rect(float x, float y, float w, float h, float radius, draw::Color fill,
+        draw::Color stroke = draw::rgba(0, 0, 0, 0), float strokeWidth = 0.f)
+    {
+        out_.rects.push_back(draw::Rect{ x, y, w, h, radius, fill, stroke, strokeWidth });
+    }
+
+    void line(float x1, float y1, float x2, float y2, draw::Color color, float width = 1.f)
+    {
+        out_.lines.push_back(draw::Line{ x1, y1, x2, y2, width, color });
+    }
+
+    void circle(float x, float y, float radius, draw::Color color, bool filled = true)
+    {
+        out_.circles.push_back(draw::Circle{ x, y, radius, color, filled });
+    }
+
+    void text(float x, float y, float size, const std::string& value, draw::Color color,
+        bool bold = false)
+    {
+        out_.texts.push_back(draw::Text{ x, y, size, value, color, bold });
+    }
+
+    void centered(float x, float y, float w, float h, float size, const std::string& value,
+        draw::Color color, bool bold = false)
+    {
+        text(x + (w - textWidth(value.c_str(), size)) * 0.5f,
+            y + (h - size) * 0.5f, size, value, color, bold);
+    }
+
+    bool hot(const draw::Rect& r) const
+    {
+        return draw::inside(r, input_.mouseX, input_.mouseY);
+    }
+
+    bool clicked(const draw::Rect& r) const
+    {
+        return input_.clicked && hot(r);
+    }
+
+    const draw::Input& input() const { return input_; }
+
+private:
+    draw::List& out_;
+    const draw::Input& input_;
+};
+
+void iconBolt(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float u = size / 16.f;
+    const float pts[][2] = { { 9.2f, 1.8f }, { 4.6f, 8.6f }, { 8.2f, 8.6f },
+        { 6.8f, 14.2f }, { 11.4f, 7.2f }, { 7.8f, 7.2f }, { 9.2f, 1.8f } };
+    for (int i = 0; i < 6; ++i)
+        c.line(cx + (pts[i][0] - 8.f) * u, cy + (pts[i][1] - 8.f) * u,
+            cx + (pts[i + 1][0] - 8.f) * u, cy + (pts[i + 1][1] - 8.f) * u, color, 1.6f);
+}
+
+void iconEye(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float u = size / 16.f;
+    float px = 0.f, py = 0.f;
+    for (int i = 0; i <= 8; ++i) {
+        const float t = static_cast<float>(i) / 8.f;
+        const float x = cx + (1.5f + t * 13.f - 8.f) * u;
+        const float y = cy + (8.f - 4.2f * std::sin(t * 3.14159f) - 8.f) * u;
+        if (i) c.line(px, py, x, y, color, 1.4f);
+        px = x; py = y;
+    }
+    for (int i = 0; i <= 8; ++i) {
+        const float t = static_cast<float>(i) / 8.f;
+        const float x = cx + (1.5f + t * 13.f - 8.f) * u;
+        const float y = cy + (8.f + 4.2f * std::sin(t * 3.14159f) - 8.f) * u;
+        if (i) c.line(px, py, x, y, color, 1.4f);
+        px = x; py = y;
+    }
+    c.circle(cx, cy, 2.1f * u, color);
+}
+
+void iconCrosshair(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float r = size * 0.34f;
+    c.circle(cx, cy, r, color, false);
+    c.line(cx - r - 2.f, cy, cx - r + 2.f, cy, color, 1.4f);
+    c.line(cx + r - 2.f, cy, cx + r + 2.f, cy, color, 1.4f);
+    c.line(cx, cy - r - 2.f, cx, cy - r + 2.f, color, 1.4f);
+    c.line(cx, cy + r - 2.f, cx, cy + r + 2.f, color, 1.4f);
+    c.circle(cx, cy, 1.3f, color);
+}
+
+void iconRadar(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    c.circle(cx, cy, size * 0.36f, color, false);
+    c.circle(cx, cy, size * 0.18f, color, false);
+    c.line(cx, cy, cx + size * 0.28f, cy - size * 0.24f, color, 1.4f);
+}
+
+void iconNut(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float r = size * 0.32f;
+    c.circle(cx, cy, r, color, false);
+    c.circle(cx, cy, r * 0.42f, color, false);
+    for (int i = 0; i < 6; ++i) {
+        const float a = static_cast<float>(i) * 1.0472f;
+        c.line(cx + std::cos(a) * r, cy + std::sin(a) * r,
+            cx + std::cos(a) * (r + 2.f), cy + std::sin(a) * (r + 2.f), color, 1.4f);
+    }
+}
+
+void iconSliders(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float u = size / 16.f;
+    for (int i = 0; i < 3; ++i) {
+        const float y = cy + (i - 1) * 4.2f * u;
+        c.line(cx - 6.f * u, y, cx + 6.f * u, y, color, 1.3f);
+        c.circle(cx + (i == 1 ? 2.f : -2.f) * u, y, 1.7f * u, color);
+    }
+}
+
+void iconInfo(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    c.circle(cx, cy, size * 0.34f, color, false);
+    c.circle(cx, cy - size * 0.15f, 1.f, color);
+    c.line(cx, cy - size * 0.02f, cx, cy + size * 0.2f, color, 1.5f);
+}
+
+void iconClose(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float r = size * 0.3f;
+    c.line(cx - r, cy - r, cx + r, cy + r, color, 1.5f);
+    c.line(cx + r, cy - r, cx - r, cy + r, color, 1.5f);
+}
+
+void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color)
+{
+    switch (kind) {
+    case 0: iconEye(c, cx, cy, size, color); break;
+    case 1: iconCrosshair(c, cx, cy, size, color); break;
+    case 2: iconRadar(c, cx, cy, size, color); break;
+    case 3: iconNut(c, cx, cy, size, color); break;
+    case 4: iconSliders(c, cx, cy, size, color); break;
+    case 5: iconInfo(c, cx, cy, size, color); break;
+    case 6: iconBolt(c, cx, cy, size, color); break;
+    default: break;
+    }
+}
+
+struct Card {
+    float x;
+    float y;
+    float w;
+    float h;
+    float rowY;
+    float noteY;
+};
+
+Card card(Canvas& c, float x, float y, float w, float rows, const char* title, int iconKind,
+    const char* hint = nullptr, bool note = false)
+{
+    constexpr float pad = 13.f;
+    constexpr float titleH = 26.f;
+    constexpr float rowH = 34.f;
+    const float h = pad * 2.f + titleH + rows * rowH + (note ? 20.f : 0.f);
+    c.rect(x, y, w, h, 10.f, draw::rgba(255, 255, 255, 9), kBorder, 1.f);
+    c.rect(x, y, w, 1.f, 0.f, draw::rgba(255, 255, 255, 14));
+    if (iconKind >= 0) icon(c, iconKind, x + 22.f, y + pad + 10.f, 14.f, kAccent);
+    c.text(x + (iconKind >= 0 ? 36.f : pad), y + pad + 2.f, 15.f, title, kMuted, true);
+    if (hint) c.text(x + (iconKind >= 0 ? 36.f + textWidth(title, 15.f) + 10.f : pad + textWidth(title, 15.f) + 10.f),
+        y + pad + 3.f, 13.f, hint, kDim);
+    return Card{ x, y, w, h, y + pad + titleH, y + pad + titleH + rows * rowH };
+}
+
+void cardNote(Canvas& c, const Card& card, const char* text)
+{
+    c.text(card.x + 13.f, card.noteY + 3.f, 13.f, text, kDim);
+}
+
+bool toggleRow(Canvas& c, const Card& card, float row, const char* label, bool& value)
+{
+    const float y = card.rowY + row * 34.f;
+    c.text(card.x + 13.f, y + 8.f, 15.f, label, kText);
+    const draw::Rect hit{ card.x + card.w - 13.f - 38.f, y + 6.5f, 38.f, 21.f };
+    const bool pressed = c.clicked(hit);
+    if (pressed) value = !value;
+    const bool hot = c.hot(hit);
+    const float on = value ? 1.f : 0.f;
+    const draw::Color fill = value ? kAccent : (hot ? kHover : kSurface);
+    c.rect(hit.x, hit.y, hit.w, hit.h, 10.5f, fill, value ? kAccentLine : kBorder, 1.f);
+    const float knobX = hit.x + 10.5f + (hit.w - 21.f) * on;
+    c.circle(knobX, hit.y + 10.5f, 7.f, value ? kText : kMuted);
+    return pressed;
+}
+
+bool valueRow(Canvas& c, const Card& card, float row, const char* label, const char* value,
+    draw::Color tint)
+{
+    const float y = card.rowY + row * 34.f;
+    c.text(card.x + 13.f, y + 8.f, 15.f, label, kText);
+    const float w = textWidth(value, 15.f);
+    c.text(card.x + card.w - 13.f - w, y + 8.f, 15.f, value, tint);
+    return false;
+}
+
+void sliderRow(Canvas& c, const Card& card, float row, const char* label, float& value,
+    float low, float high, const char* suffix, int decimals)
+{
+    const float y = card.rowY + row * 34.f;
+    c.text(card.x + 13.f, y + 8.f, 15.f, label, kText);
+    const float chipW = 62.f;
+    const float trackX = card.x + 13.f + 112.f;
+    const float trackW = card.w - 13.f * 2.f - 112.f - chipW - 10.f;
+    const draw::Rect track{ trackX, y + 14.f, trackW, 6.f };
+    if (c.input().down && c.hot(track)) {
+        const float t = std::clamp((c.input().mouseX - track.x) / track.w, 0.f, 1.f);
+        value = low + (high - low) * t;
+    }
+    const float t = std::clamp((value - low) / (high - low), 0.f, 1.f);
+    c.rect(track.x, track.y, track.w, track.h, 3.f, kTrack);
+    c.rect(track.x, track.y, track.w * t, track.h, 3.f, kAccent);
+    c.circle(track.x + track.w * t, track.y + track.h * 0.5f, 4.f, kText);
+    char text[40]{};
+    if (decimals > 0) std::snprintf(text, sizeof(text), "%.*f%s", decimals, value, suffix ? suffix : "");
+    else std::snprintf(text, sizeof(text), "%.0f%s", value, suffix ? suffix : "");
+    c.rect(card.x + card.w - 13.f - chipW, y + 5.f, chipW, 24.f, 7.f, kSurface, kBorder, 1.f);
+    c.centered(card.x + card.w - 13.f - chipW, y + 5.f, chipW, 24.f, 15.f, text, kText);
+}
+
+bool segment(Canvas& c, Card& card, const char* const* items, int count, int& current, float width)
+{
+    const float y = card.rowY;
+    const float h = 28.f;
+    c.rect(card.x + 13.f, y, width, h, 8.f, kTrack);
+    const float cell = width / static_cast<float>(count);
+    bool changed = false;
+    for (int i = 0; i < count; ++i) {
+        const draw::Rect hit{ card.x + 13.f + cell * i, y, cell, h };
+        if (c.clicked(hit)) { current = i; changed = true; }
+        const bool selected = current == i;
+        if (selected)
+            c.rect(hit.x + 2.f, hit.y + 2.f, hit.w - 4.f, hit.h - 4.f, 7.f,
+                draw::rgba(169, 139, 255, 28), kAccentLine, 1.f);
+        c.centered(hit.x, hit.y, hit.w, hit.h, 15.f, items[i],
+            selected ? kText : (c.hot(hit) ? kMuted : kDim));
+    }
+    card.rowY += 34.f;
+    return changed;
+}
+
+bool accentButton(Canvas& c, float x, float y, float w, float h, const char* label)
+{
+    const draw::Rect hit{ x, y, w, h };
+    const bool pressed = c.clicked(hit);
+    c.rect(x, y, w, h, 8.f, c.hot(hit) ? draw::rgba(203, 183, 255) : kAccentDeep);
+    c.centered(x, y, w, h, 15.f, label, kText, true);
+    return pressed;
+}
+
+bool ghostButton(Canvas& c, float x, float y, float w, float h, const char* label)
+{
+    const draw::Rect hit{ x, y, w, h };
+    const bool pressed = c.clicked(hit);
+    c.rect(x, y, w, h, 8.f, c.hot(hit) ? kHover : kSurface, kBorder, 1.f);
+    c.centered(x, y, w, h, 15.f, label, c.hot(hit) ? kText : kMuted);
+    return pressed;
+}
+
+void keyChip(Canvas& c, const Card& card, float row, const char* label, const char* key,
+    bool waiting, bool& pressed)
+{
+    const float y = card.rowY + row * 34.f;
+    c.text(card.x + 13.f, y + 8.f, 15.f, label, kText);
+    const draw::Rect hit{ card.x + card.w - 13.f - 132.f, y + 5.f, 132.f, 24.f };
+    pressed = c.clicked(hit);
+    c.rect(hit.x, hit.y, hit.w, hit.h, 7.f, kSurface, waiting ? kAccent : kBorder, waiting ? 1.5f : 1.f);
+    c.centered(hit.x, hit.y, hit.w, hit.h, 15.f, waiting ? "press a key" : key,
+        waiting ? kAccent : kText);
+}
+
+void header(Canvas& c, const Host& host)
+{
+    c.rect(0, 0, kWidth, kHeader, 0.f, draw::rgba(255, 255, 255, 5));
+    c.rect(0, kHeader - 1.f, kWidth, 1.f, 0.f, kBorder);
+
+    c.rect(18.f, 14.f, 26.f, 26.f, 9.f, kAccentDeep, kAccentLine, 1.f);
+    iconBolt(c, 31.f, 27.f, 15.f, draw::rgba(18, 14, 28));
+    c.text(54.f, 8.f, 21.f, "combat wraith", kText, true);
+    c.text(54.f, 31.f, 15.f, std::string("external overlay  ·  v") + WRAITH_VERSION, kDim);
+
+    const bool live = host.live();
+    const char* stateText = live ? "live" : "no game";
+    const draw::Color tint = live ? kLive : kWarning;
+    const float pillW = textWidth(stateText, 15.f) + 26.f;
+    const float pillX = kWidth - 18.f - kCloseSize - 10.f - pillW;
+    c.rect(pillX, 14.f, pillW, 20.f, 10.f, draw::rgba(tint.r, tint.g, tint.b, 31));
+    c.circle(pillX + 11.f, 24.f, 3.2f, tint);
+    c.text(pillX + 18.f, 18.f, 15.f, stateText, tint);
+
+    const draw::Rect close = layout::close();
+    if (c.hot(close)) c.rect(close.x, close.y, close.w, close.h, 8.f, draw::rgba(248, 113, 113, 41));
+    iconClose(c, close.x + close.w * 0.5f, close.y + close.h * 0.5f, 12.f,
+        c.hot(close) ? kDanger : kDim);
+}
+
+void rail(Canvas& c, State& state)
+{
+    c.rect(0, kHeader, kRail, kHeight - kHeader, 0.f, kRailBg);
+    c.rect(kRail - 1.f, kHeader, 1.f, kHeight - kHeader, 0.f, kBorder);
+    for (int i = 0; i < kPageCount; ++i) {
+        const draw::Rect hit = layout::nav(i);
+        const bool selected = state.page == i;
+        if (c.clicked(hit)) state.page = i;
+        if (selected) {
+            c.rect(hit.x, hit.y, hit.w, hit.h, 8.f, draw::rgba(169, 139, 255, 28), kAccentLine, 1.f);
+            c.rect(hit.x, hit.y + 9.f, 2.5f, hit.h - 18.f, 2.f, kAccent);
+        } else if (c.hot(hit)) {
+            c.rect(hit.x, hit.y, hit.w, hit.h, 8.f, kSurface);
+        }
+        icon(c, i > 5 ? 5 : i, hit.x + 19.f, hit.y + 17.f, 15.f,
+            selected ? kAccent : (c.hot(hit) ? kText : kMuted));
+        c.text(hit.x + 35.f, hit.y + 9.f, 15.f, kPages[i],
+            selected ? kText : (c.hot(hit) ? kText : kMuted));
+    }
+    char fps[32]{};
+    std::snprintf(fps, sizeof(fps), "%.0f fps", state.fps);
+    c.text(16.f, kHeight - 26.f, 15.f, fps, kDim);
+}
+
+void pageVisuals(Canvas& c)
+{
+    Card elements = card(c, 178.f, 122.f, 374.f, 6.f, "elements", 0, "per-player drawing");
+    bool esp = app::gSet.esp.load();
+    bool box = app::gSet.box.load();
+    bool health = app::gSet.healthBar.load();
+    bool distance = app::gSet.distance.load();
+    bool snaplines = app::gSet.snaplines.load();
+    bool team = app::gSet.teamCheck.load();
+    toggleRow(c, elements, 0.f, "ESP master", esp);
+    toggleRow(c, elements, 1.f, "Boxes", box);
+    toggleRow(c, elements, 2.f, "Health bars", health);
+    toggleRow(c, elements, 3.f, "Distance", distance);
+    toggleRow(c, elements, 4.f, "Snaplines", snaplines);
+    toggleRow(c, elements, 5.f, "Team filter", team);
+    app::gSet.esp = esp;
+    app::gSet.box = box;
+    app::gSet.healthBar = health;
+    app::gSet.distance = distance;
+    app::gSet.snaplines = snaplines;
+    app::gSet.teamCheck = team;
+
+    Card limits = card(c, 178.f, elements.y + elements.h + 12.f, 374.f, 1.f, "limits", 4, nullptr, true);
+    float maxDistance = app::gSet.maxDistance.load();
+    sliderRow(c, limits, 0.f, "Max distance", maxDistance, 0.f, 1000.f, " m", 0);
+    app::gSet.maxDistance = maxDistance;
+    cardNote(c, limits, "0 m draws every player the list holds");
+}
+
+void pageAim(Canvas& c, Host& host, State& state)
+{
+    static const char* presets[] = { "legit", "semi-rage", "rage" };
+    Card preset{ 178.f, 122.f, 374.f, 28.f, 122.f, 122.f };
+    int current = host.preset();
+    if (segment(c, preset, presets, 3, current, 348.f)) {
+        host.applyPreset(current);
+        state.status = std::string("preset applied: ") + presets[current];
+    }
+    if (host.preset() < 0) c.text(178.f, 156.f, 13.f,
+        "custom: the sliders match no preset", kDim);
+
+    Card aim = card(c, 178.f, 180.f, 374.f, 4.f, "aim", 1);
+    bool aimbot = app::gSet.aimbot.load();
+    int method = app::gSet.aimMethod.load();
+    float fov = app::gSet.aimFov.load();
+    float smooth = app::gSet.aimSmooth.load();
+    toggleRow(c, aim, 0.f, "Aimbot", aimbot);
+    c.text(aim.x + 13.f, aim.rowY + 34.f + 8.f, 15.f, "Method", kText);
+    const draw::Rect combo{ aim.x + aim.w - 13.f - 132.f, aim.rowY + 34.f + 5.f, 132.f, 24.f };
+    c.rect(combo.x, combo.y, combo.w, combo.h, 7.f, kSurface, kBorder, 1.f);
+    c.text(combo.x + 10.f, combo.y + 4.f, 15.f, method == 0 ? "mouse" : "angle write", kText);
+    c.line(combo.x + combo.w - 18.f, combo.y + 10.f, combo.x + combo.w - 14.f, combo.y + 14.f, kDim, 1.3f);
+    c.line(combo.x + combo.w - 14.f, combo.y + 14.f, combo.x + combo.w - 10.f, combo.y + 10.f, kDim, 1.3f);
+    if (c.clicked(combo)) method = (method + 1) % 2;
+    sliderRow(c, aim, 2.f, "FOV", fov, 10.f, 600.f, " px", 0);
+    sliderRow(c, aim, 3.f, "Smoothing", smooth, 1.f, 30.f, "", 1);
+    app::gSet.aimbot = aimbot;
+    app::gSet.aimMethod = method;
+    app::gSet.aimFov = fov;
+    app::gSet.aimSmooth = smooth;
+
+    Card trigger = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 3.f, "trigger", 6);
+    bool triggerbot = app::gSet.triggerbot.load();
+    float radius = app::gSet.triggerRadius.load();
+    int delay = app::gSet.triggerDelay.load();
+    toggleRow(c, trigger, 0.f, "Triggerbot", triggerbot);
+    sliderRow(c, trigger, 1.f, "Pixel radius", radius, 1.f, 40.f, " px", 1);
+    // Integer delay: the draw list helper takes a float view.
+    float delayValue = static_cast<float>(delay);
+    c.text(trigger.x + 13.f, trigger.rowY + 68.f + 8.f, 15.f, "Delay", kText);
+    const float chipW = 62.f;
+    const float trackX = trigger.x + 13.f + 112.f;
+    const float trackW = trigger.w - 13.f * 2.f - 112.f - chipW - 10.f;
+    const draw::Rect track{ trackX, trigger.rowY + 68.f + 14.f, trackW, 6.f };
+    if (c.input().down && c.hot(track)) {
+        const float t = std::clamp((c.input().mouseX - track.x) / track.w, 0.f, 1.f);
+        delayValue = 1000.f * t;
+    }
+    const float t = std::clamp(delayValue / 1000.f, 0.f, 1.f);
+    c.rect(track.x, track.y, track.w, track.h, 3.f, kTrack);
+    c.rect(track.x, track.y, track.w * t, track.h, 3.f, kAccent);
+    c.circle(track.x + track.w * t, track.y + 3.f, 4.f, kText);
+    char delayText[32]{};
+    std::snprintf(delayText, sizeof(delayText), "%.0f ms", delayValue);
+    c.rect(trigger.x + trigger.w - 13.f - chipW, trigger.rowY + 68.f + 5.f, chipW, 24.f, 7.f, kSurface, kBorder, 1.f);
+    c.centered(trigger.x + trigger.w - 13.f - chipW, trigger.rowY + 68.f + 5.f, chipW, 24.f, 15.f, delayText, kText);
+    delay = static_cast<int>(std::lround(delayValue));
+    app::gSet.triggerbot = triggerbot;
+    app::gSet.triggerRadius = radius;
+    app::gSet.triggerDelay = delay;
+}
+
+void pageRadar(Canvas& c)
+{
+    Card radar = card(c, 178.f, 122.f, 374.f, 4.f, "radar", 2, "no camera needed");
+    bool on = app::gSet.radar.load();
+    bool cone = app::gSet.radarCone.load();
+    float size = app::gSet.radarSize.load();
+    float range = app::gSet.radarRange.load();
+    toggleRow(c, radar, 0.f, "Radar", on);
+    toggleRow(c, radar, 1.f, "View cone", cone);
+    sliderRow(c, radar, 2.f, "Size", size, 80.f, 360.f, " px", 0);
+    sliderRow(c, radar, 3.f, "Range", range, 20.f, 400.f, " m", 0);
+    app::gSet.radar = on;
+    app::gSet.radarCone = cone;
+    app::gSet.radarSize = size;
+    app::gSet.radarRange = range;
+
+    Card extras = card(c, 178.f, radar.y + radar.h + 12.f, 374.f, 1.f, "world", 1, nullptr, true);
+    bool fov = app::gSet.fovCircle.load();
+    toggleRow(c, extras, 0.f, "FOV circle", fov);
+    app::gSet.fovCircle = fov;
+    cardNote(c, extras, "rotates with your own yaw, drawn from the player list alone");
+}
+
+void pagePatches(Canvas& c, Host& host, State& state)
+{
+    const float y = 122.f;
+    if (accentButton(c, 178.f, y, 104.f, 30.f, "Rescan"))
+        state.status = host.rescan();
+    if (ghostButton(c, 290.f, y, 104.f, 30.f, "Restore all"))
+        state.status = host.restoreAll();
+    c.text(178.f, y + 38.f, 13.f, "byte verified before every write", kDim);
+
+    const float cardY = y + 58.f;
+    Card table = card(c, 178.f, cardY, 374.f, static_cast<float>(host.patchCount()),
+        "patch table", 3);
+    if (host.patchCount() == 0) cardNote(c, table, "no patches in offsets.json");
+    for (std::size_t i = 0; i < host.patchCount(); ++i) {
+        const PatchRow row = host.patch(i);
+        const float ry = table.rowY + static_cast<float>(i) * 34.f;
+        c.text(table.x + 13.f, ry + 8.f, 15.f, row.name, row.canToggle ? kText : kMuted);
+        const char* status = row.state == 2 ? "refused" : row.state == 1 ? "applied" : row.status.c_str();
+        c.text(table.x + 13.f + 150.f, ry + 8.f, 15.f, status,
+            row.state == 2 ? kDanger : row.state == 1 ? kSuccess : kDim);
+        const draw::Rect hit{ table.x + table.w - 13.f - 38.f, ry + 6.5f, 38.f, 21.f };
+        const bool pressed = c.clicked(hit) && row.canToggle;
+        const bool on = row.enabled;
+        c.rect(hit.x, hit.y, hit.w, hit.h, 10.5f, on ? kAccent : kSurface,
+            on ? kAccentLine : kBorder, 1.f);
+        c.circle(hit.x + 10.5f + (pressed ? 17.f : (on ? 17.f : 0.f)), hit.y + 10.5f, 7.f,
+            on ? kText : kMuted);
+        if (pressed) state.status = host.togglePatch(i, !on);
+    }
+}
+
+void pageConfig(Canvas& c, Host& host, State& state)
+{
+    Card keys = card(c, 178.f, 122.f, 374.f, 3.f, "keys", 4, nullptr, true);
+    bool pressed = false;
+    keyChip(c, keys, 0.f, "Menu key", keys::label(app::gSet.menuKey.load()),
+        host.captureSlot() == 0, pressed);
+    if (pressed) { host.startKeyCapture(0); state.status = "press a key for the menu"; }
+    keyChip(c, keys, 1.f, "Aim key", keys::label(app::gSet.aimKey.load()),
+        host.captureSlot() == 1, pressed);
+    if (pressed) { host.startKeyCapture(1); state.status = "press a key for aim"; }
+    keyChip(c, keys, 2.f, "Trigger key", keys::label(app::gSet.triggerKey.load()),
+        host.captureSlot() == 2, pressed);
+    if (pressed) { host.startKeyCapture(2); state.status = "press a key for trigger"; }
+    cardNote(c, keys, "click a chip, then press the key you want");
+
+    Card save = card(c, 178.f, keys.y + keys.h + 12.f, 374.f, 1.f, "persistence", 5, nullptr, true);
+    if (accentButton(c, save.x + 13.f, save.rowY, 132.f, 30.f, "Save settings"))
+        state.status = host.save();
+    c.text(save.x + 13.f + 144.f, save.rowY + 8.f, 15.f, "writes settings.json", kDim);
+    cardNote(c, save, "offsets.json stays untouched by a version jump");
+}
+
+void pageInfo(Canvas& c, Host& host)
+{
+    Card info = card(c, 178.f, 122.f, 374.f, 9.f, "process", 5);
+    char buffer[96]{};
+    std::snprintf(buffer, sizeof(buffer), "%lu", host.pid());
+    valueRow(c, info, 0.f, "pid", buffer, kText);
+    valueRow(c, info, 1.f, "module", host.moduleName().c_str(), kText);
+    std::snprintf(buffer, sizeof(buffer), "0x%llX", static_cast<unsigned long long>(host.base()));
+    valueRow(c, info, 2.f, "base", buffer, kText);
+    std::snprintf(buffer, sizeof(buffer), "0x%llX", static_cast<unsigned long long>(host.staticBlock()));
+    valueRow(c, info, 3.f, "static block", buffer, kText);
+    std::snprintf(buffer, sizeof(buffer), "0x%llX", static_cast<unsigned long long>(host.localPlayer()));
+    valueRow(c, info, 4.f, "local player", buffer, kText);
+    std::snprintf(buffer, sizeof(buffer), "%zu", host.playerCount());
+    valueRow(c, info, 5.f, "players", buffer, host.playerCount() ? kLive : kDim);
+    valueRow(c, info, 6.f, "camera", host.cameraMatrix() ? "matrix" : "transform fallback",
+        host.cameraMatrix() ? kLive : kWarning);
+    valueRow(c, info, 7.f, "aim target", "0x0", kDim);
+    std::snprintf(buffer, sizeof(buffer), "%zu / %zu", host.appliedPatches(), host.patchCount());
+    valueRow(c, info, 8.f, "patches", buffer, kText);
+
+    if (ghostButton(c, info.x + 13.f, info.y + info.h + 10.f, 120.f, 30.f, "Quit overlay"))
+        host.quit();
+}
 
 } // namespace
 
-void draw(Host& host, int& page, bool& open, bool& quit)
+draw::Rect layout::close()
 {
-    (void)quit; // quit goes through Host::quit
-    static std::string status;
-    static widgets::StatusToast toastState;
+    return draw::Rect{ kWidth - 18.f - kCloseSize, 14.f, kCloseSize, kCloseSize };
+}
 
-    ImGuiIO& io = ImGui::GetIO();
-    ImGui::SetNextWindowSize(ImVec2(572.f, 664.f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
-        ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+draw::Rect layout::nav(int page)
+{
+    return draw::Rect{ 12.f, 54.f + 16.f + static_cast<float>(page) * 36.f, 134.f, 34.f };
+}
 
-    // The menu fades in instead of appearing, but only on the first frames after
-    // INSERT: anim() settles at 1 and costs nothing afterwards.
-    const float revealed = widgets::anim(ImGui::GetID("##menu_reveal"), 1.f, 14.f);
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, revealed);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-    ImGui::Begin("##wraith", nullptr,
-        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar
-            | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse);
-    ImGui::PopStyleVar();
+draw::Rect layout::quit()
+{
+    return draw::Rect{ 191.f, 122.f + 52.f + 9.f * 34.f + 10.f, 120.f, 30.f };
+}
 
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 origin = ImGui::GetWindowPos();
-    const ImVec2 size = ImGui::GetWindowSize();
-    const bool live = host.live();
+void build(Host& host, State& state, const draw::Input& input, draw::List& list)
+{
+    if (!state.open) return;
+    Canvas c(list, input);
 
-    // ---- header ------------------------------------------------------------
-    const float headerH = theme::headerHeight;
-    dl->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + headerH), widgets::col(theme::headerBg));
-    dl->AddRectFilled(ImVec2(origin.x, origin.y + headerH - 1.f),
-        ImVec2(origin.x + size.x, origin.y + headerH), widgets::col(theme::border));
+    c.rect(0, 0, kWidth, kHeight, 14.f, kWindow, kBorder, 1.f);
+    header(c, host);
+    if (c.clicked(layout::close())) state.open = false;
+    rail(c, state);
 
-    const ImVec2 logoMin(origin.x + 18.f, origin.y + 14.f);
-    const ImVec2 logoMax(logoMin.x + 26.f, logoMin.y + 26.f);
-    dl->AddRectFilled(logoMin, logoMax, widgets::col(theme::accentDeep), 9.f);
-    dl->AddRect(logoMin, logoMax, widgets::col(theme::accentLine), 9.f, 0, 1.f);
-    widgets::icon(widgets::Icon::Bolt,
-        ImVec2((logoMin.x + logoMax.x) * 0.5f, (logoMin.y + logoMax.y) * 0.5f), 15.f,
-        widgets::col(theme::rgba(18, 14, 28)), 1.7f);
+    c.text(178.f, 70.f, 21.f, kPages[state.page], kText, true);
+    c.text(178.f, 97.f, 15.f, kHints[state.page], kDim);
 
-    widgets::drawText(dl, theme::fontTitle, 21.f, ImVec2(origin.x + 54.f, origin.y + 8.f),
-        widgets::col(theme::text), "combat wraith");
-    char subtitle[72]{};
-    std::snprintf(subtitle, sizeof(subtitle), "external overlay  ·  v%s", WRAITH_VERSION);
-    widgets::drawText(dl, theme::fontSmall, 15.f, ImVec2(origin.x + 54.f, origin.y + 31.f),
-        widgets::col(theme::textDim), subtitle);
-
-    const float closeSize = 26.f;
-    const ImVec2 closeMin(origin.x + size.x - 18.f - closeSize, origin.y + 14.f);
-    const ImVec2 closeMax(closeMin.x + closeSize, closeMin.y + closeSize);
-    bool closeHovered = false;
-    if (widgets::hit("##close", closeMin, closeMax, &closeHovered)) open = false;
-    if (closeHovered)
-        dl->AddRectFilled(closeMin, closeMax, widgets::col(theme::danger, 0.16f), 8.f);
-    widgets::icon(widgets::Icon::Close, ImVec2((closeMin.x + closeMax.x) * 0.5f, (closeMin.y + closeMax.y) * 0.5f),
-        12.f, widgets::col(closeHovered ? theme::danger : theme::textDim), 1.5f);
-
-    const char* stateText = live ? "live" : "no game";
-    const ImVec4 stateColor = live ? theme::live : theme::warning;
-    const float stateWidth = widgets::textWidth(theme::fontSmall, 15.f, stateText) + 26.f;
-    const ImVec2 pillMax(closeMin.x - 10.f, origin.y + 14.f + 20.f);
-    const ImVec2 pillMin(pillMax.x - stateWidth, origin.y + 14.f);
-    dl->AddRectFilled(pillMin, pillMax, widgets::col(stateColor, 0.12f), theme::radiusPill);
-    dl->AddCircleFilled(ImVec2(pillMin.x + 11.f, (pillMin.y + pillMax.y) * 0.5f), 3.2f,
-        widgets::col(stateColor), 12);
-    widgets::drawText(dl, theme::fontSmall, 15.f, ImVec2(pillMin.x + 18.f, (pillMin.y + pillMax.y) * 0.5f - 7.f),
-        widgets::col(stateColor), stateText);
-
-    // ---- sidebar -----------------------------------------------------------
-    const float bodyTop = origin.y + headerH;
-    dl->AddRectFilled(ImVec2(origin.x, bodyTop), ImVec2(origin.x + theme::sidebarWidth, origin.y + size.y),
-        widgets::col(theme::sidebarBg));
-    dl->AddRectFilled(ImVec2(origin.x + theme::sidebarWidth - 1.f, bodyTop),
-        ImVec2(origin.x + theme::sidebarWidth, origin.y + size.y), widgets::col(theme::border));
-
-    ImGui::SetCursorScreenPos(ImVec2(origin.x + 12.f, bodyTop + 16.f));
-    widgets::navBegin("##nav", kPageCount, theme::sidebarWidth - 24.f);
-    for (int i = 0; i < kPageCount; ++i)
-        widgets::navItem("##nav", kNavIcons[i], kPages[i], i, &page);
-    widgets::navEnd("##nav", &page);
-
-    char footer[72]{};
-    std::snprintf(footer, sizeof(footer), "%.0f fps", io.Framerate);
-    widgets::drawText(dl, theme::fontSmall, 15.f, ImVec2(origin.x + 16.f, origin.y + size.y - 26.f),
-        widgets::col(theme::textDim), footer);
-
-    // ---- content -----------------------------------------------------------
-    const float contentX = origin.x + theme::sidebarWidth + 20.f;
-    const float contentW = origin.x + size.x - 20.f - contentX;
-    const float pageTop = bodyTop + 16.f;
-
-    widgets::drawText(dl, theme::fontTitle, 21.f, ImVec2(contentX, pageTop), widgets::col(theme::text),
-        kPages[page]);
-    widgets::drawText(dl, theme::fontSmall, 15.f, ImVec2(contentX, pageTop + 27.f),
-        widgets::col(theme::textDim), kHints[page]);
-
-    const float childTop = pageTop + 52.f;
-    const float childBottom = origin.y + size.y - 12.f;
-    ImGui::SetCursorScreenPos(ImVec2(contentX, childTop));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f, 6.f));
-    ImGui::BeginChild("##page", ImVec2(contentW, childBottom - childTop - 32.f), false);
-    {
-        if (page == 0) {
-            bool esp = app::gSet.esp.load();
-            bool box = app::gSet.box.load();
-            bool health = app::gSet.healthBar.load();
-            bool distance = app::gSet.distance.load();
-            bool snaplines = app::gSet.snaplines.load();
-            bool team = app::gSet.teamCheck.load();
-
-            widgets::Card card = widgets::beginCard("##elements", "elements", widgets::Icon::Eye,
-                "per-player drawing");
-            widgets::toggle("##esp", "ESP master", &esp);
-            widgets::toggle("##box", "Boxes", &box);
-            widgets::toggle("##health", "Health bars", &health);
-            widgets::toggle("##distance", "Distance", &distance);
-            widgets::toggle("##snaplines", "Snaplines", &snaplines);
-            widgets::toggle("##team", "Team filter", &team);
-            widgets::endCard(card);
-
-            float maxDistance = app::gSet.maxDistance.load();
-            widgets::Card limits = widgets::beginCard("##limits", "limits", widgets::Icon::Sliders);
-            if (widgets::slider("##maxdist", "Max distance", &maxDistance, 0.f, 1000.f, "m", 0, 10.f))
-                app::gSet.maxDistance = maxDistance;
-            widgets::note("0 m draws every player the list holds");
-            widgets::endCard(limits);
-
-            app::gSet.esp = esp;
-            app::gSet.box = box;
-            app::gSet.healthBar = health;
-            app::gSet.distance = distance;
-            app::gSet.snaplines = snaplines;
-            app::gSet.teamCheck = team;
-        }
-
-        if (page == 1) {
-            static const char* kPresetNames[] = { "legit", "semi-rage", "rage" };
-            int preset = host.preset();
-            if (widgets::segment("##preset", kPresetNames, 3, &preset, contentW)) {
-                host.applyPreset(preset);
-                status = std::string("preset applied: ") + kPresetNames[preset];
-            }
-            if (host.preset() < 0) widgets::note("custom: the sliders match no preset");
-
-            bool aim = app::gSet.aimbot.load();
-            int method = app::gSet.aimMethod.load();
-            float fov = app::gSet.aimFov.load();
-            float smooth = app::gSet.aimSmooth.load();
-
-            widgets::Card aimCard = widgets::beginCard("##aim", "aim", widgets::Icon::Crosshair);
-            widgets::toggle("##aimbot", "Aimbot", &aim);
-            widgets::combo("##method", "Method", &method, kMethods, 2);
-            widgets::slider("##fov", "FOV", &fov, 10.f, 600.f, "px", 0, 1.f);
-            widgets::slider("##smooth", "Smoothing", &smooth, 1.f, 30.f, nullptr, 1, 0.1f);
-            widgets::endCard(aimCard);
-
-            bool trigger = app::gSet.triggerbot.load();
-            float radius = app::gSet.triggerRadius.load();
-            int delay = app::gSet.triggerDelay.load();
-
-            widgets::Card triggerCard = widgets::beginCard("##trigger", "trigger", widgets::Icon::Bolt);
-            widgets::toggle("##triggerbot", "Triggerbot", &trigger);
-            widgets::slider("##radius", "Pixel radius", &radius, 1.f, 40.f, "px", 1, 0.5f);
-            widgets::sliderInt("##delay", "Delay", &delay, 0, 1000, "ms");
-            widgets::endCard(triggerCard);
-
-            app::gSet.aimbot = aim;
-            app::gSet.aimMethod = method;
-            app::gSet.aimFov = fov;
-            app::gSet.aimSmooth = smooth;
-            app::gSet.triggerbot = trigger;
-            app::gSet.triggerRadius = radius;
-            app::gSet.triggerDelay = delay;
-
-            // The key chips live on the config page only; a second copy here
-            // pushed the last row under the footer at 664 px.
-        }
-
-        if (page == 2) {
-            bool radar = app::gSet.radar.load();
-            bool cone = app::gSet.radarCone.load();
-            float radarSize = app::gSet.radarSize.load();
-            float range = app::gSet.radarRange.load();
-            bool fovCircle = app::gSet.fovCircle.load();
-
-            widgets::Card card = widgets::beginCard("##radar", "radar", widgets::Icon::Radar,
-                "no camera needed");
-            widgets::toggle("##radaron", "Radar", &radar);
-            widgets::toggle("##cone", "View cone", &cone);
-            widgets::slider("##rsize", "Size", &radarSize, 80.f, 360.f, "px", 0, 2.f);
-            widgets::slider("##rrange", "Range", &range, 20.f, 400.f, "m", 0, 5.f);
-            widgets::endCard(card);
-
-            widgets::Card extras = widgets::beginCard("##extras", "world", widgets::Icon::Crosshair);
-            widgets::toggle("##fovcircle", "FOV circle", &fovCircle);
-            widgets::note("rotates with your own yaw, drawn from the player list alone");
-            widgets::endCard(extras);
-
-            app::gSet.radar = radar;
-            app::gSet.radarCone = cone;
-            app::gSet.radarSize = radarSize;
-            app::gSet.radarRange = range;
-            app::gSet.fovCircle = fovCircle;
-        }
-
-        if (page == 3) {
-            const ImVec2 at = ImGui::GetCursorScreenPos();
-            if (widgets::accentButton("##rescan", "Rescan", at, ImVec2(104.f, 30.f)))
-                status = host.rescan();
-            if (widgets::ghostButton("##restore", "Restore all", ImVec2(at.x + 112.f, at.y),
-                    ImVec2(104.f, 30.f)))
-                status = host.restoreAll();
-            widgets::drawText(ImGui::GetWindowDrawList(), theme::fontSmall, 15.f,
-                ImVec2(at.x, at.y + 38.f), widgets::col(theme::textDim),
-                "byte verified before every write");
-            ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + 58.f));
-
-            widgets::Card card = widgets::beginCard("##patchlist", "patch table", widgets::Icon::Nut);
-            if (host.patchCount() == 0) {
-                widgets::note("no patches in offsets.json");
-            }
-            for (std::size_t i = 0; i < host.patchCount(); ++i) {
-                const PatchRow patch = host.patch(i);
-                ImGui::PushID(static_cast<int>(i));
-                widgets::Row row = widgets::beginRow();
-                widgets::label(row, patch.name.c_str(), !patch.canToggle);
-
-                const char* stateText2 = patch.state == 2 ? "refused"
-                    : patch.state == 1 ? "applied"
-                                      : patch.status.c_str();
-                const ImVec4 stateTint = patch.state == 2 ? theme::danger
-                    : patch.state == 1 ? theme::success
-                                       : theme::textDim;
-                widgets::drawText(row.dl, theme::fontSmall, 15.f,
-                    ImVec2(row.min.x + widgets::labelWidth, row.centerY - 8.f),
-                    widgets::col(stateTint), stateText2);
-
-                bool enabled = patch.enabled;
-                if (widgets::toggleAt("##patch", row, &enabled))
-                    status = host.togglePatch(i, enabled);
-                ImGui::PopID();
-            }
-            widgets::endCard(card);
-        }
-
-        if (page == 4) {
-            widgets::Card keysCard = widgets::beginCard("##bind", "keys", widgets::Icon::Sliders);
-            if (widgets::keyChip("##menukey", "Menu key", keys::label(app::gSet.menuKey.load()),
-                    host.captureSlot() == 0)) {
-                host.startKeyCapture(0);
-                status = "press a key for the menu";
-            }
-            if (widgets::keyChip("##aimkey2", "Aim key", keys::label(app::gSet.aimKey.load()),
-                    host.captureSlot() == 1)) {
-                host.startKeyCapture(1);
-                status = "press a key for aim";
-            }
-            if (widgets::keyChip("##triggerkey2", "Trigger key", keys::label(app::gSet.triggerKey.load()),
-                    host.captureSlot() == 2)) {
-                host.startKeyCapture(2);
-                status = "press a key for trigger";
-            }
-            widgets::note("click a chip, then press the key you want");
-            widgets::endCard(keysCard);
-
-            widgets::Card save = widgets::beginCard("##persist", "persistence", widgets::Icon::Info);
-            const ImVec2 at = ImGui::GetCursorScreenPos();
-            if (widgets::accentButton("##save", "Save settings", at, ImVec2(132.f, 30.f)))
-                status = host.save();
-            widgets::drawText(ImGui::GetWindowDrawList(), theme::fontSmall, 15.f,
-                ImVec2(at.x + 144.f, at.y + 8.f), widgets::col(theme::textDim), "writes settings.json");
-            ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + 40.f));
-            widgets::note("offsets.json stays untouched by a version jump");
-            widgets::endCard(save);
-        }
-
-        if (page == 5) {
-            widgets::Card card = widgets::beginCard("##state", "process", widgets::Icon::Info);
-            char buffer[96]{};
-
-            std::snprintf(buffer, sizeof(buffer), "%lu", host.pid());
-            widgets::infoRow("pid", buffer, theme::text);
-
-            widgets::infoRow("module", host.moduleName().c_str(), theme::text);
-
-            std::snprintf(buffer, sizeof(buffer), "0x%llX",
-                static_cast<unsigned long long>(host.base()));
-            widgets::infoRow("base", buffer, theme::text);
-
-            std::snprintf(buffer, sizeof(buffer), "0x%llX",
-                static_cast<unsigned long long>(host.staticBlock()));
-            widgets::infoRow("static block", buffer, theme::text);
-
-            std::snprintf(buffer, sizeof(buffer), "0x%llX",
-                static_cast<unsigned long long>(host.localPlayer()));
-            widgets::infoRow("local player", buffer, theme::text);
-
-            std::snprintf(buffer, sizeof(buffer), "%zu", host.playerCount());
-            widgets::infoRow("players", buffer, host.playerCount() ? theme::live : theme::textDim);
-
-            widgets::infoRow("camera", host.cameraMatrix() ? "matrix" : "transform fallback",
-                host.cameraMatrix() ? theme::live : theme::warning);
-
-            std::snprintf(buffer, sizeof(buffer), "0x%llX",
-                static_cast<unsigned long long>(0));
-            widgets::infoRow("aim target", buffer, theme::textDim);
-
-            std::snprintf(buffer, sizeof(buffer), "%zu / %zu", host.appliedPatches(), host.patchCount());
-            widgets::infoRow("patches", buffer, theme::text);
-
-            std::snprintf(buffer, sizeof(buffer), "%.0f", io.Framerate);
-            widgets::infoRow("fps", buffer, theme::text);
-            widgets::endCard(card);
-
-            const ImVec2 at = ImGui::GetCursorScreenPos();
-            if (widgets::ghostButton("##quit", "Quit overlay", at, ImVec2(120.f, 30.f))) host.quit();
-            ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + 38.f));
-        }
+    switch (state.page) {
+    case 0: pageVisuals(c); break;
+    case 1: pageAim(c, host, state); break;
+    case 2: pageRadar(c); break;
+    case 3: pagePatches(c, host, state); break;
+    case 4: pageConfig(c, host, state); break;
+    default: pageInfo(c, host); break;
     }
-    ImGui::EndChild();
-    ImGui::PopStyleVar(2);
 
-    // Bottom line: the status of the last action on the left, the current keys on
-    // the right. One of them is always there, so the page never ends in dead space.
-    {
-        char hints[96]{};
-        std::snprintf(hints, sizeof(hints), "%s menu   %s aim   %s trigger",
-            keys::label(app::gSet.menuKey.load()), keys::label(app::gSet.aimKey.load()),
-            keys::label(app::gSet.triggerKey.load()));
-        const float hintsWidth = widgets::textWidth(theme::fontSmall, 15.f, hints);
-        widgets::drawText(dl, theme::fontSmall, 15.f,
-            ImVec2(origin.x + size.x - 20.f - hintsWidth, childBottom - 20.f),
-            widgets::col(theme::textDim), hints);
+    char hints[96]{};
+    std::snprintf(hints, sizeof(hints), "%s menu   %s aim   %s trigger",
+        keys::label(app::gSet.menuKey.load()), keys::label(app::gSet.aimKey.load()),
+        keys::label(app::gSet.triggerKey.load()));
+    const float hintW = textWidth(hints, 15.f);
+    c.text(kWidth - 20.f - hintW, kHeight - 40.f, 15.f, hints, kDim);
+
+    if (!state.status.empty()) {
+        const std::string shown = state.status.size() > 42 ? state.status.substr(0, 42) : state.status;
+        c.rect(178.f, kHeight - 68.f, textWidth(shown.c_str(), 15.f) + 40.f, 26.f, 8.f,
+            draw::rgba(169, 139, 255, 26), kAccentLine, 1.f);
+        iconBolt(c, 193.f, kHeight - 55.f, 12.f, kAccent);
+        c.text(205.f, kHeight - 61.f, 15.f, shown, kText);
     }
-    // The toast sits one line above the key hints so a long status and the key
-    // list can never collide.
-    ImGui::SetCursorScreenPos(ImVec2(contentX, childBottom - 60.f));
-    widgets::toast(toastState, status.c_str());
-
-    ImGui::End();
-    ImGui::PopStyleVar();
 }
 
 } // namespace menu

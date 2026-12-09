@@ -1,0 +1,11 @@
+# Changelog
+
+## 1.2.9 - 2026-12-09
+
+- The menu is a plain draw list of rectangles, lines, circles and text. The
+  overlay replays it into ImGui and the PNG preview rasterizes it, so no menu
+  code includes ImGui, Windows or D3D11.
+- A click test drives the close button, the page rail and the quit button
+  without a window.
+- The limits note no longer runs under its slider.
+
