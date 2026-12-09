@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.15 - 2026-12-09
+
+- `--page` accepts only a whole number from 0 to 5. `--page abc` used to be
+  read as page 0 and wrote a valid-looking screenshot of the wrong page.
+- A shot that cannot be written now says the folder is missing or the path is a
+  directory, instead of only repeating the path.
+
+
 ## 1.2.14 - 2026-12-09
 
 - The README truth check now runs the built exe with `--help` and `--version`,
