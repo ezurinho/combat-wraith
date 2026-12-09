@@ -195,6 +195,31 @@ LRESULT CALLBACK testWindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+void drawTestTargets()
+{
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (display.x <= 1.f || display.y <= 1.f) return;
+    struct Target { float x; float y; const char* label; };
+    const Target targets[] = {
+        {display.x * 0.18f, display.y * 0.30f, "target 1"},
+        {display.x * 0.68f, display.y * 0.58f, "target 2"},
+    };
+    for (const Target& target : targets) {
+        const ImVec2 top(target.x, target.y);
+        const ImVec2 bottom(target.x + 110.f, target.y + 150.f);
+        draw->AddRect(top, bottom, IM_COL32(230, 236, 248, 255), 2.f, 0, 2.f);
+        draw->AddText(ImVec2(top.x, top.y - 20.f), IM_COL32(255, 176, 32, 255),
+            target.label);
+    }
+    const ImVec2 centre(display.x * 0.5f, display.y * 0.5f);
+    draw->AddCircle(centre, 7.f, IM_COL32(230, 236, 248, 200), 24, 1.5f);
+    draw->AddLine(ImVec2(centre.x - 14.f, centre.y), ImVec2(centre.x + 14.f, centre.y),
+        IM_COL32(230, 236, 248, 200), 1.5f);
+    draw->AddLine(ImVec2(centre.x, centre.y - 14.f), ImVec2(centre.x, centre.y + 14.f),
+        IM_COL32(230, 236, 248, 200), 1.5f);
+}
+
 HWND createTestWindow()
 {
     const wchar_t* cls = L"UnityTestOverlay";
@@ -227,9 +252,12 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         std::printf("[overlay] init failed\n");
         return 1;
     }
+    const unsigned long attachedPid = testTarget
+        ? static_cast<unsigned long>(GetCurrentProcessId())
+        : static_cast<unsigned long>(process.pid());
     std::printf("[overlay] window 0x%llX attached to pid %lu\n",
         static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(overlay.hwnd())),
-        static_cast<unsigned long>(process.pid()));
+        attachedPid);
 
     const bool idle = preview || testTarget;
     std::thread worker;
@@ -276,6 +304,7 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
             app::drawEsp();
             app::drawRadar();
         }
+        if (testTarget) drawTestTargets();
         app::drawMenu(process, game, settingsPath, menuOpen, quit);
 
         overlay.endFrame();
@@ -398,7 +427,7 @@ int main(int argc, char** argv)
         }
         wraith::Process process;
         wraith::Game game(process, offsets);
-        const int rc = runOverlay(process, game, settingsPath, true, true, false, false, true);
+        const int rc = runOverlay(process, game, settingsPath, false, true, false, false, true);
         DestroyWindow(target);
         return rc;
     }
