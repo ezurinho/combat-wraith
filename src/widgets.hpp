@@ -351,7 +351,8 @@ inline bool toggleAt(const char* id, const Row& row, bool* value)
 
     const ImGuiID widgetId = ImGui::GetID(id);
     bool hovered = false;
-    if (hit(id, min, max, &hovered)) *value = !*value;
+    const bool pressed = hit(id, min, max, &hovered);
+    if (pressed) *value = !*value;
 
     const float on = anim(widgetId, *value ? 1.f : 0.f, 16.f);
     const float hov = anim(widgetId ^ 0x9e37u, hovered ? 1.f : 0.f, 14.f);
@@ -366,7 +367,7 @@ inline bool toggleAt(const char* id, const Row& row, bool* value)
     const float knobX = min.x + toggleHeight * 0.5f + travel * on;
     const float knobR = (toggleHeight * 0.5f - 3.5f) * (1.f + 0.06f * hov);
     dl->AddCircleFilled(ImVec2(knobX, row.centerY), knobR, col(mix(theme::textDim, theme::text, on), 1.f), 20);
-    return true;
+    return pressed;
 }
 
 inline bool toggle(const char* id, const char* text, bool* value)
@@ -584,7 +585,7 @@ inline bool accentButton(const char* id, const char* text, ImVec2 pos, ImVec2 si
     const ImVec2 textSize = measure(theme::fontSmall, 15.f, text);
     drawText(dl, theme::fontSmall, 15.f,
         ImVec2(min.x + (size.x - textSize.x) * 0.5f, min.y + (size.y - textSize.y) * 0.5f),
-        col(theme::rgba(17, 14, 26)), text);
+        col(theme::text), text);
     return pressed;
 }
 

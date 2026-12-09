@@ -38,7 +38,7 @@ inline const ImVec4 danger = rgba(248, 113, 113);
 
 inline const ImVec4 text = rgba(236, 237, 242);
 inline const ImVec4 textMuted = rgba(154, 160, 180);
-inline const ImVec4 textDim = rgba(105, 111, 132);
+inline const ImVec4 textDim = rgba(128, 135, 158);
 
 // ---- surfaces --------------------------------------------------------------
 

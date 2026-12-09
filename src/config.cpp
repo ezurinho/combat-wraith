@@ -15,7 +15,6 @@ std::atomic<uintptr_t> gAimTarget{ 0 };
 std::atomic<bool> gCameraMatrix{ false };
 std::atomic<bool> gMenuOpen{ false };
 
-Settings gSet;
 Snapshot gSnapshot;
 std::vector<Patch> gPatches;
 

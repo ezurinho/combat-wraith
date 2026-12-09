@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "menu.hpp"
 #include "theme.hpp"
 #include "widgets.hpp"
 
@@ -308,385 +309,99 @@ void drawRadar()
         ImVec2(center.x + 5.f, center.y + 5.f), IM_COL32(255, 255, 255, 220));
 }
 
+// The live adapter for menu::Host. The menu itself never sees these types.
+namespace {
+
+struct WinHost : menu::Host {
+    wraith::Process& process;
+    wraith::Game& game;
+    std::string configPath;
+    bool& quitRequested;
+
+    WinHost(wraith::Process& processRef, wraith::Game& gameRef, const std::string& path,
+        bool& quitRef)
+        : process(processRef), game(gameRef), configPath(path), quitRequested(quitRef) {}
+
+    bool live() const override { return process.pid() != 0; }
+    unsigned long pid() const override { return static_cast<unsigned long>(process.pid()); }
+    std::string moduleName() const override { return app::toNarrow(process.moduleName()); }
+    uintptr_t base() const override { return process.base(); }
+    uintptr_t staticBlock() const override { return game.staticBlock(); }
+    uintptr_t localPlayer() const override { return game.localPlayer(); }
+    std::size_t playerCount() const override
+    {
+        std::lock_guard<std::mutex> lock(gSnapshot.mtx);
+        return gSnapshot.state.players.size();
+    }
+    bool cameraMatrix() const override { return gCameraMatrix.load(); }
+    std::size_t patchCount() const override { return gPatches.size(); }
+    std::size_t appliedPatches() const override
+    {
+        std::size_t count = 0;
+        for (const auto& patch : gPatches) if (patch.state == 1) ++count;
+        return count;
+    }
+    menu::PatchRow patch(std::size_t index) const override
+    {
+        menu::PatchRow row;
+        if (index >= gPatches.size()) return row;
+        const Patch& patch = gPatches[index];
+        row.name = patch.name;
+        row.status = patch.status;
+        row.state = patch.state;
+        row.enabled = patch.enabled;
+        row.canToggle = patch.rva != 0;
+        return row;
+    }
+    std::string rescan() override
+    {
+        const std::vector<uint8_t> image = process.readImage();
+        size_t resolved = 0;
+        for (auto& patch : gPatches) {
+            app::resolvePatch(process, image, patch);
+            if (patch.rva) ++resolved;
+        }
+        return std::to_string(resolved) + " of " + std::to_string(gPatches.size())
+            + " signatures resolved";
+    }
+    std::string restoreAll() override
+    {
+        for (auto& patch : gPatches) {
+            if (!patch.enabled) continue;
+            if (app::applyPatch(process, patch, false)) patch.enabled = false;
+        }
+        return "all patches restored";
+    }
+    std::string togglePatch(std::size_t index, bool enabled) override
+    {
+        if (index >= gPatches.size()) return {};
+        Patch& patch = gPatches[index];
+        if (app::applyPatch(process, patch, enabled)) {
+            patch.enabled = enabled;
+            return patch.name + (enabled ? " applied" : " restored");
+        }
+        return patch.name + " refused";
+    }
+    std::string save() override
+    {
+        return app::saveSettings(configPath) ? "settings saved" : "save failed";
+    }
+    void quit() override { quitRequested = true; }
+    int captureSlot() const override { return capture().slot; }
+    void startKeyCapture(int slot) override { capture().slot = slot; }
+    int preset() const override { return app::detectPreset(); }
+    void applyPreset(int preset) override { app::applyPreset(preset); }
+};
+
+} // namespace
+
 void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& configPath,
     bool& menuOpen, bool& quit)
 {
     if (!menuOpen) return;
     pollKeyCapture();
-
-    static std::string status;
-    static widgets::StatusToast toastState;
-    int& page = gMenuPage;
-
-    ImGuiIO& io = ImGui::GetIO();
-    ImGui::SetNextWindowSize(ImVec2(572.f, 616.f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
-        ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-
-    // The menu fades in instead of appearing, but only on the first frames after
-    // INSERT: anim() settles at 1 and costs nothing afterwards.
-    const float revealed = widgets::anim(ImGui::GetID("##menu_reveal"), 1.f, 14.f);
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, revealed);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-    ImGui::Begin("##wraith", nullptr,
-        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar
-            | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse);
-    ImGui::PopStyleVar();
-
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 origin = ImGui::GetWindowPos();
-    const ImVec2 size = ImGui::GetWindowSize();
-    const bool live = process.pid() != 0;
-
-    // ---- header ------------------------------------------------------------
-    const float headerH = theme::headerHeight;
-    dl->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + headerH), widgets::col(theme::headerBg));
-    dl->AddRectFilled(ImVec2(origin.x, origin.y + headerH - 1.f),
-        ImVec2(origin.x + size.x, origin.y + headerH), widgets::col(theme::border));
-
-    const ImVec2 logoMin(origin.x + 18.f, origin.y + 14.f);
-    const ImVec2 logoMax(logoMin.x + 26.f, logoMin.y + 26.f);
-    dl->AddRectFilled(logoMin, logoMax, widgets::col(theme::accentDeep), 9.f);
-    dl->AddRect(logoMin, logoMax, widgets::col(theme::accentLine), 9.f, 0, 1.f);
-    widgets::icon(widgets::Icon::Bolt,
-        ImVec2((logoMin.x + logoMax.x) * 0.5f, (logoMin.y + logoMax.y) * 0.5f), 15.f,
-        widgets::col(theme::rgba(18, 14, 28)), 1.7f);
-
-    widgets::drawText(dl, theme::fontTitle, 21.f, ImVec2(origin.x + 54.f, origin.y + 8.f),
-        widgets::col(theme::text), "combat wraith");
-    char subtitle[72]{};
-    std::snprintf(subtitle, sizeof(subtitle), "external overlay  ·  v%s", WRAITH_VERSION);
-    widgets::drawText(dl, theme::fontSmall, 15.f, ImVec2(origin.x + 54.f, origin.y + 31.f),
-        widgets::col(theme::textDim), subtitle);
-
-    const float closeSize = 26.f;
-    const ImVec2 closeMin(origin.x + size.x - 18.f - closeSize, origin.y + 14.f);
-    const ImVec2 closeMax(closeMin.x + closeSize, closeMin.y + closeSize);
-    bool closeHovered = false;
-    if (widgets::hit("##close", closeMin, closeMax, &closeHovered)) menuOpen = false;
-    if (closeHovered)
-        dl->AddRectFilled(closeMin, closeMax, widgets::col(theme::danger, 0.16f), 8.f);
-    widgets::icon(widgets::Icon::Close, ImVec2((closeMin.x + closeMax.x) * 0.5f, (closeMin.y + closeMax.y) * 0.5f),
-        12.f, widgets::col(closeHovered ? theme::danger : theme::textDim), 1.5f);
-
-    const char* stateText = live ? "live" : "no game";
-    const ImVec4 stateColor = live ? theme::live : theme::warning;
-    const float stateWidth = widgets::textWidth(theme::fontSmall, 15.f, stateText) + 26.f;
-    const ImVec2 pillMax(closeMin.x - 10.f, origin.y + 14.f + 20.f);
-    const ImVec2 pillMin(pillMax.x - stateWidth, origin.y + 14.f);
-    dl->AddRectFilled(pillMin, pillMax, widgets::col(stateColor, 0.12f), theme::radiusPill);
-    dl->AddCircleFilled(ImVec2(pillMin.x + 11.f, (pillMin.y + pillMax.y) * 0.5f), 3.2f,
-        widgets::col(stateColor), 12);
-    widgets::drawText(dl, theme::fontSmall, 15.f, ImVec2(pillMin.x + 18.f, (pillMin.y + pillMax.y) * 0.5f - 7.f),
-        widgets::col(stateColor), stateText);
-
-    // ---- sidebar -----------------------------------------------------------
-    const float bodyTop = origin.y + headerH;
-    dl->AddRectFilled(ImVec2(origin.x, bodyTop), ImVec2(origin.x + theme::sidebarWidth, origin.y + size.y),
-        widgets::col(theme::sidebarBg));
-    dl->AddRectFilled(ImVec2(origin.x + theme::sidebarWidth - 1.f, bodyTop),
-        ImVec2(origin.x + theme::sidebarWidth, origin.y + size.y), widgets::col(theme::border));
-
-    static const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info" };
-    static const char* kHints[] = { "what is drawn over the game", "how the crosshair moves",
-        "blip map, camera free", "signature driven byte edits", "keys and persistence",
-        "live process state" };
-    static const widgets::Icon kNavIcons[] = { widgets::Icon::Eye, widgets::Icon::Crosshair,
-        widgets::Icon::Radar, widgets::Icon::Nut, widgets::Icon::Sliders, widgets::Icon::Info };
-    constexpr int kPageCount = 6;
-
-    ImGui::SetCursorScreenPos(ImVec2(origin.x + 12.f, bodyTop + 16.f));
-    widgets::navBegin("##nav", kPageCount, theme::sidebarWidth - 24.f);
-    for (int i = 0; i < kPageCount; ++i)
-        widgets::navItem("##nav", kNavIcons[i], kPages[i], i, &page);
-    widgets::navEnd("##nav", &page);
-
-    char footer[72]{};
-    std::snprintf(footer, sizeof(footer), "%.0f fps", io.Framerate);
-    widgets::drawText(dl, theme::fontSmall, 15.f, ImVec2(origin.x + 16.f, origin.y + size.y - 26.f),
-        widgets::col(theme::textDim), footer);
-
-    // ---- content -----------------------------------------------------------
-    const float contentX = origin.x + theme::sidebarWidth + 20.f;
-    const float contentW = origin.x + size.x - 20.f - contentX;
-    const float pageTop = bodyTop + 16.f;
-
-    widgets::drawText(dl, theme::fontTitle, 21.f, ImVec2(contentX, pageTop), widgets::col(theme::text),
-        kPages[page]);
-    widgets::drawText(dl, theme::fontSmall, 15.f, ImVec2(contentX, pageTop + 27.f),
-        widgets::col(theme::textDim), kHints[page]);
-
-    const float childTop = pageTop + 52.f;
-    const float childBottom = origin.y + size.y - 12.f;
-    ImGui::SetCursorScreenPos(ImVec2(contentX, childTop));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f, 6.f));
-    ImGui::BeginChild("##page", ImVec2(contentW, childBottom - childTop - 32.f), false);
-    {
-        if (page == 0) {
-            bool esp = gSet.esp.load();
-            bool box = gSet.box.load();
-            bool health = gSet.healthBar.load();
-            bool distance = gSet.distance.load();
-            bool snaplines = gSet.snaplines.load();
-            bool team = gSet.teamCheck.load();
-
-            widgets::Card card = widgets::beginCard("##elements", "elements", widgets::Icon::Eye,
-                "per-player drawing");
-            widgets::toggle("##esp", "ESP master", &esp);
-            widgets::toggle("##box", "Boxes", &box);
-            widgets::toggle("##health", "Health bars", &health);
-            widgets::toggle("##distance", "Distance", &distance);
-            widgets::toggle("##snaplines", "Snaplines", &snaplines);
-            widgets::toggle("##team", "Team filter", &team);
-            widgets::endCard(card);
-
-            float maxDistance = gSet.maxDistance.load();
-            widgets::Card limits = widgets::beginCard("##limits", "limits", widgets::Icon::Sliders);
-            if (widgets::slider("##maxdist", "Max distance", &maxDistance, 0.f, 1000.f, "m", 0, 10.f))
-                gSet.maxDistance = maxDistance;
-            widgets::note("0 m draws every player the list holds");
-            widgets::endCard(limits);
-
-            gSet.esp = esp;
-            gSet.box = box;
-            gSet.healthBar = health;
-            gSet.distance = distance;
-            gSet.snaplines = snaplines;
-            gSet.teamCheck = team;
-        }
-
-        if (page == 1) {
-            static const char* kPresetNames[] = { "legit", "semi-rage", "rage" };
-            int preset = detectPreset();
-            if (widgets::segment("##preset", kPresetNames, 3, &preset, contentW)) {
-                applyPreset(preset);
-                status = std::string("preset applied: ") + kPresetNames[preset];
-            }
-            if (detectPreset() < 0) widgets::note("custom: the sliders match no preset");
-
-            bool aim = gSet.aimbot.load();
-            int method = gSet.aimMethod.load();
-            float fov = gSet.aimFov.load();
-            float smooth = gSet.aimSmooth.load();
-
-            widgets::Card aimCard = widgets::beginCard("##aim", "aim", widgets::Icon::Crosshair);
-            widgets::toggle("##aimbot", "Aimbot", &aim);
-            widgets::combo("##method", "Method", &method, kMethods, 2);
-            widgets::slider("##fov", "FOV", &fov, 10.f, 600.f, "px", 0, 1.f);
-            widgets::slider("##smooth", "Smoothing", &smooth, 1.f, 30.f, nullptr, 1, 0.1f);
-            widgets::endCard(aimCard);
-
-            bool trigger = gSet.triggerbot.load();
-            float radius = gSet.triggerRadius.load();
-            int delay = gSet.triggerDelay.load();
-
-            widgets::Card triggerCard = widgets::beginCard("##trigger", "trigger", widgets::Icon::Bolt);
-            widgets::toggle("##triggerbot", "Triggerbot", &trigger);
-            widgets::slider("##radius", "Pixel radius", &radius, 1.f, 40.f, "px", 1, 0.5f);
-            widgets::sliderInt("##delay", "Delay", &delay, 0, 1000, "ms");
-            widgets::endCard(triggerCard);
-
-            if (!aim) gAimTarget = 0;
-            gSet.aimbot = aim;
-            gSet.aimMethod = method;
-            gSet.aimFov = fov;
-            gSet.aimSmooth = smooth;
-            gSet.triggerbot = trigger;
-            gSet.triggerRadius = radius;
-            gSet.triggerDelay = delay;
-
-            widgets::Card keys = widgets::beginCard("##keys", "keys", widgets::Icon::Sliders);
-            widgets::keyChip("##aimkey", "Aim key", keyName(gSet.aimKey.load()), capture().slot == 1);
-            widgets::keyChip("##triggerkey", "Trigger key", keyName(gSet.triggerKey.load()),
-                capture().slot == 2);
-            widgets::endCard(keys);
-        }
-
-        if (page == 2) {
-            bool radar = gSet.radar.load();
-            bool cone = gSet.radarCone.load();
-            float radarSize = gSet.radarSize.load();
-            float range = gSet.radarRange.load();
-            bool fovCircle = gSet.fovCircle.load();
-
-            widgets::Card card = widgets::beginCard("##radar", "radar", widgets::Icon::Radar,
-                "no camera needed");
-            widgets::toggle("##radaron", "Radar", &radar);
-            widgets::toggle("##cone", "View cone", &cone);
-            widgets::slider("##rsize", "Size", &radarSize, 80.f, 360.f, "px", 0, 2.f);
-            widgets::slider("##rrange", "Range", &range, 20.f, 400.f, "m", 0, 5.f);
-            widgets::endCard(card);
-
-            widgets::Card extras = widgets::beginCard("##extras", "world", widgets::Icon::Crosshair);
-            widgets::toggle("##fovcircle", "FOV circle", &fovCircle);
-            widgets::note("rotates with your own yaw, drawn from the player list alone");
-            widgets::endCard(extras);
-
-            gSet.radar = radar;
-            gSet.radarCone = cone;
-            gSet.radarSize = radarSize;
-            gSet.radarRange = range;
-            gSet.fovCircle = fovCircle;
-        }
-
-        if (page == 3) {
-            const ImVec2 at = ImGui::GetCursorScreenPos();
-            if (widgets::accentButton("##rescan", "Rescan", at, ImVec2(104.f, 30.f))) {
-                const std::vector<uint8_t> image = process.readImage();
-                size_t resolved = 0;
-                for (auto& patch : gPatches) {
-                    app::resolvePatch(process, image, patch);
-                    if (patch.rva) ++resolved;
-                }
-                status = std::to_string(resolved) + " of " + std::to_string(gPatches.size())
-                    + " signatures resolved";
-            }
-            if (widgets::ghostButton("##restore", "Restore all", ImVec2(at.x + 112.f, at.y),
-                    ImVec2(104.f, 30.f))) {
-                for (auto& patch : gPatches) {
-                    if (!patch.enabled) continue;
-                    if (app::applyPatch(process, patch, false)) patch.enabled = false;
-                }
-                status = "all patches restored";
-            }
-            widgets::drawText(ImGui::GetWindowDrawList(), theme::fontSmall, 15.f,
-                ImVec2(at.x, at.y + 38.f), widgets::col(theme::textDim),
-                "byte verified before every write");
-            ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + 58.f));
-
-            widgets::Card card = widgets::beginCard("##patchlist", "patch table", widgets::Icon::Nut);
-            if (gPatches.empty()) {
-                widgets::note("no patches in offsets.json");
-            }
-            for (size_t i = 0; i < gPatches.size(); ++i) {
-                app::Patch& patch = gPatches[i];
-                ImGui::PushID(static_cast<int>(i));
-                widgets::Row row = widgets::beginRow();
-                const bool canToggle = patch.rva != 0;
-                widgets::label(row, patch.name.c_str(), !canToggle);
-
-                const char* stateText2 = patch.state == 2 ? "refused"
-                    : patch.state == 1 ? "applied"
-                                      : patch.status.c_str();
-                const ImVec4 stateTint = patch.state == 2 ? theme::danger
-                    : patch.state == 1 ? theme::success
-                                       : theme::textDim;
-                widgets::drawText(row.dl, theme::fontSmall, 15.f,
-                    ImVec2(row.min.x + widgets::labelWidth, row.centerY - 8.f),
-                    widgets::col(stateTint), stateText2);
-
-                bool enabled = patch.enabled;
-                if (widgets::toggleAt("##patch", row, &enabled)) {
-                    if (app::applyPatch(process, patch, enabled)) {
-                        patch.enabled = enabled;
-                        status = patch.name + (enabled ? " applied" : " restored");
-                    } else {
-                        status = patch.name + " refused";
-                    }
-                }
-                ImGui::PopID();
-            }
-            widgets::endCard(card);
-        }
-
-        if (page == 4) {
-            widgets::Card keys = widgets::beginCard("##bind", "keys", widgets::Icon::Sliders);
-            widgets::keyChip("##menukey", "Menu key", keyName(gSet.menuKey.load()), capture().slot == 0);
-            widgets::keyChip("##aimkey2", "Aim key", keyName(gSet.aimKey.load()), capture().slot == 1);
-            widgets::keyChip("##triggerkey2", "Trigger key", keyName(gSet.triggerKey.load()),
-                capture().slot == 2);
-            widgets::note("click a chip, then press the key you want");
-            widgets::endCard(keys);
-
-            widgets::Card save = widgets::beginCard("##persist", "persistence", widgets::Icon::Info);
-            const ImVec2 at = ImGui::GetCursorScreenPos();
-            if (widgets::accentButton("##save", "Save settings", at, ImVec2(132.f, 30.f)))
-                status = app::saveSettings(configPath) ? "settings saved" : "save failed";
-            widgets::drawText(ImGui::GetWindowDrawList(), theme::fontSmall, 15.f,
-                ImVec2(at.x + 144.f, at.y + 8.f), widgets::col(theme::textDim), "writes settings.json");
-            ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + 40.f));
-            widgets::note("offsets.json stays untouched by a version jump");
-            widgets::endCard(save);
-        }
-
-        if (page == 5) {
-            widgets::Card card = widgets::beginCard("##state", "process", widgets::Icon::Info);
-            char buffer[96]{};
-
-            std::snprintf(buffer, sizeof(buffer), "%lu", static_cast<unsigned long>(process.pid()));
-            widgets::infoRow("pid", buffer, theme::text);
-
-            widgets::infoRow("module", app::toNarrow(process.moduleName()).c_str(), theme::text);
-
-            std::snprintf(buffer, sizeof(buffer), "0x%llX",
-                static_cast<unsigned long long>(process.base()));
-            widgets::infoRow("base", buffer, theme::text);
-
-            std::snprintf(buffer, sizeof(buffer), "0x%llX",
-                static_cast<unsigned long long>(game.staticBlock()));
-            widgets::infoRow("static block", buffer, theme::text);
-
-            std::snprintf(buffer, sizeof(buffer), "0x%llX",
-                static_cast<unsigned long long>(game.localPlayer()));
-            widgets::infoRow("local player", buffer, theme::text);
-
-            size_t players = 0;
-            {
-                std::lock_guard<std::mutex> lock(gSnapshot.mtx);
-                players = gSnapshot.state.players.size();
-            }
-            std::snprintf(buffer, sizeof(buffer), "%zu", players);
-            widgets::infoRow("players", buffer, players ? theme::live : theme::textDim);
-
-            widgets::infoRow("camera", gCameraMatrix.load() ? "matrix" : "transform fallback",
-                gCameraMatrix.load() ? theme::live : theme::warning);
-
-            std::snprintf(buffer, sizeof(buffer), "0x%llX",
-                static_cast<unsigned long long>(gAimTarget.load()));
-            widgets::infoRow("aim target", buffer, gAimTarget.load() ? theme::accent : theme::textDim);
-
-            size_t applied = 0;
-            for (const auto& patch : gPatches)
-                if (patch.state == 1) ++applied;
-            std::snprintf(buffer, sizeof(buffer), "%zu / %zu", applied, gPatches.size());
-            widgets::infoRow("patches", buffer, theme::text);
-
-            std::snprintf(buffer, sizeof(buffer), "%.0f", io.Framerate);
-            widgets::infoRow("fps", buffer, theme::text);
-            widgets::endCard(card);
-
-            const ImVec2 at = ImGui::GetCursorScreenPos();
-            if (widgets::ghostButton("##quit", "Quit overlay", at, ImVec2(120.f, 30.f))) quit = true;
-            ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + 38.f));
-        }
-    }
-    ImGui::EndChild();
-    ImGui::PopStyleVar(2);
-
-    // Bottom line: the status of the last action on the left, the current keys on
-    // the right. One of them is always there, so the page never ends in dead space.
-    {
-        char menuKey[24]{};
-        char aimKey[24]{};
-        char triggerKey[24]{};
-        std::snprintf(menuKey, sizeof(menuKey), "%s", keyName(gSet.menuKey.load()));
-        std::snprintf(aimKey, sizeof(aimKey), "%s", keyName(gSet.aimKey.load()));
-        std::snprintf(triggerKey, sizeof(triggerKey), "%s", keyName(gSet.triggerKey.load()));
-        char hints[96]{};
-        std::snprintf(hints, sizeof(hints), "%s menu   %s aim   %s trigger", menuKey, aimKey, triggerKey);
-        const float hintsWidth = widgets::textWidth(theme::fontSmall, 15.f, hints);
-        widgets::drawText(dl, theme::fontSmall, 15.f,
-            ImVec2(origin.x + size.x - 20.f - hintsWidth, childBottom - 20.f),
-            widgets::col(theme::textDim), hints);
-    }
-    // The toast sits one line above the key hints so a long status and the key
-    // list can never collide.
-    ImGui::SetCursorScreenPos(ImVec2(contentX, childBottom - 60.f));
-    widgets::toast(toastState, status.c_str());
-
-    ImGui::End();
-    ImGui::PopStyleVar();
+    WinHost host(process, game, configPath, quit);
+    menu::draw(host, gMenuPage, menuOpen, quit);
 }
 
 } // namespace app

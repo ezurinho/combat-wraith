@@ -98,7 +98,7 @@ inline namespace c
 		inline ImVec4 background = ImColor(16, 17, 18);
 
 		inline ImVec4 text_hov = ImColor(150, 162, 205);
-		inline ImVec4 text = ImColor(150, 162, 205);
+		inline ImVec4 text_normal = ImColor(150, 162, 205);
 
 		inline float rounding = 4.f;
 	}
@@ -133,7 +133,7 @@ inline namespace c
 
 		inline ImVec4 text_active = ImColor(255, 255, 255);
 		inline ImVec4 text_hov = ImColor(150, 162, 205);
-		inline ImVec4 text = ImColor(150, 162, 205);
+		inline ImVec4 text_normal = ImColor(150, 162, 205);
 	}
 }
 

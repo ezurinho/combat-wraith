@@ -26,6 +26,8 @@ The build copies `offsets.json` next to the exe, so `build\` is self-contained. 
 
 Unzip the release and double-click `combat-wraith.exe`. The first launch copies `offsets.default.json` to `offsets.json` next to the executable. The menu opens with `INSERT`. Aim and trigger only fire while the menu is closed. Settings save on exit and from the Config tab.
 
+The menu can be rendered without the game: `--shot menu.png` writes the page to a PNG. On Linux the same menu builds as `combat-wraith-menu`, a small software renderer that CI checks against `tests/fixtures/menu-720x680.png`; it needs no Windows API and no GPU.
+
 `combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. `combat-wraith.exe --help` lists the flags, including `--menu`, `--capturable` and `--solid`.
 
 ## Run from a source checkout

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "memory.hpp"
+#include "settings.hpp"
 #include "sdk.hpp"
 
 #include <nlohmann/json.hpp>
@@ -16,34 +17,6 @@ namespace app {
 extern std::atomic<bool> gStop;
 extern std::atomic<int> gScreenWidth;
 extern std::atomic<int> gScreenHeight;
-
-// ---- settings --------------------------------------------------------------
-
-struct Settings {
-    std::atomic<int> menuKey{ VK_INSERT };
-    std::atomic<int> aimKey{ VK_RBUTTON };
-    std::atomic<int> triggerKey{ VK_XBUTTON2 };
-    std::atomic<bool> esp{ true };
-    std::atomic<bool> box{ true };
-    std::atomic<bool> healthBar{ true };
-    std::atomic<bool> distance{ true };
-    std::atomic<bool> snaplines{ false };
-    std::atomic<bool> teamCheck{ true };
-    std::atomic<bool> aimbot{ false };
-    std::atomic<bool> triggerbot{ false };
-    std::atomic<int> aimMethod{ 0 };
-    std::atomic<float> aimFov{ 140.f };
-    std::atomic<float> aimSmooth{ 8.f };
-    std::atomic<float> maxDistance{ 400.f };
-    std::atomic<float> triggerRadius{ 3.f };
-    std::atomic<bool> radar{ true };
-    std::atomic<float> radarSize{ 160.f };
-    std::atomic<float> radarRange{ 120.f };
-    std::atomic<bool> radarCone{ true };
-    std::atomic<bool> hud{ true };
-    std::atomic<bool> fovCircle{ true };
-    std::atomic<int> triggerDelay{ 120 };
-};
 
 // Current aimbot target root, 0 when nothing is locked. Read by the renderer.
 extern std::atomic<uintptr_t> gAimTarget;
