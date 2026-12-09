@@ -74,6 +74,18 @@ def main():
                               capture_output=True, text=True)
     if rejected.returncode == 0:
         raise AssertionError("--page abc exited 0; it must be rejected")
+    # An output path in a missing folder must name the cause. A bare
+    # "could not write" leaves the user to guess whether the path or the
+    # folder is wrong.
+    with tempfile.TemporaryDirectory() as folder:
+        missing = Path(folder) / "missing" / "menu.png"
+        failed = subprocess.run([binary, "--shot", str(missing)],
+                                capture_output=True, text=True)
+        message = (failed.stdout + failed.stderr).lower()
+        if failed.returncode == 0:
+            raise AssertionError("a missing output folder exited 0")
+        if "folder" not in message:
+            raise AssertionError(f"the write error does not name the folder: {message.strip()}")
     subprocess.run([binary, "--shot", out], check=True)
     width, height, pixels = read_png(out)
     assert (width, height) == (720, 680), (width, height)

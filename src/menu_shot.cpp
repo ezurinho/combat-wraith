@@ -99,7 +99,8 @@ int main(int argc, char** argv)
     const software::Image image = software::render(list, width, height,
         (width - menu::kWidth) * 0.5f, (height - menu::kHeight) * 0.5f);
     if (!software::writePng(path, image)) {
-        std::printf("[shot] could not write %s\n", path.c_str());
+        std::printf("[shot] could not write %s (the folder is missing or the path is a directory)\n",
+            path.c_str());
         return 1;
     }
     std::printf("[shot] %s %dx%d page %d\n", path.c_str(), width, height, page);
