@@ -73,6 +73,11 @@ function Get-WindowInfo {
     return $items
 }
 
+# Start-Process resolves a bare name through PATH, not the current folder.
+if (-not [System.IO.Path]::IsPathRooted($Exe)) {
+    $Exe = (Resolve-Path -LiteralPath $Exe).Path
+}
+
 if ($SelfTest) {
     Write-Output "self-test: $Exe $SelfTestArguments"
     $test = Start-Process -FilePath $Exe -ArgumentList $SelfTestArguments -Wait -PassThru -NoNewWindow
