@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.11 - 2026-12-09
+
+- `--preview` opens the menu in a plain window with no game process. It is the
+  same overlay window and menu, so users can inspect the UI and the Windows
+  smoke job can capture it.
+
+
 ## 1.2.10 - 2026-12-09
 
 - The PNG preview now rasterizes the plain draw list itself with the embedded
