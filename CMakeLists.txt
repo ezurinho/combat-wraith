@@ -89,6 +89,12 @@ if(NOT WIN32)
         COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=
             python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_shot.py
             $<TARGET_FILE:combat-wraith-menu> ${CMAKE_CURRENT_BINARY_DIR}/menu-shot.png)
+    # `--page abc` used to parse as page 0 and exit 0, so a typo produced a
+    # valid-looking screenshot of the wrong page. It must fail instead.
+    add_test(NAME menu-page-rejects-text
+        COMMAND combat-wraith-menu
+            --shot ${CMAKE_CURRENT_BINARY_DIR}/menu-page-text.png --page abc)
+    set_tests_properties(menu-page-rejects-text PROPERTIES WILL_FAIL TRUE)
 
     # The click path needs no window and no ImGui.
     add_executable(combat-wraith-menu-test

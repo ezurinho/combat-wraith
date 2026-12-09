@@ -75,8 +75,11 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[i], "--shot") == 0 && i + 1 < argc) {
             path = argv[++i];
         } else if (std::strcmp(argv[i], "--page") == 0 && i + 1 < argc) {
-            page = std::atoi(argv[++i]);
-            if (page < 0 || page > 5) return usage();
+            const char* text = argv[++i];
+            char* end = nullptr;
+            const long value = std::strtol(text, &end, 10);
+            if (end == text || *end != '\0' || value < 0 || value > 5) return usage();
+            page = static_cast<int>(value);
         } else {
             return usage();
         }
