@@ -68,6 +68,12 @@ def main():
         print("usage: check_shot.py <combat-wraith-menu> <out.png>")
         return 2
     binary, out = sys.argv[1], sys.argv[2]
+    # A page token must be a whole number in range: `abc` used to parse as 0,
+    # so a typo wrote a valid-looking screenshot of the wrong page.
+    rejected = subprocess.run([binary, "--shot", out, "--page", "abc"],
+                              capture_output=True, text=True)
+    if rejected.returncode == 0:
+        raise AssertionError("--page abc exited 0; it must be rejected")
     subprocess.run([binary, "--shot", out], check=True)
     width, height, pixels = read_png(out)
     assert (width, height) == (720, 680), (width, height)
