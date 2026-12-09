@@ -42,7 +42,7 @@ jobs:
           }
           $help = & $exe --help
           if ($LASTEXITCODE -ne 0) { throw "combat-wraith.exe --help failed" }
-          foreach ($flag in @("--help", "--menu", "--capturable", "--solid")) {
+          foreach ($flag in @("--help", "--menu", "--preview", "--test-overlay", "--capturable", "--solid")) {
             if (($help -join "`n") -notmatch [regex]::Escape($flag)) { throw "combat-wraith.exe --help does not list $flag" }
           }
           $bundle = "dist/CombatWraith-$version-windows-x64"

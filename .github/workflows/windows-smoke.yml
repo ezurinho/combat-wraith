@@ -18,24 +18,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Configure and build the overlay
+      - name: Download the released executable
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          cmake -S . -B build -A x64
-          cmake --build build --config Release
-      - name: Start the menu and capture its window
+          $version = (Get-Content .github/version -Raw).Trim()
+          New-Item -ItemType Directory -Force smoke, smoke/overlay | Out-Null
+          gh release download "v$version" --pattern "combat-wraith.exe" `
+            --pattern "offsets.default.json" --dir smoke
+          foreach ($name in @("combat-wraith.exe", "offsets.default.json")) {
+            if (-not (Test-Path (Join-Path "smoke" $name))) { throw "the release is missing $name" }
+          }
+          $printed = & "smoke/combat-wraith.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "the released exe --version failed" }
+          if ($printed -notmatch [regex]::Escape($version)) {
+            throw "the released exe reported '$printed', not $version"
+          }
+          Copy-Item smoke/combat-wraith.exe, smoke/offsets.default.json smoke/overlay/
+      - name: Start the released menu and capture its window
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force smoke | Out-Null
-          Copy-Item offsets.json smoke/offsets.default.json
-          Copy-Item build/Release/combat-wraith.exe smoke/
           ./tools/window-smoke.ps1 -Exe "smoke/combat-wraith.exe" -Arguments "--preview" `
             -Out "smoke/window-smoke.png" -TimeoutSeconds 60
-      - name: Draw the overlay over a full-screen test window
+      - name: Draw the released overlay over a full-screen test window
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force smoke/overlay | Out-Null
-          Copy-Item offsets.json smoke/overlay/offsets.default.json
-          Copy-Item build/Release/combat-wraith.exe smoke/overlay/
           Push-Location smoke/overlay
           try {
             & "$env:GITHUB_WORKSPACE/tools/window-smoke.ps1" -Exe "combat-wraith.exe" `
