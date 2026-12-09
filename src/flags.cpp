@@ -87,6 +87,10 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         std::printf("[flags] --page is only used with --shot\n");
         return false;
     }
+    if (flags.shot && (flags.trace || flags.preview || flags.testOverlay || flags.openMenu)) {
+        std::printf("[flags] --shot cannot be combined with another display mode\n");
+        return false;
+    }
     return true;
 }
 

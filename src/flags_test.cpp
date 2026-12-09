@@ -43,6 +43,10 @@ int main()
         "--out without --trace is rejected");
     check(!parse({ "combat-wraith", "--page", "2" }),
         "--page without --shot is rejected");
+    check(!parse({ "combat-wraith", "--shot", "menu.png", "--trace", "1" }),
+        "--shot and --trace cannot run together");
+    check(!parse({ "combat-wraith", "--shot", "menu.png", "--preview" }),
+        "--shot and --preview cannot run together");
 
     if (failures) {
         std::printf("%d flag test(s) failed\n", failures);
