@@ -23,6 +23,8 @@ jobs:
         run: cmake -S . -B build -A x64
       - name: Build the overlay
         run: cmake --build build --config Release
+      - name: Check the README against the built executable
+        run: python tools/check_readme_truth.py --exe build/Release/combat-wraith.exe
       - name: Run the native tests
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Package the executable and its data
@@ -71,6 +73,17 @@ jobs:
             "$hash  $(Split-Path $file -Leaf)"
           }
           $hashes | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          $published = @(
+            "CombatWraith-$version-windows-x64.zip",
+            "combat-wraith.exe",
+            "offsets.default.json",
+            "RELEASE_NOTES.txt",
+            "LICENSE"
+          )
+          $listed = @($hashes | ForEach-Object { ($_ -split '\s+', 2)[1] })
+          foreach ($name in $published) {
+            if ($name -notin $listed) { throw "SHA256SUMS.txt does not cover $name" }
+          }
           Get-Content dist/SHA256SUMS.txt
       - name: Publish the unsigned Windows preview
         shell: pwsh

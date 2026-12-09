@@ -26,8 +26,10 @@ jobs:
           $version = (Get-Content .github/version -Raw).Trim()
           New-Item -ItemType Directory -Force smoke, smoke/overlay | Out-Null
           gh release download "v$version" --pattern "combat-wraith.exe" `
-            --pattern "offsets.default.json" --pattern "SHA256SUMS.txt" --dir smoke
-          foreach ($name in @("combat-wraith.exe", "offsets.default.json", "SHA256SUMS.txt")) {
+            --pattern "CombatWraith-$version-windows-x64.zip" `
+            --pattern "offsets.default.json" --pattern "RELEASE_NOTES.txt" `
+            --pattern "LICENSE" --pattern "SHA256SUMS.txt" --dir smoke
+          foreach ($name in @("combat-wraith.exe", "CombatWraith-$version-windows-x64.zip", "offsets.default.json", "RELEASE_NOTES.txt", "LICENSE", "SHA256SUMS.txt")) {
             if (-not (Test-Path (Join-Path "smoke" $name))) { throw "the release is missing $name" }
           }
           $sums = @{}
@@ -36,16 +38,21 @@ jobs:
               $sums[$Matches[2]] = $Matches[1].ToLower()
             }
           }
-          foreach ($name in @("combat-wraith.exe", "offsets.default.json")) {
+          foreach ($name in @("combat-wraith.exe", "CombatWraith-$version-windows-x64.zip", "offsets.default.json", "RELEASE_NOTES.txt", "LICENSE")) {
             if (-not $sums.ContainsKey($name)) { throw "SHA256SUMS.txt does not list $name" }
             $actual = (Get-FileHash "smoke/$name" -Algorithm SHA256).Hash.ToLower()
             if ($actual -ne $sums[$name]) { throw "$name does not match SHA256SUMS.txt" }
           }
-          Write-Output "checksums: the exe and offsets file match SHA256SUMS.txt"
+          Write-Output "checksums: every published asset matches SHA256SUMS.txt"
           $printed = & "smoke/combat-wraith.exe" --version
           if ($LASTEXITCODE -ne 0) { throw "the released exe --version failed" }
           if ($printed -notmatch [regex]::Escape($version)) {
             throw "the released exe reported '$printed', not $version"
+          }
+          $help = & "smoke/combat-wraith.exe" --help
+          if ($LASTEXITCODE -ne 0) { throw "the released exe --help failed" }
+          foreach ($flag in @("--help", "--version", "--verify", "--dump", "--dump-classes", "--prepare", "--calibrate", "--scan-patches", "--trace", "--out", "--wait", "--write", "--menu", "--preview", "--test-overlay", "--capturable", "--solid", "--shot", "--page")) {
+            if (($help -join "`n") -notmatch [regex]::Escape($flag)) { throw "the released exe help does not list $flag" }
           }
           Copy-Item smoke/combat-wraith.exe, smoke/offsets.default.json smoke/overlay/
       - name: Start the released menu and capture its window

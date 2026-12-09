@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.14 - 2026-12-09
+
+- The README truth check now runs the built exe with `--help` and `--version`,
+  then compares every flag, command and release version. Linux runs the same
+  parser through the help CLI, and the Windows smoke runs the released exe.
+- The first run found 11 accepted flags missing from the README and two flags
+  from `cmake` that are not part of the executable.
+
+
 ## 1.2.13 - 2026-12-09
 
 - `SHA256SUMS.txt` covers every published asset, including the licence and the
