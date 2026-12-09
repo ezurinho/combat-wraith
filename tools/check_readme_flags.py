@@ -19,8 +19,12 @@ FILES = ("build.bat", "prepare.bat", "run.bat", "offsets.json", "CMakeLists.txt"
 
 
 def executable_flags() -> set[str]:
-    source = (ROOT / "src" / "main.cpp").read_text(encoding="utf-8")
-    return set(re.findall(r'strcmp\(argv\[i\], "(-{1,2}[a-z-]+)"\)', source))
+    accepted: set[str] = set()
+    for source in sorted((ROOT / "src").glob("*.cpp")):
+        text = source.read_text(encoding="utf-8")
+        accepted |= set(re.findall(
+            r'strcmp\(argv\[i\], "(-{1,2}[a-z-]+)"\)', text))
+    return accepted
 
 
 def readme_flags() -> set[str]:
