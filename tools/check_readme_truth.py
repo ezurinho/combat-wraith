@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
 VERSION_FILE = ROOT / ".github" / "version"
 FLAG = re.compile(r"(?<![\w-])--[a-z][a-z0-9-]*")
+COMMAND = re.compile(r"(?m)^\s*([a-z][a-z0-9-]*\.bat)\s*$")
 REQUIRED_FILES = ("build.bat", "run.bat", "prepare.bat", "offsets.json", "CMakeLists.txt")
 
 
@@ -80,6 +81,9 @@ def main() -> int:
     for name in REQUIRED_FILES:
         if not (ROOT / name).is_file():
             errors.append(f"README promises a missing file: {name}")
+    for name in sorted(set(COMMAND.findall(text))):
+        if not (ROOT / name).is_file():
+            errors.append(f"README runs a missing command: {name}")
 
     if errors:
         for error in errors:
