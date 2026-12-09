@@ -73,16 +73,6 @@ inline float textWidth(ImFont* font, float size, const char* text)
     return measure(font, size, text).x;
 }
 
-// Three stacked translucent rects read as a soft shadow without a shader.
-inline void shadow(ImDrawList* dl, ImVec2 min, ImVec2 max, float rounding, float strength = 1.f)
-{
-    for (int i = 3; i >= 1; --i) {
-        const float grow = static_cast<float>(i) * 3.f;
-        dl->AddRectFilled(ImVec2(min.x - grow, min.y - grow + 2.f), ImVec2(max.x + grow, max.y + grow + 2.f),
-            IM_COL32(0, 0, 0, static_cast<int>(9.f * strength)), rounding + grow);
-    }
-}
-
 // ---- icons -----------------------------------------------------------------
 
 enum class Icon {
@@ -674,12 +664,11 @@ inline bool keyChip(const char* id, const char* text, const char* keyText, bool 
 
     const ImGuiID widgetId = ImGui::GetID(id);
     const float hov = anim(widgetId ^ 0x2u, hovered ? 1.f : 0.f, 14.f);
-    const float pulse = waiting ? 0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 4.4f) : 0.f;
 
     ImDrawList* dl = row.dl;
     dl->AddRectFilled(min, max, col(mix(theme::surface, theme::surfaceHover, hov), 1.f), theme::radiusControl);
     dl->AddRect(min, max,
-        col(waiting ? fade(theme::accent, 0.35f + 0.45f * pulse) : mix(theme::border, theme::borderStrong, hov)),
+        col(waiting ? fade(theme::accent, 0.55f) : mix(theme::border, theme::borderStrong, hov)),
         theme::radiusControl, 0, waiting ? 1.4f : 1.f);
 
     const char* shown = waiting ? "press a key" : keyText;

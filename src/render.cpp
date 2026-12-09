@@ -356,7 +356,7 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
         widgets::col(theme::text), "combat wraith");
     char subtitle[72]{};
     std::snprintf(subtitle, sizeof(subtitle), "external overlay  ·  v%s", WRAITH_VERSION);
-    widgets::drawText(dl, theme::fontSmall, 15.f, ImVec2(origin.x + 55.f, origin.y + 31.f),
+    widgets::drawText(dl, theme::fontSmall, 15.f, ImVec2(origin.x + 54.f, origin.y + 31.f),
         widgets::col(theme::textDim), subtitle);
 
     const float closeSize = 26.f;
@@ -375,9 +375,8 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
     const ImVec2 pillMax(closeMin.x - 10.f, origin.y + 14.f + 20.f);
     const ImVec2 pillMin(pillMax.x - stateWidth, origin.y + 14.f);
     dl->AddRectFilled(pillMin, pillMax, widgets::col(stateColor, 0.12f), theme::radiusPill);
-    const float pulse = 0.55f + 0.45f * std::sin(static_cast<float>(ImGui::GetTime()) * 2.6f);
     dl->AddCircleFilled(ImVec2(pillMin.x + 11.f, (pillMin.y + pillMax.y) * 0.5f), 3.2f,
-        widgets::col(stateColor, live ? pulse : 1.f), 12);
+        widgets::col(stateColor), 12);
     widgets::drawText(dl, theme::fontSmall, 15.f, ImVec2(pillMin.x + 18.f, (pillMin.y + pillMax.y) * 0.5f - 7.f),
         widgets::col(stateColor), stateText);
 
