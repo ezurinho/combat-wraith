@@ -18,7 +18,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the user-facing copy is English
-        run: python tools/check_english.py
+        run: |
+          python tools/check_english.py --self-test
+          python tools/check_english.py
       - name: Check the README names real flags
         run: python tools/check_readme_flags.py
       - name: Configure
