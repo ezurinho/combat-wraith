@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.13 - 2026-12-09
+
+- `SHA256SUMS.txt` covers every published asset, including the licence and the
+  release notes. The Windows smoke verifies the downloaded exe and offsets file
+  before it runs them.
+
+
+## 1.2.12 - 2026-12-09
+
+- The Info page shows the live aim target instead of a placeholder.
+- The Windows smoke downloads the released exe and drives `--test-overlay`.
+
+
 ## 1.2.11 - 2026-12-09
 
 - `--preview` opens the menu in a plain window with no game process. It is the

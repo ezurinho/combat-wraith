@@ -26,10 +26,22 @@ jobs:
           $version = (Get-Content .github/version -Raw).Trim()
           New-Item -ItemType Directory -Force smoke, smoke/overlay | Out-Null
           gh release download "v$version" --pattern "combat-wraith.exe" `
-            --pattern "offsets.default.json" --dir smoke
-          foreach ($name in @("combat-wraith.exe", "offsets.default.json")) {
+            --pattern "offsets.default.json" --pattern "SHA256SUMS.txt" --dir smoke
+          foreach ($name in @("combat-wraith.exe", "offsets.default.json", "SHA256SUMS.txt")) {
             if (-not (Test-Path (Join-Path "smoke" $name))) { throw "the release is missing $name" }
           }
+          $sums = @{}
+          Get-Content "smoke/SHA256SUMS.txt" | ForEach-Object {
+            if ($_ -match '^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$') {
+              $sums[$Matches[2]] = $Matches[1].ToLower()
+            }
+          }
+          foreach ($name in @("combat-wraith.exe", "offsets.default.json")) {
+            if (-not $sums.ContainsKey($name)) { throw "SHA256SUMS.txt does not list $name" }
+            $actual = (Get-FileHash "smoke/$name" -Algorithm SHA256).Hash.ToLower()
+            if ($actual -ne $sums[$name]) { throw "$name does not match SHA256SUMS.txt" }
+          }
+          Write-Output "checksums: the exe and offsets file match SHA256SUMS.txt"
           $printed = & "smoke/combat-wraith.exe" --version
           if ($LASTEXITCODE -ne 0) { throw "the released exe --version failed" }
           if ($printed -notmatch [regex]::Escape($version)) {
