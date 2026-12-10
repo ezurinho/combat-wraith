@@ -59,6 +59,11 @@ target_link_libraries(combat-wraith-tests PRIVATE user32)
 add_executable(combat-wraith-flags-test src/flags_test.cpp src/flags.cpp)
 target_include_directories(combat-wraith-flags-test PRIVATE src)
 
+# The draw list is plain data: these tests need no Windows, no GPU and no game.
+add_executable(combat-wraith-drawlist-test src/drawlist_test.cpp)
+target_include_directories(combat-wraith-drawlist-test PRIVATE src)
+target_compile_options(combat-wraith-drawlist-test PRIVATE -Wall -Wextra)
+
 # Same parser and help text as the overlay, with no game or Windows API. The
 # README truth check runs this on Linux and the full exe on Windows.
 add_executable(combat-wraith-help src/help_main.cpp src/flags.cpp src/usage.cpp)
@@ -68,6 +73,7 @@ target_compile_definitions(combat-wraith-help PRIVATE WRAITH_VERSION="${WRAITH_V
 enable_testing()
 add_test(NAME combat-wraith-tests COMMAND combat-wraith-tests)
 add_test(NAME combat-wraith-flags-test COMMAND combat-wraith-flags-test)
+add_test(NAME combat-wraith-drawlist-test COMMAND combat-wraith-drawlist-test)
 
 # The menu preview needs no Windows, no GPU and no ImGui. It builds the same
 # menu.cpp the overlay uses, then the software backend rasterizes the list.

@@ -81,8 +81,12 @@ struct Input {
     bool down = false;
 };
 
+// A control with no area is not hot. A rect built from two corners in the wrong
+// order has no area either, and it used to swallow every point inside the
+// flipped interval.
 inline bool inside(const Rect& rect, float x, float y)
 {
+    if (!(rect.w > 0.f) || !(rect.h > 0.f)) return false;
     return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
 }
 
