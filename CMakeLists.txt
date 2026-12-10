@@ -113,15 +113,19 @@ if(NOT WIN32)
     add_test(NAME menu-clicks COMMAND combat-wraith-menu-test)
 endif()
 
-# The compiler flag lists are text, so the check runs where cmake is missing.
+# The flag check runs through cmake -P, so it needs no compiler and no Windows.
+# It asks wraith_flags_for() for each compiler id, the same call the build makes.
+add_test(NAME compiler-flags-script
+    COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckCompilerFlags.cmake)
 find_program(WRAITH_PYTHON3 NAMES python3 python)
 if (WRAITH_PYTHON3)
-    add_test(NAME compiler-flags
-        COMMAND ${WRAITH_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_compiler_flags.py)
+    add_test(NAME compiler-flags-impl
+        COMMAND ${CMAKE_COMMAND} -E env CMAKE=${CMAKE_COMMAND}
+            ${WRAITH_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_compiler_flags.py)
 endif()
 
-# The lists live in cmake/CompilerFlags.cmake so tools/test_compiler_flags.py
-# can check on Linux that no flag crossed between cl.exe and g++.
+# The lists live in cmake/CompilerFlags.cmake. The build and the ctest check
+# select them through the same function, wraith_flags_for().
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompilerFlags.cmake)
 wraith_apply_warnings(combat-wraith)
 wraith_apply_warnings(combat-wraith-tests)
