@@ -28,7 +28,7 @@ Unzip the release and double-click `combat-wraith.exe`. The first launch copies 
 
 The menu is a plain list of rectangles, lines and text in `src/drawlist.h`; one ImGui backend and one software backend read it. The menu can be rendered without the game: `--shot menu.png` writes the page to a PNG. On Linux the same menu builds as `combat-wraith-menu`, a small software renderer that CI checks against `tests/fixtures/menu-720x680.png`; it needs no Windows API and no GPU.
 
-The warning lists for cl.exe, g++ and clang live in `cmake/CompilerFlags.cmake`. `cmake -P cmake/CheckCompilerFlags.cmake` prints the three lists and fails when a flag is in the wrong one. It needs no compiler and no Windows.
+The warning lists for cl.exe, g++ and clang live in `cmake/CompilerFlags.cmake`. `cmake -P cmake/CheckCompilerFlags.cmake` prints the three lists and fails when a flag is in the wrong one. It needs no compiler and no Windows. `python3 tools/check_workflow_flags.py` compares every cmake step in `.github/workflows` with those lists, so a Windows step that passes a gcc flag fails on Linux.
 
 `combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. `combat-wraith.exe --help` lists every flag. `--preview` opens the menu in a plain window with no game attached. `--test-overlay` draws the overlay over a plain full-screen test window, so the layered window can be checked without the game.
 

@@ -51,4 +51,17 @@ if(wraith_problems)
     message(FATAL_ERROR "compiler flags: ${wraith_problems}")
 endif()
 
+# A second caller needs the lists as data, not as prose. The workflow check in
+# tools/check_workflow_flags.py passes this variable and reads the file, so the
+# three lists keep one owner instead of a copy in each tool.
+if(WRAITH_FLAGS_OUT)
+    set(wraith_export "")
+    foreach(compiler_id MSVC GNU Clang)
+        wraith_flags_for(${compiler_id} flags)
+        string(APPEND wraith_export "${compiler_id}=${flags}\n")
+    endforeach()
+    file(WRITE "${WRAITH_FLAGS_OUT}" "${wraith_export}")
+    message(STATUS "compiler flags: wrote the three lists to ${WRAITH_FLAGS_OUT}")
+endif()
+
 message(STATUS "compiler flags: each list holds only flags its compiler reads")

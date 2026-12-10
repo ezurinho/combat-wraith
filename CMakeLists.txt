@@ -122,6 +122,12 @@ if (WRAITH_PYTHON3)
     add_test(NAME compiler-flags-impl
         COMMAND ${CMAKE_COMMAND} -E env CMAKE=${CMAKE_COMMAND}
             ${WRAITH_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_compiler_flags.py)
+    # The workflows are the other place a flag can appear. This test compares
+    # every cmake step with the same lists, so a Windows job that passes a gcc
+    # flag fails here on Linux.
+    add_test(NAME compiler-flags-workflows
+        COMMAND ${CMAKE_COMMAND} -E env CMAKE=${CMAKE_COMMAND}
+            ${WRAITH_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_workflow_flags.py)
 endif()
 
 # The lists live in cmake/CompilerFlags.cmake. The build and the ctest check
