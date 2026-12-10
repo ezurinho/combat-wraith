@@ -84,10 +84,31 @@ int main()
         check(app::gSet.esp.load() != before, "clicking a row flips its toggle");
     }
 
+    // The elements card stacks toggle rows with no gap. A click exactly on the
+    // line between two rows was inside both, so one click flipped two
+    // settings. Only the lower row may take the shared edge.
+    {
+        menu::State state;
+        const bool espBefore = app::gSet.esp.load();
+        const bool boxBefore = app::gSet.box.load();
+        draw::Input edge;
+        edge.mouseX = 200.f;
+        edge.mouseY = 195.f; // the line between "ESP master" and "Boxes"
+        edge.clicked = true;
+        edge.down = true;
+        menu::build(host, state, edge, list);
+        check(app::gSet.esp.load() == espBefore,
+            "a click on a row edge leaves the row above alone");
+        check(app::gSet.box.load() != boxBefore,
+            "a click on a row edge flips the row below once");
+    }
+
     {
         menu::State state;
         menu::build(host, state, clickAt(menu::layout::nav(1)), list);
-        menu::build(host, state, clickAt(draw::Rect{ 481.f, 122.f, 116.f, 28.f }), list);
+        // The last segment cell starts at 178 + 13 + 2 * 116. Its centre is
+        // 481; 539 is the far edge of the track and belongs to no cell.
+        menu::build(host, state, clickAt(draw::Rect{ 423.f, 122.f, 116.f, 28.f }), list);
         check(host.appliedPreset == 2, "the aim preset segment applies rage");
     }
 

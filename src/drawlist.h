@@ -83,11 +83,12 @@ struct Input {
 
 // A control with no area is not hot. A rect built from two corners in the wrong
 // order has no area either, and it used to swallow every point inside the
-// flipped interval.
+// flipped interval. The far edge belongs to the next pixel, the same rule ImGui
+// uses, so two rows that touch never both take one click.
 inline bool inside(const Rect& rect, float x, float y)
 {
     if (!(rect.w > 0.f) || !(rect.h > 0.f)) return false;
-    return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+    return x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
 }
 
 } // namespace draw

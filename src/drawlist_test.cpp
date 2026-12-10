@@ -26,7 +26,9 @@ void testInside()
 
     check(draw::inside(box, 60.f, 40.f), "inside: a point in the middle is hot");
     check(draw::inside(box, 10.f, 20.f), "inside: the top left corner is hot");
-    check(draw::inside(box, 110.f, 60.f), "inside: the bottom right corner is hot");
+    check(draw::inside(box, 109.9f, 59.9f), "inside: the last point inside is hot");
+    check(!draw::inside(box, 110.f, 40.f), "inside: the far edge belongs to the next pixel");
+    check(!draw::inside(box, 60.f, 60.f), "inside: the bottom edge belongs to the next pixel");
     check(!draw::inside(box, 9.9f, 40.f), "inside: one pixel left is cold");
     check(!draw::inside(box, 60.f, 60.1f), "inside: one pixel below is cold");
     check(!draw::inside(box, 111.f, 40.f), "inside: past the right edge is cold");
@@ -42,6 +44,16 @@ void testInside()
     // used to swallow every point to its left.
     const draw::Rect flipped{ 110.f, 60.f, -100.f, -40.f };
     check(!draw::inside(flipped, 60.f, 40.f), "inside: negative size is cold");
+
+    // Two rows that touch share no point. The far edge belongs to the next
+    // row, so one click on that edge cannot flip both rows. This used to
+    // happen in the menu: the edge between "ESP master" and "Boxes" was
+    // inside both rows, and one click flipped both settings.
+    const draw::Rect first{ 0.f, 100.f, 200.f, 34.f };
+    const draw::Rect second{ 0.f, 134.f, 200.f, 34.f };
+    check(draw::inside(first, 100.f, 133.9f), "adjacent: a point inside the first row is hot");
+    check(!draw::inside(first, 100.f, 134.f), "adjacent: the shared edge is not in the first row");
+    check(draw::inside(second, 100.f, 134.f), "adjacent: the shared edge belongs to the second row");
 }
 
 void testClear()

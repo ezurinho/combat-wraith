@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A click on the line between two menu rows changed only one row. The line was
+  inside both rows, so one click could flip two settings or two patches.
 - The menu cards are flatter, the selected rail row is quieter and a whole
   toggle row is clickable.
 - The patch page shows a real applied/total bar, and the header names the game
