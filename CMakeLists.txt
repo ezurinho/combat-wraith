@@ -113,18 +113,26 @@ if(NOT WIN32)
     add_test(NAME menu-clicks COMMAND combat-wraith-menu-test)
 endif()
 
+# The compiler flag lists are text, so the check runs where cmake is missing.
+find_program(WRAITH_PYTHON3 NAMES python3 python)
+if (WRAITH_PYTHON3)
+    add_test(NAME compiler-flags
+        COMMAND ${WRAITH_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_compiler_flags.py)
+endif()
+
+# The lists live in cmake/CompilerFlags.cmake so tools/test_compiler_flags.py
+# can check on Linux that no flag crossed between cl.exe and g++.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompilerFlags.cmake)
+wraith_apply_warnings(combat-wraith)
+wraith_apply_warnings(combat-wraith-tests)
+wraith_apply_warnings(combat-wraith-drawlist-test)
+wraith_apply_warnings(combat-wraith-flags-test)
 if (MSVC)
     # The vendored kit tree is not /W4-clean; build.bat and the README already
     # document /W0 for it while src stays strict. Keep CMake on the same rule.
     target_compile_options(imgui_lib PRIVATE /W0)
-    target_compile_options(combat-wraith PRIVATE /W4 /permissive- /utf-8 /EHsc)
-    target_compile_options(combat-wraith-tests PRIVATE /W4 /permissive- /utf-8 /EHsc)
     target_compile_definitions(combat-wraith PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
     target_compile_definitions(combat-wraith-tests PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
-else()
-    target_compile_options(combat-wraith PRIVATE -Wall -Wextra)
-    target_compile_options(combat-wraith-tests PRIVATE -Wall -Wextra)
-    target_compile_options(combat-wraith-drawlist-test PRIVATE -Wall -Wextra)
 endif()
 
 add_custom_command(TARGET combat-wraith POST_BUILD
