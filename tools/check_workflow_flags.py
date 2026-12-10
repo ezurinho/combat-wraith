@@ -13,9 +13,17 @@ file when WRAITH_FLAGS_OUT is set) and reads every workflow that runs cmake.
     CMAKE=/path/to/cmake python3 tools/check_workflow_flags.py
     python3 tools/check_workflow_flags.py --self-test
 
-A Windows step may pass flags only from the MSVC list. A Linux step may pass
-flags only from the GNU list. A workflow that passes no flags is fine: that is
-the normal case, and the build still gets its list from CompilerFlags.cmake.
+Two rules keep the workflows honest:
+
+* A job may pass a flag only when every runner in its matrix accepts it. A job
+  that builds on Windows and Linux with one flag line fails either way, and the
+  message names the compiler that refuses the flag.
+* A job that runs cmake must declare ``WRAITH_FLAGS: MSVC`` or ``GNU``. The
+  declaration ties the job to a list, so a new workflow cannot rely on a silent
+  default. It also fails when the value and the runner disagree.
+
+The declaration does not add a flag to the build: the list still comes from
+``CompilerFlags.cmake``. It only says which list this job is checked against.
 """
 
 from __future__ import annotations
@@ -78,13 +86,56 @@ def flags_from_text(text: str) -> list[str]:
     return found
 
 
-def runner_ids(text: str) -> set[str]:
-    """Compiler ids the file builds with, from its runner labels."""
+def label_id(label: str) -> str | None:
+    """Compiler id for one runner label."""
+    lowered = label.lower()
+    if "windows" in lowered:
+        return "MSVC"
+    if "ubuntu" in lowered or "linux" in lowered:
+        return "GNU"
+    return None
+
+
+def matrix_labels(body: str) -> list[str]:
+    """Every runner label a job's matrix expands to.
+
+    Three shapes are read: the inline list (``os: [a, b]``), the block list
+    (``os:`` then ``- a`` lines) and ``include:`` entries that carry ``os:``.
+    A matrix without an ``os`` key falls back to the top-level label.
+    """
+    labels: list[str] = []
+    inline = re.search(r"^\s*os:\s*\[([^\]]+)\]", body, re.MULTILINE)
+    if inline:
+        labels.extend(part.strip().strip("\"'") for part in inline.group(1).split(","))
+    block = re.search(r"^\s*os:\s*\n((?:\s*-\s*\S+.*\n)+)", body, re.MULTILINE)
+    if block:
+        labels.extend(
+            line.split("-", 1)[1].strip().strip("\"'")
+            for line in block.group(1).splitlines()
+            if "-" in line
+        )
+    for entry in re.finditer(r"^\s*-\s*os:\s*(\S+)\s*$", body, re.MULTILINE):
+        labels.append(entry.group(1).strip("\"'"))
+    return [label for label in labels if label]
+
+
+def job_ids(body: str, whole: str) -> set[str]:
+    """Compiler ids the job runs on, from its matrix or its runner label."""
     ids: set[str] = set()
-    if re.search(r"runs-on:\s*[^\n]*windows", text, re.IGNORECASE):
-        ids.add("MSVC")
-    if re.search(r"runs-on:\s*[^\n]*(ubuntu|linux)", text, re.IGNORECASE):
-        ids.add("GNU")
+    for label in matrix_labels(body):
+        found = label_id(label)
+        if found:
+            ids.add(found)
+    if ids:
+        return ids
+    for text in (body, whole):
+        for line in re.findall(r"^\s*runs-on:\s*(.+)$", text, re.MULTILINE):
+            for label in re.split(r"[,\[\]\s]+", line):
+                found = label_id(label)
+                if found:
+                    ids.add(found)
+        if ids:
+            break
     return ids
 
 
@@ -118,23 +169,50 @@ def jobs_from_text(text: str) -> list[tuple[str, str]]:
     return jobs
 
 
+def job_label(name: str, job_name: str) -> str:
+    return name if job_name == "workflow" else f"{name} job {job_name}"
+
+
 def compare(name: str, text: str, lists: dict[str, list[str]]) -> list[str]:
-    """Problems for one workflow text, given the flag lists per compiler id."""
+    """Problems for one workflow text: flags, matrix and declaration."""
     problems: list[str] = []
     jobs = jobs_from_text(text) or [("workflow", text)]
     for job_name, body in jobs:
-        ids = runner_ids(body) or runner_ids(text)
+        ids = job_ids(body, text)
         if not ids:
             continue
+        where = job_label(name, job_name)
         passed = flags_from_text(body)
         for flag in passed:
-            owners = [cid for cid in ids if flag in lists.get(cid, [])]
-            if not owners:
+            # Every runner the job expands to must accept the flag: one flag
+            # line feeds the whole matrix, so a flag only one compiler knows
+            # breaks the other runs.
+            refusing = sorted(cid for cid in ids if flag not in lists.get(cid, []))
+            if refusing:
                 expected = ", ".join(
                     f"{cid}: {' '.join(lists.get(cid, []))}" for cid in sorted(ids)
                 )
-                where = name if job_name == "workflow" else f"{name} job {job_name}"
-                problems.append(f"{where} passes {flag}, which is not in {expected}")
+                problems.append(
+                    f"{where} passes {flag}, which not every runner accepts; "
+                    f"{', '.join(refusing)} refuses it ({expected})"
+                )
+        if "cmake" not in body.lower():
+            continue
+        declared = re.search(r"^\s*WRAITH_FLAGS:\s*([A-Za-z]+)\s*$", body, re.MULTILINE)
+        if declared is None:
+            problems.append(
+                f"{where} runs cmake with no WRAITH_FLAGS line; add "
+                "WRAITH_FLAGS: MSVC or GNU so a default cannot hide"
+            )
+            continue
+        value = declared.group(1).upper()
+        if value not in {"MSVC", "GNU"}:
+            problems.append(f"{where} declares WRAITH_FLAGS: {value}; use MSVC or GNU")
+        elif value not in ids:
+            problems.append(
+                f"{where} declares WRAITH_FLAGS: {value} but runs on "
+                f"{', '.join(sorted(ids))}"
+            )
     return problems
 
 
@@ -163,35 +241,56 @@ def read_lists(cmake: str) -> dict[str, list[str]]:
 
 
 def self_test() -> int:
-    """Fixed texts prove the comparison in both directions."""
+    """Fixed texts prove both rules in both directions."""
     lists = {
         "MSVC": ["/W4", "/permissive-", "/utf-8", "/EHsc"],
         "GNU": ["-Wall", "-Wextra"],
     }
-    def job(runner: str, flag: str) -> str:
+
+    def job(runner: str, flag: str = "", declared: str | None = "MSVC") -> str:
+        env = f"\n    env:\n      WRAITH_FLAGS: {declared}" if declared else ""
         return (
-            "jobs:\n  build:\n    runs-on: " + runner + "\n"
-            "    steps:\n      - run: cmake -S . -B build" + flag + "\n"
+            "jobs:\n  build:\n    runs-on: " + runner + env +
+            "\n    steps:\n      - run: cmake -S . -B build" + flag + "\n"
         )
 
-    windows = job("windows-latest", "")
-    windows_bad = job("windows-latest", " -DCMAKE_CXX_FLAGS=-Wall")
-    windows_ok = job("windows-latest", " -DCMAKE_CXX_FLAGS=/W4")
-    linux_bad = job("ubuntu-latest", " -DCMAKE_CXX_FLAGS=/W4")
+    def matrix(flag: str, declared: str | None = "MSVC") -> str:
+        env = f"\n    env:\n      WRAITH_FLAGS: {declared}" if declared else ""
+        return (
+            "jobs:\n  build:\n    strategy:\n      matrix:\n"
+            "        os: [windows-latest, ubuntu-latest]\n"
+            "    runs-on: ${{ matrix.os }}" + env +
+            "\n    steps:\n      - run: cmake -S . -B build" + flag + "\n"
+        )
+
     cases = [
-        ("a workflow with no flags is fine", compare("a.yml", windows, lists), []),
-        ("-Wall on Windows is caught", compare("b.yml", windows_bad, lists), [
-            "b.yml job build passes -Wall, which is not in MSVC: /W4 /permissive- /utf-8 /EHsc",
+        ("a declared Windows job with no flags is fine", job("windows-latest"), []),
+        ("-Wall on Windows is caught", job("windows-latest", " -DCMAKE_CXX_FLAGS=-Wall"), [
+            "b.yml job build passes -Wall, which not every runner accepts; "
+            "MSVC refuses it (MSVC: /W4 /permissive- /utf-8 /EHsc)",
         ]),
-        ("/W4 on Windows is fine", compare("c.yml", windows_ok, lists), []),
-        ("/W4 on Linux is caught", compare("d.yml", linux_bad, lists), [
-            "d.yml job build passes /W4, which is not in GNU: -Wall -Wextra",
+        ("/W4 on Windows is fine", job("windows-latest", " -DCMAKE_CXX_FLAGS=/W4"), []),
+        ("/W4 on Linux is caught", job("ubuntu-latest", " -DCMAKE_CXX_FLAGS=/W4", "GNU"), [
+            "b.yml job build passes /W4, which not every runner accepts; "
+            "GNU refuses it (GNU: -Wall -Wextra)",
+        ]),
+        ("a matrix job catches a flag one runner refuses", matrix(" -DCMAKE_CXX_FLAGS=/W4"), [
+            "b.yml job build passes /W4, which not every runner accepts; "
+            "GNU refuses it (GNU: -Wall -Wextra, MSVC: /W4 /permissive- /utf-8 /EHsc)",
+        ]),
+        ("a cmake job with no flags line is caught", job("windows-latest", "", None), [
+            "b.yml job build runs cmake with no WRAITH_FLAGS line; add "
+            "WRAITH_FLAGS: MSVC or GNU so a default cannot hide",
+        ]),
+        ("a Windows job that declares GNU is caught", job("windows-latest", "", "GNU"), [
+            "b.yml job build declares WRAITH_FLAGS: GNU but runs on MSVC",
         ]),
     ]
     problems = 0
-    for label, got, want in cases:
+    for label, text, want in cases:
+        got = compare("b.yml", text, lists)
         if got != want:
-            print(f"FAIL self-test: {label}: got {got}, want {want}")
+            print(f"FAIL self-test: {label}:\n  got  {got}\n  want {want}")
             problems += 1
     if problems:
         return 1
