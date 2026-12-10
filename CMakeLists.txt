@@ -62,7 +62,6 @@ target_include_directories(combat-wraith-flags-test PRIVATE src)
 # The draw list is plain data: these tests need no Windows, no GPU and no game.
 add_executable(combat-wraith-drawlist-test src/drawlist_test.cpp)
 target_include_directories(combat-wraith-drawlist-test PRIVATE src)
-target_compile_options(combat-wraith-drawlist-test PRIVATE -Wall -Wextra)
 
 # Same parser and help text as the overlay, with no game or Windows API. The
 # README truth check runs this on Linux and the full exe on Windows.
@@ -125,6 +124,7 @@ if (MSVC)
 else()
     target_compile_options(combat-wraith PRIVATE -Wall -Wextra)
     target_compile_options(combat-wraith-tests PRIVATE -Wall -Wextra)
+    target_compile_options(combat-wraith-drawlist-test PRIVATE -Wall -Wextra)
 endif()
 
 add_custom_command(TARGET combat-wraith POST_BUILD

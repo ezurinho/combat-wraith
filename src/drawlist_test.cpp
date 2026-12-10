@@ -5,7 +5,6 @@
 #include "drawlist.h"
 
 #include <cstdio>
-#include <string>
 
 namespace {
 
