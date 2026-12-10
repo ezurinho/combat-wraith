@@ -34,6 +34,16 @@ function(wraith_apply_warnings target)
     else()
         set(compiler_id GNU)
     endif()
+    # The CI job declares the list it expects. The build reads the declaration
+    # here, so a wrong line fails at configure time instead of drifting from the
+    # flags the compiler really gets.
+    if(DEFINED ENV{WRAITH_FLAGS} AND NOT "$ENV{WRAITH_FLAGS}" STREQUAL "")
+        if(NOT "$ENV{WRAITH_FLAGS}" STREQUAL "${compiler_id}")
+            message(FATAL_ERROR
+                "WRAITH_FLAGS is \"$ENV{WRAITH_FLAGS}\" but this build uses "
+                "${compiler_id}. Fix the workflow line or the compiler.")
+        endif()
+    endif()
     wraith_flags_for(${compiler_id} flags)
     target_compile_options(${target} PRIVATE ${flags})
 endfunction()

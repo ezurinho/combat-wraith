@@ -58,3 +58,5 @@ Close the overlay and delete the extracted folder. There is no installer, servic
 - It does not ship calibrated offsets for every game update; `prepare.bat` exists because those values move.
 
 Using this tool can get the account banned and may carry legal exposure. The license grants no reuse and no use against an account you do not own or control.
+
+The CI job declares `WRAITH_FLAGS` (`MSVC` or `GNU`). The build reads that line and stops at configure time when it names another compiler, so the workflow and the flags cannot drift.
