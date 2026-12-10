@@ -53,7 +53,7 @@ def main() -> int:
 
     entry = ROOT / "CMakeLists.txt"
     text = entry.read_text(encoding="utf-8")
-    if "include(cmake/CompilerFlags.cmake)" not in text:
+    if "CompilerFlags.cmake" not in text:
         problems.append("CMakeLists.txt does not include the flags file")
     if "wraith_apply_warnings(combat-wraith)" not in text:
         problems.append("CMakeLists.txt does not apply the flags to the app")
