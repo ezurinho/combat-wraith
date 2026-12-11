@@ -103,6 +103,23 @@ def main():
         print(f"menu shot: {width}x{height}, {len(colours)} colours, {total:.1f} mean difference")
     else:
         print(f"menu shot: {width}x{height}, {len(colours)} colours, no fixture")
+
+    # A narrow window must show the whole menu with a margin, not the middle
+    # of a 572 px panel cut at both sides. The background is (12, 13, 16).
+    narrow = str(Path(tempfile.gettempdir()) / "combat-wraith-menu-390.png")
+    run = subprocess.run([binary, "--shot", narrow, "--width", "390",
+                          "--height", "844"], capture_output=True, text=True)
+    if run.returncode != 0:
+        raise AssertionError("narrow shot failed: %s" % run.stdout)
+    nw, nh, npixels = read_png(narrow)
+    if (nw, nh) != (390, 844):
+        raise AssertionError("narrow shot is %dx%d" % (nw, nh))
+    for y in range(nh):
+        for x in list(range(8)) + list(range(nw - 8, nw)):
+            base = (y * nw + x) * 4
+            if tuple(npixels[base:base + 3]) != (12, 13, 16):
+                raise AssertionError("narrow shot touches the edge at %d,%d" % (x, y))
+    Path(narrow).unlink(missing_ok=True)
     return 0
 
 
