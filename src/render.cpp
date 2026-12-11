@@ -413,16 +413,17 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
     state.fps = ImGui::GetIO().Framerate;
 
     const ImGuiIO& io = ImGui::GetIO();
-    const ImVec2 origin((io.DisplaySize.x - menu::kWidth) * 0.5f,
-        (io.DisplaySize.y - menu::kHeight) * 0.5f);
+    const menu::Fit fit = menu::fitFor(io.DisplaySize.x, io.DisplaySize.y);
+    const ImVec2 origin(fit.x, fit.y);
     draw::Input input;
-    input.mouseX = io.MousePos.x - origin.x;
-    input.mouseY = io.MousePos.y - origin.y;
+    input.mouseX = (io.MousePos.x - fit.x) / fit.scale;
+    input.mouseY = (io.MousePos.y - fit.y) / fit.scale;
     input.clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     input.down = ImGui::IsMouseDown(ImGuiMouseButton_Left);
 
     draw::List list;
     menu::build(host, state, input, list);
+    menu::transform(list, fit.scale);
     menu::replay(list, origin, ImGui::GetForegroundDrawList());
 
     gMenuPage = state.page;

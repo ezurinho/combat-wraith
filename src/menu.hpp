@@ -90,4 +90,19 @@ int rowAt(const RowBand* rows, int count, float y, float scale = 1.f);
 void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     float scale = 1.f);
 
+// The one fit rule for the real overlay and the software preview. A narrow
+// window scales the whole 572 x 664 menu down and keeps a 10 px margin; a
+// window that fits keeps 100%. `x` and `y` are the top-left paint origin.
+struct Fit {
+    float scale = 1.f;
+    float x = 0.f;
+    float y = 0.f;
+};
+
+Fit fitFor(float width, float height, float margin = 10.f);
+
+// Scale every primitive in place, around the list origin. The caller adds
+// Fit::x and Fit::y when it replays the list.
+void transform(draw::List& list, float scale);
+
 } // namespace menu

@@ -196,6 +196,40 @@ int main()
         check(host.quitCalled, "the quit button asks the host to quit");
     }
 
+    // The real renderer uses this same fit and transform. At 390 the panel
+    // used to start at -91 px; now every primitive is inside the frame.
+    {
+        menu::State state;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        const menu::Fit fit = menu::fitFor(390.f, 844.f);
+        check(fit.scale > 0.6f && fit.scale < 1.f, "fit: 390 px scales the menu down");
+        check(fit.x >= 9.f && fit.x + menu::kWidth * fit.scale <= 381.f,
+            "fit: the scaled panel is inside the narrow width");
+        check(fit.y >= 9.f && fit.y + menu::kHeight * fit.scale <= 835.f,
+            "fit: the scaled panel is inside the narrow height");
+        menu::transform(list, fit.scale);
+        for (const draw::Rect& r : list.rects) {
+            check(r.x >= 0.f && r.y >= 0.f && r.x + r.w <= 390.f
+                    && r.y + r.h <= 844.f,
+                "fit: a rectangle left the 390 px frame");
+        }
+        for (const draw::Circle& c : list.circles) {
+            check(c.x - c.radius >= 0.f && c.x + c.radius <= 390.f
+                    && c.y - c.radius >= 0.f && c.y + c.radius <= 844.f,
+                "fit: a circle left the 390 px frame");
+        }
+        for (const draw::Text& t : list.texts) {
+            const float w = static_cast<float>(t.text.size()) * t.size * 0.52f;
+            check(t.x >= 0.f && t.y >= 0.f && t.x + w <= 390.f
+                    && t.y + t.size <= 844.f,
+                "fit: a label left the 390 px frame");
+        }
+        const menu::Fit wide = menu::fitFor(1440.f, 900.f);
+        check(wide.scale == 1.f, "fit: a wide window keeps 100%");
+        check(wide.x > 0.f && wide.y > 0.f, "fit: a wide window centres the panel");
+    }
+
     if (failures) {
         std::printf("%d menu test(s) failed\n", failures);
         return 1;

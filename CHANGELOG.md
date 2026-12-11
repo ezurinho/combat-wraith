@@ -1,13 +1,15 @@
 # Changelog
 
+## 1.2.20 - 2026-12-11
+
+- The real overlay uses the same fit as the preview. At 390 px the whole menu
+  stays inside the frame; the old renderer still drew it at -91 px.
+- `--width` and `--height` set the menu render size.
+- The README shows the real desktop and narrow menu screenshots.
+
 ## 1.2.19 - 2026-12-11
 
 - A 390 px window shows the whole menu. The 572 px menu is scaled down instead of cut at both sides.
-
-## 1.2.19 - 2026-12-11
-
-- `--width` and `--height` set the menu render size.
-- The README shows the real desktop and narrow menu screenshots.
 
 ## 1.2.17 - 2026-12-11
 

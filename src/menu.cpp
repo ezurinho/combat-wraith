@@ -700,4 +700,33 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     }
 }
 
+Fit fitFor(float width, float height, float margin)
+{
+    const float roomW = width - margin * 2.f;
+    const float roomH = height - margin * 2.f;
+    if (!(roomW > 0.f) || !(roomH > 0.f)) return {};
+    const float scale = std::min(1.f, std::min(roomW / kWidth, roomH / kHeight));
+    return { scale, (width - kWidth * scale) * 0.5f,
+        (height - kHeight * scale) * 0.5f };
+}
+
+void transform(draw::List& list, float scale)
+{
+    if (!(scale > 0.f) || scale == 1.f) return;
+    for (draw::Rect& r : list.rects) {
+        r.x *= scale; r.y *= scale; r.w *= scale; r.h *= scale;
+        r.radius *= scale; r.strokeWidth *= scale;
+    }
+    for (draw::Line& l : list.lines) {
+        l.x1 *= scale; l.y1 *= scale; l.x2 *= scale; l.y2 *= scale;
+        l.width *= scale;
+    }
+    for (draw::Circle& c : list.circles) {
+        c.x *= scale; c.y *= scale; c.radius *= scale;
+    }
+    for (draw::Text& t : list.texts) {
+        t.x *= scale; t.y *= scale; t.size *= scale;
+    }
+}
+
 } // namespace menu
