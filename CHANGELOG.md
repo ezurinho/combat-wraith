@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.16 - 2026-12-11
 
 - A click on the line between two menu rows changed only one row. The line was
   inside both rows, so one click could flip two settings or two patches.
