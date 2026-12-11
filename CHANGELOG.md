@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.24 - 2026-12-11
+
+- The replay page escapes the captured text. A trace cannot close the
+  paragraph or add a script. The test uses a real injection string.
+
+## 1.2.23 - 2026-12-11
+
+- `--replay <trace> --out <html>` writes a flat fight page from a real trace.
+  It shows recorded positions, teams and health, with play, pause and scrub.
+
 ## 1.2.22 - 2026-12-11
 
 - A malformed byte-pattern token now rejects the whole pattern. Before, the

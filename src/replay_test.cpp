@@ -34,6 +34,14 @@ int main()
     check(html.find("gradient") == std::string::npos, "page has no gradient");
     check(html.find("box-shadow") == std::string::npos, "page has no shadow");
     check(html.find("2026-12-11T20:00:00") != std::string::npos, "capture time is shown");
+
+    nlohmann::json hostile = trace;
+    hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";
+    const std::string escaped = app::replayHtml(hostile);
+    check(escaped.find("</p><script>alert(1)</script>") == std::string::npos,
+          "capture text cannot close the paragraph or open a script");
+    check(escaped.find("&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt; &quot;quoted&quot; &amp; &lt;b&gt;") != std::string::npos,
+          "capture text is escaped");
     std::printf("[replay-test] all checks passed\n");
     return 0;
 }

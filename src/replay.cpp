@@ -8,6 +8,23 @@ namespace app {
 
 namespace {
 
+std::string escapeHtml(const std::string& text)
+{
+    std::string out;
+    out.reserve(text.size());
+    for (char c : text) {
+        switch (c) {
+        case '&': out += "&amp;"; break;
+        case '<': out += "&lt;"; break;
+        case '>': out += "&gt;"; break;
+        case '"': out += "&quot;"; break;
+        case '\'': out += "&#39;"; break;
+        default: out += c;
+        }
+    }
+    return out;
+}
+
 std::string escapeScript(std::string text)
 {
     std::string out;
@@ -54,7 +71,7 @@ std::string replayHtml(const nlohmann::json& trace)
 
     const std::string data = escapeScript(frames.dump());
     const size_t count = frames.size();
-    const std::string captured = trace.value("captured", std::string("unknown"));
+    const std::string captured = escapeHtml(trace.value("captured", std::string("unknown")));
     std::ostringstream html;
     html << "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
          << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
