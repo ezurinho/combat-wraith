@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "flags.hpp"
 #include "overlay.hpp"
+#include "replay.hpp"
 
 #include <imgui.h>
 #include <nlohmann/json.hpp>
@@ -311,6 +312,12 @@ int main(int argc, char** argv)
     // patch table but never opens a process or the overlay.
     if (flags.shot)
         return app::renderShot(flags.shotPath, flags.page, 720, 680) ? 0 : 1;
+
+    // --replay reads a trace file only: no process, game or overlay is needed.
+    if (flags.replay) {
+        const std::string path = flags.outPath.empty() ? (app::exeDir() + "replay.html") : flags.outPath;
+        return app::writeReplay(flags.replayPath, path) ? 0 : 5;
+    }
 
     if (flags.preview) {
         wraith::Process process;

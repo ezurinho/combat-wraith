@@ -16,7 +16,8 @@ void printUsage()
     std::printf("  --calibrate     solve transform / health / team / camera offsets live\n");
     std::printf("  --scan-patches  resolve the patch table and widen ambiguous signatures\n");
     std::printf("  --trace <secs>  record players, camera and transform per frame to --out\n");
-    std::printf("  --out <path>    with --trace: destination file (default trace.json)\n");
+    std::printf("  --replay <path> turn a real --trace JSON into a flat HTML fight replay\n");
+    std::printf("  --out <path>    with --trace or --replay: destination file\n");
     std::printf("  --wait          wait for a match: with --trace, --verify, --dump or --calibrate\n");
     std::printf("  --write         with --calibrate: persist the result into offsets.json\n");
     std::printf("  --menu          open the overlay with the menu visible\n"

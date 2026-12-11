@@ -45,6 +45,7 @@ add_executable(combat-wraith
     src/settings.cpp
     src/modes.cpp
     src/trace.cpp
+    src/replay.cpp
     src/shot.cpp
     src/fonts_poppins.cpp
 )
@@ -68,6 +69,10 @@ target_include_directories(combat-wraith-drawlist-test PRIVATE src)
 add_executable(combat-wraith-pattern-test src/pattern_test.cpp)
 target_include_directories(combat-wraith-pattern-test PRIVATE src)
 
+# The replay builder is plain data: no game, GPU or Windows API.
+add_executable(combat-wraith-replay-test src/replay_test.cpp src/replay.cpp)
+target_include_directories(combat-wraith-replay-test PRIVATE src third_party/json)
+
 # Same parser and help text as the overlay, with no game or Windows API. The
 # README truth check runs this on Linux and the full exe on Windows.
 add_executable(combat-wraith-help src/help_main.cpp src/flags.cpp src/usage.cpp)
@@ -79,6 +84,7 @@ add_test(NAME combat-wraith-tests COMMAND combat-wraith-tests)
 add_test(NAME combat-wraith-flags-test COMMAND combat-wraith-flags-test)
 add_test(NAME combat-wraith-drawlist-test COMMAND combat-wraith-drawlist-test)
 add_test(NAME combat-wraith-pattern-test COMMAND combat-wraith-pattern-test)
+add_test(NAME combat-wraith-replay-test COMMAND combat-wraith-replay-test)
 
 # The menu preview needs no Windows, no GPU and no ImGui. It builds the same
 # menu.cpp the overlay uses, then the software backend rasterizes the list.

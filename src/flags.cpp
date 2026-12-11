@@ -63,6 +63,13 @@ bool parseFlags(int argc, char** argv, Flags& flags)
             }
             flags.trace = true;
             flags.traceSeconds = value;
+        } else if (std::strcmp(argv[i], "--replay") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("[flags] --replay needs a trace JSON path\n");
+                return false;
+            }
+            flags.replay = true;
+            flags.replayPath = argv[++i];
         } else if (std::strcmp(argv[i], "--out") == 0) {
             if (i + 1 >= argc) {
                 std::printf("[flags] --out needs a path\n");
@@ -75,8 +82,12 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         }
     }
 
-    if (!flags.outPath.empty() && !flags.trace) {
-        std::printf("[flags] --out is only used by --trace\n");
+    if (!flags.outPath.empty() && !flags.trace && !flags.replay) {
+        std::printf("[flags] --out is only used by --trace or --replay\n");
+        return false;
+    }
+    if (flags.replay && (flags.trace || flags.shot || flags.preview || flags.testOverlay || flags.openMenu)) {
+        std::printf("[flags] --replay cannot be combined with another display mode\n");
         return false;
     }
     if (flags.write && !flags.calibrate) {

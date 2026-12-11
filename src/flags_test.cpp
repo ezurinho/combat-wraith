@@ -40,7 +40,13 @@ int main()
     check(!parse({ "combat-wraith", "--trace", "nan" }),
         "a non-finite trace duration is rejected");
     check(!parse({ "combat-wraith", "--out", "trace.json" }),
-        "--out without --trace is rejected");
+        "--out without --trace or --replay is rejected");
+    check(parse({ "combat-wraith", "--replay", "trace.json", "--out", "replay.html" }),
+        "a replay with an output path is accepted");
+    check(!parse({ "combat-wraith", "--replay" }),
+        "--replay without a trace path is rejected");
+    check(!parse({ "combat-wraith", "--replay", "trace.json", "--trace", "1" }),
+        "--replay and --trace cannot run together");
     check(!parse({ "combat-wraith", "--page", "2" }),
         "--page without --shot is rejected");
     check(!parse({ "combat-wraith", "--shot", "menu.png", "--trace", "1" }),
