@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.2.18 - 2026-12-11
+## 1.2.19 - 2026-12-11
+
+- A 390 px window shows the whole menu. The 572 px menu is scaled down instead of cut at both sides.
+
+## 1.2.19 - 2026-12-11
 
 - `--width` and `--height` set the menu render size.
 - The README shows the real desktop and narrow menu screenshots.

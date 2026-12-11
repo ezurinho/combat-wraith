@@ -5,6 +5,7 @@
 #include "settings.hpp"
 #include "software.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -103,8 +104,29 @@ int main(int argc, char** argv)
     draw::List list;
     menu::build(host, state, draw::Input{}, list);
 
+    // A narrow window shows the whole menu. The old path centred the
+    // 572 px menu and cut both sides off at 390 px.
+    const float fit = std::min(1.f,
+        std::min((width - 20.f) / menu::kWidth, (height - 20.f) / menu::kHeight));
+    if (fit < 1.f) {
+        for (draw::Rect& r : list.rects) {
+            r.x *= fit; r.y *= fit; r.w *= fit; r.h *= fit;
+            r.radius *= fit; r.strokeWidth *= fit;
+        }
+        for (draw::Line& l : list.lines) {
+            l.x1 *= fit; l.y1 *= fit; l.x2 *= fit; l.y2 *= fit; l.width *= fit;
+        }
+        for (draw::Circle& c : list.circles) {
+            c.x *= fit; c.y *= fit; c.radius *= fit;
+        }
+        for (draw::Text& t : list.texts) {
+            t.x *= fit; t.y *= fit; t.size *= fit;
+        }
+    }
+    const float drawnW = menu::kWidth * fit;
+    const float drawnH = menu::kHeight * fit;
     const software::Image image = software::render(list, width, height,
-        (width - menu::kWidth) * 0.5f, (height - menu::kHeight) * 0.5f);
+        (width - drawnW) * 0.5f, (height - drawnH) * 0.5f);
     if (!software::writePng(path, image)) {
         std::printf("[shot] could not write %s (the folder is missing or the path is a directory)\n",
             path.c_str());
