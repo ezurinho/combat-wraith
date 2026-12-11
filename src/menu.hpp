@@ -71,8 +71,23 @@ draw::Rect quit();
 
 } // namespace layout
 
+// One row of a card. Rows do not all have the same height: a control can be
+// shorter than the row that holds it, and a note row is taller than a label.
+struct RowBand {
+    float top = 0.f;
+    float height = 0.f;
+};
+
+// The one row under a click. `y` is in window pixels and `scale` is the zoom
+// the list was painted at (1 = 100%, 1.5 = 150%). The point is converted to
+// list space first, so a 150% window does not land on the row below. Returns
+// -1 when the point is in no row.
+int rowAt(const RowBand* rows, int count, float y, float scale = 1.f);
+
 // Fills one frame. `input` is in window-local pixels; the backend adds the
-// window origin when it replays the list.
-void build(Host& host, State& state, const draw::Input& input, draw::List& list);
+// window origin when it replays the list. `scale` is the zoom the list is
+// painted at; 1 is the design size.
+void build(Host& host, State& state, const draw::Input& input, draw::List& list,
+    float scale = 1.f);
 
 } // namespace menu

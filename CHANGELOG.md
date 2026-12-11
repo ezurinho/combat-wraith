@@ -4,6 +4,9 @@
 
 - A click on the line between two menu rows changed only one row. The line was
   inside both rows, so one click could flip two settings or two patches.
+- The Method row on the aim page is one click area. Only the 24 px combo used
+  to answer, so a click on the label did nothing. Menu clicks now convert the
+  window point back to list space, so a 150% window hits the row it shows.
 - The menu cards are flatter, the selected rail row is quieter and a whole
   toggle row is clickable.
 - The patch page shows a real applied/total bar, and the header names the game

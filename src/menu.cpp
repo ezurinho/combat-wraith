@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #ifndef WRAITH_VERSION
 #define WRAITH_VERSION "dev"
@@ -51,8 +52,8 @@ float textWidth(const char* text, float size)
 
 class Canvas {
 public:
-    Canvas(draw::List& out, const draw::Input& input)
-        : out_(out), input_(input) {}
+    Canvas(draw::List& out, const draw::Input& input, float scale)
+        : out_(out), input_(input), scale_(scale > 0.f ? scale : 1.f) {}
 
     void rect(float x, float y, float w, float h, float radius, draw::Color fill,
         draw::Color stroke = draw::rgba(0, 0, 0, 0), float strokeWidth = 0.f)
@@ -85,8 +86,10 @@ public:
 
     bool hot(const draw::Rect& r) const
     {
-        return draw::inside(r, input_.mouseX, input_.mouseY);
+        return draw::inside(r, input_.mouseX / scale_, input_.mouseY / scale_);
     }
+
+    float scale() const { return scale_; }
 
     bool clicked(const draw::Rect& r) const
     {
@@ -98,6 +101,7 @@ public:
 private:
     draw::List& out_;
     const draw::Input& input_;
+    float scale_;
 };
 
 void iconBolt(Canvas& c, float cx, float cy, float size, draw::Color color)
@@ -443,13 +447,18 @@ void pageAim(Canvas& c, Host& host, State& state)
     float fov = app::gSet.aimFov.load();
     float smooth = app::gSet.aimSmooth.load();
     toggleRow(c, aim, 0.f, "Aimbot", aimbot);
+    // The Method row is one hit area. Its combo is only 24 px tall, so a click
+    // on the label or on the row above the combo did nothing. One click on the
+    // row flips the method once, the same as every toggle row.
+    const draw::Rect methodRow{ aim.x, aim.rowY + 34.f, aim.w, 34.f };
+    if (c.hot(methodRow)) c.rect(methodRow.x, methodRow.y, methodRow.w, methodRow.h, 4.f, kHover);
     c.text(aim.x + 13.f, aim.rowY + 34.f + 8.f, 15.f, "Method", kText);
     const draw::Rect combo{ aim.x + aim.w - 13.f - 132.f, aim.rowY + 34.f + 5.f, 132.f, 24.f };
     c.rect(combo.x, combo.y, combo.w, combo.h, 7.f, kSurface, kBorder, 1.f);
     c.text(combo.x + 10.f, combo.y + 4.f, 15.f, method == 0 ? "mouse" : "angle write", kText);
     c.line(combo.x + combo.w - 18.f, combo.y + 10.f, combo.x + combo.w - 14.f, combo.y + 14.f, kDim, 1.3f);
     c.line(combo.x + combo.w - 14.f, combo.y + 14.f, combo.x + combo.w - 10.f, combo.y + 10.f, kDim, 1.3f);
-    if (c.clicked(combo)) method = (method + 1) % 2;
+    if (c.clicked(methodRow)) method = (method + 1) % 2;
     sliderRow(c, aim, 2.f, "FOV", fov, 10.f, 600.f, " px", 0);
     sliderRow(c, aim, 3.f, "Smoothing", smooth, 1.f, 30.f, "", 0);
     app::gSet.aimbot = aimbot;
@@ -524,6 +533,15 @@ void pagePatches(Canvas& c, Host& host, State& state)
     Card table = card(c, 178.f, cardY, 374.f, static_cast<float>(host.patchCount()),
         "patch table", 3);
     if (host.patchCount() == 0) cardNote(c, table, "no patches in offsets.json");
+    // One band per patch row. A click at a shared edge belongs to the lower
+    // row only, so one click cannot toggle two patches at 100% or 150%.
+    std::vector<RowBand> bands;
+    bands.reserve(host.patchCount());
+    for (std::size_t i = 0; i < host.patchCount(); ++i)
+        bands.push_back(RowBand{ table.rowY + static_cast<float>(i) * 34.f, 34.f });
+    const int picked = rowAt(bands.data(), static_cast<int>(bands.size()),
+        c.input().mouseY, c.scale());
+
     for (std::size_t i = 0; i < host.patchCount(); ++i) {
         const PatchRow row = host.patch(i);
         const float ry = table.rowY + static_cast<float>(i) * 34.f;
@@ -534,7 +552,7 @@ void pagePatches(Canvas& c, Host& host, State& state)
         const draw::Rect rowHit{ table.x, ry, table.w, 34.f };
         if (c.hot(rowHit)) c.rect(rowHit.x, rowHit.y, rowHit.w, rowHit.h, 4.f, kHover);
         const draw::Rect hit{ table.x + table.w - 13.f - 38.f, ry + 6.5f, 38.f, 21.f };
-        const bool pressed = c.clicked(rowHit) && row.canToggle;
+        const bool pressed = c.clicked(rowHit) && picked == static_cast<int>(i) && row.canToggle;
         const bool on = row.enabled;
         c.rect(hit.x, hit.y, hit.w, hit.h, 10.5f, on ? kAccent : kSurface,
             on ? kAccentLine : kBorder, 1.f);
@@ -626,10 +644,27 @@ draw::Rect layout::quit()
     return draw::Rect{ 191.f, 122.f + 52.f + 9.f * 34.f + 10.f, 120.f, 30.f };
 }
 
-void build(Host& host, State& state, const draw::Input& input, draw::List& list)
+int rowAt(const RowBand* rows, int count, float y, float scale)
+{
+    if (!rows || count <= 0 || !(scale > 0.f)) return -1;
+    const float height = y / scale;
+    if (!std::isfinite(height)) return -1;
+    // Rows are in paint order. A point on a shared edge must belong to the
+    // lower row, so the half-open rule is checked in order and only one row
+    // can answer.
+    for (int i = 0; i < count; ++i) {
+        const RowBand& band = rows[i];
+        if (!(band.height > 0.f)) continue;
+        if (height >= band.top && height < band.top + band.height) return i;
+    }
+    return -1;
+}
+
+void build(Host& host, State& state, const draw::Input& input, draw::List& list,
+    float scale)
 {
     if (!state.open) return;
-    Canvas c(list, input);
+    Canvas c(list, input, scale);
 
     c.rect(0, 0, kWidth, kHeight, 10.f, kWindow, kBorder, 1.f);
     header(c, host);

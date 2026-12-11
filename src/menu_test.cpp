@@ -57,6 +57,16 @@ draw::Input clickAt(const draw::Rect& r)
     return input;
 }
 
+// A click in a window painted at `scale`. The menu list keeps its design
+// coordinates, so the backend hands it the point in window pixels.
+draw::Input clickAt(const draw::Rect& r, float scale)
+{
+    draw::Input input = clickAt(r);
+    input.mouseX *= scale;
+    input.mouseY *= scale;
+    return input;
+}
+
 } // namespace
 
 int main()
@@ -110,6 +120,45 @@ int main()
         // 481; 539 is the far edge of the track and belongs to no cell.
         menu::build(host, state, clickAt(draw::Rect{ 423.f, 122.f, 116.f, 28.f }), list);
         check(host.appliedPreset == 2, "the aim preset segment applies rage");
+    }
+
+    // Uneven rows: a 34 px row, a 44 px row and a 28 px row. At 150% the
+    // window point must be converted back before the row is chosen, and a
+    // click on a shared edge belongs to one row only.
+    {
+        const menu::RowBand rows[] = { { 100.f, 34.f }, { 134.f, 44.f }, { 178.f, 28.f } };
+        check(menu::rowAt(rows, 3, 110.f) == 0, "rows: the first row is hot at 100%");
+        check(menu::rowAt(rows, 3, 134.f) == 1, "rows: a shared edge belongs to the lower row");
+        check(menu::rowAt(rows, 3, 177.9f) == 1, "rows: the tall row ends at its own edge");
+        check(menu::rowAt(rows, 3, 178.f) == 2, "rows: the short row starts at its own top");
+        check(menu::rowAt(rows, 3, 206.f) == -1, "rows: past the last row is cold");
+        check(menu::rowAt(rows, 3, 201.f, 1.5f) == 1, "rows: 150% lands on the tall row");
+        check(menu::rowAt(rows, 3, 267.f, 1.5f) == 2, "rows: 150% lands on the short row");
+        check(menu::rowAt(rows, 3, 160.5f, 1.5f) == 0, "rows: 150% keeps the first row");
+        check(menu::rowAt(rows, 3, 252.f, 1.5f) == 1, "rows: 150% keeps the shared edge below");
+        check(menu::rowAt(rows, 3, 150.f, 0.f) == -1, "rows: no scale is not a valid hit");
+    }
+
+    // The Method row holds a 24 px combo but the row is 34 px high. At 150% a
+    // click on the label must still flip the method once, and the neighbor
+    // rows must stay put. This is the hit band that used to be dead.
+    {
+        menu::State state;
+        menu::build(host, state, clickAt(menu::layout::nav(1), 1.5f), list, 1.5f);
+        const int before = app::gSet.aimMethod.load();
+        const bool espBefore = app::gSet.esp.load();
+        const bool radarBefore = app::gSet.radar.load();
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 253.f, 120.f, 34.f }, 1.5f), list, 1.5f);
+        check(app::gSet.aimMethod.load() == (before + 1) % 2,
+            "aim: a click on the Method label flips the method once at 150%");
+        check(app::gSet.esp.load() == espBefore && app::gSet.radar.load() == radarBefore,
+            "aim: the Method click leaves the other rows alone");
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 287.f, 120.f, 34.f }, 1.5f), list, 1.5f);
+        check(app::gSet.aimMethod.load() == (before + 1) % 2,
+            "aim: a click on the FOV row does not flip the method");
+        menu::build(host, state, clickAt(draw::Rect{ 407.f, 253.f, 132.f, 34.f }, 1.5f), list, 1.5f);
+        check(app::gSet.aimMethod.load() == before,
+            "aim: the combo flips the method once, not twice");
     }
 
     {
