@@ -8,7 +8,7 @@ Release [1.2.18](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.18)
 
 ## Screenshots
 
-The Linux software backend writes these files with the same draw list as the Windows menu. The --width and --height flags set the window.
+The Linux software backend writes these files with the same draw list as the Windows menu. The renderer takes a window size.
 
 | Desktop 1440x900 | Narrow 390x844 |
 |---|---|
