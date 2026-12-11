@@ -63,6 +63,11 @@ target_include_directories(combat-wraith-flags-test PRIVATE src)
 add_executable(combat-wraith-drawlist-test src/drawlist_test.cpp)
 target_include_directories(combat-wraith-drawlist-test PRIVATE src)
 
+# The byte-pattern parser is pure too. A malformed token must reject the whole
+# pattern instead of applying its valid prefix.
+add_executable(combat-wraith-pattern-test src/pattern_test.cpp)
+target_include_directories(combat-wraith-pattern-test PRIVATE src)
+
 # Same parser and help text as the overlay, with no game or Windows API. The
 # README truth check runs this on Linux and the full exe on Windows.
 add_executable(combat-wraith-help src/help_main.cpp src/flags.cpp src/usage.cpp)
@@ -73,6 +78,7 @@ enable_testing()
 add_test(NAME combat-wraith-tests COMMAND combat-wraith-tests)
 add_test(NAME combat-wraith-flags-test COMMAND combat-wraith-flags-test)
 add_test(NAME combat-wraith-drawlist-test COMMAND combat-wraith-drawlist-test)
+add_test(NAME combat-wraith-pattern-test COMMAND combat-wraith-pattern-test)
 
 # The menu preview needs no Windows, no GPU and no ImGui. It builds the same
 # menu.cpp the overlay uses, then the software backend rasterizes the list.
@@ -137,6 +143,7 @@ wraith_apply_warnings(combat-wraith)
 wraith_apply_warnings(combat-wraith-tests)
 wraith_apply_warnings(combat-wraith-drawlist-test)
 wraith_apply_warnings(combat-wraith-flags-test)
+wraith_apply_warnings(combat-wraith-pattern-test)
 if (MSVC)
     # The vendored kit tree is not /W4-clean; build.bat and the README already
     # document /W0 for it while src stays strict. Keep CMake on the same rule.

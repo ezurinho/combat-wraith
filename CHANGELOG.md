@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.22 - 2026-12-11
+
+- A malformed byte-pattern token now rejects the whole pattern. Before, the
+  parser kept the valid prefix, so a patch with a typo could change the wrong
+  bytes. The test `combat-wraith-pattern-test` covers a bad first token, a bad
+  tail, an odd token and the existing `?` / `??` wildcards.
+
 ## 1.2.21 - 2026-12-11
 
 - The real overlay uses the same fit as the preview. At 390 px the whole menu

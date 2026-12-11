@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+#include "pattern.hpp"
+
 namespace wraith {
 
 // Read-only unless write() is used. Every read validates the pointer and the
@@ -241,90 +243,5 @@ private:
     size_t size_ = 0;
     std::wstring moduleName_;
 };
-
-inline int hexNibble(char c)
-{
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    return -1;
-}
-
-// "42 89 7C C2 20" / "48 8B ?? ??" -> byte mask scan, every match returned.
-inline std::vector<size_t> findPattern(const std::vector<uint8_t>& image, const std::string& pattern)
-{
-    std::vector<uint8_t> bytes;
-    std::vector<uint8_t> mask;
-
-    size_t i = 0;
-    while (i < pattern.size()) {
-        while (i < pattern.size() && pattern[i] == ' ') ++i;
-        if (i >= pattern.size()) break;
-        if (pattern[i] == '?') {
-            bytes.push_back(0);
-            mask.push_back(0);
-            ++i;
-            while (i < pattern.size() && pattern[i] != ' ') ++i;
-            continue;
-        }
-        const int h = hexNibble(pattern[i]);
-        const int l = (i + 1 < pattern.size()) ? hexNibble(pattern[i + 1]) : -1;
-        if (h < 0 || l < 0) break;
-        bytes.push_back(static_cast<uint8_t>((h << 4) | l));
-        mask.push_back(0xFF);
-        i += 2;
-        while (i < pattern.size() && pattern[i] == ' ') ++i;
-    }
-
-    std::vector<size_t> hits;
-    if (bytes.empty() || bytes.size() > image.size()) return hits;
-
-    const size_t last = image.size() - bytes.size();
-    if (!mask[0]) {
-        for (size_t off = 0; off <= last; ++off) {
-            bool ok = true;
-            for (size_t k = 0; k < bytes.size(); ++k) {
-                if (mask[k] && image[off + k] != bytes[k]) { ok = false; break; }
-            }
-            if (ok) hits.push_back(off);
-        }
-        return hits;
-    }
-
-    // First byte is concrete, so memchr carries the scan: a 120 MB module with a
-    // 40 byte window is otherwise tens of billions of comparisons.
-    const uint8_t* cursor = image.data();
-    size_t remaining = image.size();
-    while (remaining >= bytes.size()) {
-        const void* found = std::memchr(cursor, bytes[0], remaining - bytes.size() + 1);
-        if (!found) break;
-        const size_t off = static_cast<size_t>(static_cast<const uint8_t*>(found) - image.data());
-        bool ok = true;
-        for (size_t k = 1; k < bytes.size(); ++k) {
-            if (mask[k] && image[off + k] != bytes[k]) { ok = false; break; }
-        }
-        if (ok) hits.push_back(off);
-        cursor = static_cast<const uint8_t*>(found) + 1;
-        remaining = image.size() - (off + 1);
-    }
-    return hits;
-}
-
-// Hex string -> bytes, used for the patch table verification.
-inline std::vector<uint8_t> parseBytes(const std::string& text)
-{
-    std::vector<uint8_t> out;
-    size_t i = 0;
-    while (i < text.size()) {
-        while (i < text.size() && text[i] == ' ') ++i;
-        if (i + 1 >= text.size()) break;
-        const int h = hexNibble(text[i]);
-        const int l = hexNibble(text[i + 1]);
-        if (h < 0 || l < 0) break;
-        out.push_back(static_cast<uint8_t>((h << 4) | l));
-        i += 2;
-    }
-    return out;
-}
 
 } // namespace wraith
