@@ -281,7 +281,10 @@ void sliderRow(Canvas& c, const Card& card, float row, const char* label, float&
     const float trackW = card.w - 13.f * 2.f - 112.f - chipW - 10.f;
     const draw::Rect track{ trackX, y + 14.f, trackW, 6.f };
     if (c.input().down && c.hot(track)) {
-        const float t = std::clamp((c.input().mouseX - track.x) / track.w, 0.f, 1.f);
+        // `hot` converts window pixels to design pixels. The value must use
+        // the same point; a 150% window used to jump to the far end.
+        const float mouseX = c.input().mouseX / c.scale();
+        const float t = std::clamp((mouseX - track.x) / track.w, 0.f, 1.f);
         value = low + (high - low) * t;
     }
     const float t = std::clamp((value - low) / (high - low), 0.f, 1.f);

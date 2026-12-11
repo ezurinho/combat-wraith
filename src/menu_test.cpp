@@ -161,6 +161,21 @@ int main()
             "aim: the combo flips the method once, not twice");
     }
 
+    // A slider drag at 150% must use the same converted point as the hit
+    // test. The old code treated window pixels as design pixels and jumped
+    // straight to the far end.
+    {
+        menu::State state;
+        draw::Input drag;
+        drag.mouseX = 385.f * 1.5f;
+        drag.mouseY = 446.f * 1.5f;
+        drag.down = true;
+        menu::build(host, state, drag, list, 1.5f);
+        const float value = app::gSet.maxDistance.load();
+        check(value > 450.f && value < 550.f,
+            "slider: a 150% drag lands at the same fraction as 100%");
+    }
+
     {
         menu::State state;
         const bool before = app::gSet.radar.load();

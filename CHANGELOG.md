@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.20 - 2026-12-11
+## 1.2.21 - 2026-12-11
 
 - The real overlay uses the same fit as the preview. At 390 px the whole menu
   stays inside the frame; the old renderer still drew it at -91 px.
