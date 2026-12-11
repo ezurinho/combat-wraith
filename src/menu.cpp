@@ -689,6 +689,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
         keys::label(app::gSet.triggerKey.load()));
     const float hintW = textWidth(hints, 15.f);
     c.text(kWidth - 20.f - hintW, kHeight - 40.f, 15.f, hints, kDim);
+    c.text(178.f, kHeight - 22.f, 13.f, "made by ezur", kDim);
 
     if (!state.status.empty()) {
         const std::string shown = state.status.size() > 42 ? state.status.substr(0, 42) : state.status;

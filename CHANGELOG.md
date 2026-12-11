@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.17 - 2026-12-11
+
+- Show the maker line in the panel and in `--help`.
+- Publish the product executable only.
+
 ## 1.2.16 - 2026-12-11
 
 - A click on the line between two menu rows changed only one row. The line was

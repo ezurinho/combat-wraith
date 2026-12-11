@@ -27,6 +27,7 @@ void printUsage()
     std::printf("  --shot <path>   render the menu offscreen to a PNG, no game needed\n");
     std::printf("  --page <0-5>    with --shot: which menu page to render\n");
     std::printf("  (no mode)       overlay + menu\n");
+    std::printf("  made by ezur\n");
 }
 
 } // namespace app
