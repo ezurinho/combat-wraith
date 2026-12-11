@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.18 - 2026-12-11
+
+- `--width` and `--height` set the menu render size.
+- The README shows the real desktop and narrow menu screenshots.
+
 ## 1.2.17 - 2026-12-11
 
 - Show the maker line in the panel and in `--help`.

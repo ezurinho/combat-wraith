@@ -61,7 +61,7 @@ struct PreviewHost : menu::Host {
 
 int usage()
 {
-    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..5]\n");
+    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..5] [--width N] [--height N]\n");
     return 2;
 }
 
@@ -71,9 +71,19 @@ int main(int argc, char** argv)
 {
     std::string path;
     int page = 0;
+    int width = 720;
+    int height = 680;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--shot") == 0 && i + 1 < argc) {
             path = argv[++i];
+        } else if ((std::strcmp(argv[i], "--width") == 0 || std::strcmp(argv[i], "--height") == 0) && i + 1 < argc) {
+            const bool isWidth = std::strcmp(argv[i], "--width") == 0;
+            const char* text = argv[++i];
+            char* end = nullptr;
+            const long value = std::strtol(text, &end, 10);
+            if (end == text || *end != '\0' || value < 200 || value > 4096) return usage();
+            if (isWidth) width = static_cast<int>(value);
+            else height = static_cast<int>(value);
         } else if (std::strcmp(argv[i], "--page") == 0 && i + 1 < argc) {
             const char* text = argv[++i];
             char* end = nullptr;
@@ -85,9 +95,6 @@ int main(int argc, char** argv)
         }
     }
     if (path.empty()) return usage();
-
-    const int width = 720;
-    const int height = 680;
 
     PreviewHost host;
     menu::State state;

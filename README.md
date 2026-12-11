@@ -4,7 +4,15 @@ combat wraith is an external ESP and aim overlay for Combat Master on Windows, f
 
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.2.17](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.17) carries `combat-wraith.exe`, `CombatWraith-1.2.17-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-11. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
+Release [1.2.18](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.18) carries `combat-wraith.exe`, `CombatWraith-1.2.18-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-11. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
+
+## Screenshots
+
+The Linux software backend writes these files with the same draw list as the Windows menu. The --width and --height flags set the window.
+
+| Desktop 1440x900 | Narrow 390x844 |
+|---|---|
+| ![combat wraith desktop](docs/screenshots/combat-wraith-1440x900.png) | ![combat wraith narrow](docs/screenshots/combat-wraith-390x844.png) |
 
 ## Build
 
