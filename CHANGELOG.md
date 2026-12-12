@@ -1,3 +1,8 @@
+## 1.2.25 - 2026-12-11
+
+- Add previous and next frame buttons and a visible frame counter to the
+  replay page. A test checks both buttons and the counter.
+
 # Changelog
 
 ## 1.2.24 - 2026-12-11

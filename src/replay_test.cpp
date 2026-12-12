@@ -34,6 +34,11 @@ int main()
     check(html.find("gradient") == std::string::npos, "page has no gradient");
     check(html.find("box-shadow") == std::string::npos, "page has no shadow");
     check(html.find("2026-12-11T20:00:00") != std::string::npos, "capture time is shown");
+    check(html.find("id=\"prev\"") != std::string::npos, "previous frame button is present");
+    check(html.find("id=\"next\"") != std::string::npos, "next frame button is present");
+    check(html.find("Frame 0 / 2") != std::string::npos, "frame counter starts at the first frame");
+    check(html.find("prev.onclick=()=>stopAt(i-1)") != std::string::npos, "previous button steps one frame back");
+    check(html.find("next.onclick=()=>stopAt(i+1)") != std::string::npos, "next button steps one frame forward");
 
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";
