@@ -1,39 +1,66 @@
 # Publish a release as ezurinho
 
-The Windows workflow uses `${{ github.token }}`. GitHub treats that token as
-`github-actions[bot]`. The bot can upload `combat-wraith.exe`, but it cannot own
-the release as `ezurinho`.
+The Windows workflow builds the executable and uploads the files. It does not
+create the release. A workflow release would show `github-actions[bot]`. The
+release must exist first and must be created by the `ezurinho` account.
 
-Do this to publish as `ezurinho`:
+## Steps
+
+1. Check the account. The login must print `ezurinho`.
 
 ```bash
-gh auth login --hostname github.com --git-protocol https
 gh auth status
-gh api user --jq .login        # must print ezurinho
+gh api user --jq .login
 ```
 
-The classic token needs the `repo` scope. A fine-grained token needs
-`Contents: Read and write` and `Metadata: Read`.
-
-Create the release from `main`. This command creates the tag too:
+2. Push the commit and the tag.
 
 ```bash
-gh release create v1.2.33 \
+git push origin main
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
+
+3. Create a draft release as `ezurinho`. Use the real version and notes.
+
+```bash
+gh release create vX.Y.Z \
   --repo ezurinho/combat-wraith \
-  --target main \
-  --title "Combat Wraith 1.2.33" \
-  --notes-file RELEASE_NOTES.txt \
-  combat-wraith.exe \
-  CombatWraith-1.2.33-windows-x64.zip \
-  LICENSE offsets.default.json SHA256SUMS.txt
+  --draft \
+  --target vX.Y.Z \
+  --title "Combat Wraith X.Y.Z (unsigned Windows preview)" \
+  --notes-file RELEASE_NOTES.txt
 ```
 
-Check the author and the hashes:
+4. Build and upload with the workflow. The workflow only attaches files.
 
 ```bash
-gh release view v1.2.33 --repo ezurinho/combat-wraith --json author,assets
-gh release download v1.2.33 --repo ezurinho/combat-wraith --dir /tmp/combat-check
-cd /tmp/combat-check && sha256sum -c SHA256SUMS.txt
+gh workflow run windows-release.yml --repo ezurinho/combat-wraith --ref vX.Y.Z
+gh run watch --repo ezurinho/combat-wraith
 ```
 
-Do not change the workflow token.
+5. Check the author and the files. Publish the draft only when the checks pass.
+
+```bash
+gh release view vX.Y.Z --repo ezurinho/combat-wraith --json author,assets,isDraft
+gh release edit vX.Y.Z --repo ezurinho/combat-wraith --draft=false
+```
+
+Download the files and run `sha256sum -c SHA256SUMS.txt`.
+
+Do not let a workflow create a release.
+
+## Release ownership
+
+Only `ezurinho` creates a release. Run this step from a local shell with the
+owner token. A workflow may build files and attach them to a release that
+already exists. A workflow must not create a release with `GITHUB_TOKEN`,
+because that author is `github-actions[bot]`.
+
+```bash
+gh release create vX.Y.Z --verify-tag --title "PRODUCT X.Y.Z" \
+  --notes-file RELEASE_NOTES.txt
+```
+
+Then upload the checked assets with `gh release upload`. Verify the author and
+every file before you announce the release.
