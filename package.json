@@ -1,0 +1,10 @@
+{
+  "name": "combat-wraith-tests",
+  "private": true,
+  "scripts": {
+    "test:replay": "node tools/replay_browser_test.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  }
+}

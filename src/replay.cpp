@@ -83,6 +83,8 @@ std::string replayHtml(const nlohmann::json& trace)
          << "div.bar{display:flex;gap:10px;align-items:center;margin-top:12px}"
          << "button,select{background:#1d2735;color:#e6ecf8;border:1px solid #35445a;padding:6px 10px;font:inherit}"
          << "input[type=range]{flex:1;accent-color:#7d9cff}"
+         << "div.marks{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}"
+         << "button.mark{padding:3px 7px;font-size:12px;color:#9aa7bc}"
          << "footer{margin-top:16px;color:#7f8ca1;font-size:12px}"
          << "</style></head><body><main>"
          << "<h1>Combat Wraith fight replay</h1>"
@@ -95,6 +97,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<input id=\"scrub\" type=\"range\" min=\"0\" max=\"" << (count ? count - 1 : 0) << "\" value=\"0\">"
          << "<span id=\"frame\">Frame 0 / " << count << "</span>"
          << "<span id=\"clock\">0.0 s</span></div>"
+         << "<div class=\"marks\" id=\"marks\" aria-label=\"Time marks\"></div>"
          << "<footer>Positions are the recorded head or body points. Team 0 is blue, team 1 is red. Health bars show the recorded value. made by ezur</footer>"
          << "<script>const frames=" << data << ";"
          << "const c=document.getElementById('stage'),g=c.getContext('2d');"
@@ -107,7 +110,8 @@ std::string replayHtml(const nlohmann::json& trace)
          << "function stopAt(at){playing=false;play.textContent='Play';i=Math.max(0,Math.min(frames.length-1,at));draw();}"
          << "play.onclick=()=>{playing=!playing;play.textContent=playing?'Pause':'Play';if(playing){last=performance.now();requestAnimationFrame(tick);}};"
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);"
-         << "scrub.oninput=()=>{playing=false;play.textContent='Play';i=+scrub.value;draw();};draw();"
+         << "scrub.oninput=()=>{playing=false;play.textContent='Play';i=+scrub.value;draw();};"
+         << "const marks=document.getElementById('marks');for(let n=0;n<frames.length;n++){if(frames.length>12&&n%Math.ceil(frames.length/12)!==0)continue;const m=document.createElement('button');m.type='button';m.className='mark';m.dataset.frame=n;m.textContent=frames[n].t.toFixed(1)+' s';m.onclick=()=>stopAt(n);marks.appendChild(m);}draw();"
          << "</script></main></body></html>\n";
     return html.str();
 }

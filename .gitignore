@@ -22,3 +22,4 @@ logs/
 # Local manual build used for the menu preview.
 build-manual/
 tools/__pycache__/
+node_modules/

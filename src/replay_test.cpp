@@ -1,6 +1,7 @@
 #include "replay.hpp"
 
 #include <cstdio>
+#include <fstream>
 #include <string>
 
 namespace {
@@ -16,7 +17,7 @@ void check(bool ok, const char* what)
 
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
     nlohmann::json trace = {
         { "captured", "2026-12-11T20:00:00" },
@@ -28,6 +29,11 @@ int main()
         }) }
     };
     const std::string html = app::replayHtml(trace);
+    if (argc == 3 && std::string(argv[1]) == "--write-html") {
+        std::ofstream out(argv[2], std::ios::binary);
+        out << html;
+        return out ? 0 : 1;
+    }
     check(html.find("data-replay=\"2\"") != std::string::npos, "frame count is in the page");
     check(html.find("const frames=") != std::string::npos, "frames are embedded");
     check(html.find("made by ezur") != std::string::npos, "signature is present");
@@ -37,6 +43,8 @@ int main()
     check(html.find("id=\"prev\"") != std::string::npos, "previous frame button is present");
     check(html.find("id=\"next\"") != std::string::npos, "next frame button is present");
     check(html.find("Frame 0 / 2") != std::string::npos, "frame counter starts at the first frame");
+    check(html.find("id=\"marks\"") != std::string::npos, "time marks are present");
+    check(html.find("m.dataset.frame=n") != std::string::npos, "a mark jumps to its frame");
     check(html.find("prev.onclick=()=>stopAt(i-1)") != std::string::npos, "previous button steps one frame back");
     check(html.find("next.onclick=()=>stopAt(i+1)") != std::string::npos, "next button steps one frame forward");
 

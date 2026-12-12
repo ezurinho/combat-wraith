@@ -4,7 +4,7 @@ combat wraith is an external ESP and aim overlay for Combat Master on Windows, f
 
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.2.25](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.25) carries `combat-wraith.exe`, `CombatWraith-1.2.25-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-11. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
+Release [1.2.26](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.26) carries `combat-wraith.exe`, `CombatWraith-1.2.26-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-11. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
 
 ## Screenshots
 
@@ -38,7 +38,7 @@ The menu is a plain list of rectangles, lines and text in `src/drawlist.h`; one 
 
 The warning lists for cl.exe, g++ and clang live in `cmake/CompilerFlags.cmake`. `cmake -P cmake/CheckCompilerFlags.cmake` prints the three lists and fails when a flag is in the wrong one. It needs no compiler and no Windows. `python3 tools/check_workflow_flags.py` compares every cmake step in `.github/workflows` with those lists, so a Windows step that passes a gcc flag fails on Linux. A job that expands a matrix must pass only flags every runner accepts, and every cmake job declares `WRAITH_FLAGS: MSVC` or `GNU`; a new workflow without that line fails the check.
 
-`combat-wraith.exe --replay trace.json --out replay.html` turns a real `--trace` file into a flat HTML fight replay. The page draws the recorded head or body points on a top-down canvas, with team colors, health bars, play/pause, a scrubber, previous/next frame buttons and a frame counter. It needs no game or Python. The capture time and frame count are in the page.
+`combat-wraith.exe --replay trace.json --out replay.html` turns a real `--trace` file into a flat HTML fight replay. The page draws the recorded head or body points on a top-down canvas, with team colors, health bars, play/pause, a scrubber, previous/next frame buttons, clickable time marks and a frame counter. It needs no game or Python. The capture time and frame count are in the page.
 
 `combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. `combat-wraith.exe --help` lists every flag. `--preview` opens the menu in a plain window with no game attached. `--test-overlay` draws the overlay over a plain full-screen test window, so the layered window can be checked without the game.
 

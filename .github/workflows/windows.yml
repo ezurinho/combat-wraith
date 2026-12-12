@@ -35,6 +35,21 @@ jobs:
         run: python tools/check_readme_truth.py --exe build/Release/combat-wraith.exe
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Set up Node for the replay browser test
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install the replay browser test
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install chromium
+
+      - name: Press the replay controls in a real browser
+        run: node tools/replay_browser_test.js build/Release/combat-wraith-replay-test.exe
       - name: Help exits zero and lists the flags
         shell: pwsh
         run: |
