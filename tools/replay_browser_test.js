@@ -29,7 +29,10 @@ function resolveReplayTest() {
     ], { stdio: 'inherit' });
     return built;
   } catch (error) {
-    throw new Error('cannot build the portable replay test; pass its path as the first argument');
+    throw new Error(
+      `cannot build the portable replay test; pass its path as the first argument: ${error.message}`,
+      { cause: error },
+    );
   }
 }
 
