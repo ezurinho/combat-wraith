@@ -10,9 +10,31 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 
+function resolveReplayTest() {
+  if (process.argv[2]) return process.argv[2];
+  if (process.env.REPLAY_TEST_EXE) return process.env.REPLAY_TEST_EXE;
+  const root = path.resolve(__dirname, '..');
+  const built = path.join(root, 'build', 'replay-test');
+  const compiler = process.env.CXX || 'g++';
+  // The replay builder is plain C++ with vendored JSON. Linux and macOS can
+  // build the same test binary the Windows job gets from CMake.
+  try {
+    fs.mkdirSync(path.dirname(built), { recursive: true });
+    execFileSync(compiler, [
+      '-std=c++17', '-O2',
+      '-I', path.join(root, 'third_party', 'json'),
+      path.join(root, 'src', 'replay.cpp'),
+      path.join(root, 'src', 'replay_test.cpp'),
+      '-o', built,
+    ], { stdio: 'inherit' });
+    return built;
+  } catch (error) {
+    throw new Error('cannot build the portable replay test; pass its path as the first argument');
+  }
+}
+
 async function main() {
-  const exe = process.argv[2];
-  if (!exe) throw new Error('usage: node tools/replay_browser_test.js <replay-test.exe>');
+  const exe = resolveReplayTest();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'combat-replay-'));
   const file = path.join(dir, 'replay.html');
   try {
@@ -36,8 +58,14 @@ async function main() {
       assert.equal(await page.locator('#clock').textContent(), '3.0 s');
       await page.click('#marks button[data-frame="1"]');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
+      if (process.env.REPLAY_SHOT) await page.screenshot({ path: process.env.REPLAY_SHOT, fullPage: true });
+      assert.equal(await page.locator('#dps').getAttribute('data-peak'), '90');
+      assert.equal(await page.locator('#dps .dps-bars i').count(), 4);
+      assert.match(await page.locator('#dps .dps-head b').textContent(), /peak 90 hp\/s/);
+      assert.equal(await page.locator('#dps .dps-bars i').last().evaluate((node) => node.getBoundingClientRect().height > 2), true);
       await page.setViewportSize({ width: 390, height: 844 });
       assert.equal(await page.locator('#timeline button').count(), 2);
+      assert.equal(await page.locator('#dps .dps-bars i').count(), 4);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
         'the replay fits a 390 px screen');
       assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`);

@@ -1,8 +1,12 @@
 #include "replay.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
+#include <vector>
 
 namespace app {
 
@@ -23,6 +27,17 @@ std::string escapeHtml(const std::string& text)
         }
     }
     return out;
+}
+
+std::string hpText(double value)
+{
+    std::ostringstream out;
+    out << std::fixed << std::setprecision(1) << std::max(0.0, value);
+    std::string text = out.str();
+    if (text.size() > 2 && text.compare(text.size() - 2, 2, ".0") == 0) {
+        text.resize(text.size() - 2);
+    }
+    return text;
 }
 
 std::string escapeScript(std::string text)
@@ -117,6 +132,37 @@ std::string replayHtml(const nlohmann::json& trace)
         }
     }
 
+    // Damage per second: each pair of frames adds the health both teams lost
+    // in that second. The strip is a plain histogram, not a moving average.
+    std::vector<double> dpsBins;
+    if (!frames.empty()) {
+        const double lastAt = frames.back().value("t", 0.0);
+        const size_t bins = static_cast<size_t>(std::max(0.0, std::ceil(lastAt))) + 1;
+        dpsBins.assign(std::max<size_t>(1, bins), 0.0);
+        for (size_t k = 1; k < frames.size(); ++k) {
+            const double at = frames[k].value("t", 0.0);
+            const size_t bin = std::min(dpsBins.size() - 1,
+                static_cast<size_t>(std::max(0.0, std::floor(at))));
+            double damage = 0.0;
+            for (int team = 0; team < 2; ++team) {
+                const TeamStats now = teamStats(frames[k], team);
+                const TeamStats prev = teamStats(frames[k - 1], team);
+                if (now.present == 0 || prev.present == 0) continue;
+                if (prev.total > now.total) damage += prev.total - now.total;
+            }
+            dpsBins[bin] += damage;
+        }
+    }
+    const double dpsPeak = dpsBins.empty()
+        ? 0.0 : *std::max_element(dpsBins.begin(), dpsBins.end());
+    std::string dpsBars;
+    for (size_t k = 0; k < dpsBins.size(); ++k) {
+        const double share = dpsPeak > 0.0 ? (dpsBins[k] / dpsPeak) * 100.0 : 0.0;
+        dpsBars += "<i style=\"height:" + hpText(share)
+            + "%\" title=\"" + hpText(dpsBins[k]) + " hp/s at "
+            + std::to_string(k) + " s\"></i>";
+    }
+
     const std::string data = escapeScript(frames.dump());
     const std::string eventData = escapeScript(events.dump());
     const size_t count = frames.size();
@@ -142,6 +188,11 @@ std::string replayHtml(const nlohmann::json& trace)
          << "div.legend{display:flex;gap:14px;align-items:center;margin-top:6px;font-size:12px;color:#9aa7bc}"
          << "div.legend i{display:inline-block;width:9px;height:9px;margin-right:4px;vertical-align:-1px}"
          << "div.legend i.hit{background:#e0a33a}div.legend i.down{background:#e46a6a}"
+         << "div.dps{margin-top:12px;border:1px solid #2a3546;background:#151c27;padding:8px}"
+         << "div.dps-head{display:flex;justify-content:space-between;color:#9aa7bc;font-size:12px;margin-bottom:6px}"
+         << "div.dps-head b{color:#e0a33a;font-weight:600}"
+         << "div.dps-bars{display:flex;align-items:flex-end;gap:1px;height:48px}"
+         << "div.dps-bars i{flex:1 1 0;min-width:2px;min-height:1px;background:#e0a33a}"
          << "footer{margin-top:16px;color:#7f8ca1;font-size:12px}"
          << "</style></head><body><main>"
          << "<h1>Combat Wraith fight replay</h1>"
@@ -156,6 +207,11 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<span id=\"clock\">0.0 s</span></div>"
          << "<div class=\"timeline\" id=\"timeline\" data-events=\"" << events.size() << "\" aria-label=\"Event timeline\"></div>"
          << "<div class=\"legend\"><span><i class=\"hit\"></i>health drop</span><span><i class=\"down\"></i>player down</span><span>click a mark to jump</span></div>"
+         << "<div class=\"dps\" id=\"dps\" data-peak=\"" << hpText(dpsPeak)
+         << "\" data-buckets=\"" << dpsBins.size()
+         << "\" aria-label=\"Damage per second, peak " << hpText(dpsPeak) << " hp per second\">"
+         << "<div class=\"dps-head\"><span>damage per second</span><b>peak " << hpText(dpsPeak) << " hp/s</b></div>"
+         << "<div class=\"dps-bars\">" << dpsBars << "</div></div>"
          << "<div class=\"marks\" id=\"marks\" aria-label=\"Time marks\"></div>"
          << "<footer>Positions are the recorded head or body points. Team 0 is blue, team 1 is red. Health bars show the recorded value. made by ezur</footer>"
          << "<script>const frames=" << data << ";const events=" << eventData << ";"

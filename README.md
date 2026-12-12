@@ -6,7 +6,7 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 The HUD line shows the closest enemy, its distance and its health. It uses the same team filter and maximum distance as the ESP. If there is no target, it says `closest none`.
 
-Release [1.2.28](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.28) carries `combat-wraith.exe`, `CombatWraith-1.2.28-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-12. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
+Release [1.2.29](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.29) carries `combat-wraith.exe`, `CombatWraith-1.2.29-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-12. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
 
 ## Screenshots
 
@@ -43,6 +43,10 @@ The warning lists for cl.exe, g++ and clang live in `cmake/CompilerFlags.cmake`.
 `combat-wraith.exe --replay trace.json --out replay.html` turns a real `--trace` file into a flat HTML fight replay. The page draws the recorded head or body points on a top-down canvas, with team colors, health bars, play/pause, a scrubber, previous/next frame buttons, clickable time marks and a frame counter. It needs no game or Python. The capture time and frame count are in the page.
 
 The timeline marks health drops and player downs. Each mark has the side and the time in its label. Click a mark to jump to that frame. A trace with no health change shows no marks.
+
+Below the timeline, a flat histogram shows damage per second. Each bar is the health both teams lost in one second. The peak is written above the bars as hp/s. A trace with no damage shows a zero peak and no bar height.
+
+The replay test is portable. `npm run test:replay` builds the plain C++ replay test with `g++` when no binary is given, then drives the page in Chromium on Linux. The Windows job still passes its CMake binary. The test checks the dps strip, the peak, the frame buttons and the 390 px layout.
 
 `combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. `combat-wraith.exe --help` lists every flag. `--preview` opens the menu in a plain window with no game attached. `--test-overlay` draws the overlay over a plain full-screen test window, so the layered window can be checked without the game.
 

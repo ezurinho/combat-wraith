@@ -43,6 +43,8 @@ int main(int argc, char** argv)
     check(html.find("prev.onclick=()=>stopAt(i-1)") != std::string::npos, "previous button steps one frame back");
     check(html.find("next.onclick=()=>stopAt(i+1)") != std::string::npos, "next button steps one frame forward");
     check(html.find("data-events=\"0\"") != std::string::npos, "a trace without changes has no event marks");
+    check(html.find("id=\"dps\"") != std::string::npos, "the damage strip is present");
+    check(html.find("data-peak=\"0\"") != std::string::npos, "a trace without damage has a zero peak");
 
     nlohmann::json eventsTrace = {
         { "captured", "2026-12-12T06:30:00" },
@@ -85,6 +87,10 @@ int main(int argc, char** argv)
     check(withEvents.find("id=\"timeline\"") != std::string::npos, "the event timeline is present");
     check(withEvents.find("dataset.event=e.type") != std::string::npos, "the mark keeps its event type");
     check(withEvents.find("timeline.appendChild(b)") != std::string::npos, "the event marks enter the timeline");
+    check(withEvents.find("data-peak=\"90\"") != std::string::npos, "the peak damage per second is computed");
+    check(withEvents.find("data-buckets=\"4\"") != std::string::npos, "one damage bucket per second");
+    check(withEvents.find("peak 90 hp/s") != std::string::npos, "the peak is written in the page");
+    check(withEvents.find("90 hp/s at 3 s") != std::string::npos, "the down second carries its damage");
 
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";

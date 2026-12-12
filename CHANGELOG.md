@@ -1,3 +1,12 @@
+## 1.2.29 - 2026-12-12
+
+- The replay shows damage per second as a flat histogram below the timeline.
+  The peak is written in hp/s. A real browser test checks the strip and the 390
+  px layout.
+- The replay browser test now runs on Linux. With no binary argument it builds
+  the same C++ replay test with g++ and drives it in Chromium, so the check no
+  longer waits for a Windows .exe.
+
 ## 1.2.28 - 2026-12-12
 
 - The replay timeline marks health drops and player downs. Each mark names the

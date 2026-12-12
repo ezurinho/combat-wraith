@@ -23,9 +23,20 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - name: Build the menu preview, its test and the help CLI
-        run: cmake --build build --target combat-wraith-menu combat-wraith-menu-test combat-wraith-help -j 2
+      - name: Build the menu preview, its test, the replay test and the help CLI
+        run: cmake --build build --target combat-wraith-menu combat-wraith-menu-test combat-wraith-replay-test combat-wraith-help -j 2
       - name: Check the README against the help CLI
         run: python3 tools/check_readme_truth.py --exe build/combat-wraith-help
       - name: Render and check the menu
         run: ctest --test-dir build -R menu --output-on-failure
+      - name: Set up Node for the portable replay test
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install the replay browser test
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install chromium
+      - name: Press the replay controls on Linux
+        run: node tools/replay_browser_test.js build/combat-wraith-replay-test
