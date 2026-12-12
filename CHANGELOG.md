@@ -1,3 +1,9 @@
+## 1.2.33 - 2026-12-12
+
+- The replay shows the first down time for each team. It reads the first
+  recorded down or wipe event. A team without a down says `none`.
+- A real browser test checks the value, the empty state and the 390 px layout.
+
 ## 1.2.32 - 2026-12-12
 
 - The replay shows damage dealt against damage taken for both teams. Two flat

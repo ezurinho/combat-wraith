@@ -138,6 +138,27 @@ std::string replayHtml(const nlohmann::json& trace)
         }
     }
 
+    // First down per team: the first recorded down or wipe event. A team with
+    // no down keeps -1, so the page can say "none" without inventing a time.
+    double firstDown[2] = { -1.0, -1.0 };
+    for (const auto& event : events) {
+        const int team = event.value("team", -1);
+        if (team < 0 || team > 1 || firstDown[team] >= 0.0) continue;
+        const std::string type = event.value("type", "");
+        if (type == "down" || type == "wipe") firstDown[team] = event.value("t", 0.0);
+    }
+    const auto downText = [](double at) {
+        return at < 0.0 ? std::string("none") : hpText(at) + " s";
+    };
+    const auto downData = [](double at) {
+        return at < 0.0 ? std::string("-1") : std::to_string(static_cast<int>(std::round(at)));
+    };
+    const std::string firstDownBlock = "<div class=\"first-down\" id=\"first-down\" data-blue=\""
+        + downData(firstDown[0]) + "\" data-red=\"" + downData(firstDown[1])
+        + "\" aria-label=\"First down: blue " + downText(firstDown[0]) + ", red "
+        + downText(firstDown[1]) + "\"><span>first down</span><b>blue " + downText(firstDown[0])
+        + " &middot; red " + downText(firstDown[1]) + "</b></div>";
+
     // Damage per second: each pair of frames adds the health both teams lost
     // in that second. The strip is a plain histogram, not a moving average.
     std::vector<double> dpsBins;
@@ -323,6 +344,8 @@ std::string replayHtml(const nlohmann::json& trace)
          << "div.health{margin-top:12px;border:1px solid #2a3546;background:#151c27;padding:8px}"
          << "div.health-head{display:flex;justify-content:space-between;color:#9aa7bc;font-size:12px;margin-bottom:6px}"
          << "div.health-head b{color:#e6ecf8;font-weight:600}"
+         << "div.first-down{display:flex;justify-content:space-between;gap:8px;margin-top:8px;border:1px solid #2a3546;background:#151c27;padding:8px;color:#9aa7bc;font-size:12px}"
+         << "div.first-down b{color:#e6ecf8;font-weight:600}"
          << "div.health svg{display:block;width:100%;height:96px;background:#151c27}"
          << "div.health svg .grid{stroke:#2a3546;stroke-width:1}"
          << "div.health svg polyline{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}"
@@ -371,6 +394,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"dps-head\"><span>damage per second</span><b>peak " << hpText(dpsPeak) << " hp/s</b></div>"
          << "<div class=\"dps-bars\">" << dpsBars << "</div></div>"
          << healthBlock
+         << firstDownBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
          << "\" aria-label=\"Damage dealt, total " << hpText(dealtTotal) << " hp: blue "
          << hpText(dealt[0]) << " hp, " << sharePct[0] << "%; red " << hpText(dealt[1])

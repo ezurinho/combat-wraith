@@ -46,6 +46,8 @@ int main(int argc, char** argv)
     check(html.find("id=\"dps\"") != std::string::npos, "the damage strip is present");
     check(html.find("data-peak=\"0\"") != std::string::npos, "a trace without damage has a zero peak");
     check(html.find("id=\"damage-share\"") != std::string::npos, "the damage share is present");
+    check(html.find("id=\"first-down\"") != std::string::npos, "the first down row is present");
+    check(html.find("data-blue=\"-1\"") != std::string::npos, "a trace without downs has no blue time");
     check(html.find("data-total=\"0\"") != std::string::npos, "a trace without damage has a zero total");
     check(html.find("No damage in this trace.") != std::string::npos, "a trace without damage has an empty state");
 
@@ -93,6 +95,10 @@ int main(int argc, char** argv)
     check(withEvents.find("data-peak=\"90\"") != std::string::npos, "the peak damage per second is computed");
     check(withEvents.find("data-buckets=\"4\"") != std::string::npos, "one damage bucket per second");
     check(withEvents.find("id=\"team-health\"") != std::string::npos, "the team health chart is present");
+    check(withEvents.find("id=\"first-down\" data-blue=\"3\" data-red=\"-1\"") != std::string::npos,
+          "the first down row records the real time");
+    check(withEvents.find("blue 3 s &middot; red none") != std::string::npos,
+          "the first down row names both sides");
     check(withEvents.find("data-points=\"4\"") != std::string::npos, "the health chart keeps every sampled frame");
     check(withEvents.find("data-blue-final=\"45\"") != std::string::npos,
           "blue ends at 45 percent of its opening health");
