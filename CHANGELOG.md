@@ -1,3 +1,9 @@
+## 1.2.28 - 2026-12-12
+
+- The replay timeline marks health drops and player downs. Each mark names the
+  side and the time, and a click jumps to that frame. A test checks the hit and
+  down cases and the empty trace.
+
 ## 1.2.27 - 2026-12-12
 
 - The HUD shows the closest enemy, its distance and its health. It follows the

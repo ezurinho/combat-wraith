@@ -69,7 +69,56 @@ std::string replayHtml(const nlohmann::json& trace)
         }
     }
 
+    // Events come from the recorded health only. A team is marked when its
+    // total health falls, and when one of its players stops being alive. No
+    // player id is needed, so a trace with missing ids still works.
+    nlohmann::json events = nlohmann::json::array();
+    double lastHit[2] = { -100.0, -100.0 };
+    struct TeamStats { double total = 0.0; int alive = 0; int present = 0; };
+    auto teamStats = [](const nlohmann::json& frame, int team) {
+        TeamStats out;
+        for (const auto& p : frame["players"]) {
+            if (p.value("team", 0) != team) continue;
+            const double hp = p.value("hp", -1.0);
+            if (hp < 0.0) continue;
+            out.present += 1;
+            out.total += hp;
+            if (hp > 0.01) out.alive += 1;
+        }
+        return out;
+    };
+    const TeamStats first[2] = { teamStats(frames[0], 0), teamStats(frames[0], 1) };
+    double hitBase[2] = { first[0].total, first[1].total };
+    for (size_t k = 1; k < frames.size(); ++k) {
+        const double at = frames[k].value("t", 0.0);
+        for (int team = 0; team < 2; ++team) {
+            const TeamStats now = teamStats(frames[k], team);
+            const TeamStats prev = teamStats(frames[k - 1], team);
+            if (now.present == 0 || prev.present == 0) continue;
+            const std::string side = team == 0 ? "blue" : "red";
+            // A slow hit may take several samples to reach 20 points. Keep the
+            // last high-water total so small drops add up instead of vanishing.
+            if (now.total > hitBase[team]) hitBase[team] = now.total;
+            if (now.alive < prev.alive) {
+                const char* type = now.alive == 0 ? "wipe" : "down";
+                events.push_back({
+                    { "t", at }, { "frame", k }, { "team", team },
+                    { "type", type }, { "text", side + " " + type }
+                });
+                hitBase[team] = now.total;
+            } else if (hitBase[team] - now.total >= 20.0 && at - lastHit[team] >= 1.5) {
+                lastHit[team] = at;
+                hitBase[team] = now.total;
+                events.push_back({
+                    { "t", at }, { "frame", k }, { "team", team },
+                    { "type", "hit" }, { "text", side + " hit" }
+                });
+            }
+        }
+    }
+
     const std::string data = escapeScript(frames.dump());
+    const std::string eventData = escapeScript(events.dump());
     const size_t count = frames.size();
     const std::string captured = escapeHtml(trace.value("captured", std::string("unknown")));
     std::ostringstream html;
@@ -80,11 +129,19 @@ std::string replayHtml(const nlohmann::json& trace)
          << "main{max-width:960px;margin:0 auto;padding:20px}"
          << "h1{font-size:20px;margin:0 0 4px}p{margin:0 0 14px;color:#9aa7bc}"
          << "canvas{display:block;width:100%;height:auto;background:#151c27;border:1px solid #2a3546}"
-         << "div.bar{display:flex;gap:10px;align-items:center;margin-top:12px}"
+         << "div.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}"
          << "button,select{background:#1d2735;color:#e6ecf8;border:1px solid #35445a;padding:6px 10px;font:inherit}"
-         << "input[type=range]{flex:1;accent-color:#7d9cff}"
+         << "input[type=range]{flex:1 1 160px;min-width:100px;accent-color:#7d9cff}"
+         << "#frame,#clock{white-space:nowrap}"
          << "div.marks{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}"
          << "button.mark{padding:3px 7px;font-size:12px;color:#9aa7bc}"
+         << "div.timeline{position:relative;height:26px;margin-top:10px;border:1px solid #2a3546;background:#151c27}"
+         << "div.timeline button{position:absolute;top:2px;width:8px;height:20px;padding:0;border:1px solid #10151d;transform:translateX(-50%)}"
+         << "div.timeline button.hit{background:#e0a33a}"
+         << "div.timeline button.down,div.timeline button.wipe{background:#e46a6a}"
+         << "div.legend{display:flex;gap:14px;align-items:center;margin-top:6px;font-size:12px;color:#9aa7bc}"
+         << "div.legend i{display:inline-block;width:9px;height:9px;margin-right:4px;vertical-align:-1px}"
+         << "div.legend i.hit{background:#e0a33a}div.legend i.down{background:#e46a6a}"
          << "footer{margin-top:16px;color:#7f8ca1;font-size:12px}"
          << "</style></head><body><main>"
          << "<h1>Combat Wraith fight replay</h1>"
@@ -97,9 +154,11 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<input id=\"scrub\" type=\"range\" min=\"0\" max=\"" << (count ? count - 1 : 0) << "\" value=\"0\">"
          << "<span id=\"frame\">Frame 0 / " << count << "</span>"
          << "<span id=\"clock\">0.0 s</span></div>"
+         << "<div class=\"timeline\" id=\"timeline\" data-events=\"" << events.size() << "\" aria-label=\"Event timeline\"></div>"
+         << "<div class=\"legend\"><span><i class=\"hit\"></i>health drop</span><span><i class=\"down\"></i>player down</span><span>click a mark to jump</span></div>"
          << "<div class=\"marks\" id=\"marks\" aria-label=\"Time marks\"></div>"
          << "<footer>Positions are the recorded head or body points. Team 0 is blue, team 1 is red. Health bars show the recorded value. made by ezur</footer>"
-         << "<script>const frames=" << data << ";"
+         << "<script>const frames=" << data << ";const events=" << eventData << ";"
          << "const c=document.getElementById('stage'),g=c.getContext('2d');"
          << "const play=document.getElementById('play'),prev=document.getElementById('prev'),next=document.getElementById('next'),scrub=document.getElementById('scrub'),clock=document.getElementById('clock'),frame=document.getElementById('frame');"
          << "let i=0,playing=false,last=0;"
@@ -111,6 +170,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "play.onclick=()=>{playing=!playing;play.textContent=playing?'Pause':'Play';if(playing){last=performance.now();requestAnimationFrame(tick);}};"
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);"
          << "scrub.oninput=()=>{playing=false;play.textContent='Play';i=+scrub.value;draw();};"
+         << "const timeline=document.getElementById('timeline'),span=Math.max(0.001,frames.length?frames[frames.length-1].t:0);for(const e of events){const b=document.createElement('button');b.type='button';b.className='event '+e.type;b.dataset.event=e.type;b.dataset.frame=e.frame;b.style.left=Math.max(0,Math.min(100,e.t/span*100))+'%';b.title=e.text+' at '+e.t.toFixed(1)+' s';b.setAttribute('aria-label',e.text+' at '+e.t.toFixed(1)+' seconds');b.onclick=()=>stopAt(e.frame);timeline.appendChild(b);}"
          << "const marks=document.getElementById('marks');for(let n=0;n<frames.length;n++){if(frames.length>12&&n%Math.ceil(frames.length/12)!==0)continue;const m=document.createElement('button');m.type='button';m.className='mark';m.dataset.frame=n;m.textContent=frames[n].t.toFixed(1)+' s';m.onclick=()=>stopAt(n);marks.appendChild(m);}draw();"
          << "</script></main></body></html>\n";
     return html.str();

@@ -16,7 +16,7 @@ async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'combat-replay-'));
   const file = path.join(dir, 'replay.html');
   try {
-    execFileSync(exe, ['--write-html', file]);
+    execFileSync(exe, ['--write-events-html', file]);
     const browser = await chromium.launch(process.env.CHROMIUM_PATH
       ? { executablePath: process.env.CHROMIUM_PATH } : {});
     const page = await browser.newPage();
@@ -24,14 +24,22 @@ async function main() {
     page.on('pageerror', (error) => errors.push(error.message));
     try {
       await page.goto(`file://${file}`);
-      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 2');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      assert.equal(await page.locator('#timeline button').count(), 2);
       await page.click('#next');
-      assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 2');
-      assert.equal(await page.locator('#clock').textContent(), '0.5 s');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
+      assert.equal(await page.locator('#clock').textContent(), '1.0 s');
       await page.click('#prev');
-      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 2');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      await page.click('#timeline button[data-event="down"]');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
+      assert.equal(await page.locator('#clock').textContent(), '3.0 s');
       await page.click('#marks button[data-frame="1"]');
-      assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 2');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
+      await page.setViewportSize({ width: 390, height: 844 });
+      assert.equal(await page.locator('#timeline button').count(), 2);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
+        'the replay fits a 390 px screen');
       assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`);
     } finally {
       await browser.close();

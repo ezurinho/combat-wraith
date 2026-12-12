@@ -29,11 +29,6 @@ int main(int argc, char** argv)
         }) }
     };
     const std::string html = app::replayHtml(trace);
-    if (argc == 3 && std::string(argv[1]) == "--write-html") {
-        std::ofstream out(argv[2], std::ios::binary);
-        out << html;
-        return out ? 0 : 1;
-    }
     check(html.find("data-replay=\"2\"") != std::string::npos, "frame count is in the page");
     check(html.find("const frames=") != std::string::npos, "frames are embedded");
     check(html.find("made by ezur") != std::string::npos, "signature is present");
@@ -47,6 +42,49 @@ int main(int argc, char** argv)
     check(html.find("m.dataset.frame=n") != std::string::npos, "a mark jumps to its frame");
     check(html.find("prev.onclick=()=>stopAt(i-1)") != std::string::npos, "previous button steps one frame back");
     check(html.find("next.onclick=()=>stopAt(i+1)") != std::string::npos, "next button steps one frame forward");
+    check(html.find("data-events=\"0\"") != std::string::npos, "a trace without changes has no event marks");
+
+    nlohmann::json eventsTrace = {
+        { "captured", "2026-12-12T06:30:00" },
+        { "frames", nlohmann::json::array({
+            nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 1.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 8.0, 2.0, 3.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 1.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 95.0 } },
+                nlohmann::json{ { "head", { 4.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 95.0 } },
+                nlohmann::json{ { "head", { 8.0, 2.0, 3.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 2.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 1.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 90.0 } },
+                nlohmann::json{ { "head", { 4.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 90.0 } },
+                nlohmann::json{ { "head", { 8.0, 2.0, 3.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 3.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 1.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 90.0 } },
+                nlohmann::json{ { "head", { 4.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 0.0 } },
+                nlohmann::json{ { "head", { 8.0, 2.0, 3.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } }
+        }) }
+    };
+    const std::string withEvents = app::replayHtml(eventsTrace);
+    if (argc == 3) {
+        const std::string mode = argv[1];
+        if (mode == "--write-html" || mode == "--write-events-html") {
+            std::ofstream out(argv[2], std::ios::binary);
+            out << (mode == "--write-events-html" ? withEvents : html);
+            return out ? 0 : 1;
+        }
+    }
+    check(withEvents.find("data-events=\"2\"") != std::string::npos, "health drop and player down become two events");
+    check(withEvents.find("\"type\":\"hit\"") != std::string::npos, "a health drop is a hit event");
+    check(withEvents.find("\"type\":\"down\"") != std::string::npos, "a lost player is a down event");
+    check(withEvents.find("\"text\":\"blue hit\"") != std::string::npos, "the event names the side");
+    check(withEvents.find("id=\"timeline\"") != std::string::npos, "the event timeline is present");
+    check(withEvents.find("dataset.event=e.type") != std::string::npos, "the mark keeps its event type");
+    check(withEvents.find("timeline.appendChild(b)") != std::string::npos, "the event marks enter the timeline");
 
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";
