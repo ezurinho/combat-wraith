@@ -2,6 +2,7 @@
 #include "drawlist.h"
 #include "menu.hpp"
 #include "menu_imgui.hpp"
+#include "targetinfo.hpp"
 #include "theme.hpp"
 #include "widgets.hpp"
 
@@ -140,22 +141,42 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
     else if (players == 0) hint = "list read, transforms rejected - run --dump-classes";
     else if (!cameraValid) hint = "camera unresolved - run --calibrate --write";
 
+    const State st = copyState();
+    const bool teamCheck = gSet.teamCheck.load();
+    const int myTeam = teamCheck ? wraith::teamOf(st.players, st.me) : 0;
+    const wraith::ClosestTarget closest = wraith::closestTarget(st.players, st.me,
+        teamCheck, myTeam, gSet.maxDistance.load());
+    const std::string near = wraith::closestTargetText(closest);
+    const ImU32 nearColor = closest.found ? teamColor(closest.team)
+        : ImGui::GetColorU32(theme::textDim);
+
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     // Drawn with an explicit font so the HUD does not depend on PushFont.
     ImFont* font = theme::fontSmall;
     const float textSize = 15.f;
-    const ImVec2 size = font ? font->CalcTextSizeA(textSize, 100000.f, 0.f, text)
-                             : ImGui::CalcTextSize(text);
+    const auto measure = [font, textSize](const char* line) {
+        return font ? font->CalcTextSizeA(textSize, 100000.f, 0.f, line)
+                    : ImGui::CalcTextSize(line);
+    };
+    const ImVec2 size = measure(text);
+    const ImVec2 nearSize = measure(near.c_str());
+    const float width = size.x > nearSize.x ? size.x : nearSize.x;
+    const float line = size.y > 0.f ? size.y : 15.f;
     const ImVec2 at(20.f, 16.f);
-    const float height = size.y + 14.f;
+    const float height = line * 2.f + 18.f;
     const ImVec2 pillMin(at.x, at.y);
-    const ImVec2 pillMax(at.x + size.x + 32.f, at.y + height);
+    const ImVec2 pillMax(at.x + width + 32.f, at.y + height);
 
     draw->AddRectFilled(pillMin, pillMax, IM_COL32(0, 0, 0, 150), theme::radiusPill);
     draw->AddRect(pillMin, pillMax, ImGui::GetColorU32(theme::border), theme::radiusPill, 0, 1.f);
-    draw->AddCircleFilled(ImVec2(pillMin.x + 13.f, (pillMin.y + pillMax.y) * 0.5f), 3.2f, color, 12);
-    if (font) draw->AddText(font, textSize, ImVec2(pillMin.x + 23.f, pillMin.y + 7.f), color, text);
-    else draw->AddText(ImVec2(pillMin.x + 23.f, pillMin.y + 7.f), color, text);
+    draw->AddCircleFilled(ImVec2(pillMin.x + 13.f, pillMin.y + 7.f + line * 0.5f), 3.2f, color, 12);
+    if (font) {
+        draw->AddText(font, textSize, ImVec2(pillMin.x + 23.f, pillMin.y + 7.f), color, text);
+        draw->AddText(font, textSize, ImVec2(pillMin.x + 23.f, pillMin.y + 7.f + line), nearColor, near.c_str());
+    } else {
+        draw->AddText(ImVec2(pillMin.x + 23.f, pillMin.y + 7.f), color, text);
+        draw->AddText(ImVec2(pillMin.x + 23.f, pillMin.y + 7.f + line), nearColor, near.c_str());
+    }
 
     if (*hint) {
         const ImVec2 hintAt(pillMin.x + 2.f, pillMax.y + 5.f);

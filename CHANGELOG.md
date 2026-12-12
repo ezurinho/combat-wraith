@@ -1,3 +1,9 @@
+## 1.2.27 - 2026-12-12
+
+- The HUD shows the closest enemy, its distance and its health. It follows the
+  team filter and the maximum distance of the ESP. A test covers the pick and
+  the text for a known, unknown and empty target.
+
 ## 1.2.26 - 2026-12-11
 
 - Add previous and next frame buttons and a visible frame counter to the

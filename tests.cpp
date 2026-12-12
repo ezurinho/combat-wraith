@@ -4,6 +4,7 @@
 #include "fixture.hpp"
 #include "memory.hpp"
 #include "sdk.hpp"
+#include "targetinfo.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -288,6 +289,46 @@ void testFixtureIntegration()
     fixture::stop(distant);
 }
 
+void testClosestTarget()
+{
+    std::vector<wraith::Player> players(4);
+    players[0].root = 1;
+    players[0].distance = 2.f;
+    players[0].team = 1;
+    players[1].root = 2;
+    players[1].distance = 150.f;
+    players[1].health = 80.f;
+    players[1].team = 2;
+    players[2].root = 3;
+    players[2].distance = 42.f;
+    players[2].health = 55.f;
+    players[2].team = 2;
+    players[3].root = 4;
+    players[3].distance = 10.f;
+    players[3].health = 100.f;
+    players[3].team = 1;
+
+    const wraith::ClosestTarget enemy = wraith::closestTarget(players, 1, true, 1, 400.f);
+    check(enemy.found && enemy.root == 3 && approx(enemy.distance, 42.f)
+            && approx(enemy.health, 55.f),
+        "closest target: skips self and a teammate, picks the nearest enemy");
+    check(wraith::closestTargetText(enemy) == "closest 42 m  hp 55%",
+        "closest target: text shows distance and health");
+
+    const wraith::ClosestTarget everyone = wraith::closestTarget(players, 1, false, 1, 400.f);
+    check(everyone.found && everyone.root == 4,
+        "closest target: team check off includes the teammate");
+
+    const wraith::ClosestTarget shortRange = wraith::closestTarget(players, 1, true, 1, 30.f);
+    check(!shortRange.found && wraith::closestTargetText(shortRange) == "closest none",
+        "closest target: a short range filter leaves the HUD empty");
+
+    players[2].health = -1.f;
+    const wraith::ClosestTarget unknown = wraith::closestTarget(players, 1, true, 1, 400.f);
+    check(wraith::closestTargetText(unknown) == "closest 42 m  hp ?",
+        "closest target: unknown health keeps a clear placeholder");
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -309,6 +350,8 @@ int main(int argc, char** argv)
     testOffsetsLoading();
     std::printf("[pattern scan]\n");
     testFindPattern();
+    std::printf("[closest target]\n");
+    testClosestTarget();
     std::printf("[fixture integration]\n");
     testFixtureIntegration();
 
