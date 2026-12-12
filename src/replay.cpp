@@ -102,8 +102,14 @@ std::string replayHtml(const nlohmann::json& trace)
         }
         return out;
     };
-    const TeamStats first[2] = { teamStats(frames[0], 0), teamStats(frames[0], 1) };
-    double hitBase[2] = { first[0].total, first[1].total };
+    TeamStats first[2];
+    double hitBase[2] = { 0.0, 0.0 };
+    if (!frames.empty()) {
+        first[0] = teamStats(frames[0], 0);
+        first[1] = teamStats(frames[0], 1);
+        hitBase[0] = first[0].total;
+        hitBase[1] = first[1].total;
+    }
     for (size_t k = 1; k < frames.size(); ++k) {
         const double at = frames[k].value("t", 0.0);
         for (int team = 0; team < 2; ++team) {
@@ -170,6 +176,73 @@ std::string replayHtml(const nlohmann::json& trace)
 
     // Damage dealt by a team is the health the other team lost. The two bars
     // always add to the same total, so the share is easy to check.
+    // Team health over time: a flat two-line chart. Each team is a share of
+    // its own opening health, so unequal team sizes still compare without a
+    // hidden scale. The page samples at most 64 points and always keeps the
+    // last frame, which bounds the HTML on a 20k-frame trace.
+    std::string healthBlock;
+    if (frames.empty()) {
+        healthBlock = "<div class=\"health\" id=\"team-health\" data-points=\"0\" "
+            "data-blue-final=\"0\" data-red-final=\"0\" aria-label=\"Team health over time: no samples\">"
+            "<div class=\"health-head\"><span>team health</span><b>no samples</b></div>"
+            "<p class=\"health-empty\">No health samples in this trace.</p></div>";
+    } else {
+        const TeamStats open[2] = { teamStats(frames[0], 0), teamStats(frames[0], 1) };
+        const TeamStats close = teamStats(frames.back(), 0);
+        const TeamStats closeRed = teamStats(frames.back(), 1);
+        const double base[2] = { open[0].total, open[1].total };
+        const double span = std::max(0.001, frames.back().value("t", 0.0));
+        const size_t step = std::max<size_t>(1, frames.size() / 64);
+        std::string bluePoints;
+        std::string redPoints;
+        size_t samples = 0;
+        auto addPoint = [&](size_t index) {
+            if (index >= frames.size()) return;
+            const TeamStats now[2] = { teamStats(frames[index], 0), teamStats(frames[index], 1) };
+            if (now[0].present == 0 || now[1].present == 0) return;
+            if (base[0] <= 0.0 || base[1] <= 0.0) return;
+            const double at = frames[index].value("t", 0.0);
+            const double x = std::max(0.0, std::min(100.0, (at / span) * 100.0));
+            const double blue = std::max(0.0, std::min(100.0, (now[0].total / base[0]) * 100.0));
+            const double red = std::max(0.0, std::min(100.0, (now[1].total / base[1]) * 100.0));
+            auto point = [&](double value) {
+                std::ostringstream text;
+                text << std::fixed << std::setprecision(2) << x << ","
+                     << (40.0 - value * 0.4);
+                return text.str();
+            };
+            if (!bluePoints.empty()) bluePoints += " ";
+            if (!redPoints.empty()) redPoints += " ";
+            bluePoints += point(blue);
+            redPoints += point(red);
+            ++samples;
+        };
+        for (size_t k = 0; k < frames.size(); k += step) addPoint(k);
+        if ((frames.size() - 1) % step != 0) addPoint(frames.size() - 1);
+        const double blueFinal = base[0] > 0.0
+            ? std::max(0.0, std::min(100.0, (close.total / base[0]) * 100.0)) : 0.0;
+        const double redFinal = base[1] > 0.0
+            ? std::max(0.0, std::min(100.0, (closeRed.total / base[1]) * 100.0)) : 0.0;
+        if (samples == 0) {
+            healthBlock = "<p class=\"health-empty\">No health samples in this trace.</p>";
+        } else {
+            healthBlock = "<svg viewBox=\"0 0 100 40\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Team health over time: blue "
+                + hpText(blueFinal) + "%, red " + hpText(redFinal) + "%\">"
+                + "<line x1=\"0\" y1=\"20\" x2=\"100\" y2=\"20\" class=\"grid\"/>"
+                + "<polyline class=\"blue\" points=\"" + bluePoints + "\"/>"
+                + "<polyline class=\"red\" points=\"" + redPoints + "\"/>"
+                + "</svg>";
+        }
+        const std::string finalText = samples == 0
+            ? "no samples" : "blue " + hpText(blueFinal) + "% · red " + hpText(redFinal) + "%";
+        healthBlock = "<div class=\"health-head\"><span>team health</span><b>" + finalText + "</b></div>"
+            + healthBlock;
+        healthBlock = "<div class=\"health\" id=\"team-health\" data-points=\""
+            + std::to_string(samples) + "\" data-blue-final=\"" + hpText(blueFinal)
+            + "\" data-red-final=\"" + hpText(redFinal) + "\" aria-label=\"Team health over time: blue "
+            + hpText(blueFinal) + "%, red " + hpText(redFinal) + "%\">" + healthBlock + "</div>";
+    }
+
     const double dealt[2] = { taken[1], taken[0] };
     const double dealtTotal = dealt[0] + dealt[1];
     const int sharePct[2] = {
@@ -219,6 +292,15 @@ std::string replayHtml(const nlohmann::json& trace)
          << "div.dps-head b{color:#e0a33a;font-weight:600}"
          << "div.dps-bars{display:flex;align-items:flex-end;gap:1px;height:48px}"
          << "div.dps-bars i{flex:1 1 0;min-width:2px;min-height:1px;background:#e0a33a}"
+         << "div.health{margin-top:12px;border:1px solid #2a3546;background:#151c27;padding:8px}"
+         << "div.health-head{display:flex;justify-content:space-between;color:#9aa7bc;font-size:12px;margin-bottom:6px}"
+         << "div.health-head b{color:#e6ecf8;font-weight:600}"
+         << "div.health svg{display:block;width:100%;height:96px;background:#151c27}"
+         << "div.health svg .grid{stroke:#2a3546;stroke-width:1}"
+         << "div.health svg polyline{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}"
+         << "div.health svg polyline.blue{stroke:#7d9cff}"
+         << "div.health svg polyline.red{stroke:#e46a6a}"
+         << "p.health-empty{margin:0;color:#9aa7bc;font-size:12px}"
          << "div.share{margin-top:12px;border:1px solid #2a3546;background:#151c27;padding:8px}"
          << "div.share-head{display:flex;justify-content:space-between;color:#9aa7bc;font-size:12px;margin-bottom:6px}"
          << "div.share-head b{color:#e6ecf8;font-weight:600}"
@@ -247,6 +329,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "\" aria-label=\"Damage per second, peak " << hpText(dpsPeak) << " hp per second\">"
          << "<div class=\"dps-head\"><span>damage per second</span><b>peak " << hpText(dpsPeak) << " hp/s</b></div>"
          << "<div class=\"dps-bars\">" << dpsBars << "</div></div>"
+         << healthBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
          << "\" aria-label=\"Damage dealt, total " << hpText(dealtTotal) << " hp: blue "
          << hpText(dealt[0]) << " hp, " << sharePct[0] << "%; red " << hpText(dealt[1])

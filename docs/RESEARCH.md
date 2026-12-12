@@ -1,3 +1,27 @@
+# Combat Wraith research, round 43
+
+## Ideas for round 43
+
+1. **Weapons table by damage.** The current trace has no weapon id, weapon
+   slot or attack event. It would need new offsets and a game read, so the
+   table would show invented groups. Reject.
+2. **Team health over time** (chosen). The trace already stores health on every
+   frame. Two flat lines show which side lost health first, and the final
+   percentages answer who won the fight. Riot's match timeline exposes
+   participant health snapshots over time, and Parsertime's replay puts player
+   state on the match timeline. The same idea fits the data already here.
+   [Riot match timeline](https://developer.riotgames.com/apis#match-v5/GET_getTimeline),
+   [Parsertime replay](https://docs.parsertime.app/docs/maps/replay)
+3. **Healing per second.** The trace records health, not healing events. A rise
+   can be a heal, a respawn or a new player entering the sample, so the number
+   would lie. Reject.
+
+## Why team health
+
+It uses recorded health only, adds no game read and no network call, and a
+fixed trace can prove the final values. It also completes the existing damage
+view: damage says how much, the health lines say when the fight turned.
+
 # Combat Wraith research, round 40
 
 The trace already stores time, team and health. The next feature should use that

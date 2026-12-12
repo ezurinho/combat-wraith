@@ -63,6 +63,12 @@ async function main() {
       assert.equal(await page.locator('#dps .dps-bars i').count(), 4);
       assert.match(await page.locator('#dps .dps-head b').textContent(), /peak 90 hp\/s/);
       assert.equal(await page.locator('#dps .dps-bars i').last().evaluate((node) => node.getBoundingClientRect().height > 2), true);
+      assert.equal(await page.locator('#team-health').getAttribute('data-points'), '4');
+      assert.equal(await page.locator('#team-health').getAttribute('data-blue-final'), '45');
+      assert.equal(await page.locator('#team-health').getAttribute('data-red-final'), '100');
+      assert.equal(await page.locator('#team-health svg polyline').count(), 2);
+      assert.match(await page.locator('#team-health .health-head b').textContent(), /blue 45% · red 100%/);
+      assert.equal(await page.locator('#team-health svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
       assert.equal(await page.locator('#damage-share').getAttribute('data-total'), '110');
       assert.equal(await page.locator('#damage-share .share-head b').textContent(), 'total 110 hp');
       assert.equal(await page.locator('#damage-share .share-row').count(), 2);

@@ -92,6 +92,18 @@ int main(int argc, char** argv)
     check(withEvents.find("timeline.appendChild(b)") != std::string::npos, "the event marks enter the timeline");
     check(withEvents.find("data-peak=\"90\"") != std::string::npos, "the peak damage per second is computed");
     check(withEvents.find("data-buckets=\"4\"") != std::string::npos, "one damage bucket per second");
+    check(withEvents.find("id=\"team-health\"") != std::string::npos, "the team health chart is present");
+    check(withEvents.find("data-points=\"4\"") != std::string::npos, "the health chart keeps every sampled frame");
+    check(withEvents.find("data-blue-final=\"45\"") != std::string::npos,
+          "blue ends at 45 percent of its opening health");
+    check(withEvents.find("data-red-final=\"100\"") != std::string::npos,
+          "red keeps its opening health");
+    check(withEvents.find("class=\"blue\" points=\"") != std::string::npos,
+          "blue has a line");
+    check(withEvents.find("class=\"red\" points=\"") != std::string::npos,
+          "red has a line");
+    check(withEvents.find("team health</span><b>blue 45% · red 100%</b>") != std::string::npos,
+          "the chart names the final health of both teams");
     check(withEvents.find("peak 90 hp/s") != std::string::npos, "the peak is written in the page");
     check(withEvents.find("90 hp/s at 3 s") != std::string::npos, "the down second carries its damage");
     check(withEvents.find("data-total=\"110\"") != std::string::npos, "the damage share total adds both teams");
@@ -99,6 +111,13 @@ int main(int argc, char** argv)
           "red carries the whole damage share");
     check(withEvents.find(">blue</span><div class=\"share-track\"><i style=\"width:0%\"></i></div><b>0 hp &middot; 0%</b>") != std::string::npos,
           "blue carries no damage share");
+
+    const nlohmann::json emptyTrace = { { "captured", "2026-12-12T07:00:00" }, { "frames", nlohmann::json::array() } };
+    const std::string emptyHtml = app::replayHtml(emptyTrace);
+    check(emptyHtml.find("No health samples in this trace.") != std::string::npos,
+          "an empty trace has a health empty state");
+    check(emptyHtml.find("data-points=\"0\"") != std::string::npos,
+          "an empty trace samples no health points");
 
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";

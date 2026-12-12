@@ -1,3 +1,10 @@
+## 1.2.31 - 2026-12-12
+
+- The replay shows team health over time as two flat lines. Each team is a
+  share of its opening health, and the final percentages sit above the chart.
+  A real browser test checks the line count, the final values and the 390 px
+  layout. An empty trace gets a clear empty state instead of a crash.
+
 ## 1.2.30 - 2026-12-12
 
 - The replay shows the damage each team dealt as two flat bars. Each bar has
