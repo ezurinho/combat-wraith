@@ -48,6 +48,8 @@ int main(int argc, char** argv)
     check(html.find("id=\"damage-share\"") != std::string::npos, "the damage share is present");
     check(html.find("id=\"first-down\"") != std::string::npos, "the first down row is present");
     check(html.find("id=\"first-hit\"") != std::string::npos, "the first hit row is present");
+    check(html.find("No shared frames in this trace.") != std::string::npos,
+          "a trace without two teams has no man-advantage samples");
     check(html.find("data-blue=\"-1\"") != std::string::npos, "a trace without downs has no blue time");
     check(html.find("data-total=\"0\"") != std::string::npos, "a trace without damage has a zero total");
     check(html.find("No damage in this trace.") != std::string::npos, "a trace without damage has an empty state");
@@ -108,6 +110,11 @@ int main(int argc, char** argv)
           "the first hit row records the first damage second");
     check(withEvents.find("first hit</span><b>blue 1 s &middot; red none") != std::string::npos,
           "the first hit row names both sides");
+    check(withEvents.find("id=\"man-advantage\" data-blue=\"3\" data-red=\"0\" data-samples=\"3\"") != std::string::npos,
+          "the man-advantage time counts every shared second");
+    check(withEvents.find("blue 3 s") != std::string::npos
+              && withEvents.find("red 0 s") != std::string::npos,
+          "the man-advantage row shows both sides in seconds");
     check(withEvents.find("data-points=\"4\"") != std::string::npos, "the health chart keeps every sampled frame");
     check(withEvents.find("data-blue-final=\"45\"") != std::string::npos,
           "blue ends at 45 percent of its opening health");

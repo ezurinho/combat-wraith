@@ -1,3 +1,8 @@
+## 1.2.35 - 2026-12-12
+
+- Show the time each team spent with a man advantage. It reads the alive count in each shared frame. A trace with no shared frames says so.
+- A real browser test checks the seconds and both teams.
+
 ## 1.2.34 - 2026-12-12
 
 - The replay shows the first hit time for each team. It reads the first health

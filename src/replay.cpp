@@ -162,6 +162,44 @@ std::string replayHtml(const nlohmann::json& trace)
         + std::to_string(downCount[0]) + "\" data-red=\"" + std::to_string(downCount[1])
         + "\"><span>downs</span><b>blue " + std::to_string(downCount[0])
         + " &middot; red " + std::to_string(downCount[1]) + "</b></div>";
+    // Time with a man advantage: while both teams are present, count the
+    // seconds where one side has more players alive. The trace has no kills or
+    // economy, so this is the honest space-control signal it can support.
+    double advantage[2] = { 0.0, 0.0 };
+    int advantageSamples = 0;
+    for (size_t k = 1; k < frames.size(); ++k) {
+        const TeamStats before[2] = { teamStats(frames[k - 1], 0), teamStats(frames[k - 1], 1) };
+        const TeamStats after[2] = { teamStats(frames[k], 0), teamStats(frames[k], 1) };
+        if (before[0].present == 0 || before[1].present == 0
+            || after[0].present == 0 || after[1].present == 0) continue;
+        const double previous = frames[k - 1].value("t", 0.0);
+        const double now = frames[k].value("t", 0.0);
+        const double span = now - previous;
+        if (span <= 0.0) continue;
+        advantageSamples += 1;
+        if (before[0].alive > before[1].alive) advantage[0] += span;
+        else if (before[1].alive > before[0].alive) advantage[1] += span;
+    }
+    const double advantageTotal = advantage[0] + advantage[1];
+    const int advantagePct[2] = {
+        advantageTotal > 0.0 ? static_cast<int>(std::round((advantage[0] / advantageTotal) * 100.0)) : 0,
+        advantageTotal > 0.0 ? static_cast<int>(std::round((advantage[1] / advantageTotal) * 100.0)) : 0
+    };
+    std::string advantageRows;
+    for (int team = 0; team < 2; ++team) {
+        const std::string side = team == 0 ? "blue" : "red";
+        advantageRows += "<div class=\"share-row " + side + "\"><span>" + side + "</span>"
+            + "<div class=\"share-track\"><i style=\"width:" + std::to_string(advantagePct[team])
+            + "%\"></i></div><b>" + hpText(advantage[team]) + " s" + "</b></div>";
+    }
+    const std::string advantageBlock = advantageSamples > 0
+        ? "<div class=\"share\" id=\"man-advantage\" data-blue=\"" + hpText(advantage[0])
+            + "\" data-red=\"" + hpText(advantage[1]) + "\" data-samples=\""
+            + std::to_string(advantageSamples) + "\" aria-label=\"Time with a man advantage: blue "
+            + hpText(advantage[0]) + " seconds, red " + hpText(advantage[1]) + " seconds\">"
+            + "<div class=\"share-head\"><span>time with a man advantage</span><b>"
+            + hpText(advantageTotal) + " s</b></div>" + advantageRows + "</div>"
+        : "<p class=\"share-empty\">No shared frames in this trace.</p>";
     const std::string firstDownBlock = "<div class=\"first-down\" id=\"first-down\" data-blue=\""
         + downData(firstDown[0]) + "\" data-red=\"" + downData(firstDown[1])
         + "\" aria-label=\"First down: blue " + downText(firstDown[0]) + ", red "
@@ -411,6 +449,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << firstHitBlock
          << firstDownBlock
          << downCountBlock
+         << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
          << "\" aria-label=\"Damage dealt, total " << hpText(dealtTotal) << " hp: blue "
          << hpText(dealt[0]) << " hp, " << sharePct[0] << "%; red " << hpText(dealt[1])
