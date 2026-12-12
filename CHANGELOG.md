@@ -1,3 +1,9 @@
+## 1.2.34 - 2026-12-12
+
+- The replay shows the first hit time for each team. It reads the first health
+  drop. A team without damage says `none`.
+- A real browser test checks the value and the empty state.
+
 ## 1.2.33 - 2026-12-12
 
 - The replay shows the first down time for each team. It reads the first

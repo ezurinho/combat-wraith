@@ -141,6 +141,7 @@ std::string replayHtml(const nlohmann::json& trace)
     // First down per team: the first recorded down or wipe event. A team with
     // no down keeps -1, so the page can say "none" without inventing a time.
     double firstDown[2] = { -1.0, -1.0 };
+    double firstHit[2] = { -1.0, -1.0 };
     for (const auto& event : events) {
         const int team = event.value("team", -1);
         if (team < 0 || team > 1 || firstDown[team] >= 0.0) continue;
@@ -153,12 +154,15 @@ std::string replayHtml(const nlohmann::json& trace)
     const auto downData = [](double at) {
         return at < 0.0 ? std::string("-1") : std::to_string(static_cast<int>(std::round(at)));
     };
+    const std::string downCountBlock = "<div class=\"first-down\" id=\"down-count\" data-blue=\""
+        + std::to_string(downCount[0]) + "\" data-red=\"" + std::to_string(downCount[1])
+        + "\"><span>downs</span><b>blue " + std::to_string(downCount[0])
+        + " &middot; red " + std::to_string(downCount[1]) + "</b></div>";
     const std::string firstDownBlock = "<div class=\"first-down\" id=\"first-down\" data-blue=\""
         + downData(firstDown[0]) + "\" data-red=\"" + downData(firstDown[1])
         + "\" aria-label=\"First down: blue " + downText(firstDown[0]) + ", red "
         + downText(firstDown[1]) + "\"><span>first down</span><b>blue " + downText(firstDown[0])
         + " &middot; red " + downText(firstDown[1]) + "</b></div>";
-
     // Damage per second: each pair of frames adds the health both teams lost
     // in that second. The strip is a plain histogram, not a moving average.
     std::vector<double> dpsBins;
@@ -180,6 +184,7 @@ std::string replayHtml(const nlohmann::json& trace)
                     const double lost = prev.total - now.total;
                     damage += lost;
                     taken[team] += lost;
+                    if (firstHit[team] < 0.0) firstHit[team] = at;
                 }
             }
             dpsBins[bin] += damage;
@@ -194,6 +199,11 @@ std::string replayHtml(const nlohmann::json& trace)
             + "%\" title=\"" + hpText(dpsBins[k]) + " hp/s at "
             + std::to_string(k) + " s\"></i>";
     }
+    const std::string firstHitBlock = "<div class=\"first-down\" id=\"first-hit\" data-blue=\""
+        + downData(firstHit[0]) + "\" data-red=\"" + downData(firstHit[1])
+        + "\" aria-label=\"First hit: blue " + downText(firstHit[0]) + ", red "
+        + downText(firstHit[1]) + "\"><span>first hit</span><b>blue " + downText(firstHit[0])
+        + " &middot; red " + downText(firstHit[1]) + "</b></div>";
 
     // Damage dealt by a team is the health the other team lost. The two bars
     // always add to the same total, so the share is easy to check.
@@ -394,7 +404,9 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"dps-head\"><span>damage per second</span><b>peak " << hpText(dpsPeak) << " hp/s</b></div>"
          << "<div class=\"dps-bars\">" << dpsBars << "</div></div>"
          << healthBlock
+         << firstHitBlock
          << firstDownBlock
+         << downCountBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
          << "\" aria-label=\"Damage dealt, total " << hpText(dealtTotal) << " hp: blue "
          << hpText(dealt[0]) << " hp, " << sharePct[0] << "%; red " << hpText(dealt[1])

@@ -6,7 +6,7 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 The HUD line shows the closest enemy, its distance and its health. It uses the same team filter and maximum distance as the ESP. If there is no target, it says `closest none`.
 
-Release [1.2.33](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.33) carries `combat-wraith.exe`, `CombatWraith-1.2.33-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-12. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
+Release [1.2.34](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.34) carries `combat-wraith.exe`, `CombatWraith-1.2.34-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-12. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
 
 ## Screenshots
 
@@ -43,6 +43,8 @@ The warning lists for cl.exe, g++ and clang live in `cmake/CompilerFlags.cmake`.
 `combat-wraith.exe --replay trace.json --out replay.html` turns a real `--trace` file into a flat HTML fight replay. The page draws the recorded head or body points on a top-down canvas, with team colors, health bars, play/pause, a scrubber, previous/next frame buttons, clickable time marks and a frame counter. It needs no game or Python. The capture time and frame count are in the page.
 
 The timeline marks health drops and player downs. Each mark has the side and the time in its label. Click a mark to jump to that frame. A trace with no health change shows no marks.
+
+The first hit row shows the first second each team took damage. It comes from the same health drops as the timeline. A team with no damage says `none`.
 
 The team health chart plots each side as a share of its opening health. It uses the recorded values, so it needs no new game read. The final percentages are written above the lines, and an empty trace says it has no samples. A second flat chart puts damage dealt beside damage taken for each team, on one shared scale.
 

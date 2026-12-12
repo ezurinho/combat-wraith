@@ -71,6 +71,9 @@ async function main() {
       assert.equal(await page.locator('#first-down').getAttribute('data-blue'), '3');
       assert.equal(await page.locator('#first-down').getAttribute('data-red'), '-1');
       assert.match(await page.locator('#first-down').textContent(), /blue 3 s · red none/);
+      assert.equal(await page.locator('#first-hit').getAttribute('data-blue'), '1');
+      assert.equal(await page.locator('#first-hit').getAttribute('data-red'), '-1');
+      assert.match(await page.locator('#first-hit').textContent(), /blue 1 s · red none/);
       assert.equal(await page.locator('#team-health').getAttribute('data-red-final'), '100');
       assert.equal(await page.locator('#team-health svg polyline').count(), 2);
       assert.match(await page.locator('#team-health .health-head b').textContent(), /blue 45% · red 100%/);
