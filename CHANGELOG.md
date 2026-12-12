@@ -1,3 +1,9 @@
+## 1.2.32 - 2026-12-12
+
+- The replay shows damage dealt against damage taken for both teams. Two flat
+  bars per team share one scale, so the larger number is visible at a glance.
+  A real browser test checks the values, the chart and the 390 px layout.
+
 ## 1.2.31 - 2026-12-12
 
 - The replay shows team health over time as two flat lines. Each team is a
