@@ -142,11 +142,15 @@ std::string replayHtml(const nlohmann::json& trace)
     // no down keeps -1, so the page can say "none" without inventing a time.
     double firstDown[2] = { -1.0, -1.0 };
     double firstHit[2] = { -1.0, -1.0 };
+    int downCount[2] = { 0, 0 };
     for (const auto& event : events) {
         const int team = event.value("team", -1);
-        if (team < 0 || team > 1 || firstDown[team] >= 0.0) continue;
+        if (team < 0 || team > 1) continue;
         const std::string type = event.value("type", "");
-        if (type == "down" || type == "wipe") firstDown[team] = event.value("t", 0.0);
+        if (type == "down" || type == "wipe") {
+            downCount[team] += 1;
+            if (firstDown[team] < 0.0) firstDown[team] = event.value("t", 0.0);
+        }
     }
     const auto downText = [](double at) {
         return at < 0.0 ? std::string("none") : hpText(at) + " s";
