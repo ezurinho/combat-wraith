@@ -146,8 +146,8 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
     const int myTeam = teamCheck ? wraith::teamOf(st.players, st.me) : 0;
     const wraith::ClosestTarget closest = wraith::closestTarget(st.players, st.me,
         teamCheck, myTeam, gSet.maxDistance.load());
-    const std::string near = wraith::closestTargetText(closest);
-    const ImU32 nearColor = closest.found ? teamColor(closest.team)
+    const std::string targetLine = wraith::closestTargetText(closest);
+    const ImU32 targetColor = closest.found ? teamColor(closest.team)
         : ImGui::GetColorU32(theme::textDim);
 
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
@@ -159,8 +159,8 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
                     : ImGui::CalcTextSize(line);
     };
     const ImVec2 size = measure(text);
-    const ImVec2 nearSize = measure(near.c_str());
-    const float width = size.x > nearSize.x ? size.x : nearSize.x;
+    const ImVec2 targetSize = measure(targetLine.c_str());
+    const float width = size.x > targetSize.x ? size.x : targetSize.x;
     const float line = size.y > 0.f ? size.y : 15.f;
     const ImVec2 at(20.f, 16.f);
     const float height = line * 2.f + 18.f;
@@ -172,10 +172,10 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
     draw->AddCircleFilled(ImVec2(pillMin.x + 13.f, pillMin.y + 7.f + line * 0.5f), 3.2f, color, 12);
     if (font) {
         draw->AddText(font, textSize, ImVec2(pillMin.x + 23.f, pillMin.y + 7.f), color, text);
-        draw->AddText(font, textSize, ImVec2(pillMin.x + 23.f, pillMin.y + 7.f + line), nearColor, near.c_str());
+        draw->AddText(font, textSize, ImVec2(pillMin.x + 23.f, pillMin.y + 7.f + line), targetColor, targetLine.c_str());
     } else {
         draw->AddText(ImVec2(pillMin.x + 23.f, pillMin.y + 7.f), color, text);
-        draw->AddText(ImVec2(pillMin.x + 23.f, pillMin.y + 7.f + line), nearColor, near.c_str());
+        draw->AddText(ImVec2(pillMin.x + 23.f, pillMin.y + 7.f + line), targetColor, targetLine.c_str());
     }
 
     if (*hint) {
