@@ -135,6 +135,7 @@ std::string replayHtml(const nlohmann::json& trace)
     // Damage per second: each pair of frames adds the health both teams lost
     // in that second. The strip is a plain histogram, not a moving average.
     std::vector<double> dpsBins;
+    double taken[2] = { 0.0, 0.0 };
     if (!frames.empty()) {
         const double lastAt = frames.back().value("t", 0.0);
         const size_t bins = static_cast<size_t>(std::max(0.0, std::ceil(lastAt))) + 1;
@@ -148,7 +149,11 @@ std::string replayHtml(const nlohmann::json& trace)
                 const TeamStats now = teamStats(frames[k], team);
                 const TeamStats prev = teamStats(frames[k - 1], team);
                 if (now.present == 0 || prev.present == 0) continue;
-                if (prev.total > now.total) damage += prev.total - now.total;
+                if (prev.total > now.total) {
+                    const double lost = prev.total - now.total;
+                    damage += lost;
+                    taken[team] += lost;
+                }
             }
             dpsBins[bin] += damage;
         }
@@ -161,6 +166,27 @@ std::string replayHtml(const nlohmann::json& trace)
         dpsBars += "<i style=\"height:" + hpText(share)
             + "%\" title=\"" + hpText(dpsBins[k]) + " hp/s at "
             + std::to_string(k) + " s\"></i>";
+    }
+
+    // Damage dealt by a team is the health the other team lost. The two bars
+    // always add to the same total, so the share is easy to check.
+    const double dealt[2] = { taken[1], taken[0] };
+    const double dealtTotal = dealt[0] + dealt[1];
+    const int sharePct[2] = {
+        dealtTotal > 0.0 ? static_cast<int>(std::round((dealt[0] / dealtTotal) * 100.0)) : 0,
+        dealtTotal > 0.0 ? static_cast<int>(std::round((dealt[1] / dealtTotal) * 100.0)) : 0
+    };
+    std::string shareRows;
+    if (dealtTotal > 0.0) {
+        for (int team = 0; team < 2; ++team) {
+            shareRows += "<div class=\"share-row " + std::string(team == 0 ? "blue\"" : "red\"")
+                + "><span>" + std::string(team == 0 ? "blue" : "red") + "</span>"
+                + "<div class=\"share-track\"><i style=\"width:" + hpText(sharePct[team])
+                + "%\"></i></div><b>" + hpText(dealt[team]) + " hp &middot; "
+                + std::to_string(sharePct[team]) + "%</b></div>";
+        }
+    } else {
+        shareRows = "<p class=\"share-empty\">No damage in this trace.</p>";
     }
 
     const std::string data = escapeScript(frames.dump());
@@ -193,6 +219,15 @@ std::string replayHtml(const nlohmann::json& trace)
          << "div.dps-head b{color:#e0a33a;font-weight:600}"
          << "div.dps-bars{display:flex;align-items:flex-end;gap:1px;height:48px}"
          << "div.dps-bars i{flex:1 1 0;min-width:2px;min-height:1px;background:#e0a33a}"
+         << "div.share{margin-top:12px;border:1px solid #2a3546;background:#151c27;padding:8px}"
+         << "div.share-head{display:flex;justify-content:space-between;color:#9aa7bc;font-size:12px;margin-bottom:6px}"
+         << "div.share-head b{color:#e6ecf8;font-weight:600}"
+         << "div.share-row{display:grid;grid-template-columns:46px minmax(80px,1fr) 118px;gap:8px;align-items:center;margin-top:6px;font-size:12px}"
+         << "div.share-track{height:10px;background:#1d2735}"
+         << "div.share-track i{display:block;height:10px;background:#7d9cff}"
+         << "div.share-row.red i{background:#e46a6a}"
+         << "div.share-row b{text-align:right;font-weight:400;color:#e6ecf8}"
+         << "p.share-empty{margin:6px 0 0;color:#9aa7bc;font-size:12px}"
          << "footer{margin-top:16px;color:#7f8ca1;font-size:12px}"
          << "</style></head><body><main>"
          << "<h1>Combat Wraith fight replay</h1>"
@@ -212,6 +247,12 @@ std::string replayHtml(const nlohmann::json& trace)
          << "\" aria-label=\"Damage per second, peak " << hpText(dpsPeak) << " hp per second\">"
          << "<div class=\"dps-head\"><span>damage per second</span><b>peak " << hpText(dpsPeak) << " hp/s</b></div>"
          << "<div class=\"dps-bars\">" << dpsBars << "</div></div>"
+         << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
+         << "\" aria-label=\"Damage dealt, total " << hpText(dealtTotal) << " hp: blue "
+         << hpText(dealt[0]) << " hp, " << sharePct[0] << "%; red " << hpText(dealt[1])
+         << " hp, " << sharePct[1] << "%\">"
+         << "<div class=\"share-head\"><span>damage share</span><b>total " << hpText(dealtTotal)
+         << " hp</b></div>" << shareRows << "</div>"
          << "<div class=\"marks\" id=\"marks\" aria-label=\"Time marks\"></div>"
          << "<footer>Positions are the recorded head or body points. Team 0 is blue, team 1 is red. Health bars show the recorded value. made by ezur</footer>"
          << "<script>const frames=" << data << ";const events=" << eventData << ";"

@@ -1,3 +1,9 @@
+## 1.2.30 - 2026-12-12
+
+- The replay shows the damage each team dealt as two flat bars. Each bar has
+  the exact hp and its share, and a trace without damage says so. A real
+  browser test checks the numbers and the 390 px layout.
+
 ## 1.2.29 - 2026-12-12
 
 - The replay shows damage per second as a flat histogram below the timeline.

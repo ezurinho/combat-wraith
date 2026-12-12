@@ -45,6 +45,9 @@ int main(int argc, char** argv)
     check(html.find("data-events=\"0\"") != std::string::npos, "a trace without changes has no event marks");
     check(html.find("id=\"dps\"") != std::string::npos, "the damage strip is present");
     check(html.find("data-peak=\"0\"") != std::string::npos, "a trace without damage has a zero peak");
+    check(html.find("id=\"damage-share\"") != std::string::npos, "the damage share is present");
+    check(html.find("data-total=\"0\"") != std::string::npos, "a trace without damage has a zero total");
+    check(html.find("No damage in this trace.") != std::string::npos, "a trace without damage has an empty state");
 
     nlohmann::json eventsTrace = {
         { "captured", "2026-12-12T06:30:00" },
@@ -91,6 +94,11 @@ int main(int argc, char** argv)
     check(withEvents.find("data-buckets=\"4\"") != std::string::npos, "one damage bucket per second");
     check(withEvents.find("peak 90 hp/s") != std::string::npos, "the peak is written in the page");
     check(withEvents.find("90 hp/s at 3 s") != std::string::npos, "the down second carries its damage");
+    check(withEvents.find("data-total=\"110\"") != std::string::npos, "the damage share total adds both teams");
+    check(withEvents.find(">red</span><div class=\"share-track\"><i style=\"width:100%\"></i></div><b>110 hp &middot; 100%</b>") != std::string::npos,
+          "red carries the whole damage share");
+    check(withEvents.find(">blue</span><div class=\"share-track\"><i style=\"width:0%\"></i></div><b>0 hp &middot; 0%</b>") != std::string::npos,
+          "blue carries no damage share");
 
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";
