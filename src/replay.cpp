@@ -245,6 +245,34 @@ std::string replayHtml(const nlohmann::json& trace)
 
     const double dealt[2] = { taken[1], taken[0] };
     const double dealtTotal = dealt[0] + dealt[1];
+    // A flat two-team comparison: what each side dealt, and what it took.
+    // Both values come from the same recorded health deltas as the share.
+    const double compareMax = std::max({
+        dealt[0], dealt[1], taken[0], taken[1], 0.0
+    });
+    std::string tradeRows;
+    for (int team = 0; team < 2; ++team) {
+        const double dealtShare = compareMax > 0.0 ? (dealt[team] / compareMax) * 100.0 : 0.0;
+        const double takenShare = compareMax > 0.0 ? (taken[team] / compareMax) * 100.0 : 0.0;
+        const std::string side = team == 0 ? "blue" : "red";
+        tradeRows += "<div class=\"trade-row " + side + "\"><span>" + side + "</span>"
+            + "<div class=\"trade-meters\"><div class=\"trade-track\"><i class=\"dealt\" style=\"width:"
+            + hpText(dealtShare) + "%\"></i></div><div class=\"trade-track\"><i class=\"taken\" style=\"width:"
+            + hpText(takenShare) + "%\"></i></div></div>"
+            + "<b>dealt " + hpText(dealt[team]) + " &middot; taken " + hpText(taken[team]) + "</b></div>";
+    }
+    std::string tradeBlock;
+    if (dealtTotal > 0.0 || taken[0] > 0.0 || taken[1] > 0.0) {
+        tradeBlock = "<div class=\"trade\" id=\"damage-trade\" data-blue-dealt=\"" + hpText(dealt[0])
+            + "\" data-blue-taken=\"" + hpText(taken[0]) + "\" data-red-dealt=\"" + hpText(dealt[1])
+            + "\" data-red-taken=\"" + hpText(taken[1]) + "\" role=\"img\" aria-label=\"Damage dealt and taken: blue dealt "
+            + hpText(dealt[0]) + " and took " + hpText(taken[0]) + "; red dealt " + hpText(dealt[1])
+            + " and took " + hpText(taken[1]) + " hp\">"
+            + "<div class=\"trade-head\"><span>damage dealt vs taken</span><b><span class=\"dealt-key\">dealt &#9632;</span> &middot; <span class=\"taken-key\">taken &#9632;</span></b></div>"
+            + tradeRows + "</div>";
+    } else {
+        tradeBlock = "<p class=\"trade-empty\">No damage in this trace.</p>";
+    }
     const int sharePct[2] = {
         dealtTotal > 0.0 ? static_cast<int>(std::round((dealt[0] / dealtTotal) * 100.0)) : 0,
         dealtTotal > 0.0 ? static_cast<int>(std::round((dealt[1] / dealtTotal) * 100.0)) : 0
@@ -310,6 +338,19 @@ std::string replayHtml(const nlohmann::json& trace)
          << "div.share-row.red i{background:#e46a6a}"
          << "div.share-row b{text-align:right;font-weight:400;color:#e6ecf8}"
          << "p.share-empty{margin:6px 0 0;color:#9aa7bc;font-size:12px}"
+         << "div.trade{margin-top:12px;border:1px solid #2a3546;background:#151c27;padding:8px}"
+         << "div.trade-head{display:flex;justify-content:space-between;color:#9aa7bc;font-size:12px;margin-bottom:6px}"
+         << "div.trade-head b{color:#e6ecf8;font-weight:400}"
+         << "div.trade-head .dealt-key{color:#74dcb8}div.trade-head .taken-key{color:#e0a33a}"
+         << "div.trade-row{display:grid;grid-template-columns:46px minmax(120px,1fr) 190px;gap:8px;align-items:center;margin-top:6px;font-size:12px}"
+         << "div.trade-meters{display:grid;gap:3px}"
+         << "div.trade-track{height:7px;background:#1d2735}"
+         << "div.trade-track i{display:block;height:7px}"
+         << "div.trade-track i.dealt{background:#74dcb8}"
+         << "div.trade-track i.taken{background:#e0a33a}"
+         << "div.trade-row b{text-align:right;font-weight:400;color:#e6ecf8}"
+         << "p.trade-empty{margin:6px 0 0;color:#9aa7bc;font-size:12px}"
+         << "@media(max-width:520px){div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}}"
          << "footer{margin-top:16px;color:#7f8ca1;font-size:12px}"
          << "</style></head><body><main>"
          << "<h1>Combat Wraith fight replay</h1>"
@@ -336,6 +377,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << " hp, " << sharePct[1] << "%\">"
          << "<div class=\"share-head\"><span>damage share</span><b>total " << hpText(dealtTotal)
          << " hp</b></div>" << shareRows << "</div>"
+         << tradeBlock
          << "<div class=\"marks\" id=\"marks\" aria-label=\"Time marks\"></div>"
          << "<footer>Positions are the recorded head or body points. Team 0 is blue, team 1 is red. Health bars show the recorded value. made by ezur</footer>"
          << "<script>const frames=" << data << ";const events=" << eventData << ";"

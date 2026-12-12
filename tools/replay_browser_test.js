@@ -80,10 +80,20 @@ async function main() {
       assert.equal(await page.locator('#damage-share .share-row').nth(1).locator('i')
         .evaluate((node) => node.getBoundingClientRect().width > 2), true);
       assert.equal(await page.locator('#damage-share .share-empty').count(), 0);
+      assert.equal(await page.locator('#damage-trade').getAttribute('data-blue-dealt'), '0');
+      assert.equal(await page.locator('#damage-trade').getAttribute('data-blue-taken'), '110');
+      assert.equal(await page.locator('#damage-trade').getAttribute('data-red-dealt'), '110');
+      assert.equal(await page.locator('#damage-trade').getAttribute('data-red-taken'), '0');
+      assert.equal(await page.locator('#damage-trade .trade-row').count(), 2);
+      assert.match(await page.locator('#damage-trade .trade-row').nth(0).textContent(), /blue\s*dealt 0 · taken 110/);
+      assert.match(await page.locator('#damage-trade .trade-row').nth(1).textContent(), /red\s*dealt 110 · taken 0/);
+      assert.equal(await page.locator('#damage-trade .trade-track').count(), 4);
+      assert.equal(await page.locator('#damage-trade .trade-track i.taken').first().evaluate((node) => node.getBoundingClientRect().width > 2), true);
       await page.setViewportSize({ width: 390, height: 844 });
       assert.equal(await page.locator('#timeline button').count(), 2);
       assert.equal(await page.locator('#dps .dps-bars i').count(), 4);
       assert.equal(await page.locator('#damage-share .share-row').count(), 2);
+      assert.equal(await page.locator('#damage-trade .trade-row').count(), 2);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
         'the replay fits a 390 px screen');
       assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`);

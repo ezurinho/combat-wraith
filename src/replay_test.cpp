@@ -111,6 +111,16 @@ int main(int argc, char** argv)
           "red carries the whole damage share");
     check(withEvents.find(">blue</span><div class=\"share-track\"><i style=\"width:0%\"></i></div><b>0 hp &middot; 0%</b>") != std::string::npos,
           "blue carries no damage share");
+    check(withEvents.find("id=\"damage-trade\"") != std::string::npos,
+          "the dealt and taken comparison is present");
+    check(withEvents.find("data-blue-dealt=\"0\" data-blue-taken=\"110\"") != std::string::npos,
+          "blue dealt zero and took the full damage");
+    check(withEvents.find("data-red-dealt=\"110\" data-red-taken=\"0\"") != std::string::npos,
+          "red dealt the full damage and took zero");
+    check(withEvents.find("<b>dealt 0 &middot; taken 110</b>") != std::string::npos,
+          "the comparison names blue values");
+    check(withEvents.find("<b>dealt 110 &middot; taken 0</b>") != std::string::npos,
+          "the comparison names red values");
 
     const nlohmann::json emptyTrace = { { "captured", "2026-12-12T07:00:00" }, { "frames", nlohmann::json::array() } };
     const std::string emptyHtml = app::replayHtml(emptyTrace);
