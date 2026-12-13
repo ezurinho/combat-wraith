@@ -100,6 +100,12 @@ async function main() {
       assert.match(await page.locator('#man-advantage').textContent(), /red0 s/);
       assert.equal(await page.locator('#team-spread').getAttribute('data-points'), '0');
       assert.match(await page.locator('#team-spread').textContent(), /Both teams need two living players/);
+      assert.equal(await page.locator('#team-pressure').getAttribute('data-points'), '4');
+      assert.equal(await page.locator('#team-pressure').getAttribute('data-blue'), '7');
+      assert.equal(await page.locator('#team-pressure').getAttribute('data-red'), '7');
+      assert.match(await page.locator('#team-pressure .spread-head b').textContent(), /blue 7 · red 7 units/);
+      assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
+      assert.equal(await page.locator('#team-pressure svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
       assert.equal(await page.locator('#team-health').getAttribute('data-red-final'), '100');
       assert.equal(await page.locator('#team-health svg polyline').count(), 2);
       assert.match(await page.locator('#team-health .health-head b').textContent(), /blue 45% · red 100%/);
@@ -128,12 +134,18 @@ async function main() {
       assert.match(await page.locator('#team-spread .spread-head b').textContent(), /blue 4 · red 2 units/);
       assert.equal(await page.locator('#team-spread svg polyline').count(), 2);
       assert.equal(await page.locator('#team-spread svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
+      assert.equal(await page.locator('#team-pressure').getAttribute('data-points'), '2');
+      assert.equal(await page.locator('#team-pressure').getAttribute('data-blue'), '2.4');
+      assert.equal(await page.locator('#team-pressure').getAttribute('data-red'), '2.4');
+      assert.match(await page.locator('#team-pressure .spread-head b').textContent(), /blue 2.4 · red 2.4 units/);
+      assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
       await page.goto(`file://${file}`);
       await page.setViewportSize({ width: 390, height: 844 });
       assert.equal(await page.locator('#timeline button').count(), 2);
       assert.equal(await page.locator('#dps .dps-bars i').count(), 4);
       assert.equal(await page.locator('#damage-share .share-row').count(), 2);
       assert.equal(await page.locator('#damage-trade .trade-row').count(), 2);
+      assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
         'the replay fits a 390 px screen');
       assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`);

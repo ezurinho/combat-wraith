@@ -9,13 +9,14 @@
 
 ## See these numbers
 
-- `installed version`: `1.2.36`.
+- `installed version`: `1.2.37`.
 - `newer release`: `up to date`, or a newer tag.
 - `browser`: `this page is open`.
 - `account or trace`: `trace loaded, no account needed`.
 - `data`: the number of frames and the capture time.
 - `last error`: `none`.
 - `team spread`: one blue number and one red number, in units.
+- `team pressure`: one blue number and one red number, in units. Lower means closer to the enemy.
 
 The team spread chart shows the average distance between living teammates. A low line means the team holds together. A high line means the team is split.
 

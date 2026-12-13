@@ -1,3 +1,7 @@
+## 1.2.37 - 2026-12-13
+
+- Add a **team pressure** chart to the replay. It shows the average distance from each living player to the nearest enemy, one flat line per team. A lower line means the team is closing space. It works with one player on a side; a trace without both sides gets an empty state. The C++ and browser tests check the values, the chart and the 390 px layout.
+
 ## 1.2.36 - 2026-12-13
 
 - Add a **Check my setup** panel to the replay. It shows the installed version, the public latest release, the browser, the loaded trace, the missing data and the last error with its cause. It needs no account and writes nothing.

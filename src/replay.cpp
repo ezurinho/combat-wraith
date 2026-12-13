@@ -401,6 +401,14 @@ std::string replayHtml(const nlohmann::json& trace)
             if (blue < 0.0 || red < 0.0) continue;
             spreadSamples.push_back({ frames[k].value("t", 0.0), blue, red });
         }
+        if (!frames.empty() && (spreadSamples.empty()
+                || spreadSamples.back().t < frames.back().value("t", 0.0))) {
+            const double blue = teamSpread(frames.back(), 0);
+            const double red = teamSpread(frames.back(), 1);
+            if (blue >= 0.0 && red >= 0.0) {
+                spreadSamples.push_back({ frames.back().value("t", 0.0), blue, red });
+            }
+        }
     }
     double spreadMax = 0.0;
     for (const auto& sample : spreadSamples) {
@@ -432,6 +440,83 @@ std::string replayHtml(const nlohmann::json& trace)
                 + spreadBlue + "\"></polyline><polyline class=\"red\" points=\"" + spreadRed
                 + "\"></polyline></svg>")
         + "<p class=\"spread-note\">Average distance between living teammates. Lower means they hold together.</p></div>";
+
+    // Team pressure: for each living player, the distance to the nearest living
+    // enemy, averaged per team. Unlike team spread, this works with one player
+    // on a side. A lower line means the team is closing space and applying
+    // pressure; a high line means it is playing apart.
+    auto teamPressure = [](const nlohmann::json& frame, int team) {
+        std::vector<std::pair<double, double>> allies;
+        std::vector<std::pair<double, double>> enemies;
+        for (const auto& player : frame["players"]) {
+            if (player.value("hp", -1.0) <= 0.01) continue;
+            const std::pair<double, double> point(
+                player.value("x", 0.0), player.value("z", 0.0));
+            if (player.value("team", -1) == team) allies.push_back(point);
+            else if (player.value("team", -1) == (team == 0 ? 1 : 0)) enemies.push_back(point);
+        }
+        if (allies.empty() || enemies.empty()) return -1.0;
+        double total = 0.0;
+        for (const auto& ally : allies) {
+            double nearest = 1e100;
+            for (const auto& enemy : enemies) {
+                const double dx = ally.first - enemy.first;
+                const double dz = ally.second - enemy.second;
+                nearest = std::min(nearest, std::sqrt(dx * dx + dz * dz));
+            }
+            total += nearest;
+        }
+        return total / static_cast<double>(allies.size());
+    };
+    struct PressureSample { double t; double blue; double red; };
+    std::vector<PressureSample> pressureSamples;
+    if (!frames.empty()) {
+        const size_t step = std::max<size_t>(1, frames.size() / 64);
+        for (size_t k = 0; k < frames.size(); k += step) {
+            const double blue = teamPressure(frames[k], 0);
+            const double red = teamPressure(frames[k], 1);
+            if (blue < 0.0 || red < 0.0) continue;
+            pressureSamples.push_back({ frames[k].value("t", 0.0), blue, red });
+        }
+        if (!frames.empty() && (pressureSamples.empty()
+                || pressureSamples.back().t < frames.back().value("t", 0.0))) {
+            const double blue = teamPressure(frames.back(), 0);
+            const double red = teamPressure(frames.back(), 1);
+            if (blue >= 0.0 && red >= 0.0) {
+                pressureSamples.push_back({ frames.back().value("t", 0.0), blue, red });
+            }
+        }
+    }
+    double pressureMax = 0.0;
+    for (const auto& sample : pressureSamples) {
+        pressureMax = std::max(pressureMax, std::max(sample.blue, sample.red));
+    }
+    std::string pressureBlue;
+    std::string pressureRed;
+    const double pressureSpan = std::max(0.001, frames.empty() ? 0.0 : frames.back().value("t", 0.0));
+    for (const auto& sample : pressureSamples) {
+        const double x = std::max(0.0, std::min(100.0, (sample.t / pressureSpan) * 100.0));
+        const double by = 100.0 - (pressureMax > 0.0 ? (sample.blue / pressureMax) * 100.0 : 0.0);
+        const double ry = 100.0 - (pressureMax > 0.0 ? (sample.red / pressureMax) * 100.0 : 0.0);
+        pressureBlue += hpText(x) + "," + hpText(by) + " ";
+        pressureRed += hpText(x) + "," + hpText(ry) + " ";
+    }
+    const std::string pressureText = pressureSamples.empty()
+        ? std::string("both teams need one living player")
+        : "blue " + hpText(pressureSamples.back().blue) + " · red "
+            + hpText(pressureSamples.back().red) + " units";
+    const std::string pressureBlock = "<div class=\"spread\" id=\"team-pressure\" data-blue=\""
+        + (pressureSamples.empty() ? std::string("") : hpText(pressureSamples.back().blue))
+        + "\" data-red=\"" + (pressureSamples.empty() ? std::string("") : hpText(pressureSamples.back().red))
+        + "\" data-points=\"" + std::to_string(pressureSamples.size())
+        + "\" aria-label=\"Team pressure: " + pressureText + "\">"
+        + "<div class=\"spread-head\"><span>team pressure</span><b>" + pressureText + "</b></div>"
+        + (pressureSamples.empty()
+            ? std::string("<p class=\"spread-empty\">Both teams need one living player in one frame.</p>")
+            : "<svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Average distance to the nearest enemy over time\"><polyline class=\"blue\" points=\""
+                + pressureBlue + "\"></polyline><polyline class=\"red\" points=\"" + pressureRed
+                + "\"></polyline></svg>")
+        + "<p class=\"spread-note\">Average distance from each living player to the nearest enemy. Lower means pressure.</p></div>";
 
     const std::string data = escapeScript(frames.dump());
     const std::string eventData = escapeScript(events.dump());
@@ -549,6 +634,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"dps-bars\">" << dpsBars << "</div></div>"
          << healthBlock
          << spreadBlock
+         << pressureBlock
          << firstHitBlock
          << firstDownBlock
          << downCountBlock

@@ -174,6 +174,19 @@ int main(int argc, char** argv)
           "team spread names both numbers");
     check(spreadHtml.find("class=\"blue\" points=\"0,0 100,0 ") != std::string::npos,
           "team spread draws one line per team");
+    check(html.find("id=\"team-pressure\"") != std::string::npos,
+          "the team pressure chart is present");
+    check(html.find("Both teams need one living player in one frame.") != std::string::npos,
+          "a one-sided trace has a pressure empty state");
+    check(withEvents.find("id=\"team-pressure\" data-blue=\"7\" data-red=\"7\" data-points=\"4\"") != std::string::npos,
+          "team pressure measures each living player to the nearest enemy");
+    check(withEvents.find("blue 7 · red 7 units") != std::string::npos,
+          "team pressure names both numbers");
+    check(spreadHtml.find("id=\"team-pressure\" data-blue=\"2.4\" data-red=\"2.4\" data-points=\"2\"") != std::string::npos,
+          "team pressure works with two players on each side");
+    check(spreadHtml.find("id=\"team-pressure\"") != std::string::npos
+              && spreadHtml.find("Average distance to the nearest enemy") != std::string::npos,
+          "team pressure draws a labelled line chart");
     if (argc == 3 && std::string(argv[1]) == "--write-spread-html") {
         std::ofstream out(argv[2], std::ios::binary);
         out << spreadHtml;
