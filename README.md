@@ -50,6 +50,8 @@ The timeline marks health drops and player downs. Each mark has the side and the
 
 The first hit row shows the first second each team took damage. It comes from the same health drops as the timeline. A team with no damage says `none`.
 
+The lowest-health row shows the closest each team came to a wipe, as a share of its opening health, with the time it happened. It needs one frame where both teams are present; a trace without one says `none`.
+
 The team health chart plots each side as a share of its opening health. It uses the recorded values, so it needs no new game read. The final percentages are written above the lines, and an empty trace says it has no samples. A second flat chart puts damage dealt beside damage taken for each team, on one shared scale.
 
 Below the timeline, a flat histogram shows damage per second. Each bar is the health both teams lost in one second. The peak is written above the bars as hp/s. A trace with no damage shows a zero peak and no bar height. The last bar is the second of the last frame; a trace that ends mid-second does not add an empty bar after it.

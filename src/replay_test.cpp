@@ -104,6 +104,10 @@ int main(int argc, char** argv)
           "the first down row names both sides");
     check(withEvents.find("id=\"down-count\" data-blue=\"1\" data-red=\"0\"") != std::string::npos,
           "the down count adds every down for each team");
+    check(withEvents.find("id=\"team-low\" data-blue=\"45\" data-red=\"100\"") != std::string::npos,
+          "the lowest health row records each team's closest call");
+    check(withEvents.find("blue 45% at 3 s &middot; red 100% at 0 s") != std::string::npos,
+          "the lowest health row names both sides and their times");
     check(withEvents.find("downs</span><b>blue 1 &middot; red 0") != std::string::npos,
           "the down count shows both sides");
     check(withEvents.find("id=\"first-hit\" data-blue=\"1\" data-red=\"-1\"") != std::string::npos,
@@ -223,6 +227,8 @@ int main(int argc, char** argv)
           "the setup check names the missing trace data");
     check(emptyHtml.find("Open a saved trace with at least one frame.") != std::string::npos,
           "the setup check names the cause of missing data");
+    check(emptyHtml.find("id=\"team-low\" data-blue=\"-1\" data-red=\"-1\"") != std::string::npos,
+          "an empty trace has no lowest-health sample");
 
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";
@@ -231,6 +237,36 @@ int main(int argc, char** argv)
           "capture text cannot close the paragraph or open a script");
     check(escaped.find("&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt; &quot;quoted&quot; &amp; &lt;b&gt;") != std::string::npos,
           "capture text is escaped");
+
+    // A hand-edited or older trace can carry a string where a number belongs.
+    // `json::value` throws on a type mismatch and only falls back when the key
+    // is missing, so the builder used to terminate the tool on this input.
+    nlohmann::json malformed = {
+        { "captured", 42 },
+        { "error", nullptr },
+        { "frames", nlohmann::json::array({
+            nlohmann::json{ { "t", "fast" }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 1.0, 2.0, "x" } }, { "team", "blue" }, { "health", "full" } },
+                nlohmann::json{ { "body", { "1", 2.0, 3.0 } }, { "team", 1 }, { "health", 50.0 } }
+            }) } },
+            nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 1.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 90.0 } }
+            }) } }
+        }) }
+    };
+    bool threw = false;
+    std::string malformedHtml;
+    try {
+        malformedHtml = app::replayHtml(malformed);
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    check(!threw, "a malformed trace does not throw");
+    check(malformedHtml.find("data-replay=\"2\"") != std::string::npos,
+          "a malformed trace keeps its frames");
+    check(malformedHtml.find("captured unknown") != std::string::npos,
+          "a non-string capture time falls back to unknown");
+
     std::printf("[replay-test] all checks passed\n");
     return 0;
 }

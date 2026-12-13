@@ -59,6 +59,26 @@ std::string escapeScript(std::string text)
     return out;
 }
 
+// A trace is a file a user can edit or an older build can write. `value()`
+// only falls back when the key is missing: a key that holds a string or null
+// throws a type error. Read every field through these checks instead, so one
+// bad field costs that field and not the whole page.
+double numberOr(const nlohmann::json& object, const char* key, double fallback)
+{
+    if (!object.is_object()) return fallback;
+    const auto it = object.find(key);
+    if (it == object.end() || !it->is_number()) return fallback;
+    return it->get<double>();
+}
+
+std::string stringOr(const nlohmann::json& object, const char* key, const std::string& fallback)
+{
+    if (!object.is_object()) return fallback;
+    const auto it = object.find(key);
+    if (it == object.end() || !it->is_string()) return fallback;
+    return it->get<std::string>();
+}
+
 } // namespace
 
 std::string replayHtml(const nlohmann::json& trace)
@@ -68,7 +88,7 @@ std::string replayHtml(const nlohmann::json& trace)
         for (const auto& f : trace["frames"]) {
             if (!f.is_object()) continue;
             nlohmann::json row;
-            row["t"] = f.value("t", 0.0);
+            row["t"] = numberOr(f, "t", 0.0);
             row["players"] = nlohmann::json::array();
             if (f.contains("players") && f["players"].is_array()) {
                 for (const auto& p : f["players"]) {
@@ -76,11 +96,11 @@ std::string replayHtml(const nlohmann::json& trace)
                     const nlohmann::json* pos = nullptr;
                     if (p.contains("head") && p["head"].is_array() && p["head"].size() == 3) pos = &p["head"];
                     else if (p.contains("body") && p["body"].is_array() && p["body"].size() == 3) pos = &p["body"];
-                    if (!pos) continue;
+                    if (!pos || !(*pos)[0].is_number() || !(*pos)[2].is_number()) continue;
                     row["players"].push_back({
                         { "x", (*pos)[0] }, { "z", (*pos)[2] },
-                        { "team", p.value("team", 0) },
-                        { "hp", p.value("health", -1.0) }
+                        { "team", static_cast<int>(numberOr(p, "team", 0.0)) },
+                        { "hp", numberOr(p, "health", -1.0) }
                     });
                 }
             }
@@ -97,8 +117,8 @@ std::string replayHtml(const nlohmann::json& trace)
     auto teamStats = [](const nlohmann::json& frame, int team) {
         TeamStats out;
         for (const auto& p : frame["players"]) {
-            if (p.value("team", 0) != team) continue;
-            const double hp = p.value("hp", -1.0);
+            if (static_cast<int>(numberOr(p, "team", 0.0)) != team) continue;
+            const double hp = numberOr(p, "hp", -1.0);
             if (hp < 0.0) continue;
             out.present += 1;
             out.total += hp;
@@ -115,7 +135,7 @@ std::string replayHtml(const nlohmann::json& trace)
         hitBase[1] = first[1].total;
     }
     for (size_t k = 1; k < frames.size(); ++k) {
-        const double at = frames[k].value("t", 0.0);
+        const double at = numberOr(frames[k], "t", 0.0);
         for (int team = 0; team < 2; ++team) {
             const TeamStats now = teamStats(frames[k], team);
             const TeamStats prev = teamStats(frames[k - 1], team);
@@ -176,8 +196,8 @@ std::string replayHtml(const nlohmann::json& trace)
         const TeamStats after[2] = { teamStats(frames[k], 0), teamStats(frames[k], 1) };
         if (before[0].present == 0 || before[1].present == 0
             || after[0].present == 0 || after[1].present == 0) continue;
-        const double previous = frames[k - 1].value("t", 0.0);
-        const double now = frames[k].value("t", 0.0);
+        const double previous = numberOr(frames[k - 1], "t", 0.0);
+        const double now = numberOr(frames[k], "t", 0.0);
         const double span = now - previous;
         if (span <= 0.0) continue;
         advantageSamples += 1;
@@ -204,6 +224,48 @@ std::string replayHtml(const nlohmann::json& trace)
             + "<div class=\"share-head\"><span>time with a man advantage</span><b>"
             + hpText(advantageTotal) + " s</b></div>" + advantageRows + "</div>"
         : "<p class=\"share-empty\">No shared frames in this trace.</p>";
+    // Lowest health: the closest each team came to a wipe, as a share of its
+    // own opening health. A frame with one team missing is skipped, so the row
+    // never compares a real total with a missing one.
+    int lowPct[2] = { -1, -1 };
+    double lowAt[2] = { -1.0, -1.0 };
+    if (!frames.empty()) {
+        const TeamStats open[2] = { teamStats(frames[0], 0), teamStats(frames[0], 1) };
+        const double base[2] = { open[0].total, open[1].total };
+        if (base[0] > 0.0 && base[1] > 0.0) {
+            for (const auto& frame : frames) {
+                const TeamStats now[2] = { teamStats(frame, 0), teamStats(frame, 1) };
+                if (now[0].present == 0 || now[1].present == 0) continue;
+                const double at = numberOr(frame, "t", 0.0);
+                for (int team = 0; team < 2; ++team) {
+                    const int pct = static_cast<int>(std::round(std::max(0.0, std::min(100.0,
+                        (now[team].total / base[team]) * 100.0))));
+                    if (lowPct[team] < 0 || pct < lowPct[team]) {
+                        lowPct[team] = pct;
+                        lowAt[team] = at;
+                    }
+                }
+            }
+        }
+    }
+    const auto lowText = [](int pct, double at) {
+        return pct < 0 ? std::string("none")
+                       : std::to_string(pct) + "% at " + hpText(at) + " s";
+    };
+    const auto lowData = [](int pct) {
+        return pct < 0 ? std::string("-1") : std::to_string(pct);
+    };
+    const auto lowTime = [](int pct, double at) {
+        return pct < 0 ? std::string("-1") : hpText(at);
+    };
+    const std::string lowBlock = "<div class=\"first-down\" id=\"team-low\" data-blue=\""
+        + lowData(lowPct[0]) + "\" data-red=\"" + lowData(lowPct[1])
+        + "\" data-blue-t=\"" + lowTime(lowPct[0], lowAt[0])
+        + "\" data-red-t=\"" + lowTime(lowPct[1], lowAt[1])
+        + "\" aria-label=\"Lowest health: blue " + lowText(lowPct[0], lowAt[0])
+        + ", red " + lowText(lowPct[1], lowAt[1]) + "\"><span>lowest health</span><b>blue "
+        + lowText(lowPct[0], lowAt[0]) + " &middot; red " + lowText(lowPct[1], lowAt[1])
+        + "</b></div>";
     const std::string firstDownBlock = "<div class=\"first-down\" id=\"first-down\" data-blue=\""
         + downData(firstDown[0]) + "\" data-red=\"" + downData(firstDown[1])
         + "\" aria-label=\"First down: blue " + downText(firstDown[0]) + ", red "
@@ -214,14 +276,14 @@ std::string replayHtml(const nlohmann::json& trace)
     std::vector<double> dpsBins;
     double taken[2] = { 0.0, 0.0 };
     if (!frames.empty()) {
-        const double lastAt = frames.back().value("t", 0.0);
+        const double lastAt = numberOr(frames.back(), "t", 0.0);
         // The last second of a trace is the second the last frame belongs to,
         // not the next one: `ceil` always added an empty bar at the right edge
         // of a trace that ended mid-second, and the bucket count said so too.
         const size_t bins = static_cast<size_t>(std::max(0.0, std::floor(lastAt))) + 1;
         dpsBins.assign(std::max<size_t>(1, bins), 0.0);
         for (size_t k = 1; k < frames.size(); ++k) {
-            const double at = frames[k].value("t", 0.0);
+            const double at = numberOr(frames[k], "t", 0.0);
             const size_t bin = std::min(dpsBins.size() - 1,
                 static_cast<size_t>(std::max(0.0, std::floor(at))));
             double damage = 0.0;
@@ -271,7 +333,7 @@ std::string replayHtml(const nlohmann::json& trace)
         const TeamStats close = teamStats(frames.back(), 0);
         const TeamStats closeRed = teamStats(frames.back(), 1);
         const double base[2] = { open[0].total, open[1].total };
-        const double span = std::max(0.001, frames.back().value("t", 0.0));
+        const double span = std::max(0.001, numberOr(frames.back(), "t", 0.0));
         const size_t step = std::max<size_t>(1, frames.size() / 64);
         std::string bluePoints;
         std::string redPoints;
@@ -281,7 +343,7 @@ std::string replayHtml(const nlohmann::json& trace)
             const TeamStats now[2] = { teamStats(frames[index], 0), teamStats(frames[index], 1) };
             if (now[0].present == 0 || now[1].present == 0) return;
             if (base[0] <= 0.0 || base[1] <= 0.0) return;
-            const double at = frames[index].value("t", 0.0);
+            const double at = numberOr(frames[index], "t", 0.0);
             const double x = std::max(0.0, std::min(100.0, (at / span) * 100.0));
             const double blue = std::max(0.0, std::min(100.0, (now[0].total / base[0]) * 100.0));
             const double red = std::max(0.0, std::min(100.0, (now[1].total / base[1]) * 100.0));
@@ -377,9 +439,9 @@ std::string replayHtml(const nlohmann::json& trace)
     auto teamSpread = [](const nlohmann::json& frame, int team) {
         std::vector<std::pair<double, double>> points;
         for (const auto& player : frame["players"]) {
-            if (player.value("team", -1) != team) continue;
-            if (player.value("hp", -1.0) <= 0.01) continue;
-            points.emplace_back(player.value("x", 0.0), player.value("z", 0.0));
+            if (static_cast<int>(numberOr(player, "team", -1.0)) != team) continue;
+            if (numberOr(player, "hp", -1.0) <= 0.01) continue;
+            points.emplace_back(numberOr(player, "x", 0.0), numberOr(player, "z", 0.0));
         }
         if (points.size() < 2) return -1.0;
         double total = 0.0;
@@ -406,7 +468,7 @@ std::string replayHtml(const nlohmann::json& trace)
             const double blue = teamSpread(frames[index], 0);
             const double red = teamSpread(frames[index], 1);
             if (blue < 0.0 || red < 0.0) return;
-            const double at = frames[index].value("t", 0.0);
+            const double at = numberOr(frames[index], "t", 0.0);
             if (!spreadSamples.empty() && spreadSamples.back().t == at) return;
             spreadSamples.push_back({ at, blue, red });
         };
@@ -430,7 +492,7 @@ std::string replayHtml(const nlohmann::json& trace)
     }
     std::string spreadBlue;
     std::string spreadRed;
-    const double spreadSpan = std::max(0.001, frames.empty() ? 0.0 : frames.back().value("t", 0.0));
+    const double spreadSpan = std::max(0.001, frames.empty() ? 0.0 : numberOr(frames.back(), "t", 0.0));
     for (const auto& sample : spreadSamples) {
         const double x = std::max(0.0, std::min(100.0, (sample.t / spreadSpan) * 100.0));
         const double by = 100.0 - (spreadMax > 0.0 ? (sample.blue / spreadMax) * 100.0 : 0.0);
@@ -469,8 +531,8 @@ std::string replayHtml(const nlohmann::json& trace)
     const std::string data = escapeScript(frames.dump());
     const std::string eventData = escapeScript(events.dump());
     const size_t count = frames.size();
-    const std::string captured = escapeHtml(trace.value("captured", std::string("unknown")));
-    const std::string traceError = escapeHtml(trace.value("error", std::string("none")));
+    const std::string captured = escapeHtml(stringOr(trace, "captured", "unknown"));
+    const std::string traceError = escapeHtml(stringOr(trace, "error", "none"));
     const std::string doctorData = count == 0
         ? std::string("missing: this trace has no frames")
         : std::to_string(count) + " frames from " + captured;
@@ -584,6 +646,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << spreadBlock
          << firstHitBlock
          << firstDownBlock
+         << lowBlock
          << downCountBlock
          << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
@@ -635,7 +698,13 @@ bool writeReplay(const std::string& tracePath, const std::string& outPath)
         std::printf("[replay] %s is not valid JSON: %s\n", tracePath.c_str(), exc.what());
         return false;
     }
-    const std::string html = replayHtml(trace);
+    std::string html;
+    try {
+        html = replayHtml(trace);
+    } catch (const std::exception& exc) {
+        std::printf("[replay] cannot build the page: %s\n", exc.what());
+        return false;
+    }
     std::ofstream out(outPath, std::ios::binary);
     if (!out) {
         std::printf("[replay] cannot write %s\n", outPath.c_str());

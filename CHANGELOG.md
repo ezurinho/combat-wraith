@@ -1,5 +1,7 @@
 ## 1.2.36 - 2026-12-13
 
+- Read the replay fields by type. A hand-edited trace with a string where a number belongs now loses that field, not the whole page.
+- Show the lowest health each team reached, with the time. It reads the same health samples as the team chart.
 - Add a **Check my setup** panel to the replay. It shows the installed version, the public latest release, the browser, the loaded trace, the missing data and the last error with its cause. It needs no account and writes nothing.
 - Show team spread: the average distance between living teammates, one flat line per team. The C++ and browser tests check both numbers and the empty state.
 - Add `docs/VERIFY.md`.

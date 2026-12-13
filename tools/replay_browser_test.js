@@ -92,6 +92,9 @@ async function main() {
       assert.equal(await page.locator('#first-hit').getAttribute('data-blue'), '1');
       assert.equal(await page.locator('#first-hit').getAttribute('data-red'), '-1');
       assert.match(await page.locator('#first-hit').textContent(), /blue 1 s · red none/);
+      assert.equal(await page.locator('#team-low').getAttribute('data-blue'), '45');
+      assert.equal(await page.locator('#team-low').getAttribute('data-blue-t'), '3');
+      assert.match(await page.locator('#team-low').textContent(), /blue 45% at 3 s · red 100% at 0 s/);
       assert.equal(await page.locator('#man-advantage').getAttribute('data-blue'), '3');
       assert.equal(await page.locator('#man-advantage').getAttribute('data-red'), '0');
       assert.match(await page.locator('#man-advantage').textContent(), /blue3 s/);
@@ -124,6 +127,7 @@ async function main() {
       assert.equal(await page.locator('#dps .dps-bars i').count(), 4);
       assert.equal(await page.locator('#damage-share .share-row').count(), 2);
       assert.equal(await page.locator('#damage-trade .trade-row').count(), 2);
+      assert.equal(await page.locator('#team-low').getAttribute('data-blue'), '45');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
         'the replay fits a 390 px screen');
       assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`);
