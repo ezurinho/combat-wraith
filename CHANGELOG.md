@@ -1,3 +1,9 @@
+## 1.2.36 - 2026-12-13
+
+- Add a **Check my setup** panel to the replay. It shows the installed version, the public latest release, the browser, the loaded trace, the missing data and the last error with its cause. It needs no account and writes nothing.
+- Show team spread: the average distance between living teammates, one flat line per team. The C++ and browser tests check both numbers and the empty state.
+- Add `docs/VERIFY.md`.
+
 ## 1.2.35 - 2026-12-12
 
 - Show the time each team spent with a man advantage. It reads the alive count in each shared frame. A trace with no shared frames says so.

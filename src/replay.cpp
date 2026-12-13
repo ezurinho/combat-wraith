@@ -1,5 +1,9 @@
 #include "replay.hpp"
 
+#ifndef WRAITH_VERSION
+#define WRAITH_VERSION "dev"
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -363,10 +367,83 @@ std::string replayHtml(const nlohmann::json& trace)
         shareRows = "<p class=\"share-empty\">No damage in this trace.</p>";
     }
 
+    // Team spread: the average distance between living teammates. A team
+    // that holds together keeps the line low; a split shows a jump. Both
+    // teams must have two living players in the same frame, so the chart
+    // never compares a real spread with a missing one.
+    auto teamSpread = [](const nlohmann::json& frame, int team) {
+        std::vector<std::pair<double, double>> points;
+        for (const auto& player : frame["players"]) {
+            if (player.value("team", -1) != team) continue;
+            if (player.value("hp", -1.0) <= 0.01) continue;
+            points.emplace_back(player.value("x", 0.0), player.value("z", 0.0));
+        }
+        if (points.size() < 2) return -1.0;
+        double total = 0.0;
+        int pairs = 0;
+        for (size_t a = 0; a < points.size(); ++a) {
+            for (size_t b = a + 1; b < points.size(); ++b) {
+                const double dx = points[a].first - points[b].first;
+                const double dz = points[a].second - points[b].second;
+                total += std::sqrt(dx * dx + dz * dz);
+                pairs += 1;
+            }
+        }
+        return pairs > 0 ? total / pairs : -1.0;
+    };
+    struct SpreadSample { double t; double blue; double red; };
+    std::vector<SpreadSample> spreadSamples;
+    if (!frames.empty()) {
+        const size_t step = std::max<size_t>(1, frames.size() / 64);
+        for (size_t k = 0; k < frames.size(); k += step) {
+            const double blue = teamSpread(frames[k], 0);
+            const double red = teamSpread(frames[k], 1);
+            if (blue < 0.0 || red < 0.0) continue;
+            spreadSamples.push_back({ frames[k].value("t", 0.0), blue, red });
+        }
+    }
+    double spreadMax = 0.0;
+    for (const auto& sample : spreadSamples) {
+        spreadMax = std::max(spreadMax, std::max(sample.blue, sample.red));
+    }
+    std::string spreadBlue;
+    std::string spreadRed;
+    const double spreadSpan = std::max(0.001, frames.empty() ? 0.0 : frames.back().value("t", 0.0));
+    for (const auto& sample : spreadSamples) {
+        const double x = std::max(0.0, std::min(100.0, (sample.t / spreadSpan) * 100.0));
+        const double by = 100.0 - (spreadMax > 0.0 ? (sample.blue / spreadMax) * 100.0 : 0.0);
+        const double ry = 100.0 - (spreadMax > 0.0 ? (sample.red / spreadMax) * 100.0 : 0.0);
+        spreadBlue += hpText(x) + "," + hpText(by) + " ";
+        spreadRed += hpText(x) + "," + hpText(ry) + " ";
+    }
+    const std::string spreadText = spreadSamples.empty()
+        ? std::string("both teams need two living players")
+        : "blue " + hpText(spreadSamples.back().blue) + " · red "
+            + hpText(spreadSamples.back().red) + " units";
+    const std::string spreadBlock = "<div class=\"spread\" id=\"team-spread\" data-blue=\""
+        + (spreadSamples.empty() ? std::string("") : hpText(spreadSamples.back().blue))
+        + "\" data-red=\"" + (spreadSamples.empty() ? std::string("") : hpText(spreadSamples.back().red))
+        + "\" data-points=\"" + std::to_string(spreadSamples.size())
+        + "\" aria-label=\"Team spread: " + spreadText + "\">"
+        + "<div class=\"spread-head\"><span>team spread</span><b>" + spreadText + "</b></div>"
+        + (spreadSamples.empty()
+            ? std::string("<p class=\"spread-empty\">Both teams need two living players in one frame.</p>")
+            : "<svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Average distance between living teammates over time\"><polyline class=\"blue\" points=\""
+                + spreadBlue + "\"></polyline><polyline class=\"red\" points=\"" + spreadRed
+                + "\"></polyline></svg>")
+        + "<p class=\"spread-note\">Average distance between living teammates. Lower means they hold together.</p></div>";
+
     const std::string data = escapeScript(frames.dump());
     const std::string eventData = escapeScript(events.dump());
     const size_t count = frames.size();
     const std::string captured = escapeHtml(trace.value("captured", std::string("unknown")));
+    const std::string traceError = escapeHtml(trace.value("error", std::string("none")));
+    const std::string doctorData = count == 0
+        ? std::string("missing: this trace has no frames")
+        : std::to_string(count) + " frames from " + captured;
+    const std::string doctorCause = count == 0
+        ? std::string("Open a saved trace with at least one frame.")
+        : std::string("none");
     std::ostringstream html;
     html << "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
          << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
@@ -425,12 +502,37 @@ std::string replayHtml(const nlohmann::json& trace)
          << "div.trade-track i.taken{background:#e0a33a}"
          << "div.trade-row b{text-align:right;font-weight:400;color:#e6ecf8}"
          << "p.trade-empty{margin:6px 0 0;color:#9aa7bc;font-size:12px}"
-         << "@media(max-width:520px){div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}}"
+         << "div.spread{margin-top:12px;border:1px solid #2a3546;background:#151c27;padding:8px}"
+         << "div.spread-head{display:flex;justify-content:space-between;color:#9aa7bc;font-size:12px;margin-bottom:6px}"
+         << "div.spread-head b{color:#e6ecf8;font-weight:400}"
+         << "div.spread svg{display:block;width:100%;height:86px;background:#151c27}"
+         << "div.spread svg polyline{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}"
+         << "div.spread svg polyline.blue{stroke:#7d9cff}div.spread svg polyline.red{stroke:#e46a6a}"
+         << "p.spread-note,p.spread-empty{margin:6px 0 0;color:#9aa7bc;font-size:12px}"
+         << "div.doctor-bar{margin:8px 0 12px}div.doctor-bar button{border-color:#7d9cff;color:#e6ecf8}"
+         << "section.doctor{border:1px solid #35445a;background:#151c27;padding:10px;margin:0 0 12px}"
+         << "section.doctor h2{font-size:15px;margin:0 0 8px}section.doctor[hidden]{display:none}"
+         << "div.doctor-row{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #2a3546;padding:5px 0;font-size:12px;color:#9aa7bc}"
+         << "div.doctor-row b{color:#e6ecf8;font-weight:400;text-align:right}"
+         << "p.doctor-cause{margin:8px 0;color:#e0a33a;font-size:12px}"
+         << "@media(max-width:520px){div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}div.doctor-row{display:block}div.doctor-row b{display:block;text-align:left;margin-top:2px}}"
          << "footer{margin-top:16px;color:#7f8ca1;font-size:12px}"
          << "</style></head><body><main>"
          << "<h1>Combat Wraith fight replay</h1>"
          << "<p data-replay=\"" << count << "\">" << count << " frames from a real trace, captured "
          << captured << ".</p>"
+         << "<div class=\"doctor-bar\"><button id=\"doctor-open\" type=\"button\">Check my setup</button></div>"
+         << "<section class=\"doctor\" id=\"doctor\" hidden aria-label=\"Setup check\">"
+         << "<h2>Check my setup</h2>"
+         << "<div class=\"doctor-row\"><span>installed version</span><b id=\"doctor-version\">" << WRAITH_VERSION << "</b></div>"
+         << "<div class=\"doctor-row\"><span>newer release</span><b id=\"doctor-latest\">not checked</b></div>"
+         << "<div class=\"doctor-row\"><span>browser</span><b id=\"doctor-browser\">this page is open</b></div>"
+         << "<div class=\"doctor-row\"><span>account or trace</span><b id=\"doctor-account\">"
+         << (count == 0 ? "missing trace" : "trace loaded, no account needed") << "</b></div>"
+         << "<div class=\"doctor-row\"><span>data</span><b id=\"doctor-data\">" << doctorData << "</b></div>"
+         << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
+         << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
+         << "<button id=\"doctor-close\" type=\"button\">Close</button></section>"
          << "<canvas id=\"stage\" width=\"920\" height=\"560\"></canvas>"
          << "<div class=\"bar\"><button id=\"play\">Play</button>"
          << "<button id=\"prev\" title=\"Go back one frame\">Prev</button>"
@@ -446,6 +548,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"dps-head\"><span>damage per second</span><b>peak " << hpText(dpsPeak) << " hp/s</b></div>"
          << "<div class=\"dps-bars\">" << dpsBars << "</div></div>"
          << healthBlock
+         << spreadBlock
          << firstHitBlock
          << firstDownBlock
          << downCountBlock
@@ -472,7 +575,15 @@ std::string replayHtml(const nlohmann::json& trace)
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);"
          << "scrub.oninput=()=>{playing=false;play.textContent='Play';i=+scrub.value;draw();};"
          << "const timeline=document.getElementById('timeline'),span=Math.max(0.001,frames.length?frames[frames.length-1].t:0);for(const e of events){const b=document.createElement('button');b.type='button';b.className='event '+e.type;b.dataset.event=e.type;b.dataset.frame=e.frame;b.style.left=Math.max(0,Math.min(100,e.t/span*100))+'%';b.title=e.text+' at '+e.t.toFixed(1)+' s';b.setAttribute('aria-label',e.text+' at '+e.t.toFixed(1)+' seconds');b.onclick=()=>stopAt(e.frame);timeline.appendChild(b);}"
-         << "const marks=document.getElementById('marks');for(let n=0;n<frames.length;n++){if(frames.length>12&&n%Math.ceil(frames.length/12)!==0)continue;const m=document.createElement('button');m.type='button';m.className='mark';m.dataset.frame=n;m.textContent=frames[n].t.toFixed(1)+' s';m.onclick=()=>stopAt(n);marks.appendChild(m);}draw();"
+         << "const marks=document.getElementById('marks');for(let n=0;n<frames.length;n++){if(frames.length>12&&n%Math.ceil(frames.length/12)!==0)continue;const m=document.createElement('button');m.type='button';m.className='mark';m.dataset.frame=n;m.textContent=frames[n].t.toFixed(1)+' s';m.onclick=()=>stopAt(n);marks.appendChild(m);}"
+         << "const doctor=document.getElementById('doctor'),doctorLatest=document.getElementById('doctor-latest'),doctorError=document.getElementById('doctor-error'),doctorCause=document.getElementById('doctor-cause');"
+         << "const buildVersion='" << WRAITH_VERSION << "';"
+         << "function versionParts(value){return String(value||'').replace(/^v/,'').split('.').map((n)=>parseInt(n,10)||0);}"
+         << "function isNewer(remote,local){const a=versionParts(remote),b=versionParts(local);for(let n=0;n<Math.max(a.length,b.length);n++){if((a[n]||0)!==(b[n]||0))return (a[n]||0)>(b[n]||0);}return false;}"
+         << "async function checkLatest(){doctorLatest.textContent='checking...';try{const r=await fetch('https://api.github.com/repos/ezurinho/combat-wraith/releases/latest',{headers:{Accept:'application/vnd.github+json'}});if(!r.ok)throw new Error('GitHub returned '+r.status);const d=await r.json();const tag=String(d.tag_name||'unknown');doctorLatest.textContent=tag+(isNewer(tag,buildVersion)?' · newer release':' · up to date');}catch(e){doctorLatest.textContent='check failed';doctorCause.textContent='Cause: '+e.message;}}"
+         << "document.getElementById('doctor-open').onclick=()=>{doctor.hidden=false;checkLatest();};document.getElementById('doctor-close').onclick=()=>{doctor.hidden=true;};"
+         << "window.addEventListener('error',(e)=>{doctorError.textContent=e.message||'page error';doctorCause.textContent='Cause: '+e.message;});"
+         << "draw();"
          << "</script></main></body></html>\n";
     return html.str();
 }

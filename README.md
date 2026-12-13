@@ -6,7 +6,7 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 The HUD line shows the closest enemy, its distance and its health. It uses the same team filter and maximum distance as the ESP. If there is no target, it says `closest none`.
 
-Release [1.2.35](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.35) carries `combat-wraith.exe`, `CombatWraith-1.2.35-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-12. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
+Release [1.2.36](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.36) carries `combat-wraith.exe`, `CombatWraith-1.2.36-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-13. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
 
 ## Screenshots
 
@@ -15,6 +15,10 @@ The Linux software backend writes these files with the same draw list as the Win
 | Desktop 1440x900 | Narrow 390x844 |
 |---|---|
 | ![combat wraith desktop](docs/screenshots/combat-wraith-1440x900.png) | ![combat wraith narrow](docs/screenshots/combat-wraith-390x844.png) |
+
+## Check your setup
+
+Open `docs/VERIFY.md` for the short check. The replay page has a **Check my setup** button. It shows the installed version, the latest release, the trace, the last error and the team spread. It needs no account.
 
 ## Build
 

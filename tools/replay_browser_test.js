@@ -16,12 +16,13 @@ function resolveReplayTest() {
   const root = path.resolve(__dirname, '..');
   const built = path.join(root, 'build', 'replay-test');
   const compiler = process.env.CXX || 'g++';
+  const version = fs.readFileSync(path.join(root, '.github', 'version'), 'utf8').trim();
   // The replay builder is plain C++ with vendored JSON. Linux and macOS can
   // build the same test binary the Windows job gets from CMake.
   try {
     fs.mkdirSync(path.dirname(built), { recursive: true });
     execFileSync(compiler, [
-      '-std=c++17', '-O2',
+      '-std=c++17', '-O2', `-DWRAITH_VERSION="${version}"`,
       '-I', path.join(root, 'third_party', 'json'),
       path.join(root, 'src', 'replay.cpp'),
       path.join(root, 'src', 'replay_test.cpp'),
@@ -47,9 +48,26 @@ async function main() {
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      window.fetch = async () => ({
+        ok: true,
+        json: async () => ({ tag_name: 'v99.0.0' }),
+      });
+    });
     try {
       await page.goto(`file://${file}`);
       assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      assert.equal(await page.locator('#doctor').isHidden(), true);
+      await page.click('#doctor-open');
+      assert.equal(await page.locator('#doctor').isVisible(), true);
+      assert.equal(await page.locator('#doctor-version').textContent(), fs.readFileSync(path.join(__dirname, '..', '.github', 'version'), 'utf8').trim());
+      await page.waitForFunction(() => document.querySelector('#doctor-latest').textContent.includes('newer release'));
+      assert.match(await page.locator('#doctor-latest').textContent(), /v99\.0\.0 · newer release/);
+      assert.match(await page.locator('#doctor-account').textContent(), /trace loaded, no account needed/);
+      assert.match(await page.locator('#doctor-data').textContent(), /4 frames from/);
+      assert.equal(await page.locator('#doctor-error').textContent(), 'none');
+      await page.click('#doctor-close');
+      assert.equal(await page.locator('#doctor').isHidden(), true);
       assert.equal(await page.locator('#timeline button').count(), 2);
       await page.click('#next');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
@@ -78,6 +96,8 @@ async function main() {
       assert.equal(await page.locator('#man-advantage').getAttribute('data-red'), '0');
       assert.match(await page.locator('#man-advantage').textContent(), /blue3 s/);
       assert.match(await page.locator('#man-advantage').textContent(), /red0 s/);
+      assert.equal(await page.locator('#team-spread').getAttribute('data-points'), '0');
+      assert.match(await page.locator('#team-spread').textContent(), /Both teams need two living players/);
       assert.equal(await page.locator('#team-health').getAttribute('data-red-final'), '100');
       assert.equal(await page.locator('#team-health svg polyline').count(), 2);
       assert.match(await page.locator('#team-health .health-head b').textContent(), /blue 45% · red 100%/);

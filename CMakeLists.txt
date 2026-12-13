@@ -72,6 +72,7 @@ target_include_directories(combat-wraith-pattern-test PRIVATE src)
 # The replay builder is plain data: no game, GPU or Windows API.
 add_executable(combat-wraith-replay-test src/replay_test.cpp src/replay.cpp)
 target_include_directories(combat-wraith-replay-test PRIVATE src third_party/json)
+target_compile_definitions(combat-wraith-replay-test PRIVATE WRAITH_VERSION="${WRAITH_VERSION}")
 
 # Same parser and help text as the overlay, with no game or Windows API. The
 # README truth check runs this on Linux and the full exe on Windows.

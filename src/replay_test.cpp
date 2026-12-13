@@ -143,6 +143,37 @@ int main(int argc, char** argv)
           "the comparison names blue values");
     check(withEvents.find("<b>dealt 110 &middot; taken 0</b>") != std::string::npos,
           "the comparison names red values");
+    check(withEvents.find("id=\"doctor-open\"") != std::string::npos,
+          "the setup check button is present");
+    check(withEvents.find("id=\"doctor-version\"") != std::string::npos,
+          "the setup check shows the installed version");
+    check(withEvents.find("id=\"team-spread\"") != std::string::npos,
+          "the team-spread block is present");
+
+    nlohmann::json spreadTrace = {
+        { "captured", "2026-12-13T08:00:00" },
+        { "frames", nlohmann::json::array({
+            nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 2.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 2.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } }
+        }) }
+    };
+    const std::string spreadHtml = app::replayHtml(spreadTrace);
+    check(spreadHtml.find("id=\"team-spread\" data-blue=\"4\" data-red=\"2\" data-points=\"2\"") != std::string::npos,
+          "team spread measures each team from its living positions");
+    check(spreadHtml.find("blue 4 · red 2 units") != std::string::npos,
+          "team spread names both numbers");
+    check(spreadHtml.find("class=\"blue\" points=\"0,0 100,0 ") != std::string::npos,
+          "team spread draws one line per team");
 
     const nlohmann::json emptyTrace = { { "captured", "2026-12-12T07:00:00" }, { "frames", nlohmann::json::array() } };
     const std::string emptyHtml = app::replayHtml(emptyTrace);
@@ -150,6 +181,10 @@ int main(int argc, char** argv)
           "an empty trace has a health empty state");
     check(emptyHtml.find("data-points=\"0\"") != std::string::npos,
           "an empty trace samples no health points");
+    check(emptyHtml.find("missing: this trace has no frames") != std::string::npos,
+          "the setup check names the missing trace data");
+    check(emptyHtml.find("Open a saved trace with at least one frame.") != std::string::npos,
+          "the setup check names the cause of missing data");
 
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";

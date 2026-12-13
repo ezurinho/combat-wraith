@@ -1,0 +1,35 @@
+# Check Combat Wraith
+
+## Open
+
+1. Make a saved trace with `combat-wraith.exe --trace trace.json`.
+2. Make the replay with `combat-wraith.exe --replay trace.json --out replay.html`.
+3. Open `replay.html` in the browser.
+4. Click **Check my setup**.
+
+## See these numbers
+
+- `installed version`: `1.2.36`.
+- `newer release`: `up to date`, or a newer tag.
+- `browser`: `this page is open`.
+- `account or trace`: `trace loaded, no account needed`.
+- `data`: the number of frames and the capture time.
+- `last error`: `none`.
+- `team spread`: one blue number and one red number, in units.
+
+The team spread chart shows the average distance between living teammates. A low line means the team holds together. A high line means the team is split.
+
+## If a number is missing
+
+- `missing: this trace has no frames`: record a new trace. The saved file is empty.
+- `check failed`: the public release check did not answer. The cause is on the same screen.
+- `not checked`: click **Check my setup** again.
+- `last error` is not `none`: read the cause below it. The page does not change or send the trace.
+
+## One real-account step
+
+Record one real match with `combat-wraith.exe --trace trace.json`, then open its replay and send the trace to Edward. The doctor needs no account and writes nothing.
+
+## Release check
+
+The page asks the public GitHub release API for the latest tag. It does not log in and does not send the trace.
