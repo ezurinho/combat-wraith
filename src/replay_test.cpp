@@ -297,6 +297,22 @@ int main(int argc, char** argv)
           "the summary names the length, the players and the shared frames");
     check(summary.find("largest gap 1.0 s") != std::string::npos,
           "the summary names the largest gap between frames");
+    check(summary.find("before ") != std::string::npos,
+          "the summary says where the largest gap ends");
+
+    // A hand-edited trace can list frames out of order. The real stall is
+    // between 4 s and 10 s, not the 10 s jump the file order shows first.
+    const nlohmann::json unordered = {
+        { "frames", nlohmann::json::array({
+            nlohmann::json{ { "t", 0.0 } },
+            nlohmann::json{ { "t", 10.0 } },
+            nlohmann::json{ { "t", 2.0 } },
+            nlohmann::json{ { "t", 4.0 } },
+        }) }
+    };
+    const std::string unorderedSummary = app::replaySummary(unordered);
+    check(unorderedSummary.find("largest gap 6.0 s before 10.0 s") != std::string::npos,
+          "the largest gap follows time order, not file order");
 
     // A page that is already there must survive a replay that cannot be read.
     namespace fs = std::filesystem;

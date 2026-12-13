@@ -1,5 +1,6 @@
 ## 1.2.36 - 2026-12-13
 
+- `--replay-summary` measures the largest gap between frames in time order and names the time where it ends, so an out-of-order trace reports the real stall.
 - `--settings-check` names a value skipped for the wrong type (`radar_size: ignored (string)`) instead of calling the file clean, and prints the three bound keys in hex.
 - The HUD names the real number of patches in `offsets.json` (`patches 2/3`), not a fixed `/4`.
 - `--settings-check` names the preset the saved sliders match, or `custom`.

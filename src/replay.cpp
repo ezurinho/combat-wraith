@@ -707,15 +707,15 @@ std::string replaySummary(const nlohmann::json& trace)
     size_t twoTeams = 0;
     double duration = 0.0;
     double largestGap = 0.0;
-    double previousAt = -1.0;
+    double gapAt = 0.0;
+    std::vector<double> times;
     if (trace.is_object() && trace.contains("frames") && trace["frames"].is_array()) {
         for (const auto& frame : trace["frames"]) {
             if (!frame.is_object()) continue;
             count += 1;
             const double at = timeOr(frame, "t", 0.0);
+            times.push_back(at);
             if (at > duration) duration = at;
-            if (previousAt >= 0.0 && at > previousAt) largestGap = std::max(largestGap, at - previousAt);
-            previousAt = at;
             size_t players = 0;
             bool blue = false;
             bool red = false;
@@ -731,6 +731,17 @@ std::string replaySummary(const nlohmann::json& trace)
             if (players > maxPlayers) maxPlayers = players;
             if (blue && red) twoTeams += 1;
         }
+        // A hand-edited trace can list frames out of order. The gap is a
+        // property of time, so sorting first reports the real stall instead
+        // of whatever the file order happened to do.
+        std::sort(times.begin(), times.end());
+        for (size_t i = 1; i < times.size(); ++i) {
+            const double gap = times[i] - times[i - 1];
+            if (gap > largestGap) {
+                largestGap = gap;
+                gapAt = times[i];
+            }
+        }
     }
     const std::string captured = stringOr(trace, "captured", "");
     std::ostringstream out;
@@ -739,7 +750,8 @@ std::string replaySummary(const nlohmann::json& trace)
         << std::fixed << std::setprecision(1) << duration << " s, "
         << maxPlayers << (maxPlayers == 1 ? " player max, " : " players max, ")
         << twoTeams << (twoTeams == 1 ? " frame with two teams" : " frames with two teams");
-    if (largestGap > 0.0) out << ", largest gap " << std::fixed << std::setprecision(1) << largestGap << " s";
+    if (largestGap > 0.0) out << ", largest gap " << std::fixed << std::setprecision(1)
+                              << largestGap << " s before " << gapAt << " s";
     return out.str();
 }
 
