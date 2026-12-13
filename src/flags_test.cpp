@@ -59,6 +59,12 @@ int main()
         "--shot and --trace cannot run together");
     check(!parse({ "combat-wraith", "--shot", "menu.png", "--preview" }),
         "--shot and --preview cannot run together");
+    check(parse({ "combat-wraith", "--settings-check", "--settings-file", "backup.json" }),
+        "the settings check can read another file");
+    check(!parse({ "combat-wraith", "--settings-file", "backup.json" }),
+        "--settings-file without --settings-check is rejected");
+    check(!parse({ "combat-wraith", "--settings-check", "--settings-file" }),
+        "--settings-file without a path is rejected");
 
     if (failures) {
         std::printf("%d flag test(s) failed\n", failures);

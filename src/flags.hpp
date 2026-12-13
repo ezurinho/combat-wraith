@@ -32,6 +32,7 @@ struct Flags {
     std::string replaySummaryPath;
     std::string outPath;
     std::string shotPath;
+    std::string settingsFile;
 };
 
 bool parseFlags(int argc, char** argv, Flags& flags);

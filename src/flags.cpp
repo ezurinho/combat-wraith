@@ -71,6 +71,13 @@ bool parseFlags(int argc, char** argv, Flags& flags)
             flags.replay = true;
             flags.replayPath = argv[++i];
         }         else if (std::strcmp(argv[i], "--settings-check") == 0) flags.settingsCheck = true;
+        else if (std::strcmp(argv[i], "--settings-file") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("[flags] --settings-file needs a path\n");
+                return false;
+            }
+            flags.settingsFile = argv[++i];
+        }
         else if (std::strcmp(argv[i], "--replay-summary") == 0) {
             if (i + 1 >= argc) {
                 std::printf("[flags] --replay-summary needs a trace JSON path\n");
@@ -109,6 +116,10 @@ bool parseFlags(int argc, char** argv, Flags& flags)
     }
     if (flags.pageSet && !flags.shot) {
         std::printf("[flags] --page is only used with --shot\n");
+        return false;
+    }
+    if (!flags.settingsFile.empty() && !flags.settingsCheck) {
+        std::printf("[flags] --settings-file is only used with --settings-check\n");
         return false;
     }
     if (flags.shot && (flags.trace || flags.preview || flags.testOverlay || flags.openMenu)) {

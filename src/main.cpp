@@ -251,7 +251,10 @@ int main(int argc, char** argv)
         // A hand-edited file is common after a bad copy or an old version. The
         // check reads it without opening the game, the overlay or offsets.json,
         // and names every field the loader had to clamp.
-        const std::string path = app::exeDir() + "settings.json";
+        // A path lets a user inspect a backup, or the settings.json.invalid the
+        // save path keeps, without moving it over the live file first.
+        const std::string path = flags.settingsFile.empty()
+            ? app::exeDir() + "settings.json" : flags.settingsFile;
         std::ifstream in(path);
         if (!in) {
             std::printf("[settings] no settings.json; the built-in defaults are in use\n");

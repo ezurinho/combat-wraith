@@ -8,9 +8,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <system_error>
 #include <vector>
 
 namespace app {
@@ -756,6 +758,10 @@ std::string replaySummary(const nlohmann::json& trace)
         << twoTeams << (twoTeams == 1 ? " frame with two teams" : " frames with two teams");
     if (emptyFrames) out << ", " << emptyFrames
                          << (emptyFrames == 1 ? " frame with no players" : " frames with no players");
+    // A trace cut short by a lost overlay carries the reason. The one-line
+    // check has to show it, or the missing frames look like a quiet match.
+    const std::string traceError = stringOr(trace, "error", "");
+    if (!traceError.empty()) out << ", error: " << traceError;
     if (largestGap > 0.0) out << ", largest gap " << std::fixed << std::setprecision(1)
                               << largestGap << " s before " << gapAt << " s";
     return out.str();
@@ -766,6 +772,15 @@ bool writeReplay(const std::string& tracePath, const std::string& outPath)
     std::ifstream in(tracePath);
     if (!in) {
         std::printf("[replay] cannot read %s\n", tracePath.c_str());
+        return false;
+    }
+    // The page is renamed over its target, so writing it onto the trace it just
+    // read destroys the only copy of the source. Compare the file identity, not
+    // the spelled path: ./trace.json and an absolute path are the same file.
+    std::error_code sameFile;
+    if (std::filesystem::equivalent(tracePath, outPath, sameFile)) {
+        std::printf("[replay] the page cannot replace the trace it reads: %s\n",
+            outPath.c_str());
         return false;
     }
     nlohmann::json trace;

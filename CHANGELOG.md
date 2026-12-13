@@ -1,5 +1,8 @@
 ## 1.2.36 - 2026-12-13
 
+- `--replay` refuses an output path that is the trace it reads, so the page cannot replace its own source and lose the only copy.
+- `--settings-check --settings-file <path>` reads a backup or the `settings.json.invalid` copy without moving it over the live file first.
+- `--replay-summary` names a recorded `error` field, so a trace cut short by a lost overlay does not look like a quiet match.
 - `--replay-summary` measures the span the trace covers rather than printing its last timestamp as the length, and names how many frames have no players.
 
 - `--settings-check` names a `settings` block that is not an object instead of calling the file clean, and names every key this build does not read (a typo such as `radar_sise`). It exits 7 for an unknown key.

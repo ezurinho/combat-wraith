@@ -360,6 +360,22 @@ int main(int argc, char** argv)
     }
     check(app::writeReplay(goodTrace.string(), page.string()), "a valid trace writes the page");
     check(!fs::exists(page.string() + ".tmp"), "the replay write leaves no temporary");
+
+    // The page is renamed over its target. Pointed at its own trace, that write
+    // destroyed the source and still printed success.
+    check(!app::writeReplay(goodTrace.string(), goodTrace.string()),
+          "a replay cannot replace the trace it reads");
+    std::string traceAfter;
+    {
+        std::ifstream kept(goodTrace, std::ios::binary);
+        traceAfter.assign(std::istreambuf_iterator<char>(kept), std::istreambuf_iterator<char>());
+    }
+    check(traceAfter == eventsTrace.dump(), "a refused replay leaves the trace intact");
+
+    nlohmann::json failedTrace = eventsTrace;
+    failedTrace["error"] = "overlay lost";
+    check(app::replaySummary(failedTrace).find(", error: overlay lost") != std::string::npos,
+          "the summary names a recorded trace error");
     fs::remove_all(dir);
 
     std::printf("[replay-test] all checks passed\n");
