@@ -192,6 +192,16 @@ int main(int argc, char** argv)
           "damage lead draws the even line");
     check(withEvents.find("blue 7 · red 7 units") != std::string::npos,
           "team pressure names both numbers");
+    check(withEvents.find("id=\"map-control\" data-blue=\"50\" data-red=\"50\" data-points=\"4\"") != std::string::npos,
+          "map control records the final share and every sample");
+    check(withEvents.find("<table><caption>Map control samples</caption>") != std::string::npos,
+          "map control has an accessible data table");
+    check(withEvents.find("<td>0 s</td><td>68.8%</td><td>31.2%</td>") != std::string::npos,
+          "map control table keeps the real first sample");
+    check(withEvents.find("id=\"shortcuts\"") != std::string::npos,
+          "the page names the keyboard shortcuts");
+    check(withEvents.find("aria-label=\"Replay frame\"") != std::string::npos,
+          "the scrubber has a real label");
     check(spreadHtml.find("id=\"team-pressure\" data-blue=\"2.4\" data-red=\"2.4\" data-points=\"2\"") != std::string::npos,
           "team pressure works with two players on each side");
     check(spreadHtml.find("id=\"team-pressure\"") != std::string::npos
@@ -213,6 +223,10 @@ int main(int argc, char** argv)
           "the setup check names the missing trace data");
     check(emptyHtml.find("Open a saved trace with at least one frame.") != std::string::npos,
           "the setup check names the cause of missing data");
+    check(emptyHtml.find("id=\"map-control\" data-blue=\"\" data-red=\"\" data-points=\"0\"") != std::string::npos,
+          "map control has an empty state");
+    check(emptyHtml.find("Both teams need one living player in one frame.") != std::string::npos,
+          "map control names the missing teams");
 
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";

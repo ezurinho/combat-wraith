@@ -62,6 +62,7 @@ async function main() {
       assert.equal(await page.locator('#doctor').isHidden(), true);
       await page.click('#doctor-open');
       assert.equal(await page.locator('#doctor').isVisible(), true);
+      assert.equal(await page.locator('#doctor-open').getAttribute('aria-expanded'), 'true');
       assert.equal(await page.locator('#doctor-version').textContent(), fs.readFileSync(path.join(__dirname, '..', '.github', 'version'), 'utf8').trim());
       await page.waitForFunction(() => document.querySelector('#doctor-latest').textContent.includes('newer release'));
       assert.match(await page.locator('#doctor-latest').textContent(), /v99\.0\.0 · newer release/);
@@ -70,6 +71,29 @@ async function main() {
       assert.equal(await page.locator('#doctor-error').textContent(), 'none');
       await page.click('#doctor-close');
       assert.equal(await page.locator('#doctor').isHidden(), true);
+      assert.equal(await page.locator('#doctor-open').getAttribute('aria-expanded'), 'false');
+      await page.evaluate(() => {
+        window.fetch = async () => ({ ok: false, status: 404 });
+      });
+      await page.click('#doctor-open');
+      await page.waitForFunction(() => document.querySelector('#doctor-latest').textContent === 'check failed');
+      assert.match(await page.locator('#doctor-cause').textContent(), /GitHub returned 404/);
+      await page.click('#doctor-close');
+      await page.locator('#stage').focus();
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
+      await page.keyboard.press('End');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
+      await page.keyboard.press('Home');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      await page.keyboard.press('Space');
+      assert.equal(await page.locator('#play').getAttribute('aria-pressed'), 'true');
+      await page.keyboard.press('Space');
+      assert.equal(await page.locator('#play').getAttribute('aria-pressed'), 'false');
+      await page.keyboard.press('Home');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      assert.equal(await page.locator('#scrub').getAttribute('aria-label'), 'Replay frame');
+      assert.match(await page.locator('#scrub').getAttribute('aria-valuetext'), /Frame 1 of 4, 0\.0 seconds/);
       assert.equal(await page.locator('#timeline button').count(), 2);
       await page.click('#next');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
@@ -106,6 +130,13 @@ async function main() {
       assert.match(await page.locator('#team-pressure .spread-head b').textContent(), /blue 7 · red 7 units/);
       assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
       assert.equal(await page.locator('#team-pressure svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
+      assert.equal(await page.locator('#map-control').getAttribute('data-points'), '4');
+      assert.equal(await page.locator('#map-control').getAttribute('data-blue'), '50');
+      assert.equal(await page.locator('#map-control').getAttribute('data-red'), '50');
+      assert.match(await page.locator('#map-control .spread-head b').textContent(), /blue 50% · red 50%/);
+      assert.equal(await page.locator('#map-control svg polyline').count(), 2);
+      assert.equal(await page.locator('#map-control details table tbody tr').count(), 4);
+      assert.match(await page.locator('#map-control details table tbody tr').first().textContent(), /0 s\s*68\.8%\s*31\.2%/);
       assert.equal(await page.locator('#damage-lead').getAttribute('data-final'), '-110');
       assert.equal(await page.locator('#damage-lead').getAttribute('data-peak'), '-110');
       assert.equal(await page.locator('#damage-lead').getAttribute('data-points'), '4');
@@ -155,6 +186,8 @@ async function main() {
       assert.equal(await page.locator('#damage-share .share-row').count(), 2);
       assert.equal(await page.locator('#damage-trade .trade-row').count(), 2);
       assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
+      assert.equal(await page.locator('#map-control svg polyline').count(), 2);
+      assert.equal(await page.locator('#map-control details table tbody tr').count(), 4);
       assert.equal(await page.locator('#damage-lead svg polyline.lead').count(), 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
         'the replay fits a 390 px screen');

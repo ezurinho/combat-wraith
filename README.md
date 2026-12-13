@@ -6,7 +6,7 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 The HUD line shows the closest enemy, its distance and its health. It uses the same team filter and maximum distance as the ESP. If there is no target, it says `closest none`.
 
-Release [1.2.38](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.38) carries `combat-wraith.exe`, `CombatWraith-1.2.38-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-13. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
+Release [1.2.39](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.39) carries `combat-wraith.exe`, `CombatWraith-1.2.39-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-13. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
 
 ## Screenshots
 
@@ -18,7 +18,7 @@ The Linux software backend writes these files with the same draw list as the Win
 
 ## Check your setup
 
-Open `docs/VERIFY.md` for the short check. The replay page has a **Check my setup** button. It shows the installed version, the latest release, the trace, the last error and the team spread. It needs no account.
+Open `docs/VERIFY.md` for the short check. The replay page has a **Check my setup** button. It shows the installed version, the latest release, the trace, the last error and the team spread. It needs no account. The release check has a four-second timeout and keeps its cause on the page.
 
 ## Build
 
@@ -48,6 +48,8 @@ The warning lists for cl.exe, g++ and clang live in `cmake/CompilerFlags.cmake`.
 
 The timeline marks health drops and player downs. Each mark has the side and the time in its label. Click a mark to jump to that frame. A trace with no health change shows no marks.
 
+The replay works from the keyboard. Focus the stage, then use Left and Right to step, Home and End to jump, and Space to play or pause. The scrubber has an accessible name and announces the frame and time. Every chart has a text summary; the map control chart also has a data table.
+
 The first hit row shows the first second each team took damage. It comes from the same health drops as the timeline. A team with no damage says `none`.
 
 The team health chart plots each side as a share of its opening health. It uses the recorded values, so it needs no new game read. The final percentages are written above the lines, and an empty trace says it has no samples. A second flat chart puts damage dealt beside damage taken for each team, on one shared scale.
@@ -56,11 +58,13 @@ The team pressure chart shows the average distance from each living player to th
 
 The damage lead chart plots cumulative damage dealt by blue minus red. A line above zero means blue leads; below zero means red leads. It prints the final lead and the largest lead, and a trace without damage gets an empty state.
 
+The map control chart shows the share of recorded map cells closest to each team. It uses the same recorded positions as the stage, caps at 64 samples and does not claim an objective. The final share is above the lines, and the details table keeps every sample.
+
 Below the timeline, a flat histogram shows damage per second. Each bar is the health both teams lost in one second. The peak is written above the bars as hp/s. A trace with no damage shows a zero peak and no bar height.
 
-The damage lead chart uses the same recorded health drops as the damage share. It adds no game read and no network request. See `docs/RESEARCH.md` for the three round 50 ideas and their sources.
+The damage lead chart uses the same recorded health drops as the damage share. It adds no game read and no network request. See `docs/RESEARCH.md` for the round 50 ideas and `docs/RESEARCH-R51.md` for the round 51 sources.
 
-The replay test is portable. `npm run test:replay` builds the plain C++ replay test with `g++` when no binary is given, then drives the page in Chromium on Linux. The Windows job still passes its CMake binary. The test checks the dps strip, the peak, the frame buttons and the 390 px layout.
+The replay test is portable. `npm run test:replay` builds the plain C++ replay test with `g++` when no binary is given, then drives the page in Chromium on Linux. The Windows job still passes its CMake binary. The test checks the dps strip, the peak, the frame buttons, the keyboard controls, the map control table and the 390 px layout.
 
 `combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. `combat-wraith.exe --help` lists every flag. `--preview` opens the menu in a plain window with no game attached. `--test-overlay` draws the overlay over a plain full-screen test window, so the layered window can be checked without the game.
 

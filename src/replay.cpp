@@ -435,7 +435,7 @@ std::string replayHtml(const nlohmann::json& trace)
         spreadRed += hpText(x) + "," + hpText(ry) + " ";
     }
     const std::string spreadText = spreadSamples.empty()
-        ? std::string("both teams need two living players")
+        ? std::string("no shared pairs")
         : "blue " + hpText(spreadSamples.back().blue) + " · red "
             + hpText(spreadSamples.back().red) + " units";
     const std::string spreadBlock = "<div class=\"spread\" id=\"team-spread\" data-blue=\""
@@ -512,7 +512,7 @@ std::string replayHtml(const nlohmann::json& trace)
         pressureRed += hpText(x) + "," + hpText(ry) + " ";
     }
     const std::string pressureText = pressureSamples.empty()
-        ? std::string("both teams need one living player")
+        ? std::string("no shared samples")
         : "blue " + hpText(pressureSamples.back().blue) + " · red "
             + hpText(pressureSamples.back().red) + " units";
     const std::string pressureBlock = "<div class=\"spread\" id=\"team-pressure\" data-blue=\""
@@ -527,6 +527,112 @@ std::string replayHtml(const nlohmann::json& trace)
                 + pressureBlue + "\"></polyline><polyline class=\"red\" points=\"" + pressureRed
                 + "\"></polyline></svg>")
         + "<p class=\"spread-note\">Average distance from each living player to the nearest enemy. Lower means pressure.</p></div>";
+
+    // Map control: each sample divides the recorded play area into a 16 by 16
+    // grid. A cell goes to the team with the nearest living player. It is a
+    // position proxy, not an objective claim, and the page says so. The work
+    // is capped at 64 samples so a long trace cannot grow the page without a
+    // bound.
+    struct MapSample { double t; double blue; double red; };
+    std::vector<MapSample> mapSamples;
+    double mapMinX = 0.0, mapMaxX = 0.0, mapMinZ = 0.0, mapMaxZ = 0.0;
+    bool mapHasPoint = false;
+    for (const auto& frame : frames) {
+        for (const auto& player : frame["players"]) {
+            const double x = player.value("x", 0.0);
+            const double z = player.value("z", 0.0);
+            if (!mapHasPoint) {
+                mapMinX = mapMaxX = x;
+                mapMinZ = mapMaxZ = z;
+                mapHasPoint = true;
+            } else {
+                mapMinX = std::min(mapMinX, x);
+                mapMaxX = std::max(mapMaxX, x);
+                mapMinZ = std::min(mapMinZ, z);
+                mapMaxZ = std::max(mapMaxZ, z);
+            }
+        }
+    }
+    if (mapHasPoint) {
+        constexpr int grid = 16;
+        const double width = std::max(0.001, mapMaxX - mapMinX);
+        const double depth = std::max(0.001, mapMaxZ - mapMinZ);
+        auto addMapSample = [&](size_t index) {
+            if (index >= frames.size()) return;
+            std::vector<std::pair<double, double>> blue;
+            std::vector<std::pair<double, double>> red;
+            for (const auto& player : frames[index]["players"]) {
+                const double hp = player.value("hp", -1.0);
+                if (hp >= 0.0 && hp <= 0.01) continue;
+                const int team = player.value("team", -1);
+                if (team != 0 && team != 1) continue;
+                (team == 0 ? blue : red).emplace_back(
+                    player.value("x", 0.0), player.value("z", 0.0));
+            }
+            if (blue.empty() || red.empty()) return;
+            int blueCells = 0;
+            int redCells = 0;
+            for (int row = 0; row < grid; ++row) {
+                for (int col = 0; col < grid; ++col) {
+                    const double x = mapMinX + (col + 0.5) * width / grid;
+                    const double z = mapMinZ + (row + 0.5) * depth / grid;
+                    auto nearest = [&](const std::vector<std::pair<double, double>>& team) {
+                        double best = 1e300;
+                        for (const auto& point : team) {
+                            const double dx = point.first - x;
+                            const double dz = point.second - z;
+                            best = std::min(best, dx * dx + dz * dz);
+                        }
+                        return best;
+                    };
+                    const double nearestBlue = nearest(blue);
+                    const double nearestRed = nearest(red);
+                    if (nearestBlue < nearestRed) ++blueCells;
+                    else if (nearestRed < nearestBlue) ++redCells;
+                }
+            }
+            const int cells = blueCells + redCells;
+            if (cells <= 0) return;
+            const double blueShare = (static_cast<double>(blueCells) / cells) * 100.0;
+            mapSamples.push_back({ frames[index].value("t", 0.0), blueShare, 100.0 - blueShare });
+        };
+        const size_t step = std::max<size_t>(1, frames.size() / 64);
+        for (size_t k = 0; k < frames.size(); k += step) addMapSample(k);
+        if ((frames.size() - 1) % step != 0) addMapSample(frames.size() - 1);
+    }
+    std::string mapBlue;
+    std::string mapRed;
+    const double mapSpan = std::max(0.001, frames.empty() ? 0.0 : frames.back().value("t", 0.0));
+    for (const auto& sample : mapSamples) {
+        const double x = std::max(0.0, std::min(100.0, (sample.t / mapSpan) * 100.0));
+        mapBlue += hpText(x) + "," + hpText(100.0 - sample.blue) + " ";
+        mapRed += hpText(x) + "," + hpText(100.0 - sample.red) + " ";
+    }
+    const std::string mapText = mapSamples.empty()
+        ? std::string("no samples")
+        : "blue " + hpText(mapSamples.back().blue) + "% · red "
+            + hpText(mapSamples.back().red) + "%";
+    std::string mapRows;
+    for (const auto& sample : mapSamples) {
+        mapRows += "<tr><td>" + hpText(sample.t) + " s</td><td>"
+            + hpText(sample.blue) + "%</td><td>" + hpText(sample.red) + "%</td></tr>";
+    }
+    const std::string mapBlock = "<div class=\"spread map-control\" id=\"map-control\" data-blue=\""
+        + (mapSamples.empty() ? std::string("") : hpText(mapSamples.back().blue))
+        + "\" data-red=\"" + (mapSamples.empty() ? std::string("") : hpText(mapSamples.back().red))
+        + "\" data-points=\"" + std::to_string(mapSamples.size())
+        + "\" aria-label=\"Map control: " + mapText + "\">"
+        + "<div class=\"spread-head\"><span>map control</span><b>" + mapText + "</b></div>"
+        + (mapSamples.empty()
+            ? std::string("<p class=\"spread-empty\">Both teams need one living player in one frame.</p>")
+            : "<svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Share of recorded map cells closest to each team over time\"><polyline class=\"blue\" points=\""
+                + mapBlue + "\"></polyline><polyline class=\"red\" points=\"" + mapRed
+                + "\"></polyline></svg>")
+        + "<p class=\"spread-note\">Each point is the share of recorded map cells closest to each team. It is a position proxy, not an objective claim.</p>"
+        + (mapSamples.empty() ? std::string("")
+            : "<details class=\"data-table\"><summary>Map control data</summary><table><caption>Map control samples</caption><thead><tr><th>time</th><th>blue</th><th>red</th></tr></thead><tbody>"
+                + mapRows + "</tbody></table></details>")
+        + "</div>";
 
     double leadFinal = 0.0;
     double leadPeak = 0.0;
@@ -563,6 +669,9 @@ std::string replayHtml(const nlohmann::json& trace)
     const std::string data = escapeScript(frames.dump());
     const std::string eventData = escapeScript(events.dump());
     const size_t count = frames.size();
+    const double duration = frames.empty() ? 0.0 : frames.back().value("t", 0.0);
+    const std::string durationText = frames.empty() ? "no frames" : hpText(duration) + " s";
+    const std::string mapFact = mapSamples.empty() ? std::string("no samples") : mapText;
     const std::string captured = escapeHtml(trace.value("captured", std::string("unknown")));
     const std::string traceError = escapeHtml(trace.value("error", std::string("none")));
     const std::string doctorData = count == 0
@@ -575,14 +684,22 @@ std::string replayHtml(const nlohmann::json& trace)
     html << "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
          << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
          << "<title>Combat Wraith fight replay</title><style>"
-         << "body{margin:0;background:#10151d;color:#e6ecf8;font:14px system-ui,sans-serif}"
-         << "main{max-width:960px;margin:0 auto;padding:20px}"
-         << "h1{font-size:20px;margin:0 0 4px}p{margin:0 0 14px;color:#9aa7bc}"
+         << "body{margin:0;background:#10151d;color:#e6ecf8;font:14px/1.45 system-ui,sans-serif}"
+         << "main{max-width:980px;margin:0 auto;padding:20px}"
+         << "header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:14px}"
+         << "h1{font-size:24px;line-height:1.15;margin:0 0 5px}p{margin:0 0 14px;color:#9aa7bc}"
+         << ".byline{color:#e6ecf8;border:1px solid #35445a;padding:4px 8px;font-size:12px;white-space:nowrap}"
+         << ".facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#2a3546;border:1px solid #2a3546;margin:0 0 12px}"
+         << ".facts div{background:#151c27;padding:8px}.facts span{display:block;color:#9aa7bc;font-size:11px;text-transform:uppercase;letter-spacing:.06em}.facts b{display:block;margin-top:3px;font-size:15px;font-weight:600}"
          << "canvas{display:block;width:100%;height:auto;background:#151c27;border:1px solid #2a3546}"
-         << "div.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}"
-         << "button,select{background:#1d2735;color:#e6ecf8;border:1px solid #35445a;padding:6px 10px;font:inherit}"
-         << "input[type=range]{flex:1 1 160px;min-width:100px;accent-color:#7d9cff}"
-         << "#frame,#clock{white-space:nowrap}"
+         << "canvas:focus-visible{outline:2px solid #e6ecf8;outline-offset:2px}"
+         << "div.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}"
+         << "button,select{background:#1d2735;color:#e6ecf8;border:1px solid #35445a;padding:7px 11px;min-height:34px;font:inherit;cursor:pointer}"
+         << "button:hover,select:hover{background:#263448}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #e6ecf8;outline-offset:2px}"
+         << "button[aria-pressed=true]{border-color:#7d9cff}"
+         << "input[type=range]{flex:1 1 160px;min-width:100px;min-height:34px;accent-color:#7d9cff}"
+         << "#frame,#clock{white-space:nowrap;font-variant-numeric:tabular-nums}"
+         << ".shortcuts{color:#9aa7bc;font-size:12px;margin:4px 0 0}"
          << "div.marks{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}"
          << "button.mark{padding:3px 7px;font-size:12px;color:#9aa7bc}"
          << "div.timeline{position:relative;height:26px;margin-top:10px;border:1px solid #2a3546;background:#151c27}"
@@ -643,15 +760,25 @@ std::string replayHtml(const nlohmann::json& trace)
          << "div.doctor-row{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #2a3546;padding:5px 0;font-size:12px;color:#9aa7bc}"
          << "div.doctor-row b{color:#e6ecf8;font-weight:400;text-align:right}"
          << "p.doctor-cause{margin:8px 0;color:#e0a33a;font-size:12px}"
-         << "@media(max-width:520px){div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}div.doctor-row{display:block}div.doctor-row b{display:block;text-align:left;margin-top:2px}}"
+         << "details.data-table{margin-top:8px;border-top:1px solid #2a3546;padding-top:7px;color:#9aa7bc;font-size:12px}"
+         << "details.data-table summary{cursor:pointer;color:#e6ecf8;min-height:26px}"
+         << "details.data-table table{width:100%;border-collapse:collapse;margin-top:6px;font-variant-numeric:tabular-nums}"
+         << "details.data-table caption{text-align:left;color:#9aa7bc;padding:4px 0}"
+         << "details.data-table th,details.data-table td{text-align:right;border-top:1px solid #2a3546;padding:4px 6px}details.data-table th:first-child,details.data-table td:first-child{text-align:left}"
+         << "@media(max-width:520px){header{display:block}.byline{display:inline-block;margin-top:2px}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}div.doctor-row{display:block}div.doctor-row b{display:block;text-align:left;margin-top:2px}}"
          << "footer{margin-top:16px;color:#7f8ca1;font-size:12px}"
          << "</style></head><body><main>"
-         << "<h1>Combat Wraith fight replay</h1>"
+         << "<header><div><h1>Combat Wraith fight replay</h1>"
          << "<p data-replay=\"" << count << "\">" << count << " frames from a real trace, captured "
-         << captured << ".</p>"
-         << "<div class=\"doctor-bar\"><button id=\"doctor-open\" type=\"button\">Check my setup</button></div>"
-         << "<section class=\"doctor\" id=\"doctor\" hidden aria-label=\"Setup check\">"
-         << "<h2>Check my setup</h2>"
+         << captured << ".</p></div><span class=\"byline\">made by ezur</span></header>"
+         << "<div class=\"facts\" aria-label=\"Replay summary\">"
+         << "<div><span>duration</span><b>" << durationText << "</b></div>"
+         << "<div><span>frames</span><b>" << count << "</b></div>"
+         << "<div><span>peak damage</span><b>" << hpText(dpsPeak) << " hp/s</b></div>"
+         << "<div><span>map control</span><b>" << mapFact << "</b></div></div>"
+         << "<div class=\"doctor-bar\"><button id=\"doctor-open\" type=\"button\" aria-expanded=\"false\" aria-controls=\"doctor\">Check my setup</button></div>"
+         << "<section class=\"doctor\" id=\"doctor\" hidden role=\"region\" aria-labelledby=\"doctor-title\">"
+         << "<h2 id=\"doctor-title\">Check my setup</h2>"
          << "<div class=\"doctor-row\"><span>installed version</span><b id=\"doctor-version\">" << WRAITH_VERSION << "</b></div>"
          << "<div class=\"doctor-row\"><span>newer release</span><b id=\"doctor-latest\">not checked</b></div>"
          << "<div class=\"doctor-row\"><span>browser</span><b id=\"doctor-browser\">this page is open</b></div>"
@@ -661,13 +788,14 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<button id=\"doctor-close\" type=\"button\">Close</button></section>"
-         << "<canvas id=\"stage\" width=\"920\" height=\"560\"></canvas>"
-         << "<div class=\"bar\"><button id=\"play\">Play</button>"
-         << "<button id=\"prev\" title=\"Go back one frame\">Prev</button>"
-         << "<button id=\"next\" title=\"Go forward one frame\">Next</button>"
-         << "<input id=\"scrub\" type=\"range\" min=\"0\" max=\"" << (count ? count - 1 : 0) << "\" value=\"0\">"
+         << "<canvas id=\"stage\" width=\"920\" height=\"560\" tabindex=\"0\" aria-label=\"Top-down replay stage. Use Left and Right to step, Home and End to jump, and Space to play or pause.\" aria-describedby=\"shortcuts\"></canvas>"
+         << "<div class=\"bar\"><button id=\"play\" type=\"button\" aria-pressed=\"false\">Play</button>"
+         << "<button id=\"prev\" type=\"button\" title=\"Go back one frame\">Prev</button>"
+         << "<button id=\"next\" type=\"button\" title=\"Go forward one frame\">Next</button>"
+         << "<input id=\"scrub\" type=\"range\" min=\"0\" max=\"" << (count ? count - 1 : 0) << "\" value=\"0\" aria-label=\"Replay frame\" aria-valuetext=\"Frame 1 of " << count << "\">"
          << "<span id=\"frame\">Frame 0 / " << count << "</span>"
          << "<span id=\"clock\">0.0 s</span></div>"
+         << "<p class=\"shortcuts\" id=\"shortcuts\">Keys: Left and Right step · Home and End jump · Space plays or pauses.</p>"
          << "<div class=\"timeline\" id=\"timeline\" data-events=\"" << events.size() << "\" aria-label=\"Event timeline\"></div>"
          << "<div class=\"legend\"><span><i class=\"hit\"></i>health drop</span><span><i class=\"down\"></i>player down</span><span>click a mark to jump</span></div>"
          << "<div class=\"dps\" id=\"dps\" data-peak=\"" << hpText(dpsPeak)
@@ -678,6 +806,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << healthBlock
          << spreadBlock
          << pressureBlock
+         << mapBlock
          << leadBlock
          << firstHitBlock
          << firstDownBlock
@@ -696,22 +825,24 @@ std::string replayHtml(const nlohmann::json& trace)
          << "const c=document.getElementById('stage'),g=c.getContext('2d');"
          << "const play=document.getElementById('play'),prev=document.getElementById('prev'),next=document.getElementById('next'),scrub=document.getElementById('scrub'),clock=document.getElementById('clock'),frame=document.getElementById('frame');"
          << "let i=0,playing=false,last=0;"
+         << "function setPlaying(next){playing=next;play.textContent=playing?'Pause':'Play';play.setAttribute('aria-pressed',String(playing));}"
          << "function bounds(){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const f of frames)for(const p of f.players){x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);z0=Math.min(z0,p.z);z1=Math.max(z1,p.z);}if(x0>x1)return{x0:-10,x1:10,z0:-10,z1:10};const pad=4;return{x0:x0-pad,x1:x1+pad,z0:z0-pad,z1:z1+pad};}"
          << "const B=bounds();"
-         << "function draw(){g.fillStyle='#151c27';g.fillRect(0,0,c.width,c.height);const f=frames[i]||{t:0,players:[]};g.strokeStyle='#2a3546';g.lineWidth=1;for(let n=1;n<8;n++){const x=n*c.width/8,y=n*c.height/8;g.beginPath();g.moveTo(x,0);g.lineTo(x,c.height);g.moveTo(0,y);g.lineTo(c.width,y);g.stroke();}const sx=c.width/(B.x1-B.x0),sz=c.height/(B.z1-B.z0);for(const p of f.players){const x=(p.x-B.x0)*sx,z=(p.z-B.z0)*sz;g.fillStyle=p.team===1?'#e46a6a':p.team===0?'#7d9cff':'#8fd694';g.beginPath();g.arc(x,z,6,0,Math.PI*2);g.fill();if(p.hp>=0){g.fillStyle='#e6ecf8';g.fillRect(x-8,z-14,16,3);g.fillStyle='#8fd694';g.fillRect(x-8,z-14,16*Math.max(0,Math.min(1,p.hp)),3);}}clock.textContent=f.t.toFixed(1)+' s';frame.textContent='Frame '+(frames.length?i+1:0)+' / '+frames.length;scrub.value=i;}"
+         << "function draw(){g.fillStyle='#151c27';g.fillRect(0,0,c.width,c.height);const f=frames[i]||{t:0,players:[]};g.strokeStyle='#2a3546';g.lineWidth=1;for(let n=1;n<8;n++){const x=n*c.width/8,y=n*c.height/8;g.beginPath();g.moveTo(x,0);g.lineTo(x,c.height);g.moveTo(0,y);g.lineTo(c.width,y);g.stroke();}const sx=c.width/(B.x1-B.x0),sz=c.height/(B.z1-B.z0);for(const p of f.players){const x=(p.x-B.x0)*sx,z=(p.z-B.z0)*sz;g.fillStyle=p.team===1?'#e46a6a':p.team===0?'#7d9cff':'#8fd694';g.beginPath();g.arc(x,z,6,0,Math.PI*2);g.fill();if(p.hp>=0){g.fillStyle='#e6ecf8';g.fillRect(x-8,z-14,16,3);g.fillStyle='#8fd694';g.fillRect(x-8,z-14,16*Math.max(0,Math.min(1,p.hp)),3);}}clock.textContent=f.t.toFixed(1)+' s';frame.textContent='Frame '+(frames.length?i+1:0)+' / '+frames.length;scrub.value=i;scrub.setAttribute('aria-valuetext','Frame '+(frames.length?i+1:0)+' of '+frames.length+', '+f.t.toFixed(1)+' seconds');}"
          << "function tick(now){if(playing&&frames.length){if(now-last>80){i=(i+1)%frames.length;last=now;}requestAnimationFrame(tick);}draw();}"
-         << "function stopAt(at){playing=false;play.textContent='Play';i=Math.max(0,Math.min(frames.length-1,at));draw();}"
-         << "play.onclick=()=>{playing=!playing;play.textContent=playing?'Pause':'Play';if(playing){last=performance.now();requestAnimationFrame(tick);}};"
+         << "function stopAt(at){setPlaying(false);i=Math.max(0,Math.min(frames.length-1,at));draw();}"
+         << "play.onclick=()=>{setPlaying(!playing);if(playing){last=performance.now();requestAnimationFrame(tick);}};"
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);"
-         << "scrub.oninput=()=>{playing=false;play.textContent='Play';i=+scrub.value;draw();};"
+         << "scrub.oninput=()=>{setPlaying(false);i=+scrub.value;draw();};"
+         << "document.addEventListener('keydown',(event)=>{const tag=(event.target.tagName||'').toLowerCase();if(['button','input','select','textarea','summary'].includes(tag))return;if(event.key==='ArrowLeft'){event.preventDefault();stopAt(i-1);}else if(event.key==='ArrowRight'){event.preventDefault();stopAt(i+1);}else if(event.key==='Home'){event.preventDefault();stopAt(0);}else if(event.key==='End'){event.preventDefault();stopAt(frames.length-1);}else if(event.key===' '){event.preventDefault();play.click();}});"
          << "const timeline=document.getElementById('timeline'),span=Math.max(0.001,frames.length?frames[frames.length-1].t:0);for(const e of events){const b=document.createElement('button');b.type='button';b.className='event '+e.type;b.dataset.event=e.type;b.dataset.frame=e.frame;b.style.left=Math.max(0,Math.min(100,e.t/span*100))+'%';b.title=e.text+' at '+e.t.toFixed(1)+' s';b.setAttribute('aria-label',e.text+' at '+e.t.toFixed(1)+' seconds');b.onclick=()=>stopAt(e.frame);timeline.appendChild(b);}"
          << "const marks=document.getElementById('marks');for(let n=0;n<frames.length;n++){if(frames.length>12&&n%Math.ceil(frames.length/12)!==0)continue;const m=document.createElement('button');m.type='button';m.className='mark';m.dataset.frame=n;m.textContent=frames[n].t.toFixed(1)+' s';m.onclick=()=>stopAt(n);marks.appendChild(m);}"
          << "const doctor=document.getElementById('doctor'),doctorLatest=document.getElementById('doctor-latest'),doctorError=document.getElementById('doctor-error'),doctorCause=document.getElementById('doctor-cause');"
          << "const buildVersion='" << WRAITH_VERSION << "';"
          << "function versionParts(value){return String(value||'').replace(/^v/,'').split('.').map((n)=>parseInt(n,10)||0);}"
          << "function isNewer(remote,local){const a=versionParts(remote),b=versionParts(local);for(let n=0;n<Math.max(a.length,b.length);n++){if((a[n]||0)!==(b[n]||0))return (a[n]||0)>(b[n]||0);}return false;}"
-         << "async function checkLatest(){doctorLatest.textContent='checking...';try{const r=await fetch('https://api.github.com/repos/ezurinho/combat-wraith/releases/latest',{headers:{Accept:'application/vnd.github+json'}});if(!r.ok)throw new Error('GitHub returned '+r.status);const d=await r.json();const tag=String(d.tag_name||'unknown');doctorLatest.textContent=tag+(isNewer(tag,buildVersion)?' · newer release':' · up to date');}catch(e){doctorLatest.textContent='check failed';doctorCause.textContent='Cause: '+e.message;}}"
-         << "document.getElementById('doctor-open').onclick=()=>{doctor.hidden=false;checkLatest();};document.getElementById('doctor-close').onclick=()=>{doctor.hidden=true;};"
+         << "async function checkLatest(){doctorLatest.textContent='checking...';const control=typeof AbortController==='function'?new AbortController():null;const timer=setTimeout(()=>{if(control)control.abort();},4000);try{const r=await fetch('https://api.github.com/repos/ezurinho/combat-wraith/releases/latest',{headers:{Accept:'application/vnd.github+json'},signal:control?control.signal:undefined});if(!r.ok)throw new Error('GitHub returned '+r.status);const d=await r.json();const tag=String(d.tag_name||'unknown');doctorLatest.textContent=tag+(isNewer(tag,buildVersion)?' · newer release':' · up to date');}catch(e){doctorLatest.textContent='check failed';doctorCause.textContent='Cause: '+(e.name==='AbortError'?'release check timed out':e.message);}finally{clearTimeout(timer);}}"
+         << "document.getElementById('doctor-open').onclick=()=>{doctor.hidden=false;document.getElementById('doctor-open').setAttribute('aria-expanded','true');checkLatest();};document.getElementById('doctor-close').onclick=()=>{doctor.hidden=true;document.getElementById('doctor-open').setAttribute('aria-expanded','false');document.getElementById('doctor-open').focus();};"
          << "window.addEventListener('error',(e)=>{doctorError.textContent=e.message||'page error';doctorCause.textContent='Cause: '+e.message;});"
          << "draw();"
          << "</script></main></body></html>\n";

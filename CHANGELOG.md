@@ -1,3 +1,14 @@
+# Changelog
+
+## 1.2.39 - 2026-12-13
+
+- Add a map control chart from the recorded player positions. It is a position proxy, not an objective claim, and has a text summary plus a data table.
+- Add keyboard playback: Left and Right step, Home and End jump, Space plays or pauses. The stage has a focus ring and the scrubber has a real label.
+- Add a replay summary strip and a visible made by ezur credit.
+- Give the setup check a four-second release timeout and keep the cause on the page.
+- Extend the native and browser tests for map control, keyboard input and the empty state.
+- Add `docs/RESEARCH-R51.md` with three sourced ideas.
+
 ## 1.2.38 - 2026-12-13
 
 - Add a **damage lead** chart to the replay. It plots the running difference between blue and red damage, with a zero line, the final lead and the peak. A trace without damage gets an empty state. The C++ and browser tests check the values, the zero line and the 390 px layout.
@@ -75,8 +86,6 @@
 - Add previous and next frame buttons and a visible frame counter to the
   replay page. A test checks both buttons and the counter.
 
-# Changelog
-
 ## 1.2.24 - 2026-12-11
 
 - The replay page escapes the captured text. A trace cannot close the
@@ -129,7 +138,6 @@
 - A shot that cannot be written now says the folder is missing or the path is a
   directory, instead of only repeating the path.
 
-
 ## 1.2.14 - 2026-12-09
 
 - The README truth check now runs the built exe with `--help` and `--version`,
@@ -138,26 +146,22 @@
 - The first run found 11 accepted flags missing from the README and two flags
   from `cmake` that are not part of the executable.
 
-
 ## 1.2.13 - 2026-12-09
 
 - `SHA256SUMS.txt` covers every published asset, including the licence and the
   release notes. The Windows smoke verifies the downloaded exe and offsets file
   before it runs them.
 
-
 ## 1.2.12 - 2026-12-09
 
 - The Info page shows the live aim target instead of a placeholder.
 - The Windows smoke downloads the released exe and drives `--test-overlay`.
-
 
 ## 1.2.11 - 2026-12-09
 
 - `--preview` opens the menu in a plain window with no game process. It is the
   same overlay window and menu, so users can inspect the UI and the Windows
   smoke job can capture it.
-
 
 ## 1.2.10 - 2026-12-09
 
@@ -167,7 +171,6 @@
 - Smoothing and pixel radius show whole numbers.
 - Linux CI builds and runs both the shot check and the click test.
 
-
 ## 1.2.9 - 2026-12-09
 
 - The menu is a plain draw list of rectangles, lines, circles and text. The
@@ -176,4 +179,3 @@
 - A click test drives the close button, the page rail and the quit button
   without a window.
 - The limits note no longer runs under its slider.
-
