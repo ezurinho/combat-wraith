@@ -7,10 +7,11 @@
 3. Open `replay.html` in the browser.
 4. Click **Check my setup**. Then press Left, Right, Home and End on the focused stage. Space must play or pause the replay.
 5. Open **Map control data** and compare its last row with the share above the chart.
+6. Click **Map cells**. The stage shows a 16 by 16 grid and the bar prints `blue N · red M cells`. Press M on the focused stage to turn it off and on.
 
 ## See these numbers
 
-- `installed version`: `1.2.39`.
+- `installed version`: `1.2.40`.
 - `newer release`: `up to date`, or a newer tag.
 - `browser`: `this page is open`.
 - `account or trace`: `trace loaded, no account needed`.
@@ -20,6 +21,7 @@
 - `team pressure`: one blue number and one red number, in units. Lower means closer to the enemy.
 - `damage lead`: one signed number in hp. A blue plus means blue leads; a red plus means red leads. The peak is on the same line. `No damage in this trace.` means there were no health drops.
 - `map control`: one blue share and one red share. The two shares add to 100 percent. The table repeats the value for each sampled second.
+- `map cells`: a blue count, a red count and a live total for the current frame. Tied cells are not counted, so the two counts can be less than 256.
 
 The team spread chart shows the average distance between living teammates. A low line means the team holds together. A high line means the team is split.
 

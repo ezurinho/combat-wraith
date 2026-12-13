@@ -68,6 +68,41 @@ std::string escapeScript(std::string text)
 
 } // namespace
 
+MapControl mapControl(const std::vector<MapPoint>& blue,
+                      const std::vector<MapPoint>& red,
+                      double minX, double maxX, double minZ, double maxZ,
+                      int grid)
+{
+    MapControl out;
+    if (grid < 1) grid = 1;
+    if (blue.empty() || red.empty()) return out;
+    const double width = std::max(0.001, maxX - minX);
+    const double depth = std::max(0.001, maxZ - minZ);
+    for (int row = 0; row < grid; ++row) {
+        for (int col = 0; col < grid; ++col) {
+            const double x = minX + (col + 0.5) * width / grid;
+            const double z = minZ + (row + 0.5) * depth / grid;
+            auto nearest = [&](const std::vector<MapPoint>& team) {
+                double best = 1e300;
+                for (const auto& point : team) {
+                    const double dx = point.x - x;
+                    const double dz = point.z - z;
+                    best = std::min(best, dx * dx + dz * dz);
+                }
+                return best;
+            };
+            const double nearestBlue = nearest(blue);
+            const double nearestRed = nearest(red);
+            if (nearestBlue < nearestRed) ++out.blueCells;
+            else if (nearestRed < nearestBlue) ++out.redCells;
+        }
+    }
+    out.cells = out.blueCells + out.redCells;
+    out.blueShare = out.cells > 0
+        ? (static_cast<double>(out.blueCells) / out.cells) * 100.0 : 0.0;
+    return out;
+}
+
 std::string replayHtml(const nlohmann::json& trace)
 {
     nlohmann::json frames = nlohmann::json::array();
@@ -555,46 +590,24 @@ std::string replayHtml(const nlohmann::json& trace)
     }
     if (mapHasPoint) {
         constexpr int grid = 16;
-        const double width = std::max(0.001, mapMaxX - mapMinX);
-        const double depth = std::max(0.001, mapMaxZ - mapMinZ);
         auto addMapSample = [&](size_t index) {
             if (index >= frames.size()) return;
-            std::vector<std::pair<double, double>> blue;
-            std::vector<std::pair<double, double>> red;
+            std::vector<MapPoint> blue;
+            std::vector<MapPoint> red;
             for (const auto& player : frames[index]["players"]) {
                 const double hp = player.value("hp", -1.0);
                 if (hp >= 0.0 && hp <= 0.01) continue;
                 const int team = player.value("team", -1);
                 if (team != 0 && team != 1) continue;
-                (team == 0 ? blue : red).emplace_back(
-                    player.value("x", 0.0), player.value("z", 0.0));
+                (team == 0 ? blue : red).push_back({
+                    player.value("x", 0.0), player.value("z", 0.0) });
             }
             if (blue.empty() || red.empty()) return;
-            int blueCells = 0;
-            int redCells = 0;
-            for (int row = 0; row < grid; ++row) {
-                for (int col = 0; col < grid; ++col) {
-                    const double x = mapMinX + (col + 0.5) * width / grid;
-                    const double z = mapMinZ + (row + 0.5) * depth / grid;
-                    auto nearest = [&](const std::vector<std::pair<double, double>>& team) {
-                        double best = 1e300;
-                        for (const auto& point : team) {
-                            const double dx = point.first - x;
-                            const double dz = point.second - z;
-                            best = std::min(best, dx * dx + dz * dz);
-                        }
-                        return best;
-                    };
-                    const double nearestBlue = nearest(blue);
-                    const double nearestRed = nearest(red);
-                    if (nearestBlue < nearestRed) ++blueCells;
-                    else if (nearestRed < nearestBlue) ++redCells;
-                }
-            }
-            const int cells = blueCells + redCells;
-            if (cells <= 0) return;
-            const double blueShare = (static_cast<double>(blueCells) / cells) * 100.0;
-            mapSamples.push_back({ frames[index].value("t", 0.0), blueShare, 100.0 - blueShare });
+            const MapControl control = mapControl(blue, red, mapMinX, mapMaxX,
+                mapMinZ, mapMaxZ, grid);
+            if (control.cells <= 0) return;
+            mapSamples.push_back({ frames[index].value("t", 0.0),
+                control.blueShare, 100.0 - control.blueShare });
         };
         const size_t step = std::max<size_t>(1, frames.size() / 64);
         for (size_t k = 0; k < frames.size(); k += step) addMapSample(k);
@@ -698,7 +711,8 @@ std::string replayHtml(const nlohmann::json& trace)
          << "button:hover,select:hover{background:#263448}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #e6ecf8;outline-offset:2px}"
          << "button[aria-pressed=true]{border-color:#7d9cff}"
          << "input[type=range]{flex:1 1 160px;min-width:100px;min-height:34px;accent-color:#7d9cff}"
-         << "#frame,#clock{white-space:nowrap;font-variant-numeric:tabular-nums}"
+         << "#frame,#clock,#cells-count{white-space:nowrap;font-variant-numeric:tabular-nums}"
+         << "#cells-count{color:#9aa7bc;font-size:12px}"
          << ".shortcuts{color:#9aa7bc;font-size:12px;margin:4px 0 0}"
          << "div.marks{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}"
          << "button.mark{padding:3px 7px;font-size:12px;color:#9aa7bc}"
@@ -788,14 +802,16 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<button id=\"doctor-close\" type=\"button\">Close</button></section>"
-         << "<canvas id=\"stage\" width=\"920\" height=\"560\" tabindex=\"0\" aria-label=\"Top-down replay stage. Use Left and Right to step, Home and End to jump, and Space to play or pause.\" aria-describedby=\"shortcuts\"></canvas>"
+         << "<canvas id=\"stage\" width=\"920\" height=\"560\" tabindex=\"0\" aria-label=\"Top-down replay stage. Use Left and Right to step, Home and End to jump, Space to play or pause, and M to show map cells.\" aria-describedby=\"shortcuts\">Replay stage. The charts and data tables below give the same values as text.</canvas>"
          << "<div class=\"bar\"><button id=\"play\" type=\"button\" aria-pressed=\"false\">Play</button>"
          << "<button id=\"prev\" type=\"button\" title=\"Go back one frame\">Prev</button>"
          << "<button id=\"next\" type=\"button\" title=\"Go forward one frame\">Next</button>"
+         << "<button id=\"cells\" type=\"button\" aria-pressed=\"false\" title=\"Show the map cells at this frame\">Map cells</button>"
          << "<input id=\"scrub\" type=\"range\" min=\"0\" max=\"" << (count ? count - 1 : 0) << "\" value=\"0\" aria-label=\"Replay frame\" aria-valuetext=\"Frame 1 of " << count << "\">"
          << "<span id=\"frame\">Frame 0 / " << count << "</span>"
-         << "<span id=\"clock\">0.0 s</span></div>"
-         << "<p class=\"shortcuts\" id=\"shortcuts\">Keys: Left and Right step · Home and End jump · Space plays or pauses.</p>"
+         << "<span id=\"clock\">0.0 s</span>"
+         << "<span id=\"cells-count\" aria-live=\"polite\">map cells off</span></div>"
+         << "<p class=\"shortcuts\" id=\"shortcuts\">Keys: Left and Right step · Home and End jump · Space plays or pauses · M shows map cells.</p>"
          << "<div class=\"timeline\" id=\"timeline\" data-events=\"" << events.size() << "\" aria-label=\"Event timeline\"></div>"
          << "<div class=\"legend\"><span><i class=\"hit\"></i>health drop</span><span><i class=\"down\"></i>player down</span><span>click a mark to jump</span></div>"
          << "<div class=\"dps\" id=\"dps\" data-peak=\"" << hpText(dpsPeak)
@@ -823,18 +839,19 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<footer>Positions are the recorded head or body points. Team 0 is blue, team 1 is red. Health bars show the recorded value. made by ezur</footer>"
          << "<script>const frames=" << data << ";const events=" << eventData << ";"
          << "const c=document.getElementById('stage'),g=c.getContext('2d');"
-         << "const play=document.getElementById('play'),prev=document.getElementById('prev'),next=document.getElementById('next'),scrub=document.getElementById('scrub'),clock=document.getElementById('clock'),frame=document.getElementById('frame');"
-         << "let i=0,playing=false,last=0;"
+         << "const play=document.getElementById('play'),prev=document.getElementById('prev'),next=document.getElementById('next'),scrub=document.getElementById('scrub'),clock=document.getElementById('clock'),frame=document.getElementById('frame'),cells=document.getElementById('cells'),cellsCount=document.getElementById('cells-count');"
+         << "let i=0,playing=false,last=0,showCells=false;"
          << "function setPlaying(next){playing=next;play.textContent=playing?'Pause':'Play';play.setAttribute('aria-pressed',String(playing));}"
          << "function bounds(){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const f of frames)for(const p of f.players){x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);z0=Math.min(z0,p.z);z1=Math.max(z1,p.z);}if(x0>x1)return{x0:-10,x1:10,z0:-10,z1:10};const pad=4;return{x0:x0-pad,x1:x1+pad,z0:z0-pad,z1:z1+pad};}"
          << "const B=bounds();"
-         << "function draw(){g.fillStyle='#151c27';g.fillRect(0,0,c.width,c.height);const f=frames[i]||{t:0,players:[]};g.strokeStyle='#2a3546';g.lineWidth=1;for(let n=1;n<8;n++){const x=n*c.width/8,y=n*c.height/8;g.beginPath();g.moveTo(x,0);g.lineTo(x,c.height);g.moveTo(0,y);g.lineTo(c.width,y);g.stroke();}const sx=c.width/(B.x1-B.x0),sz=c.height/(B.z1-B.z0);for(const p of f.players){const x=(p.x-B.x0)*sx,z=(p.z-B.z0)*sz;g.fillStyle=p.team===1?'#e46a6a':p.team===0?'#7d9cff':'#8fd694';g.beginPath();g.arc(x,z,6,0,Math.PI*2);g.fill();if(p.hp>=0){g.fillStyle='#e6ecf8';g.fillRect(x-8,z-14,16,3);g.fillStyle='#8fd694';g.fillRect(x-8,z-14,16*Math.max(0,Math.min(1,p.hp)),3);}}clock.textContent=f.t.toFixed(1)+' s';frame.textContent='Frame '+(frames.length?i+1:0)+' / '+frames.length;scrub.value=i;scrub.setAttribute('aria-valuetext','Frame '+(frames.length?i+1:0)+' of '+frames.length+', '+f.t.toFixed(1)+' seconds');}"
+         << "function draw(){g.fillStyle='#151c27';g.fillRect(0,0,c.width,c.height);const f=frames[i]||{t:0,players:[]};g.strokeStyle='#2a3546';g.lineWidth=1;for(let n=1;n<8;n++){const x=n*c.width/8,y=n*c.height/8;g.beginPath();g.moveTo(x,0);g.lineTo(x,c.height);g.moveTo(0,y);g.lineTo(c.width,y);g.stroke();}if(showCells){const alive=f.players.filter(p=>p.hp<0||p.hp>0.01);const hasBlue=alive.some(p=>p.team===0),hasRed=alive.some(p=>p.team===1);if(!hasBlue||!hasRed){cellsCount.textContent='map cells need both teams';}else{let bc=0,rc=0;const gw=16,gh=16;for(let row=0;row<gh;row++){for(let col=0;col<gw;col++){const x=B.x0+(col+.5)*(B.x1-B.x0)/gw,z=B.z0+(row+.5)*(B.z1-B.z0)/gh;let nb=1e9,nr=1e9;for(const p of alive){const dx=p.x-x,dz=p.z-z,d=dx*dx+dz*dz;if(p.team===0)nb=Math.min(nb,d);else if(p.team===1)nr=Math.min(nr,d);}if(nb<nr){bc++;g.fillStyle='rgba(125,156,255,.18)';g.fillRect(col*c.width/gw,row*c.height/gh,c.width/gw+1,c.height/gh+1);}else if(nr<nb){rc++;g.fillStyle='rgba(228,106,106,.18)';g.fillRect(col*c.width/gw,row*c.height/gh,c.width/gw+1,c.height/gh+1);}}}cellsCount.textContent='blue '+bc+' · red '+rc+' cells';}}else{cellsCount.textContent='map cells off';}const sx=c.width/(B.x1-B.x0),sz=c.height/(B.z1-B.z0);for(const p of f.players){const x=(p.x-B.x0)*sx,z=(p.z-B.z0)*sz;g.fillStyle=p.team===1?'#e46a6a':p.team===0?'#7d9cff':'#8fd694';g.beginPath();g.arc(x,z,6,0,Math.PI*2);g.fill();if(p.hp>=0){g.fillStyle='#e6ecf8';g.fillRect(x-8,z-14,16,3);g.fillStyle='#8fd694';g.fillRect(x-8,z-14,16*Math.max(0,Math.min(1,p.hp)),3);}}clock.textContent=f.t.toFixed(1)+' s';frame.textContent='Frame '+(frames.length?i+1:0)+' / '+frames.length;scrub.value=i;scrub.setAttribute('aria-valuetext','Frame '+(frames.length?i+1:0)+' of '+frames.length+', '+f.t.toFixed(1)+' seconds');}"
          << "function tick(now){if(playing&&frames.length){if(now-last>80){i=(i+1)%frames.length;last=now;}requestAnimationFrame(tick);}draw();}"
          << "function stopAt(at){setPlaying(false);i=Math.max(0,Math.min(frames.length-1,at));draw();}"
          << "play.onclick=()=>{setPlaying(!playing);if(playing){last=performance.now();requestAnimationFrame(tick);}};"
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);"
+         << "cells.onclick=()=>{showCells=!showCells;cells.setAttribute('aria-pressed',String(showCells));draw();};"
          << "scrub.oninput=()=>{setPlaying(false);i=+scrub.value;draw();};"
-         << "document.addEventListener('keydown',(event)=>{const tag=(event.target.tagName||'').toLowerCase();if(['button','input','select','textarea','summary'].includes(tag))return;if(event.key==='ArrowLeft'){event.preventDefault();stopAt(i-1);}else if(event.key==='ArrowRight'){event.preventDefault();stopAt(i+1);}else if(event.key==='Home'){event.preventDefault();stopAt(0);}else if(event.key==='End'){event.preventDefault();stopAt(frames.length-1);}else if(event.key===' '){event.preventDefault();play.click();}});"
+         << "document.addEventListener('keydown',(event)=>{const tag=(event.target.tagName||'').toLowerCase();if(['button','input','select','textarea','summary'].includes(tag))return;if(event.key==='m'||event.key==='M'){event.preventDefault();cells.click();}else if(event.key==='ArrowLeft'){event.preventDefault();stopAt(i-1);}else if(event.key==='ArrowRight'){event.preventDefault();stopAt(i+1);}else if(event.key==='Home'){event.preventDefault();stopAt(0);}else if(event.key==='End'){event.preventDefault();stopAt(frames.length-1);}else if(event.key===' '){event.preventDefault();play.click();}});"
          << "const timeline=document.getElementById('timeline'),span=Math.max(0.001,frames.length?frames[frames.length-1].t:0);for(const e of events){const b=document.createElement('button');b.type='button';b.className='event '+e.type;b.dataset.event=e.type;b.dataset.frame=e.frame;b.style.left=Math.max(0,Math.min(100,e.t/span*100))+'%';b.title=e.text+' at '+e.t.toFixed(1)+' s';b.setAttribute('aria-label',e.text+' at '+e.t.toFixed(1)+' seconds');b.onclick=()=>stopAt(e.frame);timeline.appendChild(b);}"
          << "const marks=document.getElementById('marks');for(let n=0;n<frames.length;n++){if(frames.length>12&&n%Math.ceil(frames.length/12)!==0)continue;const m=document.createElement('button');m.type='button';m.className='mark';m.dataset.frame=n;m.textContent=frames[n].t.toFixed(1)+' s';m.onclick=()=>stopAt(n);marks.appendChild(m);}"
          << "const doctor=document.getElementById('doctor'),doctorLatest=document.getElementById('doctor-latest'),doctorError=document.getElementById('doctor-error'),doctorCause=document.getElementById('doctor-cause');"

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.40 - 2026-12-13
+
+- Move the map grid math into `mapControl()`, a pure function with direct tests: a midline split, one team only, a tied point, a zero-size map, points outside the bounds and a one-cell grid.
+- Add a **Map cells** button and the M key to the replay stage. The page draws the current 16 by 16 grid, prints the blue and red cell counts, and says when both teams are needed. The canvas now has fallback text.
+- Keep the map chart and its data table unchanged; both read the same function.
+- Add `docs/RESEARCH-R52.md` with three short sourced ideas.
+
 ## 1.2.39 - 2026-12-13
 
 - Add a map control chart from the recorded player positions. It is a position proxy, not an objective claim, and has a text summary plus a data table.

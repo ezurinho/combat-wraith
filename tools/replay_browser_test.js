@@ -48,6 +48,7 @@ async function main() {
     const browser = await chromium.launch(process.env.CHROMIUM_PATH
       ? { executablePath: process.env.CHROMIUM_PATH } : {});
     const page = await browser.newPage();
+    await page.setViewportSize({ width: 1440, height: 900 });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript(() => {
@@ -92,6 +93,16 @@ async function main() {
       assert.equal(await page.locator('#play').getAttribute('aria-pressed'), 'false');
       await page.keyboard.press('Home');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      assert.equal(await page.locator('#cells').getAttribute('aria-pressed'), 'false');
+      assert.equal(await page.locator('#cells-count').textContent(), 'map cells off');
+      await page.click('#cells');
+      assert.equal(await page.locator('#cells').getAttribute('aria-pressed'), 'true');
+      assert.match(await page.locator('#cells-count').textContent(), /^blue \d+ · red \d+ cells$/);
+      if (process.env.REPLAY_CELLS_SHOT) await page.screenshot({ path: process.env.REPLAY_CELLS_SHOT, fullPage: true });
+      await page.locator('#stage').focus();
+      await page.keyboard.press('m');
+      assert.equal(await page.locator('#cells').getAttribute('aria-pressed'), 'false');
+      assert.equal(await page.locator('#cells-count').textContent(), 'map cells off');
       assert.equal(await page.locator('#scrub').getAttribute('aria-label'), 'Replay frame');
       assert.match(await page.locator('#scrub').getAttribute('aria-valuetext'), /Frame 1 of 4, 0\.0 seconds/);
       assert.equal(await page.locator('#timeline button').count(), 2);
@@ -188,6 +199,10 @@ async function main() {
       assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
       assert.equal(await page.locator('#map-control svg polyline').count(), 2);
       assert.equal(await page.locator('#map-control details table tbody tr').count(), 4);
+      assert.equal(await page.locator('#cells').isVisible(), true);
+      await page.click('#cells');
+      assert.match(await page.locator('#cells-count').textContent(), /^blue \d+ · red \d+ cells$/);
+      if (process.env.REPLAY_NARROW_CELLS_SHOT) await page.screenshot({ path: process.env.REPLAY_NARROW_CELLS_SHOT, fullPage: true });
       assert.equal(await page.locator('#damage-lead svg polyline.lead').count(), 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
         'the replay fits a 390 px screen');

@@ -1,8 +1,10 @@
 #include "replay.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -19,6 +21,50 @@ void check(bool ok, const char* what)
 
 int main(int argc, char** argv)
 {
+    // Map control is pure math, so these tests drive the real grid with known
+    // points. A string match cannot prove that a cell goes to the right team.
+    {
+        const std::vector<app::MapPoint> blue = { { 0.0, 0.0 } };
+        const std::vector<app::MapPoint> red = { { 100.0, 0.0 } };
+        const app::MapControl control = app::mapControl(blue, red, 0.0, 100.0, 0.0, 100.0, 16);
+        check(control.cells == 256, "map grid decides all 256 cells");
+        check(control.blueCells == 128 && control.redCells == 128,
+              "map grid splits a midline into equal halves");
+        check(std::abs(control.blueShare - 50.0) < 0.001, "map share is 50 percent on a midline");
+    }
+    {
+        const std::vector<app::MapPoint> blue = { { 0.0, 0.0 } };
+        const app::MapControl control = app::mapControl(blue, {}, 0.0, 100.0, 0.0, 100.0, 16);
+        check(control.cells == 0, "map control needs both teams");
+    }
+    {
+        const std::vector<app::MapPoint> blue = { { 0.0, 0.0 } };
+        const std::vector<app::MapPoint> red = { { 100.0, 0.0 } };
+        const app::MapControl one = app::mapControl(blue, red, 0.0, 200.0, 0.0, 200.0, 1);
+        check(one.cells == 1, "a one-cell grid decides one cell");
+        check(one.redCells == 1, "a one-cell grid picks the closer team");
+    }
+    {
+        const std::vector<app::MapPoint> blue = { { 5.0, 5.0 }, { 5.0, 5.0 } };
+        const std::vector<app::MapPoint> red = { { 5.0, 5.0 } };
+        const app::MapControl control = app::mapControl(blue, red, 0.0, 10.0, 0.0, 10.0, 16);
+        check(control.cells == 0, "equal points leave every cell tied and uncounted");
+    }
+    {
+        const std::vector<app::MapPoint> blue = { { 0.0, 0.0 } };
+        const std::vector<app::MapPoint> red = { { 1.0, 0.0 } };
+        const app::MapControl control = app::mapControl(blue, red, 0.0, 0.0, 0.0, 0.0, 16);
+        check(control.cells == 256, "a zero-size map still decides every cell");
+        check(control.blueCells == 256, "the closer team owns a zero-size map");
+    }
+    {
+        const std::vector<app::MapPoint> blue = { { -50.0, 0.0 } };
+        const std::vector<app::MapPoint> red = { { 150.0, 0.0 } };
+        const app::MapControl control = app::mapControl(blue, red, 0.0, 100.0, 0.0, 100.0, 16);
+        check(control.blueCells == 128 && control.redCells == 128,
+              "points outside the bounds still map by distance");
+    }
+
     nlohmann::json trace = {
         { "captured", "2026-12-11T20:00:00" },
         { "frames", nlohmann::json::array({
@@ -196,6 +242,16 @@ int main(int argc, char** argv)
           "map control records the final share and every sample");
     check(withEvents.find("<table><caption>Map control samples</caption>") != std::string::npos,
           "map control has an accessible data table");
+    check(withEvents.find("id=\"cells\"") != std::string::npos,
+          "the map cell toggle is present");
+    check(withEvents.find("id=\"cells-count\"") != std::string::npos,
+          "the live map cell count is present");
+    check(withEvents.find("map cells off") != std::string::npos,
+          "map cells start off");
+    check(withEvents.find("showCells") != std::string::npos,
+          "the toggle drives the map cell overlay");
+    check(withEvents.find("rgba(125,156,255") != std::string::npos,
+          "blue map cells use the blue ink");
     check(withEvents.find("<td>0 s</td><td>68.8%</td><td>31.2%</td>") != std::string::npos,
           "map control table keeps the real first sample");
     check(withEvents.find("id=\"shortcuts\"") != std::string::npos,
