@@ -1,7 +1,9 @@
 #include "replay.hpp"
 
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 namespace {
@@ -266,6 +268,44 @@ int main(int argc, char** argv)
           "a malformed trace keeps its frames");
     check(malformedHtml.find("captured unknown") != std::string::npos,
           "a non-string capture time falls back to unknown");
+
+    const std::string summary = app::replaySummary(eventsTrace);
+    check(summary.find("2026-12-12T06:30:00: 4 frames, 3.0 s, 3 players max, "
+                       "4 frames with two teams") != std::string::npos,
+          "the summary names the length, the players and the shared frames");
+
+    // A page that is already there must survive a replay that cannot be read.
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-replay-write";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const fs::path page = dir / "replay.html";
+    {
+        std::ofstream out(page, std::ios::binary);
+        out << "previous page";
+    }
+    const fs::path brokenTrace = dir / "broken.json";
+    {
+        std::ofstream out(brokenTrace, std::ios::binary);
+        out << "{ broken";
+    }
+    check(!app::writeReplay(brokenTrace.string(), page.string()),
+          "an invalid trace is refused");
+    std::string keptText;
+    {
+        std::ifstream kept(page, std::ios::binary);
+        keptText.assign(std::istreambuf_iterator<char>(kept), std::istreambuf_iterator<char>());
+    }
+    check(keptText == "previous page", "a refused replay leaves the previous page");
+
+    const fs::path goodTrace = dir / "trace.json";
+    {
+        std::ofstream out(goodTrace, std::ios::binary);
+        out << eventsTrace.dump();
+    }
+    check(app::writeReplay(goodTrace.string(), page.string()), "a valid trace writes the page");
+    check(!fs::exists(page.string() + ".tmp"), "the replay write leaves no temporary");
+    fs::remove_all(dir);
 
     std::printf("[replay-test] all checks passed\n");
     return 0;

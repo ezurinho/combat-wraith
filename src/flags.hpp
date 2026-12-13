@@ -14,6 +14,7 @@ struct Flags {
     bool scanPatches = false;
     bool trace = false;
     bool replay = false;
+    bool replaySummary = false;
     bool wait = false;
     bool openMenu = false;
     bool prepare = false;
@@ -27,6 +28,7 @@ struct Flags {
     int page = 0;
     double traceSeconds = 0.0;
     std::string replayPath;
+    std::string replaySummaryPath;
     std::string outPath;
     std::string shotPath;
 };

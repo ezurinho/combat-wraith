@@ -12,4 +12,7 @@ std::string replayHtml(const nlohmann::json& trace);
 // Read a trace and write the replay page. Returns false with a clear message.
 bool writeReplay(const std::string& tracePath, const std::string& outPath);
 
+// One plain line about a trace, for a quick check without writing the page.
+std::string replaySummary(const nlohmann::json& trace);
+
 } // namespace app

@@ -1,4 +1,5 @@
 #include "replay.hpp"
+#include "fileio.hpp"
 
 #ifndef WRAITH_VERSION
 #define WRAITH_VERSION "dev"
@@ -684,6 +685,44 @@ std::string replayHtml(const nlohmann::json& trace)
     return html.str();
 }
 
+std::string replaySummary(const nlohmann::json& trace)
+{
+    size_t count = 0;
+    size_t maxPlayers = 0;
+    size_t twoTeams = 0;
+    double duration = 0.0;
+    if (trace.is_object() && trace.contains("frames") && trace["frames"].is_array()) {
+        for (const auto& frame : trace["frames"]) {
+            if (!frame.is_object()) continue;
+            count += 1;
+            const double at = numberOr(frame, "t", 0.0);
+            if (at > duration) duration = at;
+            size_t players = 0;
+            bool blue = false;
+            bool red = false;
+            if (frame.contains("players") && frame["players"].is_array()) {
+                for (const auto& player : frame["players"]) {
+                    if (!player.is_object()) continue;
+                    players += 1;
+                    const int team = static_cast<int>(numberOr(player, "team", 0.0));
+                    if (team == 0) blue = true;
+                    else if (team == 1) red = true;
+                }
+            }
+            if (players > maxPlayers) maxPlayers = players;
+            if (blue && red) twoTeams += 1;
+        }
+    }
+    const std::string captured = stringOr(trace, "captured", "");
+    std::ostringstream out;
+    if (!captured.empty()) out << captured << ": ";
+    out << count << (count == 1 ? " frame, " : " frames, ")
+        << std::fixed << std::setprecision(1) << duration << " s, "
+        << maxPlayers << (maxPlayers == 1 ? " player max, " : " players max, ")
+        << twoTeams << (twoTeams == 1 ? " frame with two teams" : " frames with two teams");
+    return out.str();
+}
+
 bool writeReplay(const std::string& tracePath, const std::string& outPath)
 {
     std::ifstream in(tracePath);
@@ -705,14 +744,10 @@ bool writeReplay(const std::string& tracePath, const std::string& outPath)
         std::printf("[replay] cannot build the page: %s\n", exc.what());
         return false;
     }
-    std::ofstream out(outPath, std::ios::binary);
-    if (!out) {
+    // The page is written beside the target and renamed into place: a reader
+    // never opens a half-written replay, and a failed write keeps the old one.
+    if (!writeFileAtomic(outPath, html)) {
         std::printf("[replay] cannot write %s\n", outPath.c_str());
-        return false;
-    }
-    out << html;
-    if (!out.good()) {
-        std::printf("[replay] write failed: %s\n", outPath.c_str());
         return false;
     }
     std::printf("[replay] wrote %s\n", outPath.c_str());

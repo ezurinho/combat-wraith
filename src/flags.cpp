@@ -70,6 +70,13 @@ bool parseFlags(int argc, char** argv, Flags& flags)
             }
             flags.replay = true;
             flags.replayPath = argv[++i];
+        } else if (std::strcmp(argv[i], "--replay-summary") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("[flags] --replay-summary needs a trace JSON path\n");
+                return false;
+            }
+            flags.replaySummary = true;
+            flags.replaySummaryPath = argv[++i];
         } else if (std::strcmp(argv[i], "--out") == 0) {
             if (i + 1 >= argc) {
                 std::printf("[flags] --out needs a path\n");
@@ -84,6 +91,11 @@ bool parseFlags(int argc, char** argv, Flags& flags)
 
     if (!flags.outPath.empty() && !flags.trace && !flags.replay) {
         std::printf("[flags] --out is only used by --trace or --replay\n");
+        return false;
+    }
+    if (flags.replaySummary && (flags.replay || flags.trace || flags.shot || flags.preview
+        || flags.testOverlay || flags.openMenu)) {
+        std::printf("[flags] --replay-summary cannot be combined with another display mode\n");
         return false;
     }
     if (flags.replay && (flags.trace || flags.shot || flags.preview || flags.testOverlay || flags.openMenu)) {

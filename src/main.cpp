@@ -313,6 +313,26 @@ int main(int argc, char** argv)
     if (flags.shot)
         return app::renderShot(flags.shotPath, flags.page, 720, 680) ? 0 : 1;
 
+    // --replay-summary reads the same file and prints one line, so a trace can
+    // be checked before a page is written.
+    if (flags.replaySummary) {
+        std::ifstream in(flags.replaySummaryPath);
+        if (!in) {
+            std::printf("[replay] cannot read %s\n", flags.replaySummaryPath.c_str());
+            return 5;
+        }
+        nlohmann::json trace;
+        try {
+            in >> trace;
+        } catch (const std::exception& exc) {
+            std::printf("[replay] %s is not valid JSON: %s\n",
+                flags.replaySummaryPath.c_str(), exc.what());
+            return 5;
+        }
+        std::printf("%s\n", app::replaySummary(trace).c_str());
+        return 0;
+    }
+
     // --replay reads a trace file only: no process, game or overlay is needed.
     if (flags.replay) {
         const std::string path = flags.outPath.empty() ? (app::exeDir() + "replay.html") : flags.outPath;

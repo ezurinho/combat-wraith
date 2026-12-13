@@ -45,6 +45,12 @@ int main()
         "a replay with an output path is accepted");
     check(!parse({ "combat-wraith", "--replay" }),
         "--replay without a trace path is rejected");
+    check(parse({ "combat-wraith", "--replay-summary", "trace.json" }),
+        "a replay summary with a trace path is accepted");
+    check(!parse({ "combat-wraith", "--replay-summary" }),
+        "--replay-summary without a trace path is rejected");
+    check(!parse({ "combat-wraith", "--replay-summary", "trace.json", "--replay", "trace.json" }),
+        "--replay-summary and --replay cannot run together");
     check(!parse({ "combat-wraith", "--replay", "trace.json", "--trace", "1" }),
         "--replay and --trace cannot run together");
     check(!parse({ "combat-wraith", "--page", "2" }),
