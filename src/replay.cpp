@@ -706,6 +706,7 @@ std::string replaySummary(const nlohmann::json& trace)
     size_t maxPlayers = 0;
     size_t twoTeams = 0;
     double duration = 0.0;
+    size_t emptyFrames = 0;
     double largestGap = 0.0;
     double gapAt = 0.0;
     std::vector<double> times;
@@ -715,7 +716,6 @@ std::string replaySummary(const nlohmann::json& trace)
             count += 1;
             const double at = timeOr(frame, "t", 0.0);
             times.push_back(at);
-            if (at > duration) duration = at;
             size_t players = 0;
             bool blue = false;
             bool red = false;
@@ -729,12 +729,16 @@ std::string replaySummary(const nlohmann::json& trace)
                 }
             }
             if (players > maxPlayers) maxPlayers = players;
+            if (players == 0) emptyFrames += 1;
             if (blue && red) twoTeams += 1;
         }
         // A hand-edited trace can list frames out of order. The gap is a
         // property of time, so sorting first reports the real stall instead
         // of whatever the file order happened to do.
         std::sort(times.begin(), times.end());
+        // The length is the span the trace covers, not the last timestamp: a
+        // trace that starts at 10 s is 3 s long, not 13.
+        if (!times.empty()) duration = times.back() - times.front();
         for (size_t i = 1; i < times.size(); ++i) {
             const double gap = times[i] - times[i - 1];
             if (gap > largestGap) {
@@ -750,6 +754,8 @@ std::string replaySummary(const nlohmann::json& trace)
         << std::fixed << std::setprecision(1) << duration << " s, "
         << maxPlayers << (maxPlayers == 1 ? " player max, " : " players max, ")
         << twoTeams << (twoTeams == 1 ? " frame with two teams" : " frames with two teams");
+    if (emptyFrames) out << ", " << emptyFrames
+                         << (emptyFrames == 1 ? " frame with no players" : " frames with no players");
     if (largestGap > 0.0) out << ", largest gap " << std::fixed << std::setprecision(1)
                               << largestGap << " s before " << gapAt << " s";
     return out.str();

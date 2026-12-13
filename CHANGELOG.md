@@ -1,5 +1,7 @@
 ## 1.2.36 - 2026-12-13
 
+- `--replay-summary` measures the span the trace covers rather than printing its last timestamp as the length, and names how many frames have no players.
+
 - `--settings-check` names a `settings` block that is not an object instead of calling the file clean, and names every key this build does not read (a typo such as `radar_sise`). It exits 7 for an unknown key.
 - Read a whole number stored as a float (`"trigger_delay_ms": 120.0`) instead of ignoring it. JSON does not tell 120 from 120.0, and the loader used to keep the old value and call the file clean.
 - `--replay` prints the frame summary after it writes the page, so a wrong or empty trace is visible before the browser opens.

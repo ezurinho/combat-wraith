@@ -314,6 +314,21 @@ int main(int argc, char** argv)
     check(unorderedSummary.find("largest gap 6.0 s before 10.0 s") != std::string::npos,
           "the largest gap follows time order, not file order");
 
+    // A trace that starts late is 3 s long, not 13: the summary used to print
+    // the last timestamp as the length. Frames without players are named too.
+    const nlohmann::json lateStart = {
+        { "frames", nlohmann::json::array({
+            nlohmann::json{ { "t", 10.0 } },
+            nlohmann::json{ { "t", 12.0 } },
+            nlohmann::json{ { "t", 13.0 } },
+        }) }
+    };
+    const std::string lateSummary = app::replaySummary(lateStart);
+    check(lateSummary.find("3 frames, 3.0 s") != std::string::npos,
+          "the summary measures the span, not the last timestamp");
+    check(lateSummary.find("3 frames with no players") != std::string::npos,
+          "the summary counts frames without players");
+
     // A page that is already there must survive a replay that cannot be read.
     namespace fs = std::filesystem;
     const fs::path dir = fs::temp_directory_path() / "combat-wraith-replay-write";
