@@ -42,6 +42,18 @@ inline int jsonInt(const nlohmann::json& object, const char* key, int fallback,
         if (used) *used = true;
         return static_cast<int>(value);
     }
+    if (it->is_number_float()) {
+        // JSON does not tell 120 from 120.0: a writer that stores every
+        // number as a double produced a whole float, and rejecting it made
+        // the loader keep the old value and call the file clean of typos.
+        const double value = it->get<double>();
+        if (!std::isfinite(value) || std::floor(value) != value) return fallback;
+        if (value < static_cast<double>(std::numeric_limits<int>::min())
+            || value > static_cast<double>(std::numeric_limits<int>::max()))
+            return fallback;
+        if (used) *used = true;
+        return static_cast<int>(value);
+    }
     if (!it->is_number_integer()) return fallback;
     const auto value = it->get<int64_t>();
     if (value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max())

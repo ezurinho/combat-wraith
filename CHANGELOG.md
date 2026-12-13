@@ -1,5 +1,7 @@
 ## 1.2.36 - 2026-12-13
 
+- Read a whole number stored as a float (`"trigger_delay_ms": 120.0`) instead of ignoring it. JSON does not tell 120 from 120.0, and the loader used to keep the old value and call the file clean.
+- `--replay` prints the frame summary after it writes the page, so a wrong or empty trace is visible before the browser opens.
 - `--replay-summary` measures the largest gap between frames in time order and names the time where it ends, so an out-of-order trace reports the real stall.
 - `--settings-check` names a value skipped for the wrong type (`radar_size: ignored (string)`) instead of calling the file clean, and prints the three bound keys in hex.
 - The HUD names the real number of patches in `offsets.json` (`patches 2/3`), not a fixed `/4`.

@@ -388,11 +388,14 @@ void testJsonFields()
     const nlohmann::json j = {
         { "key", 65 }, { "big", 1e300 }, { "half", 1.5 }, { "text", "x" },
         { "flag", true }, { "value", 12.5f }, { "huge", 1e300 },
+        { "whole", 120.0 }, { "past", 3e9 },
     };
 
     check(app::jsonInt(j, "key", 7) == 65, "json: an integer key is read");
     check(app::jsonInt(j, "big", 7) == 7, "json: an out-of-range number falls back");
     check(app::jsonInt(j, "half", 7) == 7, "json: a float is not a key code");
+    check(app::jsonInt(j, "whole", 7) == 120, "json: a whole float is an integer");
+    check(app::jsonInt(j, "past", 7) == 7, "json: a whole float past int falls back");
     check(app::jsonInt(j, "text", 7) == 7, "json: a string is not a key code");
     check(app::jsonFloat(j, "value", 1.f) == 12.5f, "json: a float setting is read");
     check(app::jsonFloat(j, "huge", 1.f) == 1.f, "json: a float past the range falls back");
@@ -525,6 +528,7 @@ void testSettingsTypes()
         { "menu_key", nullptr },
         { "aim_fov", 200.0 },
         { "trigger_delay_ms", 120 },
+        { "aimbot_method", 1.0 },
     } } };
     std::string report;
     std::string ignored;
@@ -540,6 +544,10 @@ void testSettingsTypes()
         "settings: a numeric value is not ignored");
     check(ignored.find("trigger_delay_ms") == std::string::npos,
         "settings: an integer in range is not ignored");
+    check(ignored.find("aimbot_method") == std::string::npos,
+        "settings: a whole float written as 1.0 is not ignored as a number");
+    check(app::gSet.aimMethod.load() == 1,
+        "settings: a whole float applies instead of keeping the default");
     check(app::gSet.radarSize.load() == 160.f, "settings: a text size keeps the default");
     check(app::gSet.menuKey.load() == app::key::insert, "settings: a null key keeps the default");
     check(app::gSet.aimFov.load() == 200.f, "settings: a numeric fov is applied");
@@ -548,6 +556,7 @@ void testSettingsTypes()
     app::gSet.radarSize = 160.f;
     app::gSet.menuKey = app::key::insert;
     app::gSet.aimFov = 140.f;
+    app::gSet.aimMethod = 0;
 }
 
 int main(int argc, char** argv)

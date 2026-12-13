@@ -783,6 +783,9 @@ bool writeReplay(const std::string& tracePath, const std::string& outPath)
         return false;
     }
     std::printf("[replay] wrote %s\n", outPath.c_str());
+    // One line beside the file says what the page holds. A user who opens the
+    // wrong trace sees zero frames or a short length here before the browser.
+    std::printf("%s\n", replaySummary(trace).c_str());
     return true;
 }
 
