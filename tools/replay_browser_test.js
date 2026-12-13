@@ -85,7 +85,7 @@ async function launchBrowser() {
   for (const file of installedBrowserPaths()) {
     attempts.push({ label: file, options: { executablePath: file } });
   }
-  let last = null;
+  const failures = [];
   for (const attempt of attempts) {
     try {
       // Headless is explicit: this test never puts a window on the screen.
@@ -93,10 +93,12 @@ async function launchBrowser() {
       console.log(`[replay] browser: ${attempt.label}`);
       return browser;
     } catch (error) {
-      last = error;
+      failures.push(`${attempt.label}: ${String(error && error.message || error).split('\n')[0]}`);
     }
   }
-  throw new Error(`no headless browser could start; run npx playwright install chromium: ${last && last.message}`);
+  throw new Error('no headless browser could start. Run `npx playwright install chromium` '
+    + 'or set CHROMIUM_PATH to an installed Chrome or Edge.\n'
+    + failures.map((line) => `- ${line}`).join('\n'));
 }
 
 async function main() {
@@ -104,9 +106,15 @@ async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'combat-replay-'));
   const file = path.join(dir, 'replay.html');
   try {
-    execFileSync(exe, ['--write-events-html', file], { windowsHide: true });
+    try {
+      execFileSync(exe, ['--write-events-html', file], { windowsHide: true });
+    } catch (error) {
+      throw new Error(`cannot run the replay test binary (${exe}): `
+        + String(error && error.message || error).split('\n')[0]);
+    }
     const root = path.resolve(__dirname, '..');
     const expectedVersion = replayVersion(root);
+    console.log(`[replay] version: ${expectedVersion}`);
     if (versionInPage(file) !== expectedVersion) {
       // A stale binary is a build problem, not a page failure. Rebuild once and
       // say which version is wrong if it still does not carry the real one.
@@ -213,6 +221,9 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error.stack || error.message);
+  // One line for the reason, so a failed CI job says what broke without a
+  // stack of Node internals first. REPLAY_DEBUG=1 keeps the full stack.
+  console.error(`[replay] failed: ${String(error && error.message || error).split('\n')[0]}`);
+  if (process.env.REPLAY_DEBUG) console.error(error.stack || error.message);
   process.exit(1);
 });
