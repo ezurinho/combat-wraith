@@ -212,6 +212,28 @@ int main(int argc, char** argv)
     check(shortHtml.find("hp/s at 3 s") == std::string::npos,
           "no bucket exists after the last second");
 
+    // A hand-edited timestamp used to decide how many one-second bars the
+    // strip had: `t: 100000` meant 100k bars, and a larger number would not
+    // finish. The time is clamped and the strip has a hard ceiling.
+    nlohmann::json longTrace = {
+        { "captured", "2026-12-13T10:00:00" },
+        { "frames", nlohmann::json::array({
+            nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 100000.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 90.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } }
+        }) }
+    };
+    const std::string longHtml = app::replayHtml(longTrace);
+    check(longHtml.find("data-buckets=\"7200\"") != std::string::npos,
+          "a huge timestamp cannot create an unbounded strip");
+    check(app::replaySummary(longTrace).find("21600.0 s") != std::string::npos,
+          "a huge timestamp is clamped to six hours");
+
     check(html.find("if(i>=frames.length-1){playing=false;play.textContent='Play';}") != std::string::npos,
           "playback stops on the last frame");
     check(html.find("i=(i+1)%frames.length") == std::string::npos,
@@ -273,6 +295,8 @@ int main(int argc, char** argv)
     check(summary.find("2026-12-12T06:30:00: 4 frames, 3.0 s, 3 players max, "
                        "4 frames with two teams") != std::string::npos,
           "the summary names the length, the players and the shared frames");
+    check(summary.find("largest gap 1.0 s") != std::string::npos,
+          "the summary names the largest gap between frames");
 
     // A page that is already there must survive a replay that cannot be read.
     namespace fs = std::filesystem;

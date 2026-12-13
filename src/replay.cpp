@@ -72,6 +72,20 @@ double numberOr(const nlohmann::json& object, const char* key, double fallback)
     return it->get<double>();
 }
 
+// A trace is a file a person can edit. One huge or negative timestamp used to
+// make the damage strip allocate one bar per second: a hand-edited 1e9 meant
+// gigabytes before the page was written. Six hours is longer than any match,
+// and the strip keeps at most two hours of one-second bars.
+constexpr double kMaxTraceSeconds = 6.0 * 3600.0;
+constexpr size_t kMaxDpsBins = 7200;
+
+double timeOr(const nlohmann::json& object, const char* key, double fallback)
+{
+    const double value = numberOr(object, key, fallback);
+    if (!std::isfinite(value)) return fallback;
+    return std::max(0.0, std::min(kMaxTraceSeconds, value));
+}
+
 std::string stringOr(const nlohmann::json& object, const char* key, const std::string& fallback)
 {
     if (!object.is_object()) return fallback;
@@ -89,7 +103,7 @@ std::string replayHtml(const nlohmann::json& trace)
         for (const auto& f : trace["frames"]) {
             if (!f.is_object()) continue;
             nlohmann::json row;
-            row["t"] = numberOr(f, "t", 0.0);
+            row["t"] = timeOr(f, "t", 0.0);
             row["players"] = nlohmann::json::array();
             if (f.contains("players") && f["players"].is_array()) {
                 for (const auto& p : f["players"]) {
@@ -136,7 +150,7 @@ std::string replayHtml(const nlohmann::json& trace)
         hitBase[1] = first[1].total;
     }
     for (size_t k = 1; k < frames.size(); ++k) {
-        const double at = numberOr(frames[k], "t", 0.0);
+        const double at = timeOr(frames[k], "t", 0.0);
         for (int team = 0; team < 2; ++team) {
             const TeamStats now = teamStats(frames[k], team);
             const TeamStats prev = teamStats(frames[k - 1], team);
@@ -197,8 +211,8 @@ std::string replayHtml(const nlohmann::json& trace)
         const TeamStats after[2] = { teamStats(frames[k], 0), teamStats(frames[k], 1) };
         if (before[0].present == 0 || before[1].present == 0
             || after[0].present == 0 || after[1].present == 0) continue;
-        const double previous = numberOr(frames[k - 1], "t", 0.0);
-        const double now = numberOr(frames[k], "t", 0.0);
+        const double previous = timeOr(frames[k - 1], "t", 0.0);
+        const double now = timeOr(frames[k], "t", 0.0);
         const double span = now - previous;
         if (span <= 0.0) continue;
         advantageSamples += 1;
@@ -237,7 +251,7 @@ std::string replayHtml(const nlohmann::json& trace)
             for (const auto& frame : frames) {
                 const TeamStats now[2] = { teamStats(frame, 0), teamStats(frame, 1) };
                 if (now[0].present == 0 || now[1].present == 0) continue;
-                const double at = numberOr(frame, "t", 0.0);
+                const double at = timeOr(frame, "t", 0.0);
                 for (int team = 0; team < 2; ++team) {
                     const int pct = static_cast<int>(std::round(std::max(0.0, std::min(100.0,
                         (now[team].total / base[team]) * 100.0))));
@@ -277,14 +291,15 @@ std::string replayHtml(const nlohmann::json& trace)
     std::vector<double> dpsBins;
     double taken[2] = { 0.0, 0.0 };
     if (!frames.empty()) {
-        const double lastAt = numberOr(frames.back(), "t", 0.0);
+        const double lastAt = timeOr(frames.back(), "t", 0.0);
         // The last second of a trace is the second the last frame belongs to,
         // not the next one: `ceil` always added an empty bar at the right edge
         // of a trace that ended mid-second, and the bucket count said so too.
-        const size_t bins = static_cast<size_t>(std::max(0.0, std::floor(lastAt))) + 1;
+        const size_t bins = std::min(kMaxDpsBins,
+            static_cast<size_t>(std::max(0.0, std::floor(lastAt))) + 1);
         dpsBins.assign(std::max<size_t>(1, bins), 0.0);
         for (size_t k = 1; k < frames.size(); ++k) {
-            const double at = numberOr(frames[k], "t", 0.0);
+            const double at = timeOr(frames[k], "t", 0.0);
             const size_t bin = std::min(dpsBins.size() - 1,
                 static_cast<size_t>(std::max(0.0, std::floor(at))));
             double damage = 0.0;
@@ -334,7 +349,7 @@ std::string replayHtml(const nlohmann::json& trace)
         const TeamStats close = teamStats(frames.back(), 0);
         const TeamStats closeRed = teamStats(frames.back(), 1);
         const double base[2] = { open[0].total, open[1].total };
-        const double span = std::max(0.001, numberOr(frames.back(), "t", 0.0));
+        const double span = std::max(0.001, timeOr(frames.back(), "t", 0.0));
         const size_t step = std::max<size_t>(1, frames.size() / 64);
         std::string bluePoints;
         std::string redPoints;
@@ -344,7 +359,7 @@ std::string replayHtml(const nlohmann::json& trace)
             const TeamStats now[2] = { teamStats(frames[index], 0), teamStats(frames[index], 1) };
             if (now[0].present == 0 || now[1].present == 0) return;
             if (base[0] <= 0.0 || base[1] <= 0.0) return;
-            const double at = numberOr(frames[index], "t", 0.0);
+            const double at = timeOr(frames[index], "t", 0.0);
             const double x = std::max(0.0, std::min(100.0, (at / span) * 100.0));
             const double blue = std::max(0.0, std::min(100.0, (now[0].total / base[0]) * 100.0));
             const double red = std::max(0.0, std::min(100.0, (now[1].total / base[1]) * 100.0));
@@ -469,7 +484,7 @@ std::string replayHtml(const nlohmann::json& trace)
             const double blue = teamSpread(frames[index], 0);
             const double red = teamSpread(frames[index], 1);
             if (blue < 0.0 || red < 0.0) return;
-            const double at = numberOr(frames[index], "t", 0.0);
+            const double at = timeOr(frames[index], "t", 0.0);
             if (!spreadSamples.empty() && spreadSamples.back().t == at) return;
             spreadSamples.push_back({ at, blue, red });
         };
@@ -493,7 +508,7 @@ std::string replayHtml(const nlohmann::json& trace)
     }
     std::string spreadBlue;
     std::string spreadRed;
-    const double spreadSpan = std::max(0.001, frames.empty() ? 0.0 : numberOr(frames.back(), "t", 0.0));
+    const double spreadSpan = std::max(0.001, frames.empty() ? 0.0 : timeOr(frames.back(), "t", 0.0));
     for (const auto& sample : spreadSamples) {
         const double x = std::max(0.0, std::min(100.0, (sample.t / spreadSpan) * 100.0));
         const double by = 100.0 - (spreadMax > 0.0 ? (sample.blue / spreadMax) * 100.0 : 0.0);
@@ -691,12 +706,16 @@ std::string replaySummary(const nlohmann::json& trace)
     size_t maxPlayers = 0;
     size_t twoTeams = 0;
     double duration = 0.0;
+    double largestGap = 0.0;
+    double previousAt = -1.0;
     if (trace.is_object() && trace.contains("frames") && trace["frames"].is_array()) {
         for (const auto& frame : trace["frames"]) {
             if (!frame.is_object()) continue;
             count += 1;
-            const double at = numberOr(frame, "t", 0.0);
+            const double at = timeOr(frame, "t", 0.0);
             if (at > duration) duration = at;
+            if (previousAt >= 0.0 && at > previousAt) largestGap = std::max(largestGap, at - previousAt);
+            previousAt = at;
             size_t players = 0;
             bool blue = false;
             bool red = false;
@@ -720,6 +739,7 @@ std::string replaySummary(const nlohmann::json& trace)
         << std::fixed << std::setprecision(1) << duration << " s, "
         << maxPlayers << (maxPlayers == 1 ? " player max, " : " players max, ")
         << twoTeams << (twoTeams == 1 ? " frame with two teams" : " frames with two teams");
+    if (largestGap > 0.0) out << ", largest gap " << std::fixed << std::setprecision(1) << largestGap << " s";
     return out.str();
 }
 
