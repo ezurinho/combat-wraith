@@ -246,6 +246,35 @@ int main(int argc, char** argv)
         std::printf("combat-wraith %s\n", WRAITH_VERSION);
         return 0;
     }
+    if (flags.settingsCheck) {
+        // A hand-edited file is common after a bad copy or an old version. The
+        // check reads it without opening the game, the overlay or offsets.json,
+        // and names every field the loader had to clamp.
+        const std::string path = app::exeDir() + "settings.json";
+        std::ifstream in(path);
+        if (!in) {
+            std::printf("[settings] no settings.json; the built-in defaults are in use\n");
+            return 0;
+        }
+        nlohmann::json doc;
+        try {
+            in >> doc;
+        } catch (const std::exception& exc) {
+            std::printf("[settings] %s is not valid JSON: %s\n", path.c_str(), exc.what());
+            return 5;
+        }
+        std::string report;
+        app::loadSettings(doc, &report);
+        std::printf("[settings] %s\n", path.c_str());
+        if (report.empty()) {
+            std::printf("[settings] every value is inside the range the menu offers\n");
+            return 0;
+        }
+        int fields = 0;
+        for (char c : report) if (c == '\n') ++fields;
+        std::printf("[settings] %d value(s) clamped:\n%s", fields, report.c_str());
+        return 0;
+    }
 
     const std::string configPath = app::exeDir() + "offsets.json";
     std::string readPath = configPath;

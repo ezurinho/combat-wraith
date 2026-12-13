@@ -18,6 +18,7 @@ void printUsage()
     std::printf("  --trace <secs>  record players, camera and transform per frame to --out\n");
     std::printf("  --replay <path> turn a real --trace JSON into a flat HTML fight replay\n");
     std::printf("  --replay-summary <path> print the frame count, length and team presence of a trace\n");
+    std::printf("  --settings-check print the saved settings and any value clamped to the menu range\n");
     std::printf("  --out <path>    with --trace or --replay: destination file\n");
     std::printf("  --wait          wait for a match: with --trace, --verify, --dump or --calibrate\n");
     std::printf("  --write         with --calibrate: persist the result into offsets.json\n");

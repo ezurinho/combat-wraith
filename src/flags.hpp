@@ -15,6 +15,7 @@ struct Flags {
     bool trace = false;
     bool replay = false;
     bool replaySummary = false;
+    bool settingsCheck = false;
     bool wait = false;
     bool openMenu = false;
     bool prepare = false;

@@ -4,6 +4,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -64,13 +65,40 @@ bool keyDown(int vk)
 
 // ---- settings --------------------------------------------------------------
 
-void loadSettings(const nlohmann::json& j)
+void loadSettings(const nlohmann::json& j, std::string* report)
 {
-    if (!j.contains("settings")) return;
+    if (!j.contains("settings") || !j["settings"].is_object()) return;
     const auto& s = j["settings"];
-    gSet.menuKey = jsonInt(s, "menu_key", gSet.menuKey.load());
-    gSet.aimKey = jsonInt(s, "aim_key", gSet.aimKey.load());
-    gSet.triggerKey = jsonInt(s, "trigger_key", gSet.triggerKey.load());
+
+    // A hand-edited or older file can hold a number the menu cannot produce:
+    // a negative radar size, a zero smooth value, a key code outside 1..255.
+    // The overlay used those values raw, so the radar drew off screen and a
+    // bad key made the menu impossible to open. Clamp every number to the
+    // slider range and say which fields changed when a caller asks.
+    char line[128]{};
+    const auto note = [report, &line](const char* name, double before, double after) {
+        if (!report || before == after) return;
+        std::snprintf(line, sizeof(line), "  %s: %g -> %g\n", name, before, after);
+        *report += line;
+    };
+    const auto loadInt = [&](const char* name, const char* key, std::atomic<int>& slot,
+                             int low, int high) {
+        const int before = jsonInt(s, key, slot.load());
+        const int after = std::clamp(before, low, high);
+        slot = after;
+        note(name, before, after);
+    };
+    const auto loadFloat = [&](const char* name, const char* key, std::atomic<float>& slot,
+                               float low, float high) {
+        const float before = jsonFloat(s, key, slot.load());
+        const float after = std::clamp(before, low, high);
+        slot = after;
+        note(name, before, after);
+    };
+
+    loadInt("menu_key", "menu_key", gSet.menuKey, limits::keyMin, limits::keyMax);
+    loadInt("aim_key", "aim_key", gSet.aimKey, limits::keyMin, limits::keyMax);
+    loadInt("trigger_key", "trigger_key", gSet.triggerKey, limits::keyMin, limits::keyMax);
     gSet.esp = jsonBool(s, "esp_enabled", gSet.esp);
     gSet.box = jsonBool(s, "box", gSet.box);
     gSet.healthBar = jsonBool(s, "health_bar", gSet.healthBar);
@@ -78,18 +106,25 @@ void loadSettings(const nlohmann::json& j)
     gSet.snaplines = jsonBool(s, "snaplines", gSet.snaplines);
     gSet.teamCheck = jsonBool(s, "team_check", gSet.teamCheck);
     gSet.aimbot = jsonBool(s, "aimbot", gSet.aimbot);
-    gSet.aimMethod = jsonInt(s, "aimbot_method", gSet.aimMethod.load());
-    gSet.aimFov = jsonFloat(s, "aim_fov", gSet.aimFov);
-    gSet.aimSmooth = jsonFloat(s, "aim_smooth", gSet.aimSmooth);
-    gSet.maxDistance = jsonFloat(s, "max_distance", gSet.maxDistance);
+    loadInt("aimbot_method", "aimbot_method", gSet.aimMethod,
+        limits::aimMethodMin, limits::aimMethodMax);
+    loadFloat("aim_fov", "aim_fov", gSet.aimFov, limits::aimFovMin, limits::aimFovMax);
+    loadFloat("aim_smooth", "aim_smooth", gSet.aimSmooth,
+        limits::aimSmoothMin, limits::aimSmoothMax);
+    loadFloat("max_distance", "max_distance", gSet.maxDistance,
+        limits::maxDistanceMin, limits::maxDistanceMax);
     gSet.triggerbot = jsonBool(s, "triggerbot", gSet.triggerbot);
-    gSet.triggerRadius = jsonFloat(s, "trigger_radius", gSet.triggerRadius);
+    loadFloat("trigger_radius", "trigger_radius", gSet.triggerRadius,
+        limits::triggerRadiusMin, limits::triggerRadiusMax);
     gSet.radar = jsonBool(s, "radar", gSet.radar);
-    gSet.radarSize = jsonFloat(s, "radar_size", gSet.radarSize);
-    gSet.radarRange = jsonFloat(s, "radar_range", gSet.radarRange);
+    loadFloat("radar_size", "radar_size", gSet.radarSize,
+        limits::radarSizeMin, limits::radarSizeMax);
+    loadFloat("radar_range", "radar_range", gSet.radarRange,
+        limits::radarRangeMin, limits::radarRangeMax);
     gSet.radarCone = jsonBool(s, "radar_cone", gSet.radarCone);
     gSet.fovCircle = jsonBool(s, "fov_circle", gSet.fovCircle);
-    gSet.triggerDelay = jsonInt(s, "trigger_delay_ms", gSet.triggerDelay.load());
+    loadInt("trigger_delay_ms", "trigger_delay_ms", gSet.triggerDelay,
+        limits::triggerDelayMin, limits::triggerDelayMax);
     gSet.hud = jsonBool(s, "hud", gSet.hud);
 }
 

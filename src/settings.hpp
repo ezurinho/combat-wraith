@@ -1,12 +1,36 @@
 #pragma once
 
 #include <atomic>
+#include <string>
 
 // Settings and virtual-key numbers with no Windows header. The menu, the
 // settings loader and the software preview all use this file, so a Linux build
 // can read the same values the overlay uses.
 
 namespace app {
+
+// The ranges the menu sliders offer. A settings file is a file a person can
+// edit, so the loader clamps every number to the range the UI can produce.
+namespace limits {
+inline constexpr int keyMin = 1;
+inline constexpr int keyMax = 255;
+inline constexpr int aimMethodMin = 0;
+inline constexpr int aimMethodMax = 1;
+inline constexpr int triggerDelayMin = 0;
+inline constexpr int triggerDelayMax = 1000;
+inline constexpr float aimFovMin = 10.f;
+inline constexpr float aimFovMax = 600.f;
+inline constexpr float aimSmoothMin = 1.f;
+inline constexpr float aimSmoothMax = 30.f;
+inline constexpr float maxDistanceMin = 0.f;
+inline constexpr float maxDistanceMax = 1000.f;
+inline constexpr float triggerRadiusMin = 1.f;
+inline constexpr float triggerRadiusMax = 40.f;
+inline constexpr float radarSizeMin = 80.f;
+inline constexpr float radarSizeMax = 360.f;
+inline constexpr float radarRangeMin = 20.f;
+inline constexpr float radarRangeMax = 400.f;
+} // namespace limits
 
 namespace key {
 inline constexpr int mouseLeft = 0x01;

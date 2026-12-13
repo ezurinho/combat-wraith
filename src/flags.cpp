@@ -70,7 +70,8 @@ bool parseFlags(int argc, char** argv, Flags& flags)
             }
             flags.replay = true;
             flags.replayPath = argv[++i];
-        } else if (std::strcmp(argv[i], "--replay-summary") == 0) {
+        }         else if (std::strcmp(argv[i], "--settings-check") == 0) flags.settingsCheck = true;
+        else if (std::strcmp(argv[i], "--replay-summary") == 0) {
             if (i + 1 >= argc) {
                 std::printf("[flags] --replay-summary needs a trace JSON path\n");
                 return false;

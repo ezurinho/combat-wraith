@@ -426,6 +426,48 @@ void testSettingsRepair()
     fs::remove_all(dir, cleanup);
 }
 
+void testSettingsClamp()
+{
+    const nlohmann::json j = { { "settings", {
+        { "menu_key", 999 },
+        { "aim_fov", 9000.0 },
+        { "aim_smooth", 0.2 },
+        { "max_distance", 5000.0 },
+        { "trigger_radius", 4.0 },
+        { "radar_size", -100.0 },
+        { "radar_range", 10.0 },
+        { "trigger_delay_ms", -50 },
+        { "aimbot_method", 7 },
+    } } };
+    std::string report;
+    app::loadSettings(j, &report);
+
+    check(app::gSet.menuKey.load() == 255, "settings: a key above 255 is clamped");
+    check(app::gSet.aimFov.load() == 600.f, "settings: a huge fov is clamped");
+    check(app::gSet.aimSmooth.load() == 1.f, "settings: a smooth value below 1 is clamped");
+    check(app::gSet.maxDistance.load() == 1000.f, "settings: a long max distance is clamped");
+    check(app::gSet.radarSize.load() == 80.f, "settings: a negative radar size is clamped");
+    check(app::gSet.radarRange.load() == 20.f, "settings: a short radar range is clamped");
+    check(app::gSet.triggerDelay.load() == 0, "settings: a negative delay is clamped");
+    check(app::gSet.aimMethod.load() == 1, "settings: an unknown aim method is clamped");
+    check(app::gSet.triggerRadius.load() == 4.f, "settings: an in-range value is kept");
+    check(report.find("radar_size: -100 -> 80") != std::string::npos,
+        "settings: the report names the clamped field");
+    check(report.find("trigger_radius") == std::string::npos,
+        "settings: an in-range value is not reported");
+
+    // Leave the shared globals in their defaults for the tests that follow.
+    app::gSet.menuKey = app::key::insert;
+    app::gSet.aimFov = 140.f;
+    app::gSet.aimSmooth = 8.f;
+    app::gSet.maxDistance = 400.f;
+    app::gSet.triggerRadius = 3.f;
+    app::gSet.radarSize = 160.f;
+    app::gSet.radarRange = 120.f;
+    app::gSet.triggerDelay = 120;
+    app::gSet.aimMethod = 0;
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -455,6 +497,8 @@ int main(int argc, char** argv)
     testJsonFields();
     std::printf("[atomic write]\n");
     testAtomicWrite();
+    std::printf("[settings clamp]\n");
+    testSettingsClamp();
     std::printf("[settings repair]\n");
     testSettingsRepair();
 
