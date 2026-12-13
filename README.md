@@ -52,7 +52,9 @@ The first hit row shows the first second each team took damage. It comes from th
 
 The team health chart plots each side as a share of its opening health. It uses the recorded values, so it needs no new game read. The final percentages are written above the lines, and an empty trace says it has no samples. A second flat chart puts damage dealt beside damage taken for each team, on one shared scale.
 
-Below the timeline, a flat histogram shows damage per second. Each bar is the health both teams lost in one second. The peak is written above the bars as hp/s. A trace with no damage shows a zero peak and no bar height.
+Below the timeline, a flat histogram shows damage per second. Each bar is the health both teams lost in one second. The peak is written above the bars as hp/s. A trace with no damage shows a zero peak and no bar height. The last bar is the second of the last frame; a trace that ends mid-second does not add an empty bar after it.
+
+The team-spread card draws the average distance between living teammates for each side and names the widest split with its time. Playback stops on the last frame instead of looping; pressing play there starts the fight again from the first frame.
 
 The replay test is portable. `npm run test:replay` builds the plain C++ replay test with `g++` when no binary is given, then drives the page in Chromium on Linux. The Windows job still passes its CMake binary. The test checks the dps strip, the peak, the frame buttons and the 390 px layout.
 

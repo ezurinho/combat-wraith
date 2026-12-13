@@ -174,6 +174,44 @@ int main(int argc, char** argv)
           "team spread names both numbers");
     check(spreadHtml.find("class=\"blue\" points=\"0,0 100,0 ") != std::string::npos,
           "team spread draws one line per team");
+    check(spreadHtml.find("data-peak=\"4\" data-peak-team=\"blue\" data-peak-t=\"0\"") != std::string::npos,
+          "the spread card names the widest split and its time");
+    check(spreadHtml.find("Widest split: blue 4 units at 0 s.") != std::string::npos,
+          "the spread note writes the widest split");
+
+    // A trace that ends mid-second has no damage in the second after its last
+    // frame. The bucket list used to add that empty second anyway.
+    nlohmann::json shortTrace = {
+        { "captured", "2026-12-13T09:00:00" },
+        { "frames", nlohmann::json::array({
+            nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 95.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 2.5 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 90.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } }
+        }) }
+    };
+    const std::string shortHtml = app::replayHtml(shortTrace);
+    check(shortHtml.find("data-buckets=\"3\"") != std::string::npos,
+          "a trace that ends mid-second has no empty trailing bucket");
+    check(shortHtml.find("hp/s at 2 s") != std::string::npos,
+          "the last damage lands in the last real second");
+    check(shortHtml.find("hp/s at 3 s") == std::string::npos,
+          "no bucket exists after the last second");
+
+    check(html.find("if(i>=frames.length-1){playing=false;play.textContent='Play';}") != std::string::npos,
+          "playback stops on the last frame");
+    check(html.find("i=(i+1)%frames.length") == std::string::npos,
+          "playback does not jump back to the first frame");
+    check(html.find("if(!playing&&frames.length&&i>=frames.length-1)i=0;") != std::string::npos,
+          "play from the last frame starts over");
 
     const nlohmann::json emptyTrace = { { "captured", "2026-12-12T07:00:00" }, { "frames", nlohmann::json::array() } };
     const std::string emptyHtml = app::replayHtml(emptyTrace);

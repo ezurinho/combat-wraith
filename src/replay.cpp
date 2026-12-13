@@ -215,7 +215,10 @@ std::string replayHtml(const nlohmann::json& trace)
     double taken[2] = { 0.0, 0.0 };
     if (!frames.empty()) {
         const double lastAt = frames.back().value("t", 0.0);
-        const size_t bins = static_cast<size_t>(std::max(0.0, std::ceil(lastAt))) + 1;
+        // The last second of a trace is the second the last frame belongs to,
+        // not the next one: `ceil` always added an empty bar at the right edge
+        // of a trace that ended mid-second, and the bucket count said so too.
+        const size_t bins = static_cast<size_t>(std::max(0.0, std::floor(lastAt))) + 1;
         dpsBins.assign(std::max<size_t>(1, bins), 0.0);
         for (size_t k = 1; k < frames.size(); ++k) {
             const double at = frames[k].value("t", 0.0);
@@ -395,16 +398,35 @@ std::string replayHtml(const nlohmann::json& trace)
     std::vector<SpreadSample> spreadSamples;
     if (!frames.empty()) {
         const size_t step = std::max<size_t>(1, frames.size() / 64);
-        for (size_t k = 0; k < frames.size(); k += step) {
-            const double blue = teamSpread(frames[k], 0);
-            const double red = teamSpread(frames[k], 1);
-            if (blue < 0.0 || red < 0.0) continue;
-            spreadSamples.push_back({ frames[k].value("t", 0.0), blue, red });
-        }
+        // The chart keeps the last frame as well as the sampled ones: a
+        // 20k-frame trace samples every 312th frame, so the final split used
+        // to stop seconds before the end while the health chart reached it.
+        auto addSpread = [&](size_t index) {
+            if (index >= frames.size()) return;
+            const double blue = teamSpread(frames[index], 0);
+            const double red = teamSpread(frames[index], 1);
+            if (blue < 0.0 || red < 0.0) return;
+            const double at = frames[index].value("t", 0.0);
+            if (!spreadSamples.empty() && spreadSamples.back().t == at) return;
+            spreadSamples.push_back({ at, blue, red });
+        };
+        for (size_t k = 0; k < frames.size(); k += step) addSpread(k);
+        addSpread(frames.size() - 1);
     }
     double spreadMax = 0.0;
+    double spreadPeak = 0.0;
+    double spreadPeakAt = -1.0;
+    int spreadPeakTeam = 0;
     for (const auto& sample : spreadSamples) {
         spreadMax = std::max(spreadMax, std::max(sample.blue, sample.red));
+        for (int team = 0; team < 2; ++team) {
+            const double value = team == 0 ? sample.blue : sample.red;
+            if (value > spreadPeak) {
+                spreadPeak = value;
+                spreadPeakAt = sample.t;
+                spreadPeakTeam = team;
+            }
+        }
     }
     std::string spreadBlue;
     std::string spreadRed;
@@ -420,10 +442,21 @@ std::string replayHtml(const nlohmann::json& trace)
         ? std::string("both teams need two living players")
         : "blue " + hpText(spreadSamples.back().blue) + " · red "
             + hpText(spreadSamples.back().red) + " units";
+    std::string spreadNote = "<p class=\"spread-note\">Average distance between living teammates. "
+        "Lower means they hold together.";
+    if (!spreadSamples.empty()) {
+        const std::string peakSide = spreadPeakTeam == 0 ? "blue" : "red";
+        spreadNote += " Widest split: " + peakSide + " " + hpText(spreadPeak)
+            + " units at " + hpText(spreadPeakAt) + " s.";
+    }
+    spreadNote += "</p>";
     const std::string spreadBlock = "<div class=\"spread\" id=\"team-spread\" data-blue=\""
         + (spreadSamples.empty() ? std::string("") : hpText(spreadSamples.back().blue))
         + "\" data-red=\"" + (spreadSamples.empty() ? std::string("") : hpText(spreadSamples.back().red))
         + "\" data-points=\"" + std::to_string(spreadSamples.size())
+        + "\" data-peak=\"" + (spreadSamples.empty() ? std::string("") : hpText(spreadPeak))
+        + "\" data-peak-team=\"" + (spreadSamples.empty() ? std::string("") : (spreadPeakTeam == 0 ? "blue" : "red"))
+        + "\" data-peak-t=\"" + (spreadSamples.empty() ? std::string("") : hpText(spreadPeakAt))
         + "\" aria-label=\"Team spread: " + spreadText + "\">"
         + "<div class=\"spread-head\"><span>team spread</span><b>" + spreadText + "</b></div>"
         + (spreadSamples.empty()
@@ -431,7 +464,7 @@ std::string replayHtml(const nlohmann::json& trace)
             : "<svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Average distance between living teammates over time\"><polyline class=\"blue\" points=\""
                 + spreadBlue + "\"></polyline><polyline class=\"red\" points=\"" + spreadRed
                 + "\"></polyline></svg>")
-        + "<p class=\"spread-note\">Average distance between living teammates. Lower means they hold together.</p></div>";
+        + spreadNote + "</div>";
 
     const std::string data = escapeScript(frames.dump());
     const std::string eventData = escapeScript(events.dump());
@@ -569,9 +602,9 @@ std::string replayHtml(const nlohmann::json& trace)
          << "function bounds(){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const f of frames)for(const p of f.players){x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);z0=Math.min(z0,p.z);z1=Math.max(z1,p.z);}if(x0>x1)return{x0:-10,x1:10,z0:-10,z1:10};const pad=4;return{x0:x0-pad,x1:x1+pad,z0:z0-pad,z1:z1+pad};}"
          << "const B=bounds();"
          << "function draw(){g.fillStyle='#151c27';g.fillRect(0,0,c.width,c.height);const f=frames[i]||{t:0,players:[]};g.strokeStyle='#2a3546';g.lineWidth=1;for(let n=1;n<8;n++){const x=n*c.width/8,y=n*c.height/8;g.beginPath();g.moveTo(x,0);g.lineTo(x,c.height);g.moveTo(0,y);g.lineTo(c.width,y);g.stroke();}const sx=c.width/(B.x1-B.x0),sz=c.height/(B.z1-B.z0);for(const p of f.players){const x=(p.x-B.x0)*sx,z=(p.z-B.z0)*sz;g.fillStyle=p.team===1?'#e46a6a':p.team===0?'#7d9cff':'#8fd694';g.beginPath();g.arc(x,z,6,0,Math.PI*2);g.fill();if(p.hp>=0){g.fillStyle='#e6ecf8';g.fillRect(x-8,z-14,16,3);g.fillStyle='#8fd694';g.fillRect(x-8,z-14,16*Math.max(0,Math.min(1,p.hp)),3);}}clock.textContent=f.t.toFixed(1)+' s';frame.textContent='Frame '+(frames.length?i+1:0)+' / '+frames.length;scrub.value=i;}"
-         << "function tick(now){if(playing&&frames.length){if(now-last>80){i=(i+1)%frames.length;last=now;}requestAnimationFrame(tick);}draw();}"
+         << "function tick(now){if(playing&&frames.length){if(now-last>80){if(i>=frames.length-1){playing=false;play.textContent='Play';}else{i+=1;last=now;}}requestAnimationFrame(tick);}draw();}"
          << "function stopAt(at){playing=false;play.textContent='Play';i=Math.max(0,Math.min(frames.length-1,at));draw();}"
-         << "play.onclick=()=>{playing=!playing;play.textContent=playing?'Pause':'Play';if(playing){last=performance.now();requestAnimationFrame(tick);}};"
+         << "play.onclick=()=>{if(!playing&&frames.length&&i>=frames.length-1)i=0;playing=!playing;play.textContent=playing?'Pause':'Play';if(playing){last=performance.now();requestAnimationFrame(tick);}};"
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);"
          << "scrub.oninput=()=>{playing=false;play.textContent='Play';i=+scrub.value;draw();};"
          << "const timeline=document.getElementById('timeline'),span=Math.max(0.001,frames.length?frames[frames.length-1].t:0);for(const e of events){const b=document.createElement('button');b.type='button';b.className='event '+e.type;b.dataset.event=e.type;b.dataset.frame=e.frame;b.style.left=Math.max(0,Math.min(100,e.t/span*100))+'%';b.title=e.text+' at '+e.t.toFixed(1)+' s';b.setAttribute('aria-label',e.text+' at '+e.t.toFixed(1)+' seconds');b.onclick=()=>stopAt(e.frame);timeline.appendChild(b);}"
