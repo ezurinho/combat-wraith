@@ -1,7 +1,10 @@
 // No framework: a handful of asserts over the pure helpers, runnable without
 // the game or the overlay. Exit code 0 means everything passed.
 
+#include "app.hpp"
+#include "fileio.hpp"
 #include "fixture.hpp"
+#include "jsonfields.hpp"
 #include "memory.hpp"
 #include "sdk.hpp"
 #include "targetinfo.hpp"
@@ -11,6 +14,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <string>
 #include <vector>
 
 namespace {
@@ -21,10 +26,12 @@ void check(bool condition, const char* name)
 {
     if (condition) {
         std::printf("  ok   %s\n", name);
+        std::fflush(stdout);
         return;
     }
     ++gFailures;
     std::printf("  FAIL %s\n", name);
+    std::fflush(stdout);
 }
 
 bool approx(float a, float b, float tolerance = 0.001f)
@@ -329,6 +336,96 @@ void testClosestTarget()
         "closest target: unknown health keeps a clear placeholder");
 }
 
+void testJsonFields()
+{
+    const nlohmann::json j = {
+        { "key", 65 }, { "big", 1e300 }, { "half", 1.5 }, { "text", "x" },
+        { "flag", true }, { "value", 12.5f }, { "huge", 1e300 },
+    };
+
+    check(app::jsonInt(j, "key", 7) == 65, "json: an integer key is read");
+    check(app::jsonInt(j, "big", 7) == 7, "json: an out-of-range number falls back");
+    check(app::jsonInt(j, "half", 7) == 7, "json: a float is not a key code");
+    check(app::jsonInt(j, "text", 7) == 7, "json: a string is not a key code");
+    check(app::jsonFloat(j, "value", 1.f) == 12.5f, "json: a float setting is read");
+    check(app::jsonFloat(j, "huge", 1.f) == 1.f, "json: a float past the range falls back");
+    check(app::jsonFloat(j, "text", 1.f) == 1.f, "json: a string is not a float");
+    check(app::jsonBool(j, "flag", false), "json: a boolean setting is read");
+    check(!app::jsonBool(j, "key", false), "json: a number is not a boolean");
+}
+
+void testAtomicWrite()
+{
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-atomic-test";
+    {
+        std::error_code cleanup;
+        fs::remove_all(dir, cleanup);
+    }
+    fs::create_directories(dir);
+    const fs::path file = dir / "settings.json";
+
+    check(app::writeFileAtomic(file.string(), "{\"a\":1}"), "atomic: writes a new file");
+    check(app::writeFileAtomic(file.string(), "{\"a\":2}"), "atomic: replaces an existing file");
+    std::string text;
+    {
+        std::ifstream in(file);
+        text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    check(text == "{\"a\":2}", "atomic: the replacement has the new bytes");
+    check(!fs::exists(file.string() + ".tmp"), "atomic: no temporary is left behind");
+
+    const fs::path blocked = dir / "blocked";
+    fs::create_directories(blocked);
+    check(!app::writeFileAtomic(blocked.string(), "x"), "atomic: a directory target fails");
+    check(!fs::exists(blocked.string() + ".tmp"), "atomic: a failed write leaves no temporary");
+    std::error_code cleanup;
+    fs::remove_all(dir, cleanup);
+}
+
+void testSettingsRepair()
+{
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-settings-test";
+    {
+        std::error_code cleanup;
+        fs::remove_all(dir, cleanup);
+    }
+    fs::create_directories(dir);
+    const fs::path file = dir / "settings.json";
+    {
+        std::ofstream out(file);
+        out << "{ this is not json";
+    }
+
+    check(app::saveSettings(file.string()),
+        "settings: a broken file does not block the next save");
+    check(fs::exists(file.string() + ".invalid"), "settings: the broken bytes are kept");
+    check(!fs::exists(file.string() + ".tmp"), "settings: a save leaves no temporary");
+    nlohmann::json saved;
+    {
+        std::ifstream in(file);
+        in >> saved;
+    }
+    check(saved.contains("settings") && saved["settings"].is_object(),
+        "settings: a fresh document replaces the broken one");
+    check(saved["settings"].contains("menu_key"), "settings: the saved document has the keys");
+
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << "{\"extra\":7,\"settings\":{}}";
+    }
+    check(app::saveSettings(file.string()), "settings: a valid file is saved again");
+    nlohmann::json again;
+    {
+        std::ifstream in(file);
+        in >> again;
+    }
+    check(again["extra"] == 7, "settings: an unknown top-level key survives the save");
+    std::error_code cleanup;
+    fs::remove_all(dir, cleanup);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -354,6 +451,12 @@ int main(int argc, char** argv)
     testClosestTarget();
     std::printf("[fixture integration]\n");
     testFixtureIntegration();
+    std::printf("[json fields]\n");
+    testJsonFields();
+    std::printf("[atomic write]\n");
+    testAtomicWrite();
+    std::printf("[settings repair]\n");
+    testSettingsRepair();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

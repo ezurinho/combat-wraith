@@ -1,9 +1,12 @@
 #include "app.hpp"
+#include "fileio.hpp"
+#include "jsonfields.hpp"
 
 #include <windows.h>
 
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 
 namespace app {
@@ -59,30 +62,6 @@ bool keyDown(int vk)
     return (GetAsyncKeyState(vk) & 0x8000) != 0;
 }
 
-namespace {
-
-bool jsonBool(const nlohmann::json& j, const char* key, bool fallback)
-{
-    return j.contains(key) && j[key].is_boolean() ? j[key].get<bool>() : fallback;
-}
-
-float jsonFloat(const nlohmann::json& j, const char* key, float fallback)
-{
-    return j.contains(key) && j[key].is_number() ? j[key].get<float>() : fallback;
-}
-
-int jsonInt(const nlohmann::json& j, const char* key, int fallback)
-{
-    return j.contains(key) && j[key].is_number() ? j[key].get<int>() : fallback;
-}
-
-std::string jsonString(const nlohmann::json& j, const char* key, const std::string& fallback)
-{
-    return j.contains(key) && j[key].is_string() ? j[key].get<std::string>() : fallback;
-}
-
-} // namespace
-
 // ---- settings --------------------------------------------------------------
 
 void loadSettings(const nlohmann::json& j)
@@ -120,13 +99,26 @@ bool saveSettings(const std::string& path)
     // over the folder must not take the user's keys and sliders with it. A
     // missing file is the first save, not an error.
     nlohmann::json j = nlohmann::json::object();
-    std::ifstream in(path);
-    if (in) {
-        try {
-            in >> j;
-        } catch (const std::exception&) {
-            return false;
+    bool broken = false;
+    {
+        std::ifstream in(path);
+        if (in) {
+            try {
+                nlohmann::json parsed;
+                in >> parsed;
+                if (parsed.is_object()) j = std::move(parsed);
+                else broken = true;
+            } catch (const std::exception&) {
+                broken = true;
+            }
         }
+    }
+    if (broken) {
+        // A corrupt file used to make every later save return false, so the
+        // sliders never persisted again. Keep the bytes for inspection and
+        // write a fresh document over the broken name.
+        std::error_code ignored;
+        std::filesystem::rename(path, path + ".invalid", ignored);
     }
 
     j["settings"] = {
@@ -155,10 +147,7 @@ bool saveSettings(const std::string& path)
         { "hud", gSet.hud.load() }
     };
 
-    std::ofstream out(path);
-    if (!out) return false;
-    out << j.dump(2);
-    return true;
+    return writeFileAtomic(path, j.dump(2));
 }
 
 // ---- presets ---------------------------------------------------------------
