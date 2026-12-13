@@ -10,11 +10,11 @@ Release [1.2.39](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.39)
 
 ## Screenshots
 
-The Linux software backend writes these files with the same draw list as the Windows menu. The renderer takes a window size.
+These captures come from the replay page built from a real trace. They show the map control chart, the keyboard controls and the flat cards.
 
-| Desktop 1440x900 | Narrow 390x844 |
+| Replay 1440x900 | Replay 390x844 |
 |---|---|
-| ![combat wraith desktop](docs/screenshots/combat-wraith-1440x900.png) | ![combat wraith narrow](docs/screenshots/combat-wraith-390x844.png) |
+| ![replay with map control](docs/screenshots/replay-map-1440x900.png) | ![narrow replay with map control](docs/screenshots/replay-map-390x844.png) |
 
 ## Check your setup
 
