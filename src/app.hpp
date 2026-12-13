@@ -92,6 +92,8 @@ std::string keyConflictReport(int menuKey, int aimKey, int triggerKey);
 // and saves them straight away. -1 means the sliders match no preset.
 void applyPreset(int preset);
 int detectPreset();
+// Why the sliders match no preset, in one short phrase; empty when they do.
+std::string presetCustomReason();
 bool loadPatches(const nlohmann::json& j);
 bool resolvePatch(wraith::Process& process, const std::vector<uint8_t>& image, Patch& patch);
 bool applyPatch(wraith::Process& process, Patch& patch, bool enable);

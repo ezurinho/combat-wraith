@@ -285,7 +285,9 @@ int main(int argc, char** argv)
         }
         std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X\n",
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load());
-        std::printf("[settings] preset: %s\n", app::presetName(app::detectPreset()));
+        const std::string why = app::presetCustomReason();
+        std::printf("[settings] preset: %s%s\n", app::presetName(app::detectPreset()),
+            why.empty() ? "" : (" (" + why + ")").c_str());
         if (!unknown.empty()) {
             int fields = 0;
             for (char c : unknown) if (c == '\n') ++fields;

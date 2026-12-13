@@ -333,6 +333,11 @@ int detectPreset()
     const auto closeTo = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
 
     if (!gSet.esp.load() || !gSet.box.load() || !gSet.aimbot.load()) return -1;
+    // Every preset turns the radar on with its cone and uses aim method 0. The
+    // scan ignored these, so a file with the radar off still matched "legit"
+    // and the check claimed a preset was applied.
+    if (!gSet.radar.load() || !gSet.radarCone.load() || gSet.aimMethod.load() != 0)
+        return -1;
 
     const float fov = gSet.aimFov.load();
     const float smooth = gSet.aimSmooth.load();
@@ -360,6 +365,14 @@ int detectPreset()
         return 2;
 
     return -1;
+}
+
+std::string presetCustomReason()
+{
+    if (detectPreset() >= 0) return {};
+    if (!gSet.radar.load()) return "the radar is off";
+    if (!gSet.radarCone.load()) return "the radar cone is off";
+    return {};
 }
 
 // ---- patches ---------------------------------------------------------------

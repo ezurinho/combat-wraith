@@ -366,6 +366,39 @@ void testPresetNames()
     check(std::string(app::presetName(-1)) == "custom", "preset: an unmatched file is custom");
 }
 
+void testPresetDetection()
+{
+    // The scan used to ignore the radar, its cone and the aim method, so these
+    // sliders matched "legit" even with the radar switched off.
+    app::gSet.esp = true; app::gSet.box = true; app::gSet.aimbot = true;
+    app::gSet.triggerbot = false; app::gSet.aimFov = 90.f; app::gSet.aimSmooth = 14.f;
+    app::gSet.triggerDelay = 200; app::gSet.triggerRadius = 2.5f;
+    app::gSet.healthBar = false; app::gSet.snaplines = false; app::gSet.distance = true;
+    app::gSet.maxDistance = 250.f; app::gSet.radarRange = 60.f; app::gSet.teamCheck = true;
+    app::gSet.fovCircle = false; app::gSet.radar = true; app::gSet.radarCone = true;
+    app::gSet.aimMethod = 0;
+    check(app::detectPreset() == 0, "preset: the legit sliders match");
+    check(app::presetCustomReason().empty(), "preset: a match has no reason");
+    app::gSet.radar = false;
+    check(app::detectPreset() == -1, "preset: radar off is not legit");
+    check(app::presetCustomReason() == "the radar is off",
+        "preset: the reason names the radar");
+    app::gSet.radar = true; app::gSet.radarCone = false;
+    check(app::detectPreset() == -1, "preset: cone off is not legit");
+    check(app::presetCustomReason() == "the radar cone is off",
+        "preset: the reason names the cone");
+    app::gSet.radarCone = true; app::gSet.aimMethod = 1;
+    check(app::detectPreset() == -1, "preset: another aim method is not legit");
+
+    // Back to the defaults the other checks expect.
+    app::gSet.esp = true; app::gSet.box = true; app::gSet.aimbot = false;
+    app::gSet.aimFov = 140.f; app::gSet.aimSmooth = 8.f; app::gSet.triggerDelay = 120;
+    app::gSet.triggerRadius = 3.f; app::gSet.healthBar = true; app::gSet.snaplines = false;
+    app::gSet.distance = true; app::gSet.maxDistance = 400.f; app::gSet.radarRange = 120.f;
+    app::gSet.teamCheck = true; app::gSet.fovCircle = true; app::gSet.radar = true;
+    app::gSet.radarCone = true; app::gSet.aimMethod = 0;
+}
+
 void testKeyConflicts()
 {
     check(app::keyConflictReport(app::key::insert, app::key::mouseRight,
@@ -612,6 +645,8 @@ int main(int argc, char** argv)
     testHudText();
     std::printf("[preset names]\n");
     testPresetNames();
+    std::printf("[preset detection]\n");
+    testPresetDetection();
     std::printf("[key conflicts]\n");
     testKeyConflicts();
     std::printf("[fixture integration]\n");
