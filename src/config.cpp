@@ -185,6 +185,22 @@ bool saveSettings(const std::string& path)
     return writeFileAtomic(path, j.dump(2));
 }
 
+std::string keyConflictReport(int menuKey, int aimKey, int triggerKey)
+{
+    std::string out;
+    char line[128]{};
+    const auto note = [&](const char* left, int leftKey, const char* right, int rightKey) {
+        if (leftKey <= 0 || leftKey != rightKey) return;
+        std::snprintf(line, sizeof(line), "  %s and %s share 0x%02X\n",
+            left, right, leftKey);
+        out += line;
+    };
+    note("menu_key", menuKey, "aim_key", aimKey);
+    note("menu_key", menuKey, "trigger_key", triggerKey);
+    note("aim_key", aimKey, "trigger_key", triggerKey);
+    return out;
+}
+
 // ---- presets ---------------------------------------------------------------
 
 // Three starting points, not magic: each one only moves the sliders that exist

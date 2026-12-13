@@ -1,7 +1,8 @@
 ## 1.2.36 - 2026-12-13
 
 - Clamp every saved setting to the range the menu offers. A hand-edited `radar_size` of -100 used to draw the radar off screen, and a `menu_key` of 999 made the menu impossible to open.
-- Add `--settings-check`: it prints the stored settings and names each value that was clamped, without opening the game.
+- Add `--settings-check`: it prints the stored settings and names each value that was clamped, without opening the game. It also names two actions that share a key and exits 6.
+- Skip a target with an infinite distance from a corrupt read, so the HUD cannot print `closest inf m`.
 
 - Read the replay fields by type. A hand-edited trace with a string where a number belongs now loses that field, not the whole page.
 - Show the lowest health each team reached, with the time. It reads the same health samples as the team chart.

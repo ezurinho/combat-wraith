@@ -2,6 +2,7 @@
 
 #include "sdk.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -26,7 +27,7 @@ inline ClosestTarget closestTarget(const std::vector<Player>& players, uintptr_t
     for (const Player& player : players) {
         if (player.root == me) continue;
         if (teamCheck && player.team != 0 && player.team == myTeam) continue;
-        if (!(player.distance > 0.f)) continue;
+        if (!std::isfinite(player.distance) || !(player.distance > 0.f)) continue;
         if (maxDistance > 0.f && player.distance > maxDistance) continue;
         if (best.found && player.distance >= best.distance) continue;
         best.found = true;
@@ -40,7 +41,8 @@ inline ClosestTarget closestTarget(const std::vector<Player>& players, uintptr_t
 
 inline std::string closestTargetText(const ClosestTarget& target)
 {
-    if (!target.found) return "closest none";
+    if (!target.found || !std::isfinite(target.distance) || target.distance < 0.f)
+        return "closest none";
     char text[96]{};
     if (target.health >= 0.f) {
         std::snprintf(text, sizeof(text), "closest %.0f m  hp %.0f%%",

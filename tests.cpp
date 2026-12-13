@@ -14,6 +14,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -334,6 +335,34 @@ void testClosestTarget()
     const wraith::ClosestTarget unknown = wraith::closestTarget(players, 1, true, 1, 400.f);
     check(wraith::closestTargetText(unknown) == "closest 42 m  hp ?",
         "closest target: unknown health keeps a clear placeholder");
+
+    // A corrupt read can leave an infinite distance. It used to win the
+    // comparison and the HUD printed "closest inf m".
+    players[2].distance = std::numeric_limits<float>::infinity();
+    const wraith::ClosestTarget corrupt = wraith::closestTarget(players, 1, true, 1, 0.f);
+    check(corrupt.found && corrupt.root == 2,
+        "closest target: an infinite distance is skipped");
+    const wraith::ClosestTarget badText{ true, 2,
+        std::numeric_limits<float>::infinity(), 50.f, 1 };
+    check(wraith::closestTargetText(badText) == "closest none",
+        "closest target: an infinite distance has no text");
+}
+
+void testKeyConflicts()
+{
+    check(app::keyConflictReport(app::key::insert, app::key::mouseRight,
+            app::key::mouse5).empty(),
+        "keys: the defaults do not share a key");
+    const std::string aimMenu = app::keyConflictReport(
+        app::key::mouseRight, app::key::mouseRight, app::key::mouse5);
+    check(aimMenu.find("menu_key and aim_key share 0x02") != std::string::npos,
+        "keys: a shared key is named with its code");
+    const std::string allThree = app::keyConflictReport(
+        app::key::mouseLeft, app::key::mouseLeft, app::key::mouseLeft);
+    check(allThree.find("aim_key and trigger_key share 0x01") != std::string::npos,
+        "keys: every pair is reported");
+    check(app::keyConflictReport(0, 0, app::key::mouse5).empty(),
+        "keys: an unset key is not a conflict");
 }
 
 void testJsonFields()
@@ -491,6 +520,8 @@ int main(int argc, char** argv)
     testFindPattern();
     std::printf("[closest target]\n");
     testClosestTarget();
+    std::printf("[key conflicts]\n");
+    testKeyConflicts();
     std::printf("[fixture integration]\n");
     testFixtureIntegration();
     std::printf("[json fields]\n");

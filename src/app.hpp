@@ -78,6 +78,10 @@ bool keyDown(int vk);
 
 void loadSettings(const nlohmann::json& j, std::string* report = nullptr);
 bool saveSettings(const std::string& path);
+
+// Two actions on one key do both at once: opening the menu while aiming, or
+// aiming while the trigger fires. Return one line per pair, or an empty string.
+std::string keyConflictReport(int menuKey, int aimKey, int triggerKey);
 // 0 legit, 1 semi-rage, 2 rage: rewrites the aim/trigger/ESP sliders in one go
 // and saves them straight away. -1 means the sliders match no preset.
 void applyPreset(int preset);

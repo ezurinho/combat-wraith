@@ -268,11 +268,17 @@ int main(int argc, char** argv)
         std::printf("[settings] %s\n", path.c_str());
         if (report.empty()) {
             std::printf("[settings] every value is inside the range the menu offers\n");
-            return 0;
+        } else {
+            int fields = 0;
+            for (char c : report) if (c == '\n') ++fields;
+            std::printf("[settings] %d value(s) clamped:\n%s", fields, report.c_str());
         }
-        int fields = 0;
-        for (char c : report) if (c == '\n') ++fields;
-        std::printf("[settings] %d value(s) clamped:\n%s", fields, report.c_str());
+        const std::string conflicts = app::keyConflictReport(
+            app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load());
+        if (!conflicts.empty()) {
+            std::printf("[settings] keys that do two things:\n%s", conflicts.c_str());
+            return 6;
+        }
         return 0;
     }
 
