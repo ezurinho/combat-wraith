@@ -267,8 +267,9 @@ int main(int argc, char** argv)
         std::string report;
         std::string ignored;
         app::loadSettings(doc, &report, &ignored);
+        const std::string unknown = app::unknownSettingKeys(doc);
         std::printf("[settings] %s\n", path.c_str());
-        if (report.empty() && ignored.empty()) {
+        if (report.empty() && ignored.empty() && unknown.empty()) {
             std::printf("[settings] every value is inside the range the menu offers\n");
         }
         if (!report.empty()) {
@@ -285,12 +286,19 @@ int main(int argc, char** argv)
         std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X\n",
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load());
         std::printf("[settings] preset: %s\n", app::presetName(app::detectPreset()));
+        if (!unknown.empty()) {
+            int fields = 0;
+            for (char c : unknown) if (c == '\n') ++fields;
+            std::printf("[settings] %d key(s) this build does not read:\n%s",
+                fields, unknown.c_str());
+        }
         const std::string conflicts = app::keyConflictReport(
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load());
         if (!conflicts.empty()) {
             std::printf("[settings] keys that do two things:\n%s", conflicts.c_str());
             return 6;
         }
+        if (!unknown.empty()) return 7;
         return 0;
     }
 

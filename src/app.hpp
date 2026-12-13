@@ -81,6 +81,8 @@ bool keyDown(int vk);
 // value, so a check that only read `report` used to call such a file clean.
 void loadSettings(const nlohmann::json& j, std::string* report = nullptr,
     std::string* ignored = nullptr);
+// One line per key under `settings` that this build does not read.
+std::string unknownSettingKeys(const nlohmann::json& j);
 bool saveSettings(const std::string& path);
 
 // Two actions on one key do both at once: opening the menu while aiming, or

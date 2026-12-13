@@ -559,6 +559,32 @@ void testSettingsTypes()
     app::gSet.aimMethod = 0;
 }
 
+void testSettingsBlock()
+{
+    // A settings block with the wrong shape leaves every value at its default.
+    // The check used to print "every value is inside the range" for it.
+    std::string ignored;
+    app::loadSettings(nlohmann::json::array({ 1, 2 }), nullptr, &ignored);
+    check(ignored.find("settings: ignored (array)") != std::string::npos,
+        "settings: a file that is not an object is named");
+    ignored.clear();
+    app::loadSettings(nlohmann::json{ { "settings", "oops" } }, nullptr, &ignored);
+    check(ignored.find("settings: ignored (string)") != std::string::npos,
+        "settings: a text settings block is named");
+
+    const nlohmann::json j = { { "settings", {
+        { "radar_sise", 160 },
+        { "menu_key", 45 },
+    } } };
+    const std::string unknown = app::unknownSettingKeys(j);
+    check(unknown.find("radar_sise: unknown key") != std::string::npos,
+        "settings: a misspelled key is named");
+    check(unknown.find("menu_key") == std::string::npos,
+        "settings: a known key is not called unknown");
+    check(app::unknownSettingKeys(nlohmann::json::object()).empty(),
+        "settings: a missing block has no unknown keys");
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -598,6 +624,8 @@ int main(int argc, char** argv)
     testSettingsClamp();
     std::printf("[settings types]\n");
     testSettingsTypes();
+    std::printf("[settings block]\n");
+    testSettingsBlock();
     std::printf("[settings repair]\n");
     testSettingsRepair();
 

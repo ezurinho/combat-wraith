@@ -65,9 +65,39 @@ bool keyDown(int vk)
 
 // ---- settings --------------------------------------------------------------
 
+// Every key the loader reads. A file can also carry a key this build does not
+// know, and a typo (`radar_sise`) used to look exactly like a clean file: the
+// loader skipped it and the check said every value was in range.
+std::string unknownSettingKeys(const nlohmann::json& j)
+{
+    static constexpr const char* known[] = {
+        "menu_key", "aim_key", "trigger_key", "esp_enabled", "box", "health_bar",
+        "distance", "snaplines", "team_check", "aimbot", "aimbot_method", "aim_fov",
+        "aim_smooth", "max_distance", "triggerbot", "trigger_radius", "radar",
+        "radar_size", "radar_range", "radar_cone", "fov_circle", "trigger_delay_ms",
+        "hud"
+    };
+    std::string out;
+    if (!j.is_object() || !j.contains("settings") || !j["settings"].is_object()) return out;
+    for (const auto& item : j["settings"].items()) {
+        bool found = false;
+        for (const char* key : known) if (item.key() == key) { found = true; break; }
+        if (!found) out += "  " + item.key() + ": unknown key\n";
+    }
+    return out;
+}
+
 void loadSettings(const nlohmann::json& j, std::string* report, std::string* ignored)
 {
-    if (!j.contains("settings") || !j["settings"].is_object()) return;
+    // The loader reads a `settings` object. A file that puts a list or a string
+    // there leaves every value at its default; the check used to call it clean.
+    const auto noteBlockIgnored = [ignored](const nlohmann::json& block) {
+        if (!ignored) return;
+        *ignored += "  settings: ignored (" + std::string(block.type_name()) + ")\n";
+    };
+    if (!j.is_object()) { noteBlockIgnored(j); return; }
+    if (!j.contains("settings")) return;
+    if (!j["settings"].is_object()) { noteBlockIgnored(j["settings"]); return; }
     const auto& s = j["settings"];
 
     // A hand-edited or older file can hold a number the menu cannot produce:
