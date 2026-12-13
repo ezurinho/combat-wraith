@@ -46,6 +46,8 @@ int main(int argc, char** argv)
     check(html.find("id=\"dps\"") != std::string::npos, "the damage strip is present");
     check(html.find("data-peak=\"0\"") != std::string::npos, "a trace without damage has a zero peak");
     check(html.find("id=\"damage-share\"") != std::string::npos, "the damage share is present");
+    check(html.find("id=\"damage-lead\" data-final=\"0\" data-peak=\"0\" data-points=\"0\"") != std::string::npos,
+          "a trace without damage has an empty damage lead");
     check(html.find("id=\"first-down\"") != std::string::npos, "the first down row is present");
     check(html.find("id=\"first-hit\"") != std::string::npos, "the first hit row is present");
     check(html.find("No shared frames in this trace.") != std::string::npos,
@@ -180,6 +182,14 @@ int main(int argc, char** argv)
           "a one-sided trace has a pressure empty state");
     check(withEvents.find("id=\"team-pressure\" data-blue=\"7\" data-red=\"7\" data-points=\"4\"") != std::string::npos,
           "team pressure measures each living player to the nearest enemy");
+    check(withEvents.find("id=\"damage-lead\" data-final=\"-110\" data-peak=\"-110\" data-points=\"4\"") != std::string::npos,
+          "damage lead records the final red lead and its peak");
+    check(withEvents.find("damage lead</span><b>red +110 hp &middot; peak red +110 hp</b>") != std::string::npos,
+          "damage lead names the side and the peak");
+    check(withEvents.find("<polyline class=\"lead\" points=\"") != std::string::npos,
+          "damage lead draws one flat line");
+    check(withEvents.find("<line class=\"zero\" x1=\"0\" y1=\"50\"") != std::string::npos,
+          "damage lead draws the even line");
     check(withEvents.find("blue 7 · red 7 units") != std::string::npos,
           "team pressure names both numbers");
     check(spreadHtml.find("id=\"team-pressure\" data-blue=\"2.4\" data-red=\"2.4\" data-points=\"2\"") != std::string::npos,

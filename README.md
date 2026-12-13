@@ -6,7 +6,7 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 The HUD line shows the closest enemy, its distance and its health. It uses the same team filter and maximum distance as the ESP. If there is no target, it says `closest none`.
 
-Release [1.2.37](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.37) carries `combat-wraith.exe`, `CombatWraith-1.2.37-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-13. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
+Release [1.2.38](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.38) carries `combat-wraith.exe`, `CombatWraith-1.2.38-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-13. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
 
 ## Screenshots
 
@@ -54,7 +54,11 @@ The team health chart plots each side as a share of its opening health. It uses 
 
 The team pressure chart shows the average distance from each living player to the nearest enemy, one flat line per team. A lower line means that team is closing space; a higher line means it is playing apart. It works with one player on each side, and a trace without both sides says so.
 
+The damage lead chart plots cumulative damage dealt by blue minus red. A line above zero means blue leads; below zero means red leads. It prints the final lead and the largest lead, and a trace without damage gets an empty state.
+
 Below the timeline, a flat histogram shows damage per second. Each bar is the health both teams lost in one second. The peak is written above the bars as hp/s. A trace with no damage shows a zero peak and no bar height.
+
+The damage lead chart uses the same recorded health drops as the damage share. It adds no game read and no network request. See `docs/RESEARCH.md` for the three round 50 ideas and their sources.
 
 The replay test is portable. `npm run test:replay` builds the plain C++ replay test with `g++` when no binary is given, then drives the page in Chromium on Linux. The Windows job still passes its CMake binary. The test checks the dps strip, the peak, the frame buttons and the 390 px layout.
 

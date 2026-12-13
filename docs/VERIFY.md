@@ -9,7 +9,7 @@
 
 ## See these numbers
 
-- `installed version`: `1.2.37`.
+- `installed version`: `1.2.38`.
 - `newer release`: `up to date`, or a newer tag.
 - `browser`: `this page is open`.
 - `account or trace`: `trace loaded, no account needed`.
@@ -17,8 +17,11 @@
 - `last error`: `none`.
 - `team spread`: one blue number and one red number, in units.
 - `team pressure`: one blue number and one red number, in units. Lower means closer to the enemy.
+- `damage lead`: one signed number in hp. A blue plus means blue leads; a red plus means red leads. The peak is on the same line. `No damage in this trace.` means there were no health drops.
 
 The team spread chart shows the average distance between living teammates. A low line means the team holds together. A high line means the team is split.
+
+The damage lead chart shows the running difference between blue and red damage. Read it with the damage share and the team health chart: the lead says who is ahead, the health chart says how much room is left.
 
 ## If a number is missing
 

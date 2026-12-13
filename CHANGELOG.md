@@ -1,3 +1,8 @@
+## 1.2.38 - 2026-12-13
+
+- Add a **damage lead** chart to the replay. It plots the running difference between blue and red damage, with a zero line, the final lead and the peak. A trace without damage gets an empty state. The C++ and browser tests check the values, the zero line and the 390 px layout.
+- Add the round 50 research notes and three source-backed ideas to `docs/RESEARCH.md`.
+
 ## 1.2.37 - 2026-12-13
 
 - Add a **team pressure** chart to the replay. It shows the average distance from each living player to the nearest enemy, one flat line per team. A lower line means the team is closing space. It works with one player on a side; a trace without both sides gets an empty state. The C++ and browser tests check the values, the chart and the 390 px layout.

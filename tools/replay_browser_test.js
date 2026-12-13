@@ -106,6 +106,13 @@ async function main() {
       assert.match(await page.locator('#team-pressure .spread-head b').textContent(), /blue 7 · red 7 units/);
       assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
       assert.equal(await page.locator('#team-pressure svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
+      assert.equal(await page.locator('#damage-lead').getAttribute('data-final'), '-110');
+      assert.equal(await page.locator('#damage-lead').getAttribute('data-peak'), '-110');
+      assert.equal(await page.locator('#damage-lead').getAttribute('data-points'), '4');
+      assert.match(await page.locator('#damage-lead .spread-head b').textContent(), /red \+110 hp · peak red \+110 hp/);
+      assert.equal(await page.locator('#damage-lead svg polyline.lead').count(), 1);
+      assert.equal(await page.locator('#damage-lead svg line.zero').count(), 1);
+      assert.equal(await page.locator('#damage-lead svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
       assert.equal(await page.locator('#team-health').getAttribute('data-red-final'), '100');
       assert.equal(await page.locator('#team-health svg polyline').count(), 2);
       assert.match(await page.locator('#team-health .health-head b').textContent(), /blue 45% · red 100%/);
@@ -139,6 +146,8 @@ async function main() {
       assert.equal(await page.locator('#team-pressure').getAttribute('data-red'), '2.4');
       assert.match(await page.locator('#team-pressure .spread-head b').textContent(), /blue 2.4 · red 2.4 units/);
       assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
+      assert.equal(await page.locator('#damage-lead').getAttribute('data-final'), '0');
+      assert.match(await page.locator('#damage-lead').textContent(), /No damage in this trace/);
       await page.goto(`file://${file}`);
       await page.setViewportSize({ width: 390, height: 844 });
       assert.equal(await page.locator('#timeline button').count(), 2);
@@ -146,6 +155,7 @@ async function main() {
       assert.equal(await page.locator('#damage-share .share-row').count(), 2);
       assert.equal(await page.locator('#damage-trade .trade-row').count(), 2);
       assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
+      assert.equal(await page.locator('#damage-lead svg polyline.lead').count(), 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
         'the replay fits a 390 px screen');
       assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`);

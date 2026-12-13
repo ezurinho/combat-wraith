@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <utility>
 #include <vector>
 
 namespace app {
@@ -42,6 +43,12 @@ std::string hpText(double value)
         text.resize(text.size() - 2);
     }
     return text;
+}
+
+std::string signedHp(double value)
+{
+    if (std::abs(value) < 0.05) return "0";
+    return (value > 0.0 ? "+" : "-") + hpText(std::abs(value));
 }
 
 std::string escapeScript(std::string text)
@@ -212,8 +219,10 @@ std::string replayHtml(const nlohmann::json& trace)
     // Damage per second: each pair of frames adds the health both teams lost
     // in that second. The strip is a plain histogram, not a moving average.
     std::vector<double> dpsBins;
+    std::vector<std::pair<double, double>> leadSamples;
     double taken[2] = { 0.0, 0.0 };
     if (!frames.empty()) {
+        leadSamples.emplace_back(frames[0].value("t", 0.0), 0.0);
         const double lastAt = frames.back().value("t", 0.0);
         const size_t bins = static_cast<size_t>(std::max(0.0, std::ceil(lastAt))) + 1;
         dpsBins.assign(std::max<size_t>(1, bins), 0.0);
@@ -234,6 +243,7 @@ std::string replayHtml(const nlohmann::json& trace)
                 }
             }
             dpsBins[bin] += damage;
+            leadSamples.emplace_back(at, taken[1] - taken[0]);
         }
     }
     const double dpsPeak = dpsBins.empty()
@@ -518,6 +528,38 @@ std::string replayHtml(const nlohmann::json& trace)
                 + "\"></polyline></svg>")
         + "<p class=\"spread-note\">Average distance from each living player to the nearest enemy. Lower means pressure.</p></div>";
 
+    double leadFinal = 0.0;
+    double leadPeak = 0.0;
+    for (const auto& sample : leadSamples) {
+        leadFinal = sample.second;
+        if (std::abs(sample.second) > std::abs(leadPeak)) leadPeak = sample.second;
+    }
+    std::string leadPoints;
+    const double leadSpan = std::max(0.001, frames.empty() ? 0.0 : frames.back().value("t", 0.0));
+    const double leadMax = std::max(std::abs(leadPeak), 1.0);
+    for (const auto& sample : leadSamples) {
+        const double x = std::max(0.0, std::min(100.0, (sample.first / leadSpan) * 100.0));
+        const double y = 50.0 - (sample.second / leadMax) * 40.0;
+        leadPoints += hpText(x) + "," + hpText(y) + " ";
+    }
+    const std::string leadText = std::abs(leadFinal) < 0.05
+        ? std::string("even")
+        : (leadFinal > 0.0 ? "blue +" : "red +") + hpText(std::abs(leadFinal)) + " hp";
+    const std::string leadPeakText = std::abs(leadPeak) < 0.05
+        ? std::string("peak even")
+        : "peak " + std::string(leadPeak > 0.0 ? "blue +" : "red +") + hpText(std::abs(leadPeak)) + " hp";
+    const std::string leadBlock = dealtTotal <= 0.0
+        ? "<div class=\"spread\" id=\"damage-lead\" data-final=\"0\" data-peak=\"0\" data-points=\"0\" aria-label=\"Damage lead: no damage\"><div class=\"spread-head\"><span>damage lead</span><b>no damage</b></div><p class=\"spread-empty\">No damage in this trace.</p></div>"
+        : "<div class=\"spread\" id=\"damage-lead\" data-final=\"" + signedHp(leadFinal)
+            + "\" data-peak=\"" + signedHp(leadPeak) + "\" data-points=\""
+            + std::to_string(leadSamples.size()) + "\" aria-label=\"Damage lead: "
+            + leadText + ", " + leadPeakText + "\">"
+            + "<div class=\"spread-head\"><span>damage lead</span><b>" + leadText
+            + " &middot; " + leadPeakText + "</b></div>"
+            + "<svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Cumulative damage lead: blue minus red\"><line class=\"zero\" x1=\"0\" y1=\"50\" x2=\"100\" y2=\"50\"></line><polyline class=\"lead\" points=\""
+            + leadPoints + "\"></polyline></svg>"
+            + "<p class=\"spread-note\">Blue above the zero line means blue leads. Red below means red leads.</p></div>";
+
     const std::string data = escapeScript(frames.dump());
     const std::string eventData = escapeScript(events.dump());
     const size_t count = frames.size();
@@ -593,6 +635,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "div.spread svg{display:block;width:100%;height:86px;background:#151c27}"
          << "div.spread svg polyline{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}"
          << "div.spread svg polyline.blue{stroke:#7d9cff}div.spread svg polyline.red{stroke:#e46a6a}"
+         << "div.spread svg polyline.lead{stroke:#e6ecf8}div.spread svg line.zero{stroke:#4b5a70;stroke-width:1;stroke-dasharray:4 4}"
          << "p.spread-note,p.spread-empty{margin:6px 0 0;color:#9aa7bc;font-size:12px}"
          << "div.doctor-bar{margin:8px 0 12px}div.doctor-bar button{border-color:#7d9cff;color:#e6ecf8}"
          << "section.doctor{border:1px solid #35445a;background:#151c27;padding:10px;margin:0 0 12px}"
@@ -635,6 +678,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << healthBlock
          << spreadBlock
          << pressureBlock
+         << leadBlock
          << firstHitBlock
          << firstDownBlock
          << downCountBlock
