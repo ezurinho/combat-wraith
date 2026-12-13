@@ -65,7 +65,7 @@ bool keyDown(int vk)
 
 // ---- settings --------------------------------------------------------------
 
-void loadSettings(const nlohmann::json& j, std::string* report)
+void loadSettings(const nlohmann::json& j, std::string* report, std::string* ignored)
 {
     if (!j.contains("settings") || !j["settings"].is_object()) return;
     const auto& s = j["settings"];
@@ -81,31 +81,48 @@ void loadSettings(const nlohmann::json& j, std::string* report)
         std::snprintf(line, sizeof(line), "  %s: %g -> %g\n", name, before, after);
         *report += line;
     };
+    const auto noteIgnored = [&](const char* name, const char* key, bool used) {
+        if (!ignored || used || !s.contains(key)) return;
+        char text[160]{};
+        std::snprintf(text, sizeof(text), "  %s: ignored (%s)\n", name,
+            s[key].type_name());
+        *ignored += text;
+    };
     const auto loadInt = [&](const char* name, const char* key, std::atomic<int>& slot,
                              int low, int high) {
-        const int before = jsonInt(s, key, slot.load());
+        bool used = false;
+        const int before = jsonInt(s, key, slot.load(), &used);
+        noteIgnored(name, key, used);
         const int after = std::clamp(before, low, high);
         slot = after;
         note(name, before, after);
     };
     const auto loadFloat = [&](const char* name, const char* key, std::atomic<float>& slot,
                                float low, float high) {
-        const float before = jsonFloat(s, key, slot.load());
+        bool used = false;
+        const float before = jsonFloat(s, key, slot.load(), &used);
+        noteIgnored(name, key, used);
         const float after = std::clamp(before, low, high);
         slot = after;
         note(name, before, after);
+    };
+    const auto loadBool = [&](const char* name, const char* key, std::atomic<bool>& slot) {
+        bool used = false;
+        const bool value = jsonBool(s, key, slot.load(), &used);
+        noteIgnored(name, key, used);
+        slot = value;
     };
 
     loadInt("menu_key", "menu_key", gSet.menuKey, limits::keyMin, limits::keyMax);
     loadInt("aim_key", "aim_key", gSet.aimKey, limits::keyMin, limits::keyMax);
     loadInt("trigger_key", "trigger_key", gSet.triggerKey, limits::keyMin, limits::keyMax);
-    gSet.esp = jsonBool(s, "esp_enabled", gSet.esp);
-    gSet.box = jsonBool(s, "box", gSet.box);
-    gSet.healthBar = jsonBool(s, "health_bar", gSet.healthBar);
-    gSet.distance = jsonBool(s, "distance", gSet.distance);
-    gSet.snaplines = jsonBool(s, "snaplines", gSet.snaplines);
-    gSet.teamCheck = jsonBool(s, "team_check", gSet.teamCheck);
-    gSet.aimbot = jsonBool(s, "aimbot", gSet.aimbot);
+    loadBool("esp_enabled", "esp_enabled", gSet.esp);
+    loadBool("box", "box", gSet.box);
+    loadBool("health_bar", "health_bar", gSet.healthBar);
+    loadBool("distance", "distance", gSet.distance);
+    loadBool("snaplines", "snaplines", gSet.snaplines);
+    loadBool("team_check", "team_check", gSet.teamCheck);
+    loadBool("aimbot", "aimbot", gSet.aimbot);
     loadInt("aimbot_method", "aimbot_method", gSet.aimMethod,
         limits::aimMethodMin, limits::aimMethodMax);
     loadFloat("aim_fov", "aim_fov", gSet.aimFov, limits::aimFovMin, limits::aimFovMax);
@@ -113,19 +130,19 @@ void loadSettings(const nlohmann::json& j, std::string* report)
         limits::aimSmoothMin, limits::aimSmoothMax);
     loadFloat("max_distance", "max_distance", gSet.maxDistance,
         limits::maxDistanceMin, limits::maxDistanceMax);
-    gSet.triggerbot = jsonBool(s, "triggerbot", gSet.triggerbot);
+    loadBool("triggerbot", "triggerbot", gSet.triggerbot);
     loadFloat("trigger_radius", "trigger_radius", gSet.triggerRadius,
         limits::triggerRadiusMin, limits::triggerRadiusMax);
-    gSet.radar = jsonBool(s, "radar", gSet.radar);
+    loadBool("radar", "radar", gSet.radar);
     loadFloat("radar_size", "radar_size", gSet.radarSize,
         limits::radarSizeMin, limits::radarSizeMax);
     loadFloat("radar_range", "radar_range", gSet.radarRange,
         limits::radarRangeMin, limits::radarRangeMax);
-    gSet.radarCone = jsonBool(s, "radar_cone", gSet.radarCone);
-    gSet.fovCircle = jsonBool(s, "fov_circle", gSet.fovCircle);
+    loadBool("radar_cone", "radar_cone", gSet.radarCone);
+    loadBool("fov_circle", "fov_circle", gSet.fovCircle);
     loadInt("trigger_delay_ms", "trigger_delay_ms", gSet.triggerDelay,
         limits::triggerDelayMin, limits::triggerDelayMax);
-    gSet.hud = jsonBool(s, "hud", gSet.hud);
+    loadBool("hud", "hud", gSet.hud);
 }
 
 bool saveSettings(const std::string& path)

@@ -265,15 +265,25 @@ int main(int argc, char** argv)
             return 5;
         }
         std::string report;
-        app::loadSettings(doc, &report);
+        std::string ignored;
+        app::loadSettings(doc, &report, &ignored);
         std::printf("[settings] %s\n", path.c_str());
-        if (report.empty()) {
+        if (report.empty() && ignored.empty()) {
             std::printf("[settings] every value is inside the range the menu offers\n");
-        } else {
+        }
+        if (!report.empty()) {
             int fields = 0;
             for (char c : report) if (c == '\n') ++fields;
             std::printf("[settings] %d value(s) clamped:\n%s", fields, report.c_str());
         }
+        if (!ignored.empty()) {
+            int fields = 0;
+            for (char c : ignored) if (c == '\n') ++fields;
+            std::printf("[settings] %d value(s) ignored for the wrong type:\n%s",
+                fields, ignored.c_str());
+        }
+        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X\n",
+            app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load());
         std::printf("[settings] preset: %s\n", app::presetName(app::detectPreset()));
         const std::string conflicts = app::keyConflictReport(
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load());

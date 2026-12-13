@@ -1,5 +1,6 @@
 ## 1.2.36 - 2026-12-13
 
+- `--settings-check` names a value skipped for the wrong type (`radar_size: ignored (string)`) instead of calling the file clean, and prints the three bound keys in hex.
 - The HUD names the real number of patches in `offsets.json` (`patches 2/3`), not a fixed `/4`.
 - `--settings-check` names the preset the saved sliders match, or `custom`.
 - Clamp every saved setting to the range the menu offers. A hand-edited `radar_size` of -100 used to draw the radar off screen, and a `menu_key` of 999 made the menu impossible to open.

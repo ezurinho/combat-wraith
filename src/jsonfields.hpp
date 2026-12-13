@@ -14,47 +14,65 @@ namespace app {
 // into whatever the cast produces. These readers keep the fallback unless the
 // field has the type and the range the program can use.
 
-inline bool jsonBool(const nlohmann::json& object, const char* key, bool fallback)
+// `used` tells a caller whether the file's value was read at all. A key with
+// the wrong type (text where a number belongs) is not a clamp: the loader
+// keeps the current value, and the settings check has to say so.
+
+inline bool jsonBool(const nlohmann::json& object, const char* key, bool fallback,
+    bool* used = nullptr)
 {
+    if (used) *used = false;
     if (!object.is_object()) return fallback;
     const auto it = object.find(key);
-    return it != object.end() && it->is_boolean() ? it->get<bool>() : fallback;
+    if (it == object.end() || !it->is_boolean()) return fallback;
+    if (used) *used = true;
+    return it->get<bool>();
 }
 
-inline int jsonInt(const nlohmann::json& object, const char* key, int fallback)
+inline int jsonInt(const nlohmann::json& object, const char* key, int fallback,
+    bool* used = nullptr)
 {
+    if (used) *used = false;
     if (!object.is_object()) return fallback;
     const auto it = object.find(key);
     if (it == object.end()) return fallback;
     if (it->is_number_unsigned()) {
         const auto value = it->get<uint64_t>();
-        return value <= static_cast<uint64_t>(std::numeric_limits<int>::max())
-            ? static_cast<int>(value) : fallback;
+        if (value > static_cast<uint64_t>(std::numeric_limits<int>::max())) return fallback;
+        if (used) *used = true;
+        return static_cast<int>(value);
     }
     if (!it->is_number_integer()) return fallback;
     const auto value = it->get<int64_t>();
     if (value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max())
         return fallback;
+    if (used) *used = true;
     return static_cast<int>(value);
 }
 
-inline float jsonFloat(const nlohmann::json& object, const char* key, float fallback)
+inline float jsonFloat(const nlohmann::json& object, const char* key, float fallback,
+    bool* used = nullptr)
 {
+    if (used) *used = false;
     if (!object.is_object()) return fallback;
     const auto it = object.find(key);
     if (it == object.end() || !it->is_number()) return fallback;
     const double value = it->get<double>();
     if (!std::isfinite(value) || std::fabs(value) > std::numeric_limits<float>::max())
         return fallback;
+    if (used) *used = true;
     return static_cast<float>(value);
 }
 
 inline std::string jsonString(const nlohmann::json& object, const char* key,
-    const std::string& fallback)
+    const std::string& fallback, bool* used = nullptr)
 {
+    if (used) *used = false;
     if (!object.is_object()) return fallback;
     const auto it = object.find(key);
-    return it != object.end() && it->is_string() ? it->get<std::string>() : fallback;
+    if (it == object.end() || !it->is_string()) return fallback;
+    if (used) *used = true;
+    return it->get<std::string>();
 }
 
 } // namespace app

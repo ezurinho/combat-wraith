@@ -76,7 +76,11 @@ bool keyDown(int vk);
 
 // ---- config ----------------------------------------------------------------
 
-void loadSettings(const nlohmann::json& j, std::string* report = nullptr);
+// `report` lists values clamped to the menu range; `ignored` lists keys the
+// loader skipped because their type is wrong. A wrong type keeps the current
+// value, so a check that only read `report` used to call such a file clean.
+void loadSettings(const nlohmann::json& j, std::string* report = nullptr,
+    std::string* ignored = nullptr);
 bool saveSettings(const std::string& path);
 
 // Two actions on one key do both at once: opening the menu while aiming, or

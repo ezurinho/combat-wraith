@@ -515,6 +515,41 @@ void testSettingsClamp()
     app::gSet.aimMethod = 0;
 }
 
+void testSettingsTypes()
+{
+    // A key with the wrong type is not clamped: the loader keeps the current
+    // value. The check used to call the file clean, which hid the typo.
+    const nlohmann::json j = { { "settings", {
+        { "radar_size", "big" },
+        { "esp_enabled", "yes" },
+        { "menu_key", nullptr },
+        { "aim_fov", 200.0 },
+        { "trigger_delay_ms", 120 },
+    } } };
+    std::string report;
+    std::string ignored;
+    app::loadSettings(j, &report, &ignored);
+
+    check(ignored.find("radar_size: ignored (string)") != std::string::npos,
+        "settings: a text size is named, not called clean");
+    check(ignored.find("esp_enabled: ignored (string)") != std::string::npos,
+        "settings: a text switch is named");
+    check(ignored.find("menu_key: ignored (null)") != std::string::npos,
+        "settings: a null key is named");
+    check(ignored.find("aim_fov") == std::string::npos,
+        "settings: a numeric value is not ignored");
+    check(ignored.find("trigger_delay_ms") == std::string::npos,
+        "settings: an integer in range is not ignored");
+    check(app::gSet.radarSize.load() == 160.f, "settings: a text size keeps the default");
+    check(app::gSet.menuKey.load() == app::key::insert, "settings: a null key keeps the default");
+    check(app::gSet.aimFov.load() == 200.f, "settings: a numeric fov is applied");
+
+    // Leave the shared globals in their defaults for the tests that follow.
+    app::gSet.radarSize = 160.f;
+    app::gSet.menuKey = app::key::insert;
+    app::gSet.aimFov = 140.f;
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -552,6 +587,8 @@ int main(int argc, char** argv)
     testAtomicWrite();
     std::printf("[settings clamp]\n");
     testSettingsClamp();
+    std::printf("[settings types]\n");
+    testSettingsTypes();
     std::printf("[settings repair]\n");
     testSettingsRepair();
 
