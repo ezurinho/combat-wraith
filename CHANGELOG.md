@@ -1,5 +1,7 @@
 ## 1.2.36 - 2026-12-13
 
+- `npm run test:replay` rebuilds a stale replay test with the real version and falls back to an installed Chrome or Edge when Playwright's browser is missing, so the browser check runs headless on a normal Windows machine.
+
 - `--replay` refuses an output path that is the trace it reads, so the page cannot replace its own source and lose the only copy.
 - `--settings-check --settings-file <path>` reads a backup or the `settings.json.invalid` copy without moving it over the live file first.
 - `--replay-summary` names a recorded `error` field, so a trace cut short by a lost overlay does not look like a quiet match.

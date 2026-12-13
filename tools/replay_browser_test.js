@@ -10,16 +10,22 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 
-function resolveReplayTest() {
-  if (process.argv[2]) return process.argv[2];
-  if (process.env.REPLAY_TEST_EXE) return process.env.REPLAY_TEST_EXE;
-  const root = path.resolve(__dirname, '..');
-  const built = path.join(root, 'build', 'replay-test');
-  const compiler = process.env.CXX || 'g++';
-  const version = fs.readFileSync(path.join(root, '.github', 'version'), 'utf8').trim();
-  // The replay builder is plain C++ with vendored JSON. Linux and macOS can
-  // build the same test binary the Windows job gets from CMake.
-  try {
+function replayVersion(root) {
+  return fs.readFileSync(path.join(root, '.github', 'version'), 'utf8').trim();
+}
+
+function buildReplayTest(root) {
+  const version = replayVersion(root);
+  const built = path.join(root, 'build', process.platform === 'win32' ? 'replay-test.exe' : 'replay-test');
+  if (process.platform === 'win32') {
+    // cl.exe is only on PATH inside the vcvars shell; the batch script sets it
+    // up and passes the real version, so the page cannot say "dev".
+    execFileSync(process.env.ComSpec || 'cmd.exe',
+      ['/d', '/s', '/c', '.\\build-replay-test.bat'],
+      { cwd: root, stdio: 'inherit', windowsHide: true });
+  } else {
+    // The replay builder is plain C++ with vendored JSON.
+    const compiler = process.env.CXX || 'g++';
     fs.mkdirSync(path.dirname(built), { recursive: true });
     execFileSync(compiler, [
       '-std=c++17', '-O2', `-DWRAITH_VERSION="${version}"`,
@@ -28,13 +34,69 @@ function resolveReplayTest() {
       path.join(root, 'src', 'replay_test.cpp'),
       '-o', built,
     ], { stdio: 'inherit' });
-    return built;
-  } catch (error) {
-    throw new Error(
-      `cannot build the portable replay test; pass its path as the first argument: ${error.message}`,
-      { cause: error },
-    );
   }
+  return built;
+}
+
+function resolveReplayTest() {
+  if (process.argv[2]) return process.argv[2];
+  if (process.env.REPLAY_TEST_EXE) return process.env.REPLAY_TEST_EXE;
+  const root = path.resolve(__dirname, '..');
+  const built = path.join(root, 'build', process.platform === 'win32' ? 'replay-test.exe' : 'replay-test');
+  const sources = [
+    path.join(root, 'src', 'replay.cpp'),
+    path.join(root, 'src', 'replay_test.cpp'),
+    path.join(root, '.github', 'version'),
+  ];
+  const newest = Math.max(...sources.map((file) => fs.statSync(file).mtimeMs));
+  if (fs.existsSync(built) && fs.statSync(built).mtimeMs >= newest) return built;
+  // A binary built before a source or version change reports a stale version in
+  // the page. Rebuild it now instead of failing later inside the browser.
+  return buildReplayTest(root);
+}
+
+function versionInPage(file) {
+  const match = /id="doctor-version">([^<]*)</.exec(fs.readFileSync(file, 'utf8'));
+  return match ? match[1] : '';
+}
+
+function installedBrowserPaths() {
+  const paths = [];
+  for (const base of [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean)) {
+    paths.push(path.join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+    paths.push(path.join(base, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
+  }
+  if (process.env.LOCALAPPDATA) {
+    paths.push(path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+    paths.push(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
+  }
+  return paths.filter((file) => fs.existsSync(file));
+}
+
+async function launchBrowser() {
+  const attempts = [];
+  if (process.env.CHROMIUM_PATH) {
+    attempts.push({ label: `CHROMIUM_PATH ${process.env.CHROMIUM_PATH}`,
+      options: { executablePath: process.env.CHROMIUM_PATH } });
+  }
+  attempts.push({ label: 'playwright chromium', options: {} });
+  attempts.push({ label: 'installed chrome', options: { channel: 'chrome' } });
+  attempts.push({ label: 'installed edge', options: { channel: 'msedge' } });
+  for (const file of installedBrowserPaths()) {
+    attempts.push({ label: file, options: { executablePath: file } });
+  }
+  let last = null;
+  for (const attempt of attempts) {
+    try {
+      // Headless is explicit: this test never puts a window on the screen.
+      const browser = await chromium.launch({ headless: true, ...attempt.options });
+      console.log(`[replay] browser: ${attempt.label}`);
+      return browser;
+    } catch (error) {
+      last = error;
+    }
+  }
+  throw new Error(`no headless browser could start; run npx playwright install chromium: ${last && last.message}`);
 }
 
 async function main() {
@@ -42,9 +104,20 @@ async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'combat-replay-'));
   const file = path.join(dir, 'replay.html');
   try {
-    execFileSync(exe, ['--write-events-html', file]);
-    const browser = await chromium.launch(process.env.CHROMIUM_PATH
-      ? { executablePath: process.env.CHROMIUM_PATH } : {});
+    execFileSync(exe, ['--write-events-html', file], { windowsHide: true });
+    const root = path.resolve(__dirname, '..');
+    const expectedVersion = replayVersion(root);
+    if (versionInPage(file) !== expectedVersion) {
+      // A stale binary is a build problem, not a page failure. Rebuild once and
+      // say which version is wrong if it still does not carry the real one.
+      const fresh = buildReplayTest(root);
+      execFileSync(fresh, ['--write-events-html', file], { windowsHide: true });
+      if (versionInPage(file) !== expectedVersion) {
+        throw new Error(`the replay test reports ${versionInPage(file) || 'no version'}, `
+          + `expected ${expectedVersion}; rebuild it with build-replay-test.bat`);
+      }
+    }
+    const browser = await launchBrowser();
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
