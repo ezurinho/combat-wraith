@@ -148,19 +148,27 @@ std::string replayHtml(const nlohmann::json& trace)
         }
         return out;
     };
+    // Read every frame once. Events, health, damage and the alive chart all
+    // use these totals, so a long trace is not scanned again per chart.
+    struct FrameStats { TeamStats teams[2]; };
+    std::vector<FrameStats> stats(frames.size());
+    for (size_t k = 0; k < frames.size(); ++k) {
+        stats[k].teams[0] = teamStats(frames[k], 0);
+        stats[k].teams[1] = teamStats(frames[k], 1);
+    }
     TeamStats first[2];
     double hitBase[2] = { 0.0, 0.0 };
     if (!frames.empty()) {
-        first[0] = teamStats(frames[0], 0);
-        first[1] = teamStats(frames[0], 1);
+        first[0] = stats[0].teams[0];
+        first[1] = stats[0].teams[1];
         hitBase[0] = first[0].total;
         hitBase[1] = first[1].total;
     }
     for (size_t k = 1; k < frames.size(); ++k) {
         const double at = frames[k].value("t", 0.0);
         for (int team = 0; team < 2; ++team) {
-            const TeamStats now = teamStats(frames[k], team);
-            const TeamStats prev = teamStats(frames[k - 1], team);
+            const TeamStats now = stats[k].teams[team];
+            const TeamStats prev = stats[k - 1].teams[team];
             if (now.present == 0 || prev.present == 0) continue;
             const std::string side = team == 0 ? "blue" : "red";
             // A slow hit may take several samples to reach 20 points. Keep the
@@ -214,8 +222,8 @@ std::string replayHtml(const nlohmann::json& trace)
     double advantage[2] = { 0.0, 0.0 };
     int advantageSamples = 0;
     for (size_t k = 1; k < frames.size(); ++k) {
-        const TeamStats before[2] = { teamStats(frames[k - 1], 0), teamStats(frames[k - 1], 1) };
-        const TeamStats after[2] = { teamStats(frames[k], 0), teamStats(frames[k], 1) };
+        const TeamStats before[2] = { stats[k - 1].teams[0], stats[k - 1].teams[1] };
+        const TeamStats after[2] = { stats[k].teams[0], stats[k].teams[1] };
         if (before[0].present == 0 || before[1].present == 0
             || after[0].present == 0 || after[1].present == 0) continue;
         const double previous = frames[k - 1].value("t", 0.0);
@@ -267,8 +275,8 @@ std::string replayHtml(const nlohmann::json& trace)
                 static_cast<size_t>(std::max(0.0, std::floor(at))));
             double damage = 0.0;
             for (int team = 0; team < 2; ++team) {
-                const TeamStats now = teamStats(frames[k], team);
-                const TeamStats prev = teamStats(frames[k - 1], team);
+                const TeamStats now = stats[k].teams[team];
+                const TeamStats prev = stats[k - 1].teams[team];
                 if (now.present == 0 || prev.present == 0) continue;
                 if (prev.total > now.total) {
                     const double lost = prev.total - now.total;
@@ -309,9 +317,9 @@ std::string replayHtml(const nlohmann::json& trace)
             "<div class=\"health-head\"><span>team health</span><b>no samples</b></div>"
             "<p class=\"health-empty\">No health samples in this trace.</p></div>";
     } else {
-        const TeamStats open[2] = { teamStats(frames[0], 0), teamStats(frames[0], 1) };
-        const TeamStats close = teamStats(frames.back(), 0);
-        const TeamStats closeRed = teamStats(frames.back(), 1);
+        const TeamStats open[2] = { stats[0].teams[0], stats[0].teams[1] };
+        const TeamStats close = stats.back().teams[0];
+        const TeamStats closeRed = stats.back().teams[1];
         const double base[2] = { open[0].total, open[1].total };
         const double span = std::max(0.001, frames.back().value("t", 0.0));
         const size_t step = std::max<size_t>(1, frames.size() / 64);
@@ -320,7 +328,7 @@ std::string replayHtml(const nlohmann::json& trace)
         size_t samples = 0;
         auto addPoint = [&](size_t index) {
             if (index >= frames.size()) return;
-            const TeamStats now[2] = { teamStats(frames[index], 0), teamStats(frames[index], 1) };
+            const TeamStats now[2] = { stats[index].teams[0], stats[index].teams[1] };
             if (now[0].present == 0 || now[1].present == 0) return;
             if (base[0] <= 0.0 || base[1] <= 0.0) return;
             const double at = frames[index].value("t", 0.0);
@@ -364,6 +372,138 @@ std::string replayHtml(const nlohmann::json& trace)
             + "\" data-red-final=\"" + hpText(redFinal) + "\" aria-label=\"Team health over time: blue "
             + hpText(blueFinal) + "%, red " + hpText(redFinal) + "%\">" + healthBlock + "</div>";
     }
+
+    // Alive count: the number of living players on each team in every shared
+    // frame. A count change adds one step and a dashed line marks a down. The
+    // trace has no respawn events, so the page reports recorded frames only.
+    struct AliveSample { double t; int blue; int red; };
+    std::vector<AliveSample> aliveSamples;
+    bool aliveHasShared = false;
+    if (!frames.empty()) {
+        int lastBlue = -1;
+        int lastRed = -1;
+        for (size_t k = 0; k < frames.size(); ++k) {
+            const TeamStats& blue = stats[k].teams[0];
+            const TeamStats& red = stats[k].teams[1];
+            if (blue.present == 0 || red.present == 0) continue;
+            aliveHasShared = true;
+            if (lastBlue < 0 || blue.alive != lastBlue || red.alive != lastRed) {
+                aliveSamples.push_back({ frames[k].value("t", 0.0), blue.alive, red.alive });
+                lastBlue = blue.alive;
+                lastRed = red.alive;
+            }
+        }
+    }
+    // A long trace can hold many downs. Keep the first and the last change and
+    // bound the page at 64 samples; the note says when the view is sampled.
+    std::vector<AliveSample> aliveShown = aliveSamples;
+    constexpr size_t aliveLimit = 64;
+    if (aliveShown.size() > aliveLimit) {
+        aliveShown.clear();
+        const double aliveStep = static_cast<double>(aliveSamples.size() - 1)
+            / static_cast<double>(aliveLimit - 1);
+        for (size_t n = 0; n < aliveLimit; ++n) {
+            aliveShown.push_back(aliveSamples[static_cast<size_t>(std::llround(n * aliveStep))]);
+        }
+    }
+    int aliveMax = 1;
+    for (const auto& sample : aliveSamples) {
+        aliveMax = std::max(aliveMax, std::max(sample.blue, sample.red));
+    }
+    const double aliveSpan = std::max(0.001, frames.empty() ? 0.0 : frames.back().value("t", 0.0));
+    auto aliveY = [&](int count) {
+        return 95.0 - (static_cast<double>(count) / static_cast<double>(aliveMax)) * 90.0;
+    };
+    std::string aliveBluePoints;
+    std::string aliveRedPoints;
+    std::string aliveDownLines;
+    if (!aliveShown.empty()) {
+        double prevX = 0.0;
+        double prevBlueY = 0.0;
+        double prevRedY = 0.0;
+        int prevBlue = aliveShown[0].blue;
+        int prevRed = aliveShown[0].red;
+        for (size_t n = 0; n < aliveShown.size(); ++n) {
+            const AliveSample& sample = aliveShown[n];
+            const double x = std::max(0.0, std::min(100.0, (sample.t / aliveSpan) * 100.0));
+            const double blueY = aliveY(sample.blue);
+            const double redY = aliveY(sample.red);
+            if (n == 0) {
+                aliveBluePoints = hpText(x) + "," + hpText(blueY);
+                aliveRedPoints = hpText(x) + "," + hpText(redY);
+            } else {
+                aliveBluePoints += " " + hpText(prevX) + "," + hpText(prevBlueY)
+                    + " " + hpText(x) + "," + hpText(prevBlueY)
+                    + " " + hpText(x) + "," + hpText(blueY);
+                aliveRedPoints += " " + hpText(prevX) + "," + hpText(prevRedY)
+                    + " " + hpText(x) + "," + hpText(prevRedY)
+                    + " " + hpText(x) + "," + hpText(redY);
+                if (sample.blue < prevBlue || sample.red < prevRed) {
+                    aliveDownLines += "<line class=\"down\" x1=\"" + hpText(x)
+                        + "\" y1=\"0\" x2=\"" + hpText(x) + "\" y2=\"100\"></line>";
+                }
+            }
+            prevX = x;
+            prevBlueY = blueY;
+            prevRedY = redY;
+            prevBlue = sample.blue;
+            prevRed = sample.red;
+        }
+        // A step line must reach the right edge, even when the last down came
+        // early in the trace.
+        if (prevX < 100.0) {
+            aliveBluePoints += " 100," + hpText(prevBlueY);
+            aliveRedPoints += " 100," + hpText(prevRedY);
+        }
+    }
+    auto aliveSide = [](const char* side, int start, int end) {
+        std::string out = std::string(side) + " " + std::to_string(start);
+        if (start != end) out += " &rarr; " + std::to_string(end);
+        return out;
+    };
+    const std::string aliveText = aliveSamples.empty()
+        ? std::string("no shared frames")
+        : aliveSide("blue", aliveSamples.front().blue, aliveSamples.back().blue)
+            + " &middot; " + aliveSide("red", aliveSamples.front().red, aliveSamples.back().red);
+    const std::string aliveAria = aliveSamples.empty()
+        ? std::string("Alive players over time: no shared frames")
+        : "Alive players over time: blue " + std::to_string(aliveSamples.front().blue)
+            + (aliveSamples.front().blue == aliveSamples.back().blue ? std::string("")
+                : " to " + std::to_string(aliveSamples.back().blue))
+            + ", red " + std::to_string(aliveSamples.front().red)
+            + (aliveSamples.front().red == aliveSamples.back().red ? std::string("")
+                : " to " + std::to_string(aliveSamples.back().red));
+    std::string aliveRows;
+    for (const auto& sample : aliveShown) {
+        aliveRows += "<tr><td>" + hpText(sample.t) + " s</td><td>"
+            + std::to_string(sample.blue) + "</td><td>" + std::to_string(sample.red)
+            + "</td></tr>";
+    }
+    std::string aliveNote = "Living players in each recorded frame. A dashed line marks a down.";
+    if (aliveShown.size() < aliveSamples.size()) {
+        aliveNote += " Showing " + std::to_string(aliveShown.size()) + " of "
+            + std::to_string(aliveSamples.size()) + " changes.";
+    }
+    const std::string aliveBlock = aliveShown.empty()
+        ? "<div class=\"health\" id=\"alive-count\" data-blue-start=\"0\" data-red-start=\"0\" data-blue-end=\"0\" data-red-end=\"0\" data-points=\"0\" data-changes=\"0\" aria-label=\"Alive players over time: no shared frames\">"
+            "<div class=\"health-head\"><span>alive players</span><b>no shared frames</b></div>"
+            "<p class=\"health-empty\">"
+            + std::string(frames.empty() ? "No frames in this trace."
+                : "Both teams need one living player in one frame.") + "</p></div>"
+        : "<div class=\"health\" id=\"alive-count\" data-blue-start=\""
+            + std::to_string(aliveSamples.front().blue) + "\" data-red-start=\""
+            + std::to_string(aliveSamples.front().red) + "\" data-blue-end=\""
+            + std::to_string(aliveSamples.back().blue) + "\" data-red-end=\""
+            + std::to_string(aliveSamples.back().red) + "\" data-points=\""
+            + std::to_string(aliveShown.size()) + "\" data-changes=\""
+            + std::to_string(aliveSamples.size()) + "\" aria-label=\"" + aliveAria + "\">"
+            + "<div class=\"health-head\"><span>alive players</span><b>" + aliveText
+            + "</b></div><svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Living players per team over time\">"
+            + "<polyline class=\"blue\" points=\"" + aliveBluePoints + "\"></polyline>"
+            + "<polyline class=\"red\" points=\"" + aliveRedPoints + "\"></polyline>"
+            + aliveDownLines + "</svg><p class=\"alive-note\">" + aliveNote + "</p>"
+            + "<details class=\"data-table\"><summary>Alive count data</summary><table><caption>Alive count changes</caption><thead><tr><th>time</th><th>blue alive</th><th>red alive</th></tr></thead><tbody>"
+            + aliveRows + "</tbody></table></details></div>";
 
     const double dealt[2] = { taken[1], taken[0] };
     const double dealtTotal = dealt[0] + dealt[1];
@@ -690,12 +830,18 @@ std::string replayHtml(const nlohmann::json& trace)
     const std::string doctorData = count == 0
         ? std::string("missing: this trace has no frames")
         : std::to_string(count) + " frames from " + captured;
+    const std::string doctorAlive = frames.empty()
+        ? std::string("missing: no frames")
+        : (!aliveHasShared ? std::string("missing: both teams need one living player")
+            : "ready: " + std::to_string(aliveSamples.size())
+                + (aliveSamples.size() == 1 ? " change" : " changes"));
     const std::string doctorCause = count == 0
         ? std::string("Open a saved trace with at least one frame.")
         : std::string("none");
     std::ostringstream html;
     html << "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
          << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+         << "<meta name=\"color-scheme\" content=\"dark\">"
          << "<title>Combat Wraith fight replay</title><style>"
          << "body{margin:0;background:#10151d;color:#e6ecf8;font:14px/1.45 system-ui,sans-serif}"
          << "main{max-width:980px;margin:0 auto;padding:20px}"
@@ -715,9 +861,9 @@ std::string replayHtml(const nlohmann::json& trace)
          << "#cells-count{color:#9aa7bc;font-size:12px}"
          << ".shortcuts{color:#9aa7bc;font-size:12px;margin:4px 0 0}"
          << "div.marks{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}"
-         << "button.mark{padding:3px 7px;font-size:12px;color:#9aa7bc}"
+         << "button.mark{padding:3px 7px;font-size:12px;color:#9aa7bc;min-height:28px}"
          << "div.timeline{position:relative;height:26px;margin-top:10px;border:1px solid #2a3546;background:#151c27}"
-         << "div.timeline button{position:absolute;top:2px;width:8px;height:20px;padding:0;border:1px solid #10151d;transform:translateX(-50%)}"
+         << "div.timeline button{position:absolute;top:2px;width:12px;height:22px;padding:0;border:1px solid #10151d;transform:translateX(-50%)}"
          << "div.timeline button.hit{background:#e0a33a}"
          << "div.timeline button.down,div.timeline button.wipe{background:#e46a6a}"
          << "div.legend{display:flex;gap:14px;align-items:center;margin-top:6px;font-size:12px;color:#9aa7bc}"
@@ -738,7 +884,9 @@ std::string replayHtml(const nlohmann::json& trace)
          << "div.health svg polyline{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}"
          << "div.health svg polyline.blue{stroke:#7d9cff}"
          << "div.health svg polyline.red{stroke:#e46a6a}"
+         << "div.health svg line.down{stroke:#e46a6a;stroke-width:1;stroke-dasharray:3 3;opacity:.65}"
          << "p.health-empty{margin:0;color:#9aa7bc;font-size:12px}"
+         << "p.alive-note{margin:6px 0 0;color:#9aa7bc;font-size:12px}"
          << "div.share{margin-top:12px;border:1px solid #2a3546;background:#151c27;padding:8px}"
          << "div.share-head{display:flex;justify-content:space-between;color:#9aa7bc;font-size:12px;margin-bottom:6px}"
          << "div.share-head b{color:#e6ecf8;font-weight:600}"
@@ -775,12 +923,12 @@ std::string replayHtml(const nlohmann::json& trace)
          << "div.doctor-row b{color:#e6ecf8;font-weight:400;text-align:right}"
          << "p.doctor-cause{margin:8px 0;color:#e0a33a;font-size:12px}"
          << "details.data-table{margin-top:8px;border-top:1px solid #2a3546;padding-top:7px;color:#9aa7bc;font-size:12px}"
-         << "details.data-table summary{cursor:pointer;color:#e6ecf8;min-height:26px}"
+         << "details.data-table summary{cursor:pointer;color:#e6ecf8;min-height:32px}"
          << "details.data-table table{width:100%;border-collapse:collapse;margin-top:6px;font-variant-numeric:tabular-nums}"
          << "details.data-table caption{text-align:left;color:#9aa7bc;padding:4px 0}"
          << "details.data-table th,details.data-table td{text-align:right;border-top:1px solid #2a3546;padding:4px 6px}details.data-table th:first-child,details.data-table td:first-child{text-align:left}"
          << "@media(max-width:520px){header{display:block}.byline{display:inline-block;margin-top:2px}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}div.doctor-row{display:block}div.doctor-row b{display:block;text-align:left;margin-top:2px}}"
-         << "footer{margin-top:16px;color:#7f8ca1;font-size:12px}"
+         << "footer{margin-top:16px;color:#8b99ae;font-size:12px}"
          << "</style></head><body><main>"
          << "<header><div><h1>Combat Wraith fight replay</h1>"
          << "<p data-replay=\"" << count << "\">" << count << " frames from a real trace, captured "
@@ -794,11 +942,12 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<section class=\"doctor\" id=\"doctor\" hidden role=\"region\" aria-labelledby=\"doctor-title\">"
          << "<h2 id=\"doctor-title\">Check my setup</h2>"
          << "<div class=\"doctor-row\"><span>installed version</span><b id=\"doctor-version\">" << WRAITH_VERSION << "</b></div>"
-         << "<div class=\"doctor-row\"><span>newer release</span><b id=\"doctor-latest\">not checked</b></div>"
+         << "<div class=\"doctor-row\"><span>newer release</span><b id=\"doctor-latest\" aria-live=\"polite\">not checked</b></div>"
          << "<div class=\"doctor-row\"><span>browser</span><b id=\"doctor-browser\">this page is open</b></div>"
          << "<div class=\"doctor-row\"><span>account or trace</span><b id=\"doctor-account\">"
          << (count == 0 ? "missing trace" : "trace loaded, no account needed") << "</b></div>"
          << "<div class=\"doctor-row\"><span>data</span><b id=\"doctor-data\">" << doctorData << "</b></div>"
+         << "<div class=\"doctor-row\"><span>alive chart</span><b id=\"doctor-alive\">" << doctorAlive << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<button id=\"doctor-close\" type=\"button\">Close</button></section>"
@@ -820,6 +969,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"dps-head\"><span>damage per second</span><b>peak " << hpText(dpsPeak) << " hp/s</b></div>"
          << "<div class=\"dps-bars\">" << dpsBars << "</div></div>"
          << healthBlock
+         << aliveBlock
          << spreadBlock
          << pressureBlock
          << mapBlock
@@ -852,8 +1002,8 @@ std::string replayHtml(const nlohmann::json& trace)
          << "cells.onclick=()=>{showCells=!showCells;cells.setAttribute('aria-pressed',String(showCells));draw();};"
          << "scrub.oninput=()=>{setPlaying(false);i=+scrub.value;draw();};"
          << "document.addEventListener('keydown',(event)=>{const tag=(event.target.tagName||'').toLowerCase();if(['button','input','select','textarea','summary'].includes(tag))return;if(event.key==='m'||event.key==='M'){event.preventDefault();cells.click();}else if(event.key==='ArrowLeft'){event.preventDefault();stopAt(i-1);}else if(event.key==='ArrowRight'){event.preventDefault();stopAt(i+1);}else if(event.key==='Home'){event.preventDefault();stopAt(0);}else if(event.key==='End'){event.preventDefault();stopAt(frames.length-1);}else if(event.key===' '){event.preventDefault();play.click();}});"
-         << "const timeline=document.getElementById('timeline'),span=Math.max(0.001,frames.length?frames[frames.length-1].t:0);for(const e of events){const b=document.createElement('button');b.type='button';b.className='event '+e.type;b.dataset.event=e.type;b.dataset.frame=e.frame;b.style.left=Math.max(0,Math.min(100,e.t/span*100))+'%';b.title=e.text+' at '+e.t.toFixed(1)+' s';b.setAttribute('aria-label',e.text+' at '+e.t.toFixed(1)+' seconds');b.onclick=()=>stopAt(e.frame);timeline.appendChild(b);}"
-         << "const marks=document.getElementById('marks');for(let n=0;n<frames.length;n++){if(frames.length>12&&n%Math.ceil(frames.length/12)!==0)continue;const m=document.createElement('button');m.type='button';m.className='mark';m.dataset.frame=n;m.textContent=frames[n].t.toFixed(1)+' s';m.onclick=()=>stopAt(n);marks.appendChild(m);}"
+         << "const timeline=document.getElementById('timeline'),span=Math.max(0.001,frames.length?frames[frames.length-1].t:0);for(const e of events){const b=document.createElement('button');b.type='button';b.className='event '+e.type;b.dataset.event=e.type;b.dataset.frame=e.frame;b.style.left='clamp(6px,'+Math.max(0,Math.min(100,e.t/span*100))+'%,calc(100% - 6px))';b.title=e.text+' at '+e.t.toFixed(1)+' s';b.setAttribute('aria-label',e.text+' at '+e.t.toFixed(1)+' seconds');b.onclick=()=>stopAt(e.frame);timeline.appendChild(b);}"
+         << "const marks=document.getElementById('marks');for(let n=0;n<frames.length;n++){if(frames.length>12&&n%Math.ceil(frames.length/12)!==0)continue;const m=document.createElement('button');m.type='button';m.className='mark';m.dataset.frame=n;m.textContent=frames[n].t.toFixed(1)+' s';m.setAttribute('aria-label','Jump to '+frames[n].t.toFixed(1)+' seconds');m.onclick=()=>stopAt(n);marks.appendChild(m);}"
          << "const doctor=document.getElementById('doctor'),doctorLatest=document.getElementById('doctor-latest'),doctorError=document.getElementById('doctor-error'),doctorCause=document.getElementById('doctor-cause');"
          << "const buildVersion='" << WRAITH_VERSION << "';"
          << "function versionParts(value){return String(value||'').replace(/^v/,'').split('.').map((n)=>parseInt(n,10)||0);}"

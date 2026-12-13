@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.41 - 2026-12-13
+
+- Add an **alive players** step chart to the replay. It plots the living count per team, marks each down with a dashed line, and lists every change in a data table. A trace without both teams gets an empty state.
+- Add an **alive chart** row to **Check my setup**. It says how many changes the trace holds, or what is missing.
+- Read each frame once for team health, damage, events and the alive chart. A 20k-frame, 8-player trace builds in 1044 ms instead of 1290 ms on this machine.
+- Keep every timeline mark inside the bar at 0 and 100 percent, and make the marks wider for touch.
+- Add `docs/RESEARCH-R53.md` with three sourced ideas.
+
 ## 1.2.40 - 2026-12-13
 
 - Move the map grid math into `mapControl()`, a pure function with direct tests: a midline split, one team only, a tied point, a zero-size map, points outside the bounds and a one-cell grid.

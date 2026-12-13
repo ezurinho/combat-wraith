@@ -69,6 +69,7 @@ async function main() {
       assert.match(await page.locator('#doctor-latest').textContent(), /v99\.0\.0 · newer release/);
       assert.match(await page.locator('#doctor-account').textContent(), /trace loaded, no account needed/);
       assert.match(await page.locator('#doctor-data').textContent(), /4 frames from/);
+      assert.match(await page.locator('#doctor-alive').textContent(), /ready: 2 changes/);
       assert.equal(await page.locator('#doctor-error').textContent(), 'none');
       await page.click('#doctor-close');
       assert.equal(await page.locator('#doctor').isHidden(), true);
@@ -106,6 +107,11 @@ async function main() {
       assert.equal(await page.locator('#scrub').getAttribute('aria-label'), 'Replay frame');
       assert.match(await page.locator('#scrub').getAttribute('aria-valuetext'), /Frame 1 of 4, 0\.0 seconds/);
       assert.equal(await page.locator('#timeline button').count(), 2);
+      const timelineBox = await page.locator('#timeline').boundingBox();
+      const downBox = await page.locator('#timeline button[data-event="down"]').boundingBox();
+      assert.ok(downBox.x >= timelineBox.x - 0.5, 'the last mark starts inside the timeline');
+      assert.ok(downBox.x + downBox.width <= timelineBox.x + timelineBox.width + 0.5,
+        'the last mark ends inside the timeline');
       await page.click('#next');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
       assert.equal(await page.locator('#clock').textContent(), '1.0 s');
@@ -159,6 +165,18 @@ async function main() {
       assert.equal(await page.locator('#team-health svg polyline').count(), 2);
       assert.match(await page.locator('#team-health .health-head b').textContent(), /blue 45% · red 100%/);
       assert.equal(await page.locator('#team-health svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
+      assert.equal(await page.locator('#alive-count').getAttribute('data-blue-start'), '2');
+      assert.equal(await page.locator('#alive-count').getAttribute('data-red-start'), '1');
+      assert.equal(await page.locator('#alive-count').getAttribute('data-blue-end'), '1');
+      assert.equal(await page.locator('#alive-count').getAttribute('data-red-end'), '1');
+      assert.equal(await page.locator('#alive-count').getAttribute('data-points'), '2');
+      assert.equal(await page.locator('#alive-count').getAttribute('data-changes'), '2');
+      assert.match(await page.locator('#alive-count .health-head b').textContent(), /blue 2 → 1 · red 1/);
+      assert.equal(await page.locator('#alive-count svg polyline').count(), 2);
+      assert.equal(await page.locator('#alive-count svg line.down').count(), 1);
+      assert.equal(await page.locator('#alive-count details table tbody tr').count(), 2);
+      assert.match(await page.locator('#alive-count details table tbody tr').last().textContent(), /3 s\s*1\s*1/);
+      assert.equal(await page.locator('#alive-count svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
       assert.equal(await page.locator('#damage-share').getAttribute('data-total'), '110');
       assert.equal(await page.locator('#damage-share .share-head b').textContent(), 'total 110 hp');
       assert.equal(await page.locator('#damage-share .share-row').count(), 2);
@@ -183,6 +201,9 @@ async function main() {
       assert.match(await page.locator('#team-spread .spread-head b').textContent(), /blue 4 · red 2 units/);
       assert.equal(await page.locator('#team-spread svg polyline').count(), 2);
       assert.equal(await page.locator('#team-spread svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
+      assert.equal(await page.locator('#alive-count').getAttribute('data-points'), '1');
+      assert.match(await page.locator('#alive-count .health-head b').textContent(), /blue 2 · red 2/);
+      assert.equal(await page.locator('#alive-count svg line.down').count(), 0);
       assert.equal(await page.locator('#team-pressure').getAttribute('data-points'), '2');
       assert.equal(await page.locator('#team-pressure').getAttribute('data-blue'), '2.4');
       assert.equal(await page.locator('#team-pressure').getAttribute('data-red'), '2.4');
@@ -197,6 +218,8 @@ async function main() {
       assert.equal(await page.locator('#damage-share .share-row').count(), 2);
       assert.equal(await page.locator('#damage-trade .trade-row').count(), 2);
       assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
+      assert.equal(await page.locator('#alive-count svg polyline').count(), 2);
+      assert.equal(await page.locator('#alive-count details table tbody tr').count(), 2);
       assert.equal(await page.locator('#map-control svg polyline').count(), 2);
       assert.equal(await page.locator('#map-control details table tbody tr').count(), 4);
       assert.equal(await page.locator('#cells').isVisible(), true);

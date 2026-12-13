@@ -174,6 +174,18 @@ int main(int argc, char** argv)
           "red has a line");
     check(withEvents.find("team health</span><b>blue 45% · red 100%</b>") != std::string::npos,
           "the chart names the final health of both teams");
+    check(withEvents.find("id=\"alive-count\" data-blue-start=\"2\" data-red-start=\"1\" data-blue-end=\"1\" data-red-end=\"1\" data-points=\"2\" data-changes=\"2\"") != std::string::npos,
+          "the alive chart records the first and last count");
+    check(withEvents.find("alive players</span><b>blue 2 &rarr; 1 &middot; red 1</b>") != std::string::npos,
+          "the alive chart names both teams");
+    check(withEvents.find("<polyline class=\"blue\" points=\"0,5 0,5 100,5 100,50\"") != std::string::npos,
+          "the alive chart draws a step for a down");
+    check(withEvents.find("<line class=\"down\" x1=\"100\" y1=\"0\" x2=\"100\" y2=\"100\">") != std::string::npos,
+          "a down gets a dashed mark on the chart");
+    check(withEvents.find("<td>3 s</td><td>1</td><td>1</td>") != std::string::npos,
+          "the alive table keeps the down sample");
+    check(withEvents.find("id=\"doctor-alive\">ready: 2 changes<") != std::string::npos,
+          "the setup check reads the alive chart");
     check(withEvents.find("peak 90 hp/s") != std::string::npos, "the peak is written in the page");
     check(withEvents.find("90 hp/s at 3 s") != std::string::npos, "the down second carries its damage");
     check(withEvents.find("data-total=\"110\"") != std::string::npos, "the damage share total adds both teams");
@@ -226,6 +238,8 @@ int main(int argc, char** argv)
           "the team pressure chart is present");
     check(html.find("Both teams need one living player in one frame.") != std::string::npos,
           "a one-sided trace has a pressure empty state");
+    check(html.find("id=\"alive-count\" data-blue-start=\"0\" data-red-start=\"0\" data-blue-end=\"0\" data-red-end=\"0\" data-points=\"0\" data-changes=\"0\"") != std::string::npos,
+          "a one-sided trace has no alive samples");
     check(withEvents.find("id=\"team-pressure\" data-blue=\"7\" data-red=\"7\" data-points=\"4\"") != std::string::npos,
           "team pressure measures each living player to the nearest enemy");
     check(withEvents.find("id=\"damage-lead\" data-final=\"-110\" data-peak=\"-110\" data-points=\"4\"") != std::string::npos,
@@ -258,6 +272,10 @@ int main(int argc, char** argv)
           "the page names the keyboard shortcuts");
     check(withEvents.find("aria-label=\"Replay frame\"") != std::string::npos,
           "the scrubber has a real label");
+    check(spreadHtml.find("id=\"alive-count\" data-blue-start=\"2\" data-red-start=\"2\" data-blue-end=\"2\" data-red-end=\"2\" data-points=\"1\" data-changes=\"1\"") != std::string::npos,
+          "the alive chart stays flat when every player lives");
+    check(spreadHtml.find("alive players</span><b>blue 2 &middot; red 2</b>") != std::string::npos,
+          "a flat alive chart names both counts");
     check(spreadHtml.find("id=\"team-pressure\" data-blue=\"2.4\" data-red=\"2.4\" data-points=\"2\"") != std::string::npos,
           "team pressure works with two players on each side");
     check(spreadHtml.find("id=\"team-pressure\"") != std::string::npos
@@ -277,6 +295,12 @@ int main(int argc, char** argv)
           "an empty trace samples no health points");
     check(emptyHtml.find("missing: this trace has no frames") != std::string::npos,
           "the setup check names the missing trace data");
+    check(emptyHtml.find("id=\"alive-count\" data-blue-start=\"0\" data-red-start=\"0\" data-blue-end=\"0\" data-red-end=\"0\" data-points=\"0\" data-changes=\"0\"") != std::string::npos,
+          "an empty trace has no alive samples");
+    check(emptyHtml.find("No frames in this trace.") != std::string::npos,
+          "the alive chart names the empty trace");
+    check(emptyHtml.find("id=\"doctor-alive\">missing: no frames<") != std::string::npos,
+          "the setup check names a missing alive chart");
     check(emptyHtml.find("Open a saved trace with at least one frame.") != std::string::npos,
           "the setup check names the cause of missing data");
     check(emptyHtml.find("id=\"map-control\" data-blue=\"\" data-red=\"\" data-points=\"0\"") != std::string::npos,
