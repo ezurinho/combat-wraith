@@ -200,7 +200,8 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         for (const auto& patch : app::gPatches) if (patch.state == 1) ++patchesApplied;
 
         if (!idle) {
-            app::drawHud(playerCount, rootCount, cameraValid || app::gCameraMatrix.load(), patchesApplied);
+            app::drawHud(playerCount, rootCount, cameraValid || app::gCameraMatrix.load(),
+                patchesApplied, app::gPatches.size());
             app::drawEsp();
             app::drawRadar();
         }
@@ -273,6 +274,7 @@ int main(int argc, char** argv)
             for (char c : report) if (c == '\n') ++fields;
             std::printf("[settings] %d value(s) clamped:\n%s", fields, report.c_str());
         }
+        std::printf("[settings] preset: %s\n", app::presetName(app::detectPreset()));
         const std::string conflicts = app::keyConflictReport(
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load());
         if (!conflicts.empty()) {

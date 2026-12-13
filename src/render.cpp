@@ -121,17 +121,19 @@ void pollKeyCapture()
 
 // One line that answers "is this thing even reading the game?". Without it a
 // silent ESP is indistinguishable from an overlay that never started.
-void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesApplied)
+void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesApplied,
+    size_t patchesTotal)
 {
     if (!gSet.hud.load()) return;
 
     const bool inMatch = roots > 0 || players > 0;
+    const std::string patches = patchProgressText(patchesApplied, patchesTotal);
     char text[224]{};
     std::snprintf(text, sizeof(text),
-        "wraith  players %zu/%zu  camera %s  patches %zu/4  %.0f fps",
+        "wraith  players %zu/%zu  camera %s  %s  %.0f fps",
         players, roots,
         cameraValid ? (gCameraMatrix.load() ? "matrix" : "transform") : "none",
-        patchesApplied, ImGui::GetIO().Framerate);
+        patches.c_str(), ImGui::GetIO().Framerate);
 
     const ImU32 color = !inMatch ? IM_COL32(255, 190, 80, 235)
                                  : (cameraValid ? IM_COL32(120, 230, 150, 235)

@@ -104,7 +104,18 @@ void triggerStep(wraith::Camera cam, uintptr_t me,
 // Menu page the overlay opens on. The shot mode sets it before rendering.
 extern int gMenuPage;
 
-void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesApplied);
+// The patch line names the real table size: a custom offsets.json can hold
+// three or six patches, and the old text always said "/4".
+inline std::string patchProgressText(std::size_t applied, std::size_t total)
+{
+    return "patches " + std::to_string(applied) + "/" + std::to_string(total);
+}
+
+void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesApplied,
+    size_t patchesTotal);
+
+// Name of the profile the current sliders match, or "custom".
+const char* presetName(int preset);
 void drawEsp();
 void drawRadar();
 void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& configPath,

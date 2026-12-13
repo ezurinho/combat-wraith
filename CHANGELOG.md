@@ -1,5 +1,7 @@
 ## 1.2.36 - 2026-12-13
 
+- The HUD names the real number of patches in `offsets.json` (`patches 2/3`), not a fixed `/4`.
+- `--settings-check` names the preset the saved sliders match, or `custom`.
 - Clamp every saved setting to the range the menu offers. A hand-edited `radar_size` of -100 used to draw the radar off screen, and a `menu_key` of 999 made the menu impossible to open.
 - Add `--settings-check`: it prints the stored settings and names each value that was clamped, without opening the game. It also names two actions that share a key and exits 6.
 - Skip a target with an infinite distance from a corrupt read, so the HUD cannot print `closest inf m`.

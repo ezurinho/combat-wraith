@@ -348,6 +348,24 @@ void testClosestTarget()
         "closest target: an infinite distance has no text");
 }
 
+void testHudText()
+{
+    check(app::patchProgressText(2, 4) == "patches 2/4",
+        "hud: a four-patch table reads 2/4");
+    check(app::patchProgressText(3, 3) == "patches 3/3",
+        "hud: a custom table names its own total");
+    check(app::patchProgressText(0, 0) == "patches 0/0",
+        "hud: an empty table does not invent a denominator");
+}
+
+void testPresetNames()
+{
+    check(std::string(app::presetName(0)) == "legit", "preset: 0 is legit");
+    check(std::string(app::presetName(1)) == "semi-rage", "preset: 1 is semi-rage");
+    check(std::string(app::presetName(2)) == "rage", "preset: 2 is rage");
+    check(std::string(app::presetName(-1)) == "custom", "preset: an unmatched file is custom");
+}
+
 void testKeyConflicts()
 {
     check(app::keyConflictReport(app::key::insert, app::key::mouseRight,
@@ -520,6 +538,10 @@ int main(int argc, char** argv)
     testFindPattern();
     std::printf("[closest target]\n");
     testClosestTarget();
+    std::printf("[hud text]\n");
+    testHudText();
+    std::printf("[preset names]\n");
+    testPresetNames();
     std::printf("[key conflicts]\n");
     testKeyConflicts();
     std::printf("[fixture integration]\n");

@@ -270,6 +270,16 @@ void applyPreset(int preset)
     saveSettings(exeDir() + "settings.json");
 }
 
+const char* presetName(int preset)
+{
+    switch (preset) {
+    case 0: return "legit";
+    case 1: return "semi-rage";
+    case 2: return "rage";
+    default: return "custom";
+    }
+}
+
 int detectPreset()
 {
     // Not "near": windef.h leaves that as an empty macro.
