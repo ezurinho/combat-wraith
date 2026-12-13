@@ -43,6 +43,8 @@ async function main() {
   const file = path.join(dir, 'replay.html');
   try {
     execFileSync(exe, ['--write-events-html', file]);
+    const spreadFile = path.join(dir, 'spread.html');
+    execFileSync(exe, ['--write-spread-html', spreadFile]);
     const browser = await chromium.launch(process.env.CHROMIUM_PATH
       ? { executablePath: process.env.CHROMIUM_PATH } : {});
     const page = await browser.newPage();
@@ -119,6 +121,14 @@ async function main() {
       assert.match(await page.locator('#damage-trade .trade-row').nth(1).textContent(), /red\s*dealt 110 · taken 0/);
       assert.equal(await page.locator('#damage-trade .trade-track').count(), 4);
       assert.equal(await page.locator('#damage-trade .trade-track i.taken').first().evaluate((node) => node.getBoundingClientRect().width > 2), true);
+      await page.goto(`file://${spreadFile}`);
+      assert.equal(await page.locator('#team-spread').getAttribute('data-points'), '2');
+      assert.equal(await page.locator('#team-spread').getAttribute('data-blue'), '4');
+      assert.equal(await page.locator('#team-spread').getAttribute('data-red'), '2');
+      assert.match(await page.locator('#team-spread .spread-head b').textContent(), /blue 4 · red 2 units/);
+      assert.equal(await page.locator('#team-spread svg polyline').count(), 2);
+      assert.equal(await page.locator('#team-spread svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
+      await page.goto(`file://${file}`);
       await page.setViewportSize({ width: 390, height: 844 });
       assert.equal(await page.locator('#timeline button').count(), 2);
       assert.equal(await page.locator('#dps .dps-bars i').count(), 4);

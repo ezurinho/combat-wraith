@@ -174,6 +174,11 @@ int main(int argc, char** argv)
           "team spread names both numbers");
     check(spreadHtml.find("class=\"blue\" points=\"0,0 100,0 ") != std::string::npos,
           "team spread draws one line per team");
+    if (argc == 3 && std::string(argv[1]) == "--write-spread-html") {
+        std::ofstream out(argv[2], std::ios::binary);
+        out << spreadHtml;
+        return out ? 0 : 1;
+    }
 
     const nlohmann::json emptyTrace = { { "captured", "2026-12-12T07:00:00" }, { "frames", nlohmann::json::array() } };
     const std::string emptyHtml = app::replayHtml(emptyTrace);
