@@ -70,6 +70,8 @@ draw::Rect nav(int page);
 draw::Rect quit();
 // The game live/offline pill in the header. It opens the process page.
 draw::Rect statusPill(bool live);
+// One header arrow: -1 is previous, +1 is next. The pair wraps the rail.
+draw::Rect pageStep(int delta);
 
 } // namespace layout
 

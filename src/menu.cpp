@@ -189,6 +189,14 @@ void iconClose(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.line(cx + r, cy - r, cx - r, cy + r, color, 1.5f);
 }
 
+void iconChevron(Canvas& c, float cx, float cy, float size, draw::Color color, bool right)
+{
+    const float u = size / 16.f;
+    const float dx = (right ? 1.f : -1.f) * 3.2f * u;
+    c.line(cx - dx, cy - 4.f * u, cx + dx, cy, color, 1.5f);
+    c.line(cx + dx, cy, cx - dx, cy + 4.f * u, color, 1.5f);
+}
+
 void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color)
 {
     switch (kind) {
@@ -362,6 +370,19 @@ void header(Canvas& c, const Host& host, State& state)
     iconBolt(c, 31.f, 27.f, 15.f, draw::rgba(18, 14, 28));
     c.text(54.f, 8.f, 21.f, "combat wraith", kText, true);
     c.text(54.f, 31.f, 15.f, std::string("external overlay  |  v") + WRAITH_VERSION, kDim);
+
+    // Two quiet arrows move one page at a time without leaving the header.
+    // They sit left of the status pill and wrap, so the rail and the header
+    // answer the same question.
+    for (int i = 0; i < 2; ++i) {
+        const draw::Rect step = layout::pageStep(i ? 1 : -1);
+        const bool stepHot = c.hot(step);
+        if (stepHot) c.rect(step.x, step.y, step.w, step.h, 6.f, kHover);
+        iconChevron(c, step.x + step.w * 0.5f, step.y + step.h * 0.5f, 14.f,
+            stepHot ? kText : kDim, i == 1);
+        if (c.clicked(step))
+            state.page = (state.page + (i ? 1 : -1) + kPageCount) % kPageCount;
+    }
 
     const bool live = host.live();
     const char* stateText = live ? "game live" : "game offline";
@@ -649,6 +670,11 @@ draw::Rect layout::nav(int page)
 draw::Rect layout::quit()
 {
     return draw::Rect{ 191.f, 122.f + 52.f + 9.f * 34.f + 10.f, 120.f, 30.f };
+}
+
+draw::Rect layout::pageStep(int delta)
+{
+    return draw::Rect{ delta < 0 ? 326.f : 356.f, 13.f, 28.f, 28.f };
 }
 
 draw::Rect layout::statusPill(bool live)

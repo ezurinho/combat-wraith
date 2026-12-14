@@ -87,6 +87,28 @@ int main()
         check(state.page == 2, "the rail switches to radar");
     }
 
+    // The header arrows are the shortest path between neighbouring pages and
+    // wrap at both ends, like the rail's own order.
+    {
+        const draw::Rect prev = menu::layout::pageStep(-1);
+        const draw::Rect next = menu::layout::pageStep(1);
+        const draw::Rect pill = menu::layout::statusPill(false);
+        check(prev.x + prev.w <= next.x, "the page arrows do not overlap");
+        check(next.x + next.w <= pill.x, "the next arrow stays left of the status pill");
+    }
+
+    {
+        menu::State state;
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 1, "the next arrow opens aimbot");
+        state.page = 5;
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 0, "the next arrow wraps to visuals");
+        state.page = 0;
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 5, "the previous arrow wraps to info");
+    }
+
     {
         menu::State state;
         const bool before = app::gSet.esp.load();
