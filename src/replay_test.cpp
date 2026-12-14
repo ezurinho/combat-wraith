@@ -659,6 +659,22 @@ int main(int argc, char** argv)
               "the benchmark page carries the largest swing");
         return 0;
     }
+    // One line about the trace, for a quick check without writing the page.
+    {
+        nlohmann::json summaryTrace = {
+            { "frames", nlohmann::json::array({
+                { { "t", 0.0 }, { "players", nlohmann::json::array({
+                    { { "team", 0 } }, { { "team", 1 } } }) } },
+                { { "t", 2.5 }, { "players", nlohmann::json::array({
+                    { { "team", 0 } }, { { "team", 1 } } }) } }
+            }) }
+        };
+        check(app::replaySummary(summaryTrace) == "2 frames, 2.5 s, 2 players, 2 teams",
+              "the summary names frames, seconds, players and teams");
+        check(app::replaySummary(nlohmann::json::object()) == "0 frames, 0.0 s, 0 players, 0 teams",
+              "an empty trace summarises as zero instead of crashing");
+    }
+
     std::printf("[replay-test] all checks passed\n");
     return 0;
 }

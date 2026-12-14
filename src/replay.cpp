@@ -53,6 +53,34 @@ MapControl mapControl(const std::vector<MapPoint>& blue,
     return out;
 }
 
+std::string replaySummary(const nlohmann::json& trace)
+{
+    size_t frames = 0;
+    size_t players = 0;
+    double seconds = 0.0;
+    bool teams[2] = { false, false };
+    if (trace.contains("frames") && trace["frames"].is_array()) {
+        frames = trace["frames"].size();
+        for (const auto& frame : trace["frames"]) {
+            if (!frame.is_object()) continue;
+            if (frame.contains("t") && frame["t"].is_number())
+                seconds = std::max(seconds, frame["t"].get<double>());
+            if (!frame.contains("players") || !frame["players"].is_array()) continue;
+            players = std::max(players, frame["players"].size());
+            for (const auto& player : frame["players"]) {
+                if (!player.is_object() || !player.contains("team")) continue;
+                if (!player["team"].is_number_integer()) continue;
+                const int team = player["team"].get<int>();
+                if (team == 0 || team == 1) teams[team] = true;
+            }
+        }
+    }
+    char line[160]{};
+    std::snprintf(line, sizeof(line), "%zu frames, %.1f s, %zu players, %zu teams",
+        frames, seconds, players, (teams[0] ? 1u : 0u) + (teams[1] ? 1u : 0u));
+    return line;
+}
+
 bool writeReplay(const std::string& tracePath, const std::string& outPath)
 {
     std::ifstream in(tracePath);
