@@ -172,39 +172,41 @@ std::string replayHtml(const nlohmann::json& trace)
     // never compares a real total with a missing one.
     int lowPct[2] = { -1, -1 };
     double lowAt[2] = { -1.0, -1.0 };
-    // Health comes from the frame itself, not from a position sample: a trace
+    // Health comes from the raw frame, not from a position sample: a trace
     // with health but no head still names how close each team came to a wipe.
     double opening[2] = { 0.0, 0.0 };
     bool openingSet = false;
-    for (const auto& frame : frames) {
-        if (!frame.is_object() || !frame.contains("players") || !frame["players"].is_array())
-            continue;
-        double sum[2] = { 0.0, 0.0 };
-        bool seen[2] = { false, false };
-        for (const auto& player : frame["players"]) {
-            if (!player.is_object() || !player.contains("team") || !player.contains("health"))
+    if (trace.contains("frames") && trace["frames"].is_array()) {
+        for (const auto& frame : trace["frames"]) {
+            if (!frame.is_object() || !frame.contains("players") || !frame["players"].is_array())
                 continue;
-            if (!player["team"].is_number_integer() || !player["health"].is_number()) continue;
-            const int team = player["team"].get<int>();
-            if (team != 0 && team != 1) continue;
-            sum[team] += std::max(0.0, player["health"].get<double>());
-            seen[team] = true;
-        }
-        if (!seen[0] || !seen[1]) continue;
-        if (!openingSet) {
-            opening[0] = sum[0];
-            opening[1] = sum[1];
-            openingSet = opening[0] > 0.0 && opening[1] > 0.0;
-            if (!openingSet) break;
-        }
-        if (opening[0] <= 0.0 || opening[1] <= 0.0) continue;
-        const double at = frame.value("t", 0.0);
-        for (int team = 0; team < 2; ++team) {
-            const int pct = static_cast<int>(std::round(std::max(0.0, std::min(100.0,
-                (sum[team] / opening[team]) * 100.0))));
-            if (lowPct[team] < 0 || pct < lowPct[team]) {
-                lowPct[team] = pct;
-                lowAt[team] = at;
+            double sum[2] = { 0.0, 0.0 };
+            bool seen[2] = { false, false };
+            for (const auto& player : frame["players"]) {
+                if (!player.is_object() || !player.contains("team") || !player.contains("health"))
+                    continue;
+                if (!player["team"].is_number_integer() || !player["health"].is_number()) continue;
+                const int team = player["team"].get<int>();
+                const double health = player["health"].get<double>();
+                if ((team != 0 && team != 1) || health < 0.0) continue;
+                sum[team] += health;
+                seen[team] = true;
+            }
+            if (!seen[0] || !seen[1]) continue;
+            if (!openingSet) {
+                opening[0] = sum[0];
+                opening[1] = sum[1];
+                openingSet = opening[0] > 0.0 && opening[1] > 0.0;
+                if (!openingSet) break;
+            }
+            const double at = frame.value("t", 0.0);
+            for (int team = 0; team < 2; ++team) {
+                const int pct = static_cast<int>(std::round(std::max(0.0, std::min(100.0,
+                    (sum[team] / opening[team]) * 100.0))));
+                if (lowPct[team] < 0 || pct < lowPct[team]) {
+                    lowPct[team] = pct;
+                    lowAt[team] = at;
+                }
             }
         }
     }
