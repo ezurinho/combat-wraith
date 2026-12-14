@@ -579,7 +579,7 @@ int main(int argc, char** argv)
     // A hand-edited timestamp used to decide how many one-second bars the
     // strip had: `t: 100000` meant 100k bars, and a larger number would not
     // finish. The strip has a hard ceiling.
-    nlohmann::json longTrace = {
+    nlohmann::json hugeTrace = {
         { "captured", "2026-12-14T10:00:00" },
         { "frames", nlohmann::json::array({
             { { "t", 0.0 }, { "players", nlohmann::json::array({
@@ -590,7 +590,7 @@ int main(int argc, char** argv)
                 { { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } } }) } }
         }) }
     };
-    check(app::replayHtml(longTrace).find("data-buckets=\"7200\"") != std::string::npos,
+    check(app::replayHtml(hugeTrace).find("data-buckets=\"7200\"") != std::string::npos,
           "a huge timestamp cannot create an unbounded strip");
 
     // Lowest health: the closest each team came to a wipe, as a share of its
