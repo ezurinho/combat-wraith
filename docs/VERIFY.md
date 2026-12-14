@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.2.45`. These steps use a saved trace, so they need no
+The current version is `1.2.48`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Open
@@ -15,7 +15,7 @@ game and no account.
 
 ## See these numbers
 
-- `installed version`: `1.2.42`.
+- `installed version`: `1.2.48`.
 - `newer release`: `up to date`, or a newer tag.
 - `browser`: `this page is open`.
 - `account or trace`: `trace loaded, no account needed`.
@@ -25,6 +25,8 @@ game and no account.
 - `5 s swing`: `ready: red +110 hp from 0 s to 3 s`, `missing: no damage`, or `missing: no five-second window`.
 - `time in lead`: `ready: blue 0% · red 67% · even 33%`, or `missing: no damage`.
 - `half health`: `ready: red at 2 s`, or `missing: no team at half health`.
+- `longest lead`: `ready: blue 7 s`, or `missing: no damage`.
+- `comebacks`: `ready: blue 2 · red 1`, `ready: tied 1 each`, `ready: no lead change`, `ready: damage stayed even`, or `missing: no damage`.
 - `last error`: `none`.
 - `team spread`: one blue number and one red number, in units.
 - `team pressure`: one blue number and one red number, in units. Lower means closer to the enemy.
@@ -112,18 +114,39 @@ Record one real match with `combat-wraith.exe --trace trace.json`, then open its
 
 The page asks the public GitHub release API for the latest tag. It does not log in and does not send the trace.
 
+## Comebacks (1.2.48)
+
+1. Open a replay where the damage lead changes hands.
+2. Find **comebacks** under **longest lead** in section 03.
+3. The head is `blue N · red M` or `tied N each`. The note names the second of
+   every comeback, for example `Blue came back at 2 s and 4 s. Red came back
+   at 3 s.`
+4. A fight where one side led from its first hit says `no lead change`. A
+   fight with equal damage on both sides says `even`. A trace without damage
+   says `none` and has no count.
+5. Open **Check my setup**. The `comebacks` row shows the same count, `tied N
+   each`, `ready: no lead change`, `ready: damage stayed even`, or `missing: no
+   damage`.
+6. Set the window to 360 px. The card stays inside the screen and the page does
+   not scroll sideways.
+
+The count reads the recorded damage lead. The first side to lead is not a
+comeback, and a move from even back to the same side is not one either. The
+card does not predict a winner and does not read the game.
+
 ## What this round tested
 
-- The replay test built with g++ 13.3.0 and passed 148 checks. CMake and ctest are not installed on this host, so the portable test binary and the Linux help CLI ran directly.
-- `combat-wraith-replay-test`: the 138-check native suite, including the largest 5 s swing, the time in lead shares and their empty state, the jump button, the doctor rows and the retry markup.
-- `tools/replay_browser_test.js` in Chromium 1259 at 1440x900, 390x844 and 360x800. It checked the swing card, its jump button, the time in lead shares and their sum, the control strip, the doctor retry, the 360 px layout and the page error list. The page used a mock release response (`v99.0.0` and a 404), so no real network call was made.
-- `tools/check_english.py`, `tools/check_ui_style.py`, `tools/check_action_pins.py`, `tools/check_workflow_hygiene.py` and `tools/check_readme_truth.py` against a help CLI built at 1.2.42. The menu test binary also passed.
-- The speed result: 20,000 frames with 8 players per frame built in 1353 ms, under the 2000 ms test limit.
-- The three README screenshots were captured from the test page at 1440x900, 390x844 and 360x800. The 360 capture shows the time in lead card inside the screen.
+- The replay test built with g++ 13.3.0 and passed 171 checks. CMake and ctest are not installed on this host, so the portable replay test and the help CLI were compiled directly.
+- `combat-wraith-replay-test`: the 171-check suite, including the comeback count, the tie, a lead that never changes, an even damage lead, the no-damage state, the doctor row, the jump button and the sampled health control strip.
+- `tools/replay_browser_test.js` in Chromium 1259 at 1440x900, 390x844 and 360x800. It checked the comeback card, its note, the doctor row, the sampled control note, the swing card, the control strip, the doctor retry, the 360 px layout and the page error list. The page used a mock release response (`v99.0.0` and a 404), so no real network call was made.
+- `tools/check_english.py` (92 files), `tools/check_ui_style.py` (49 source files), `tools/check_action_pins.py` and `tools/check_workflow_hygiene.py` passed. `tools/check_readme_truth.py` passed against a help CLI built at 1.2.48.
+- The speed result: 20,000 frames with 8 players per frame built in 1587 ms, under the 2000 ms test limit.
+- The three README captures were taken from the generated page at 1440x900, 390x844 and 360x800, with the comeback card visible. Each is a full-page capture at that viewport, not a crop.
 
 ## What this round did not test
 
 - The Windows `.exe` was not run on this host. CMake and the Windows build were not run on this host. The Windows workflow runs the native tests, `--version` and `--help` against the built file before it publishes. The overlay was not run in Windows.
+- The native `--shot` mode renders the menu pages only. The replay is generated HTML, so its captures come from Chromium at the three viewports above.
 - No real Combat Master match or real game trace was recorded. The tests use generated traces.
 - The real GitHub release call from the page was not made. The browser test replaces `fetch`.
 - Windows SmartScreen, the overlay window and the aim path were not touched or tested.

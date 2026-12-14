@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.48 - 2026-12-14
+
+- Add a **comebacks** card to the replay. It counts every time a side loses the damage lead and takes it back, names the second of each comeback and keeps one count per side. A level count says `tied 1 each`, a fight where one side led all along says `no lead change`, equal damage on both sides says `even`, and a trace without damage says `none`. The card reuses the flat lead surface and stays inside 360 px.
+- Add a `comebacks` row to **Check my setup** with the same count, the tie and both empty states.
+- Say when the health control strip shows a sample: a trace longer than 120 seconds adds `Showing 120 of N recorded seconds.` The head already counted the shown seconds; the note now says so.
+- Keep the team spread and team pressure lines inside the chart box. A flat run at the maximum sat on the border and read as an empty chart.
+- Add 23 native checks for the comeback count, the tie, the no-change, even and no-damage states, the doctor row and the sampled control strip. The portable suite has 171 checks.
+- Extend the replay browser test. It reads the comeback card, its note and the doctor row at 1440 and 360 px, and it fails when the card leaves the screen.
+- Regenerate the three replay captures from the comeback page at 1440x900, 390x844 and 360x800. The 360 capture is a real 360 px render, not a crop.
+- A 20,000-frame replay builds in 1587 ms, under the 2000 ms limit.
+
 ## 1.2.47 - 2026-12-14
 
 - Add a native **update** page to the menu. It shows the installed and latest release, the release date, the asset name, the release page link, a **Check now** button, a **Download** button and the download state with its error. The rail now has seven pages; `--shot --page 6` renders this one.

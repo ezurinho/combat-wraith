@@ -49,6 +49,8 @@ async function main() {
     execFileSync(exe, ['--write-events-html', file]);
     const spreadFile = path.join(dir, 'spread.html');
     execFileSync(exe, ['--write-spread-html', spreadFile]);
+    const comebackFile = path.join(dir, 'comebacks.html');
+    execFileSync(exe, ['--write-comeback-html', comebackFile]);
     const browser = await chromium.launch(process.env.CHROMIUM_PATH
       ? { executablePath: process.env.CHROMIUM_PATH } : {});
     const page = await browser.newPage();
@@ -260,6 +262,42 @@ async function main() {
       assert.equal(await page.locator('#swing').getAttribute('data-hp'), '0');
       assert.equal(await page.locator('#swing-jump').count(), 0);
       assert.match(await page.locator('#swing').textContent(), /No damage in this trace/);
+      assert.equal(await page.locator('#comebacks').getAttribute('data-total'), '0');
+      assert.match(await page.locator('#comebacks .leadtime-head b').textContent(), /^none$/);
+      assert.match(await page.locator('#comebacks').textContent(), /No damage in this trace/);
+      if (process.env.REPLAY_NO_DAMAGE_SHOT) await page.screenshot({ path: process.env.REPLAY_NO_DAMAGE_SHOT, fullPage: true });
+
+      // A fight where the damage lead changes hands twice for blue and once
+      // for red. This is the page the README captures use.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`file://${comebackFile}`);
+      assert.equal(await page.locator('#comebacks').getAttribute('data-blue'), '2');
+      assert.equal(await page.locator('#comebacks').getAttribute('data-red'), '1');
+      assert.equal(await page.locator('#comebacks').getAttribute('data-total'), '3');
+      assert.equal(await page.locator('#comebacks').getAttribute('data-first'), '2');
+      assert.match(await page.locator('#comebacks .leadtime-head b').textContent(), /blue 2 · red 1/);
+      assert.match(await page.locator('#comebacks .leadtime-note').textContent(),
+        /Blue came back at 2 s and 4 s\. Red came back at 3 s\./);
+      assert.equal(await page.locator('#comebacks .leadtime-head b')
+        .evaluate((node) => node.getBoundingClientRect().width <= node.closest('.leadtime').clientWidth), true,
+        'the comeback count stays inside its card');
+      await page.click('#doctor-open');
+      assert.match(await page.locator('#doctor-comebacks').textContent(), /ready: blue 2 · red 1/);
+      await page.click('#doctor-close');
+      if (process.env.REPLAY_COMEBACK_SHOT) await page.screenshot({ path: process.env.REPLAY_COMEBACK_SHOT, fullPage: true });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`file://${comebackFile}`);
+      assert.equal(await page.locator('#comebacks').isVisible(), true);
+      if (process.env.REPLAY_COMEBACK_390_SHOT) await page.screenshot({ path: process.env.REPLAY_COMEBACK_390_SHOT, fullPage: true });
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.goto(`file://${comebackFile}`);
+      assert.equal(await page.locator('#comebacks').isVisible(), true);
+      assert.equal(await page.evaluate(() => document.querySelector('#comebacks').getBoundingClientRect().right <= window.innerWidth + 1), true,
+        'the comeback card stays inside a 360 px screen');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
+        'the comeback page fits a 360 px screen');
+      if (process.env.REPLAY_COMEBACK_360_SHOT) await page.screenshot({ path: process.env.REPLAY_COMEBACK_360_SHOT, fullPage: true });
+      await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(`file://${file}`);
       await page.setViewportSize({ width: 390, height: 844 });
       assert.equal(await page.locator('#timeline button').count(), 2);
