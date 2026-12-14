@@ -745,6 +745,7 @@ void pageUpdate(Canvas& c, Host& host, State& state)
         note = info.error.empty() ? "release check failed; the game still runs" : info.error;
     cardNote(c, release, elide(note, 13.f, 348.f).c_str());
 
+    const float rowY = release.y + release.h + 10.f;
     const draw::Rect check = layout::releaseCheck();
     if (ghostButton(c, check.x, check.y, check.w, check.h, "Check now")) {
         state.status = host.refreshUpdate() ? "checking releases" : "release check already running";
