@@ -83,7 +83,7 @@ jobs:
         shell: pwsh
         run: |
           $exe = Join-Path $PWD "build\Release\combat-wraith.exe"
-          foreach ($page in 0..5) {
+          foreach ($page in 0..6) {
             $shot = Join-Path $env:RUNNER_TEMP "menu-$page.png"
             & $exe --shot $shot --page $page
             if ($LASTEXITCODE -ne 0) { throw "--shot page $page exited $LASTEXITCODE" }

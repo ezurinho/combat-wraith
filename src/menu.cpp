@@ -38,11 +38,12 @@ const draw::Color kBorder = draw::rgba(255, 255, 255, 18);
 const draw::Color kTrack = draw::rgba(0, 0, 0, 87);
 const draw::Color kRowLine = draw::rgba(255, 255, 255, 10);
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info",
+    "release" };
 const char* kHints[] = { "what is drawn over the game", "how the crosshair moves",
     "minimap without the camera", "verified byte edits", "keys and persistence",
-    "live process state" };
-constexpr int kPageCount = 6;
+    "live process state", "the latest github release" };
+constexpr int kPageCount = 7;
 
 float textWidth(const char* text, float size)
 {
@@ -627,6 +628,26 @@ void pageConfig(Canvas& c, Host& host, State& state)
     cardNote(c, save, "offsets.json stays untouched by a version jump");
 }
 
+void pageRelease(Canvas& c, Host& host, State& state)
+{
+    Card release = card(c, 178.f, 122.f, 374.f, 3.f, "release", 6, "github");
+    valueRow(c, release, 0.f, "installed", WRAITH_VERSION, kText);
+    valueRow(c, release, 1.f, "latest", state.updateVersion.c_str(),
+        state.updateVersion == "not checked" ? kDim : kAccent);
+    // The two controls share row 2; they sit inside the card so a narrow
+    // window scales them with everything else.
+    const draw::Rect check = layout::releaseCheck();
+    const draw::Rect open = layout::releaseOpen();
+    if (accentButton(c, check.x, check.y, check.w, check.h, "check github")) {
+        const UpdateCheck result = host.checkUpdate();
+        state.updateVersion = result.version;
+        state.updateNote = result.note;
+    }
+    if (ghostButton(c, open.x, open.y, open.w, open.h, "open page"))
+        state.status = host.openReleasePage();
+    cardNote(c, release, state.updateNote.c_str());
+}
+
 void pageInfo(Canvas& c, Host& host)
 {
     Card info = card(c, 178.f, 122.f, 374.f, 9.f, "process", 5);
@@ -677,6 +698,16 @@ draw::Rect layout::pageStep(int delta)
     return draw::Rect{ delta < 0 ? 326.f : 356.f, 13.f, 28.f, 28.f };
 }
 
+draw::Rect layout::releaseCheck()
+{
+    return draw::Rect{ 191.f, 228.f, 150.f, 30.f };
+}
+
+draw::Rect layout::releaseOpen()
+{
+    return draw::Rect{ 351.f, 228.f, 150.f, 30.f };
+}
+
 draw::Rect layout::statusPill(bool live)
 {
     const char* stateText = live ? "game live" : "game offline";
@@ -720,7 +751,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 2: pageRadar(c); break;
     case 3: pagePatches(c, host, state); break;
     case 4: pageConfig(c, host, state); break;
-    default: pageInfo(c, host); break;
+    case 5: pageInfo(c, host); break;
+    default: pageRelease(c, host, state); break;
     }
 
     char hints[96]{};

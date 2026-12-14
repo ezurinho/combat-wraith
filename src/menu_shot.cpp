@@ -58,11 +58,19 @@ struct PreviewHost : menu::Host {
     void startKeyCapture(int next) override { slot = next; }
     int preset() const override { return -1; }
     void applyPreset(int) override {}
+    menu::UpdateCheck checkUpdate() override
+    {
+        return { "v1.2.36 · preview", "preview: no network" };
+    }
+    std::string openReleasePage() override
+    {
+        return "preview: release page not opened";
+    }
 };
 
 int usage()
 {
-    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..5] [--width N] [--height N]\n");
+    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..6] [--width N] [--height N]\n");
     return 2;
 }
 
@@ -89,7 +97,7 @@ int main(int argc, char** argv)
             const char* text = argv[++i];
             char* end = nullptr;
             const long value = std::strtol(text, &end, 10);
-            if (end == text || *end != '\0' || value < 0 || value > 5) return usage();
+            if (end == text || *end != '\0' || value < 0 || value > 6) return usage();
             page = static_cast<int>(value);
         } else {
             return usage();

@@ -8,9 +8,17 @@
 
 #include <imgui.h>
 #include <windows.h>
+#include <shellapi.h>
+#include <winhttp.h>
 
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
+
+#ifndef WRAITH_VERSION
+#define WRAITH_VERSION "dev"
+#endif
 
 namespace app {
 
@@ -337,6 +345,100 @@ void drawRadar()
 // The live adapter for menu::Host. The menu itself never sees these types.
 namespace {
 
+// One small, bounded GitHub read. The menu never installs by itself: the
+// release page is opened in the browser, where the user downloads the asset.
+// A 2 s connect and 3 s receive cap keep a dead network from freezing the
+// overlay for the default 30 s.
+bool newerRelease(const std::string& latest, const std::string& installed)
+{
+    int a[4]{}, b[4]{};
+    const char* remote = latest.c_str();
+    if (*remote == 'v' || *remote == 'V') ++remote;
+    std::sscanf(remote, "%d.%d.%d.%d", &a[0], &a[1], &a[2], &a[3]);
+    std::sscanf(installed.c_str(), "%d.%d.%d.%d", &b[0], &b[1], &b[2], &b[3]);
+    for (int i = 0; i < 4; ++i) {
+        if (a[i] != b[i]) return a[i] > b[i];
+    }
+    return false;
+}
+
+menu::UpdateCheck githubUpdate()
+{
+    menu::UpdateCheck result{ "check failed", "could not reach github" };
+    const std::wstring agentName = L"combat-wraith/" + app::widen(WRAITH_VERSION);
+    HINTERNET session = WinHttpOpen(agentName.c_str(),
+        WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
+        WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session) return result;
+    WinHttpSetTimeouts(session, 2000, 2000, 3000, 3000);
+    HINTERNET connect = WinHttpConnect(session, L"api.github.com",
+        INTERNET_DEFAULT_HTTPS_PORT, 0);
+    if (!connect) { WinHttpCloseHandle(session); return result; }
+    HINTERNET request = WinHttpOpenRequest(connect,
+        L"GET", L"/repos/ezurinho/combat-wraith/releases/latest", nullptr,
+        WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+    if (!request) {
+        WinHttpCloseHandle(connect);
+        WinHttpCloseHandle(session);
+        return result;
+    }
+    const wchar_t* agent = L"User-Agent: combat-wraith\r\nAccept: application/vnd.github+json\r\n";
+    std::string body;
+    if (WinHttpSendRequest(request, agent, static_cast<DWORD>(-1L),
+            WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
+        && WinHttpReceiveResponse(request, nullptr)) {
+        DWORD available = 0;
+        while (WinHttpQueryDataAvailable(request, &available) && available) {
+            char chunk[4096]{};
+            DWORD read = 0;
+            const DWORD want = available < sizeof(chunk) ? available : sizeof(chunk);
+            if (!WinHttpReadData(request, chunk, want, &read) || !read) break;
+            body.append(chunk, read);
+            if (body.size() > 64 * 1024) break;
+        }
+    }
+    WinHttpCloseHandle(request);
+    WinHttpCloseHandle(connect);
+    WinHttpCloseHandle(session);
+    if (body.empty()) return result;
+
+    const size_t tag = body.find("\"tag_name\":\"");
+    if (tag == std::string::npos) return result;
+    const size_t tagStart = tag + 12;
+    const size_t tagEnd = body.find('"', tagStart);
+    if (tagEnd == std::string::npos) return result;
+    const std::string latest = body.substr(tagStart, tagEnd - tagStart);
+    if (latest.empty()) return result;
+    result.version = latest + (newerRelease(latest, WRAITH_VERSION)
+        ? " · newer release" : " · up to date");
+
+    const size_t bodyKey = body.find("\"body\":\"");
+    if (bodyKey != std::string::npos) {
+        const size_t start = bodyKey + 8;
+        const size_t end = body.find('"', start);
+        if (end != std::string::npos) {
+            std::string note = body.substr(start, end - start);
+            const size_t first = note.find_first_not_of(" \\n\\r\\t#*- ");
+            note.erase(0, first == std::string::npos ? note.size() : first);
+            const size_t newline = note.find("\\n");
+            if (newline != std::string::npos) note.resize(newline);
+            if (note.size() > 68) note.resize(68);
+            result.note = note.empty() ? "release notes are empty" : note;
+        }
+    }
+    return result;
+}
+
+std::string openLatestRelease()
+{
+    const HINSTANCE opened = ShellExecuteW(nullptr, L"open",
+        L"https://github.com/ezurinho/combat-wraith/releases/latest",
+        nullptr, nullptr, SW_SHOWNORMAL);
+    return reinterpret_cast<std::intptr_t>(opened) > 32
+        ? "release page opened"
+        : "could not open the release page";
+}
+
 struct WinHost : menu::Host {
     wraith::Process& process;
     wraith::Game& game;
@@ -417,6 +519,8 @@ struct WinHost : menu::Host {
     void startKeyCapture(int slot) override { capture().slot = slot; }
     int preset() const override { return app::detectPreset(); }
     void applyPreset(int preset) override { app::applyPreset(preset); }
+    menu::UpdateCheck checkUpdate() override { return githubUpdate(); }
+    std::string openReleasePage() override { return openLatestRelease(); }
 };
 
 } // namespace

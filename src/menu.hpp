@@ -12,6 +12,11 @@
 // overlay and the software preview both read the list menu::build produces.
 namespace menu {
 
+struct UpdateCheck {
+    std::string version;
+    std::string note;
+};
+
 struct PatchRow {
     std::string name;
     std::string status;
@@ -47,6 +52,12 @@ public:
     virtual void startKeyCapture(int slot) = 0;
     virtual int preset() const = 0;
     virtual void applyPreset(int preset) = 0;
+
+    // The release page reads GitHub only when the user asks. It never drops an
+    // installer over the running exe: the open button hands the page to the
+    // browser, where the user downloads the asset.
+    virtual UpdateCheck checkUpdate() = 0;
+    virtual std::string openReleasePage() = 0;
 };
 
 struct State {
@@ -55,6 +66,9 @@ struct State {
     bool quit = false;
     float fps = 60.f;
     std::string status;
+    // Release page: the last check and the short changelog line it returned.
+    std::string updateVersion = "not checked";
+    std::string updateNote = "reads the latest github release";
 };
 
 constexpr float kWidth = 572.f;
@@ -72,6 +86,9 @@ draw::Rect quit();
 draw::Rect statusPill(bool live);
 // One header arrow: -1 is previous, +1 is next. The pair wraps the rail.
 draw::Rect pageStep(int delta);
+// Release page controls: check GitHub and open the release page.
+draw::Rect releaseCheck();
+draw::Rect releaseOpen();
 
 } // namespace layout
 

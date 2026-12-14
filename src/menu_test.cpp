@@ -13,6 +13,8 @@ struct TestHost : menu::Host {
     bool rescanCalled = false;
     int startedCapture = -1;
     int appliedPreset = -1;
+    bool updateChecked = false;
+    bool releaseOpened = false;
 
     bool live() const override { return false; }
     unsigned long pid() const override { return 0; }
@@ -35,6 +37,16 @@ struct TestHost : menu::Host {
     void startKeyCapture(int slot) override { startedCapture = slot; }
     int preset() const override { return -1; }
     void applyPreset(int preset) override { appliedPreset = preset; }
+    menu::UpdateCheck checkUpdate() override
+    {
+        updateChecked = true;
+        return { "v9.9.9 · newer release", "adds a cleaner release page" };
+    }
+    std::string openReleasePage() override
+    {
+        releaseOpened = true;
+        return "release page opened";
+    }
 };
 
 int failures = 0;
@@ -101,12 +113,38 @@ int main()
         menu::State state;
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 1, "the next arrow opens aimbot");
-        state.page = 5;
+        state.page = 6;
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 5, "the previous arrow wraps to info");
+        check(state.page == 6, "the previous arrow wraps to release");
+    }
+
+    // The release page reads GitHub only on demand and never installs behind
+    // the user's back; the open button hands the page to the browser.
+    {
+        menu::State state;
+        state.page = 6;
+        menu::build(host, state, clickAt(menu::layout::releaseCheck()), list);
+        check(host.updateChecked, "the release page checks github on click");
+        check(state.updateVersion == "v9.9.9 · newer release",
+            "the check names the latest release");
+        check(state.updateNote == "adds a cleaner release page",
+            "the check keeps a short changelog");
+        bool sawVersion = false, sawNote = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.value == "v9.9.9 · newer release") sawVersion = true;
+            if (text.value == "adds a cleaner release page") sawNote = true;
+        }
+        check(sawVersion, "the release page paints the latest version");
+        check(sawNote, "the release page paints the changelog");
+        menu::build(host, state, clickAt(menu::layout::releaseOpen()), list);
+        check(host.releaseOpened, "the open button opens the release page");
+        const draw::Rect checkRect = menu::layout::releaseCheck();
+        const draw::Rect openRect = menu::layout::releaseOpen();
+        check(checkRect.x + checkRect.w <= openRect.x,
+            "the release controls do not overlap");
     }
 
     {

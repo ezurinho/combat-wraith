@@ -68,6 +68,8 @@ The replay test is portable. `npm run test:replay` uses `build\replay-test.exe` 
 
 The executable accepts `--help`, `--version`, `--verify`, `--dump`, `--dump-classes`, `--prepare`, `--calibrate`, `--scan-patches`, `--trace`, `--replay`, `--replay-summary`, `--settings-check`, `--settings-file`, `--out`, `--wait`, `--write`, `--menu`, `--preview`, `--test-overlay`, `--capturable`, `--solid`, `--shot` and `--page`.
 
+The menu's `release` page reads the latest GitHub release only when you press `check github`, shows a short changelog line, and `open page` hands the release to your browser. It never replaces the running exe by itself.
+
 ## Run from a source checkout
 
 `run.bat`, `build.bat` and `prepare.bat` are checkout helpers; they are not in the release zip. From a checkout:

@@ -50,7 +50,7 @@ add_executable(combat-wraith
     src/fonts_poppins.cpp
 )
 target_include_directories(combat-wraith PRIVATE src third_party/json)
-target_link_libraries(combat-wraith PRIVATE imgui_lib d3d11 dxgi dwmapi user32 gdi32 shell32 windowscodecs ole32)
+target_link_libraries(combat-wraith PRIVATE imgui_lib d3d11 dxgi dwmapi user32 gdi32 shell32 winhttp windowscodecs ole32)
 target_compile_definitions(combat-wraith PRIVATE WRAITH_VERSION="${WRAITH_VERSION}")
 
 add_executable(combat-wraith-tests tests.cpp fixture.cpp src/config.cpp src/settings.cpp)

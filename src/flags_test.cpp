@@ -55,6 +55,10 @@ int main()
         "--replay and --trace cannot run together");
     check(!parse({ "combat-wraith", "--page", "2" }),
         "--page without --shot is rejected");
+    check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "6" }),
+        "the release page is a valid shot page");
+    check(!parse({ "combat-wraith", "--shot", "menu.png", "--page", "7" }),
+        "a page past release is rejected");
     check(!parse({ "combat-wraith", "--shot", "menu.png", "--trace", "1" }),
         "--shot and --trace cannot run together");
     check(!parse({ "combat-wraith", "--shot", "menu.png", "--preview" }),
