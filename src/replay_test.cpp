@@ -293,6 +293,16 @@ int main(int argc, char** argv)
           "a trace without damage has no swing");
     check(html.find("id=\"doctor-swing\">missing: no damage<") != std::string::npos,
           "the setup check names the missing swing data");
+    check(withEvents.find("id=\"lead-time\" data-blue=\"") != std::string::npos,
+          "time in lead names the blue share");
+    check(withEvents.find("class=\"leadtime-bar\"") != std::string::npos,
+          "time in lead draws a share bar");
+    check(withEvents.find("id=\"doctor-lead-time\">ready: blue ") != std::string::npos,
+          "the setup check reads the time in lead");
+    check(html.find("id=\"lead-time\" data-blue=\"0\" data-red=\"0\" data-even=\"0\"") != std::string::npos,
+          "a trace without damage has no time in lead");
+    check(html.find("id=\"doctor-lead-time\">missing: no damage<") != std::string::npos,
+          "the setup check names the missing time in lead");
     check(withEvents.find("<td>0 s</td><td>68.8%</td><td>31.2%</td>") != std::string::npos,
           "map control table keeps the real first sample");
     check(withEvents.find("id=\"shortcuts\"") != std::string::npos,

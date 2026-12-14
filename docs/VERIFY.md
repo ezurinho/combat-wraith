@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.2.43`. These steps use a saved trace, so they need no
+The current version is `1.2.44`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Open
@@ -23,6 +23,7 @@ game and no account.
 - `alive chart`: `ready: N changes`, or what is missing.
 - `health control`: `ready: N seconds`, or what is missing.
 - `5 s swing`: `ready: red +110 hp from 0 s to 3 s`, `missing: no damage`, or `missing: no five-second window`.
+- `time in lead`: `ready: blue 0% · red 67% · even 33%`, or `missing: no damage`.
 - `last error`: `none`.
 - `team spread`: one blue number and one red number, in units.
 - `team pressure`: one blue number and one red number, in units. Lower means closer to the enemy.
@@ -66,6 +67,16 @@ The strip is a health signal. It is not an objective, a round win or a player ad
 5. **Check my setup** must show `ready: ...` with the same side, hp and times, or `missing: no damage`.
 6. The card and the jump button must stay visible at 360 px.
 
+## Time in lead
+
+1. Find the **time in lead** card under **largest 5 s swing**.
+2. The head is the blue share, for example `blue 62%`. The note writes the blue, red and even shares and the recorded seconds.
+3. The three shares add to 100 percent. The bar has one segment for each share. A segment with zero share has no width.
+4. The clock uses the recorded sample times, so a pause does not add time to a side.
+5. A trace without damage says `No damage in this trace.` and has no bar.
+6. **Check my setup** must show `time in lead` with the same three shares, or `missing: no damage`.
+7. At 360 px the card and its bar stay inside the screen.
+
 ## 360 px and retry
 
 1. Set the browser window to 360 px wide. The page must not scroll sideways.
@@ -94,12 +105,12 @@ The page asks the public GitHub release API for the latest tag. It does not log 
 
 ## What this round tested
 
-- The replay test built with g++ 13.3.0 and passed 133 checks. CMake and ctest are not installed on this host, so the portable test binary and the Linux help CLI ran directly.
-- `combat-wraith-replay-test`: the 133-check native suite, including the new largest 5 s swing values, its jump button, its empty state, the doctor row and the retry markup.
-- `tools/replay_browser_test.js` in Chromium 1259 at 1440x900, 390x844 and 360x800. It checked the swing card, its jump button, the control strip, the doctor retry, the 360 px layout and the page error list. The page used a mock release response (`v99.0.0` and a 404), so no real network call was made.
+- The replay test built with g++ 13.3.0 and passed 138 checks. CMake and ctest are not installed on this host, so the portable test binary and the Linux help CLI ran directly.
+- `combat-wraith-replay-test`: the 138-check native suite, including the largest 5 s swing, the time in lead shares and their empty state, the jump button, the doctor rows and the retry markup.
+- `tools/replay_browser_test.js` in Chromium 1259 at 1440x900, 390x844 and 360x800. It checked the swing card, its jump button, the time in lead shares and their sum, the control strip, the doctor retry, the 360 px layout and the page error list. The page used a mock release response (`v99.0.0` and a 404), so no real network call was made.
 - `tools/check_english.py`, `tools/check_ui_style.py`, `tools/check_action_pins.py`, `tools/check_workflow_hygiene.py` and `tools/check_readme_truth.py` against a help CLI built at 1.2.42. The menu test binary also passed.
-- The speed result: 20,000 frames with 8 players per frame built in 1230 ms, under the 2000 ms test limit.
-- The three README screenshots were captured from the test page at 1440x900, 390x844 and 360x800 after the new palette and swing card.
+- The speed result: 20,000 frames with 8 players per frame built in 1353 ms, under the 2000 ms test limit.
+- The three README screenshots were captured from the test page at 1440x900, 390x844 and 360x800. The 360 capture shows the time in lead card inside the screen.
 
 ## What this round did not test
 

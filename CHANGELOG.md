@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.44 - 2026-12-14
+
+- Add a **time in lead** card to the replay. It splits the recorded clock into blue, red and even time, shows the blue share as one large number and writes all three shares under a flat bar. The clock comes from the recorded samples, so a pause adds no time. A trace without damage says `no damage`.
+- Add a `time in lead` row to **Check my setup** with the same three shares.
+- Add five native checks, the browser checks for the three shares and their sum, and the 360 px rule that keeps the card inside the screen. The native suite now has 138 checks.
+- Add `docs/ROUND56.md` with three sourced ideas.
+- Measure: a 20,000-frame, 8-player replay builds in 1353 ms, under the 2000 ms test limit.
+
 ## 1.2.43 - 2026-12-14
 
 - Add a **largest 5 s swing** card to the replay. It reads the cumulative damage lead in a rolling five-second window, names the side and the two times, and adds a **Jump to** button for the end frame. A trace without damage says `no damage`; a trace shorter than five seconds uses the whole trace and says so. The setup check reports the same swing.

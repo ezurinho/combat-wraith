@@ -72,6 +72,18 @@ async function main() {
       assert.match(await page.locator('#doctor-alive').textContent(), /ready: 2 changes/);
       assert.match(await page.locator('#doctor-control').textContent(), /ready: 4 seconds/);
       assert.match(await page.locator('#doctor-swing').textContent(), /ready: red \+110 hp from 0 s to 3 s/);
+      const leadShares = await page.locator('#lead-time').evaluate((node) => ({
+        blue: Number(node.dataset.blue), red: Number(node.dataset.red),
+        even: Number(node.dataset.even), total: Number(node.dataset.total),
+      }));
+      assert.equal(leadShares.blue + leadShares.red + leadShares.even, 100,
+        'the lead-time shares add to 100');
+      assert.equal(leadShares.total > 0, true, 'the lead-time card has a clock');
+      assert.equal(await page.locator('#lead-time .leadtime-bar span').count(), 3);
+      assert.equal(await page.locator('#lead-time .leadtime-bar span.lt-blue')
+        .evaluate((node) => node.getBoundingClientRect().width >= 0), true);
+      assert.match(await page.locator('#doctor-lead-time').textContent(), /ready: blue \d+% · red \d+% · even \d+%/);
+      assert.match(await page.locator('#lead-time').getAttribute('aria-label'), /Time in lead: blue \d+ percent/);
       assert.equal(await page.locator('#doctor-error').textContent(), 'none');
       await page.click('#doctor-close');
       assert.equal(await page.locator('#doctor').isHidden(), true);
@@ -273,6 +285,9 @@ async function main() {
       assert.equal(await page.locator('#health-control .control-strip i').count(), 4);
       assert.equal(await page.locator('#swing').isVisible(), true);
       assert.equal(await page.locator('#swing-jump').isVisible(), true);
+      assert.equal(await page.locator('#lead-time').isVisible(), true);
+      assert.equal(await page.evaluate(() => document.querySelector('#lead-time').getBoundingClientRect().right <= window.innerWidth + 1), true,
+        'the time in lead card stays inside a 360 px screen');
       assert.equal(await page.locator('#play').isVisible(), true);
       assert.equal(await page.locator('#doctor-open').isVisible(), true);
       if (process.env.REPLAY_360_SHOT) await page.screenshot({ path: process.env.REPLAY_360_SHOT, fullPage: true });

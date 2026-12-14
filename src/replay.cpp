@@ -900,6 +900,59 @@ std::string replayHtml(const nlohmann::json& trace)
         : (dealtTotal <= 0.0 ? std::string("missing: no damage")
             : std::string("missing: no five-second window"));
 
+    // Time in lead: how long each side held the cumulative damage lead. The
+    // clock comes from the recorded sample times, so a pause adds no time to
+    // either side. This is a damage signal, not an objective claim.
+    struct LeadTime { double blue = 0.0, red = 0.0, even = 0.0, total = 0.0; };
+    LeadTime leadTime;
+    if (dealtTotal > 0.0 && leadSamples.size() > 1) {
+        for (size_t k = 0; k + 1 < leadSamples.size(); ++k) {
+            const double span = leadSamples[k + 1].first - leadSamples[k].first;
+            if (span <= 0.0) continue;
+            leadTime.total += span;
+            if (leadSamples[k].second > 0.05) leadTime.blue += span;
+            else if (leadSamples[k].second < -0.05) leadTime.red += span;
+            else leadTime.even += span;
+        }
+    }
+    const bool leadTimeReady = leadTime.total > 0.0;
+    const int leadBluePct = leadTimeReady
+        ? static_cast<int>(std::lround(leadTime.blue * 100.0 / leadTime.total)) : 0;
+    const int leadRedPct = leadTimeReady
+        ? static_cast<int>(std::lround(leadTime.red * 100.0 / leadTime.total)) : 0;
+    const int leadEvenPct = leadTimeReady ? std::max(0, 100 - leadBluePct - leadRedPct) : 0;
+    const std::string leadTimeHead = leadTimeReady
+        ? "blue " + std::to_string(leadBluePct) + "%"
+        : std::string("no damage");
+    const std::string leadTimeNote = leadTimeReady
+        ? "Blue " + std::to_string(leadBluePct) + "% &middot; red "
+            + std::to_string(leadRedPct) + "% &middot; even "
+            + std::to_string(leadEvenPct) + "% of " + hpText(leadTime.total) + " s."
+        : std::string("No damage in this trace.");
+    const std::string leadTimeBlock = "<div class=\"leadtime\" id=\"lead-time\" data-blue=\""
+        + std::to_string(leadBluePct) + "\" data-red=\"" + std::to_string(leadRedPct)
+        + "\" data-even=\"" + std::to_string(leadEvenPct) + "\" data-total=\""
+        + hpText(leadTime.total) + "\" aria-label=\"Time in lead: "
+        + (leadTimeReady
+            ? "blue " + std::to_string(leadBluePct) + " percent, red "
+                + std::to_string(leadRedPct) + " percent, even "
+                + std::to_string(leadEvenPct) + " percent"
+            : std::string("no damage")) + "\">"
+        + "<div class=\"leadtime-head\"><span>time in lead</span><b>" + leadTimeHead
+        + "</b></div>"
+        + (leadTimeReady
+            ? "<div class=\"leadtime-bar\" role=\"img\" aria-label=\"Lead time share by team\">"
+                "<span class=\"lt-blue\" style=\"width:" + std::to_string(leadBluePct) + "%\"></span>"
+                "<span class=\"lt-red\" style=\"width:" + std::to_string(leadRedPct) + "%\"></span>"
+                "<span class=\"lt-even\" style=\"width:" + std::to_string(leadEvenPct) + "%\"></span></div>"
+            : std::string(""))
+        + "<p class=\"leadtime-note\">" + leadTimeNote + "</p></div>";
+    const std::string doctorLeadTime = leadTimeReady
+        ? "ready: blue " + std::to_string(leadBluePct) + "% &middot; red "
+            + std::to_string(leadRedPct) + "% &middot; even "
+            + std::to_string(leadEvenPct) + "%"
+        : std::string("missing: no damage");
+
     // Health control: one segment per recorded second. The team with the
     // larger share of its opening health holds the second. This is a health
     // signal, not an objective or a round win, and the note says so.
@@ -1112,7 +1165,8 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".doctor-bar button{border-color:var(--blue)}section.doctor{border:1px solid var(--line2);border-radius:var(--radius);background:var(--panel);padding:12px;margin:0 0 12px}section.doctor[aria-busy=true]{border-color:var(--blue)}section.doctor h2{font-size:15px;margin:0 0 8px}.doctor-actions{display:flex;gap:8px;margin-top:10px}div.doctor-row{font-size:12px;padding:6px 0}div.doctor-row b{font-weight:500}"
          << "details.data-table table{font-size:12px}details.data-table summary{min-height:36px}footer{font-size:11px;letter-spacing:.02em}"
          << "@media(max-width:640px){main{padding:20px 16px 32px}h1{font-size:27px}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts div:nth-child(3){border-left:0;border-top:1px solid var(--line)}.facts div:nth-child(4){border-top:1px solid var(--line)}div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}div.doctor-row{display:block}div.doctor-row b{display:block;text-align:left;margin-top:2px}}"
-         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.swing-head b{display:block;margin-top:4px}#swing-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
+         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
+         << ".leadtime{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.leadtime-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.leadtime-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.leadtime-bar{display:flex;height:8px;margin-top:9px;background:#1d232a;overflow:hidden}.leadtime-bar span{display:block;height:100%}.leadtime-bar .lt-blue{background:var(--blue)}.leadtime-bar .lt-red{background:var(--red)}.leadtime-bar .lt-even{background:#3f4853}.leadtime-note{margin:7px 0 0;color:var(--muted);font-size:13px}"
          << "[hidden]{display:none!important}"
          << "</style></head><body><main>"
          << "<header><div><span class=\"kicker\">combat wraith / saved fight</span>"
@@ -1139,6 +1193,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>alive chart</span><b id=\"doctor-alive\">" << doctorAlive << "</b></div>"
          << "<div class=\"doctor-row\"><span>health control</span><b id=\"doctor-control\">" << doctorControl << "</b></div>"
          << "<div class=\"doctor-row\"><span>5 s swing</span><b id=\"doctor-swing\">" << doctorSwing << "</b></div>"
+         << "<div class=\"doctor-row\"><span>time in lead</span><b id=\"doctor-lead-time\">" << doctorLeadTime << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
@@ -1171,6 +1226,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<h2 class=\"section-title\"><span>03</span> damage</h2>"
          << leadBlock
          << swingBlock
+         << leadTimeBlock
          << firstHitBlock
          << firstDownBlock
          << downCountBlock
