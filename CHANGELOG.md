@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.45 - 2026-12-14
+
+- Add a **half health** card to the replay. It names the first recorded second a team fell to half of its opening health, with one large number and a quiet note. A trace where no team gets there says so. **Check my setup** reports the same side and time.
+- Split `src/replay.cpp` into five files with one job each: text formatting (`replay_util.cpp`), stylesheet (`replay_css.cpp`), client script (`replay_script.cpp`), page assembly (`replay_page.cpp`) and map control plus file I/O (`replay.cpp`). The page bytes and every native check stay the same.
+- Keep the flat palette: no gradient, no shadow, and the card stays inside 360 px.
+- Add `docs/ROUND57.md` with three sourced ideas and the module map.
+- Native checks now cover the half-health card, its empty state and its doctor row.
+- Measure: a 20,000-frame replay builds in 1412 ms, under the 2000 ms test limit.
+
 ## 1.2.44 - 2026-12-14
 
 - Add a **time in lead** card to the replay. It splits the recorded clock into blue, red and even time, shows the blue share as one large number and writes all three shares under a flat bar. The clock comes from the recorded samples, so a pause adds no time. A trace without damage says `no damage`.

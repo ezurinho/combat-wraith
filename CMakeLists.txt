@@ -46,6 +46,10 @@ add_executable(combat-wraith
     src/modes.cpp
     src/trace.cpp
     src/replay.cpp
+    src/replay_page.cpp
+    src/replay_css.cpp
+    src/replay_script.cpp
+    src/replay_util.cpp
     src/shot.cpp
     src/fonts_poppins.cpp
 )
@@ -70,7 +74,7 @@ add_executable(combat-wraith-pattern-test src/pattern_test.cpp)
 target_include_directories(combat-wraith-pattern-test PRIVATE src)
 
 # The replay builder is plain data: no game, GPU or Windows API.
-add_executable(combat-wraith-replay-test src/replay_test.cpp src/replay.cpp)
+add_executable(combat-wraith-replay-test src/replay_test.cpp src/replay.cpp src/replay_page.cpp src/replay_css.cpp src/replay_script.cpp src/replay_util.cpp)
 target_include_directories(combat-wraith-replay-test PRIVATE src third_party/json)
 target_compile_definitions(combat-wraith-replay-test PRIVATE WRAITH_VERSION="${WRAITH_VERSION}")
 

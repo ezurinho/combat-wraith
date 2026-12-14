@@ -303,6 +303,35 @@ int main(int argc, char** argv)
           "a trace without damage has no time in lead");
     check(html.find("id=\"doctor-lead-time\">missing: no damage<") != std::string::npos,
           "the setup check names the missing time in lead");
+
+    nlohmann::json halfTrace = {
+        { "captured", "2026-12-14T09:00:00" },
+        { "frames", nlohmann::json::array({
+            nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 1.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 2.0, 3.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 1.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 2.0, 3.0 } }, { "team", 1 }, { "health", 60.0 } }
+            }) } },
+            nlohmann::json{ { "t", 2.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 1.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 2.0, 3.0 } }, { "team", 1 }, { "health", 40.0 } }
+            }) } }
+        }) }
+    };
+    const std::string halfHtml = app::replayHtml(halfTrace);
+    check(halfHtml.find("id=\"halfhp\" data-side=\"red\" data-at=\"2\"") != std::string::npos,
+          "half health names the first red second at half health");
+    check(halfHtml.find("half health</span><b>red 2 s</b>") != std::string::npos,
+          "half health shows one large number");
+    check(halfHtml.find("id=\"doctor-half\">ready: red at 2 s<") != std::string::npos,
+          "the setup check reads half health");
+    check(html.find("id=\"halfhp\" data-side=\"none\"") != std::string::npos,
+          "a trace without damage has no half health");
+    check(html.find("id=\"doctor-half\">missing: no team at half health<") != std::string::npos,
+          "the setup check names missing half health");
     check(withEvents.find("<td>0 s</td><td>68.8%</td><td>31.2%</td>") != std::string::npos,
           "map control table keeps the real first sample");
     check(withEvents.find("id=\"shortcuts\"") != std::string::npos,

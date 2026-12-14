@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.2.44`. These steps use a saved trace, so they need no
+The current version is `1.2.45`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Open
@@ -24,6 +24,7 @@ game and no account.
 - `health control`: `ready: N seconds`, or what is missing.
 - `5 s swing`: `ready: red +110 hp from 0 s to 3 s`, `missing: no damage`, or `missing: no five-second window`.
 - `time in lead`: `ready: blue 0% · red 67% · even 33%`, or `missing: no damage`.
+- `half health`: `ready: red at 2 s`, or `missing: no team at half health`.
 - `last error`: `none`.
 - `team spread`: one blue number and one red number, in units.
 - `team pressure`: one blue number and one red number, in units. Lower means closer to the enemy.
@@ -76,6 +77,14 @@ The strip is a health signal. It is not an objective, a round win or a player ad
 5. A trace without damage says `No damage in this trace.` and has no bar.
 6. **Check my setup** must show `time in lead` with the same three shares, or `missing: no damage`.
 7. At 360 px the card and its bar stay inside the screen.
+
+## Half health
+
+1. Find the **half health** card under **time in lead**.
+2. The head names the first side and the second in which that team fell to half of its opening total, for example `red 2 s`.
+3. The note says the number comes from the first recorded second. A trace where no team gets there says `No team fell to half health in this trace.` and shows `none`.
+4. **Check my setup** must show the same side and time, or `missing: no team at half health`.
+5. The card stays inside 360 px and uses the same flat surface as the other cards.
 
 ## 360 px and retry
 

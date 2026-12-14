@@ -25,6 +25,10 @@ function resolveReplayTest() {
       '-std=c++17', '-O2', `-DWRAITH_VERSION="${version}"`,
       '-I', path.join(root, 'third_party', 'json'),
       path.join(root, 'src', 'replay.cpp'),
+      path.join(root, 'src', 'replay_page.cpp'),
+      path.join(root, 'src', 'replay_css.cpp'),
+      path.join(root, 'src', 'replay_script.cpp'),
+      path.join(root, 'src', 'replay_util.cpp'),
       path.join(root, 'src', 'replay_test.cpp'),
       '-o', built,
     ], { stdio: 'inherit' });
