@@ -671,7 +671,10 @@ int main(int argc, char** argv)
         };
         check(app::replaySummary(summaryTrace) == "2 frames, 2.5 s, 2 players, 2 teams",
               "the summary names frames, seconds, players and teams");
-        check(app::replaySummary(nlohmann::json::object()) == "0 frames, 0.0 s, 0 players, 0 teams",
+        const std::string emptySummary = app::replaySummary(nlohmann::json::object());
+        if (emptySummary != "0 frames, 0.0 s, 0 players, 0 teams")
+            std::printf("[replay-test] empty summary: '%s'\n", emptySummary.c_str());
+        check(emptySummary == "0 frames, 0.0 s, 0 players, 0 teams",
               "an empty trace summarises as zero instead of crashing");
     }
 
