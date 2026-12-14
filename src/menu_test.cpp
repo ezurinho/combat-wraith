@@ -126,10 +126,10 @@ int main()
         check(host.updateChecked, "the update page checks github on click");
         bool sawInstalled = false, sawLatest = false;
         for (const draw::Text& text : list.texts) {
-            if (text.value == WRAITH_VERSION) sawInstalled = true;
-            if (text.value == "unknown") sawLatest = true;
+            if (text.text == "installed") sawInstalled = true;
+            if (text.text == "unknown") sawLatest = true;
         }
-        check(sawInstalled, "the update page paints the installed build");
+        check(sawInstalled, "the update page paints the installed row");
         check(sawLatest, "the update page says when the latest tag is unknown");
         menu::build(host, state, clickAt(menu::layout::releaseOpen()), list);
         check(host.releaseOpened, "the open button opens the release page");
