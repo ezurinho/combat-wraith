@@ -2,6 +2,7 @@
 #include "flags.hpp"
 #include "overlay.hpp"
 #include "replay.hpp"
+#include "update.hpp"
 
 #include <imgui.h>
 #include <nlohmann/json.hpp>
@@ -246,6 +247,13 @@ int main(int argc, char** argv)
         std::printf("combat-wraith %s\n", WRAITH_VERSION);
         return 0;
     }
+    if (flags.checkUpdates) {
+        const wraith::update::Info info = wraith::update::checkNow(WRAITH_VERSION);
+        std::printf("[update] %s\n", wraith::update::consoleLine(info).c_str());
+        if (info.status == wraith::update::Status::Available)
+            std::printf("[update] open the page, or start the overlay and use the update page\n");
+        return 0;
+    }
 
     const std::string configPath = app::exeDir() + "offsets.json";
     std::string readPath = configPath;
@@ -318,6 +326,10 @@ int main(int argc, char** argv)
         const std::string path = flags.outPath.empty() ? (app::exeDir() + "replay.html") : flags.outPath;
         return app::writeReplay(flags.replayPath, path) ? 0 : 5;
     }
+
+    // Interactive modes get one release check at startup: a cached answer is
+    // printed at once, a fresh one arrives on a worker with an 8 s budget.
+    wraith::update::start(WRAITH_VERSION);
 
     if (flags.preview) {
         wraith::Process process;

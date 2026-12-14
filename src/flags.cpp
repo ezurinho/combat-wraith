@@ -10,6 +10,7 @@ bool parseFlags(int argc, char** argv, Flags& flags)
 {
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--version") == 0) flags.version = true;
+        else if (std::strcmp(argv[i], "--check-updates") == 0) flags.checkUpdates = true;
         else if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) flags.help = true;
         else if (std::strcmp(argv[i], "--verify") == 0) flags.verify = true;
         else if (std::strcmp(argv[i], "--dump") == 0) flags.dump = true;
@@ -39,8 +40,8 @@ bool parseFlags(int argc, char** argv, Flags& flags)
             const char* text = argv[++i];
             char* end = nullptr;
             const long value = std::strtol(text, &end, 10);
-            if (end == text || (end && *end != '\0') || value < 0 || value > 5) {
-                std::printf("[flags] --page wants 0..5, got %s\n", text);
+            if (end == text || (end && *end != '\0') || value < 0 || value > 6) {
+                std::printf("[flags] --page wants 0..6, got %s\n", text);
                 return false;
             }
             flags.pageSet = true;

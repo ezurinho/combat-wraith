@@ -51,10 +51,11 @@ add_executable(combat-wraith
     src/replay_script.cpp
     src/replay_util.cpp
     src/shot.cpp
+    src/update.cpp
     src/fonts_poppins.cpp
 )
 target_include_directories(combat-wraith PRIVATE src third_party/json)
-target_link_libraries(combat-wraith PRIVATE imgui_lib d3d11 dxgi dwmapi user32 gdi32 shell32 windowscodecs ole32)
+target_link_libraries(combat-wraith PRIVATE imgui_lib d3d11 dxgi dwmapi user32 gdi32 shell32 windowscodecs ole32 winhttp bcrypt)
 target_compile_definitions(combat-wraith PRIVATE WRAITH_VERSION="${WRAITH_VERSION}")
 
 add_executable(combat-wraith-tests tests.cpp fixture.cpp)
@@ -78,6 +79,11 @@ add_executable(combat-wraith-replay-test src/replay_test.cpp src/replay.cpp src/
 target_include_directories(combat-wraith-replay-test PRIVATE src third_party/json)
 target_compile_definitions(combat-wraith-replay-test PRIVATE WRAITH_VERSION="${WRAITH_VERSION}")
 
+# Version comparison, release JSON, SHA256SUMS.txt and the six-hour cache. All
+# pure, so the same test runs on Windows and on Linux.
+add_executable(combat-wraith-update-test src/update_test.cpp)
+target_include_directories(combat-wraith-update-test PRIVATE src third_party/json)
+
 # Same parser and help text as the overlay, with no game or Windows API. The
 # README truth check runs this on Linux and the full exe on Windows.
 add_executable(combat-wraith-help src/help_main.cpp src/flags.cpp src/usage.cpp)
@@ -90,6 +96,7 @@ add_test(NAME combat-wraith-flags-test COMMAND combat-wraith-flags-test)
 add_test(NAME combat-wraith-drawlist-test COMMAND combat-wraith-drawlist-test)
 add_test(NAME combat-wraith-pattern-test COMMAND combat-wraith-pattern-test)
 add_test(NAME combat-wraith-replay-test COMMAND combat-wraith-replay-test)
+add_test(NAME combat-wraith-update-test COMMAND combat-wraith-update-test)
 
 # The menu preview needs no Windows, no GPU and no ImGui. It builds the same
 # menu.cpp the overlay uses, then the software backend rasterizes the list.
@@ -103,7 +110,7 @@ if(NOT WIN32)
         src/software.cpp
         src/fonts_poppins.cpp
     )
-    target_include_directories(combat-wraith-menu PRIVATE src ${IMGUI_DIR})
+    target_include_directories(combat-wraith-menu PRIVATE src third_party/json ${IMGUI_DIR})
     target_link_libraries(combat-wraith-menu PRIVATE ZLIB::ZLIB)
     target_compile_definitions(combat-wraith-menu PRIVATE WRAITH_VERSION="${WRAITH_VERSION}")
     target_compile_options(combat-wraith-menu PRIVATE -Wall -Wextra)
@@ -125,7 +132,7 @@ if(NOT WIN32)
         src/keys.cpp
         src/settings.cpp
     )
-    target_include_directories(combat-wraith-menu-test PRIVATE src)
+    target_include_directories(combat-wraith-menu-test PRIVATE src third_party/json)
     target_compile_options(combat-wraith-menu-test PRIVATE -Wall -Wextra)
     add_test(NAME menu-clicks COMMAND combat-wraith-menu-test)
 endif()
@@ -155,6 +162,7 @@ wraith_apply_warnings(combat-wraith-tests)
 wraith_apply_warnings(combat-wraith-drawlist-test)
 wraith_apply_warnings(combat-wraith-flags-test)
 wraith_apply_warnings(combat-wraith-pattern-test)
+wraith_apply_warnings(combat-wraith-update-test)
 if (MSVC)
     # The vendored kit tree is not /W4-clean; build.bat and the README already
     # document /W0 for it while src stays strict. Keep CMake on the same rule.

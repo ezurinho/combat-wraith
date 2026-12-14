@@ -6,7 +6,7 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 The HUD line shows the closest enemy, its distance and its health. It uses the same team filter and maximum distance as the ESP. If there is no target, it says `closest none`.
 
-Release [1.2.46](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.46) carries `combat-wraith.exe`, `CombatWraith-1.2.46-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-14. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn. The replay adds a **largest 5 s swing** card with a jump button, a **time in lead** card that splits the clock into blue, red and even time, a **half health** card that names the first second a team fell to half of its opening health, and a **longest lead** card that names the side that held the damage lead the longest, with its share of the trace. Each card has one large number and a flat bar. The page keeps a warm flat palette, 16 px text and a 30 px title. It fits 360 px.
+Release [1.2.47](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.47) carries `combat-wraith.exe`, `CombatWraith-1.2.47-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-14. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn. The menu has a native **update** page: it shows the installed and latest release, checks the public feed once with a six-hour cache, and downloads the release zip to the local data folder after verifying its SHA-256 against the published checksum list. `--check-updates` prints the same answer in a terminal and exits 0, 1 or 2. The replay adds a **largest 5 s swing** card with a jump button, a **time in lead** card that splits the clock into blue, red and even time, a **half health** card that names the first second a team fell to half of its opening health, and a **longest lead** card that names the side that held the damage lead the longest, with its share of the trace. Each card has one large number and a flat bar. The page keeps a warm flat palette, 16 px text and a 30 px title. It fits 360 px.
 
 ## Screenshots
 
@@ -76,7 +76,7 @@ The replay builder is split by job: `src/replay_page.cpp` assembles the page, `s
 
 ## Flags
 
-The executable accepts `--help`, `--version`, `--verify`, `--dump`, `--dump-classes`, `--prepare`, `--calibrate`, `--scan-patches`, `--trace`, `--replay`, `--out`, `--wait`, `--write`, `--menu`, `--preview`, `--test-overlay`, `--capturable`, `--solid`, `--shot` and `--page`.
+The executable accepts `--help`, `--version`, `--verify`, `--dump`, `--dump-classes`, `--prepare`, `--calibrate`, `--scan-patches`, `--trace`, `--replay`, `--out`, `--wait`, `--write`, `--menu`, `--preview`, `--test-overlay`, `--capturable`, `--solid`, `--shot`, `--page` and `--check-updates`.
 
 ## Run from a source checkout
 

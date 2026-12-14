@@ -12,6 +12,10 @@
 #include <cmath>
 #include <cstdio>
 
+#ifndef WRAITH_VERSION
+#define WRAITH_VERSION "dev"
+#endif
+
 namespace app {
 
 int gMenuPage = 0;
@@ -415,6 +419,16 @@ struct WinHost : menu::Host {
     void startKeyCapture(int slot) override { capture().slot = slot; }
     int preset() const override { return app::detectPreset(); }
     void applyPreset(int preset) override { app::applyPreset(preset); }
+
+    wraith::update::Info updateInfo() const override { return wraith::update::snapshot(); }
+    bool refreshUpdate() override
+    {
+        if (wraith::update::snapshot().checking) return false;
+        wraith::update::refresh(WRAITH_VERSION);
+        return true;
+    }
+    void openReleasePage() override { wraith::update::openReleasePage(updateInfo().releaseUrl); }
+    std::string downloadUpdate() override { return wraith::update::download(); }
 };
 
 } // namespace

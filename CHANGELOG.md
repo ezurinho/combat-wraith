@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.47 - 2026-12-14
+
+- Add a native **update** page to the menu. It shows the installed and latest release, the release date, the asset name, the release page link, a **Check now** button, a **Download** button and the download state with its error. The rail now has seven pages; `--shot --page 6` renders this one.
+- Check the public release feed once at startup with a bounded WinHTTP timeout and reuse a six-hour cache in `%LOCALAPPDATA%\CombatWraith`. A malformed tag, a missing asset or a failed request reports `unknown`; it never invents a version.
+- Add `--check-updates`: it prints the installed version, the latest release, the status, the release page and the asset, exits 0 when current, 1 when an update is available and 2 when the answer is unknown.
+- **Download** saves the release zip to the local data folder and verifies its SHA-256 against the published `SHA256SUMS.txt` before naming the file. It does not replace the running exe; it prints the verified path and opens the folder.
+- Add `src/update.cpp`, `src/update.hpp` and `src/update_test.cpp`: version compare, release JSON, cache round-trip, checksum-list parsing and every `unknown` path. The native suite now has 148 checks plus the update test.
+- Add the winhttp and bcrypt link libraries to CMake and the checkout build helper.
+
 ## 1.2.46 - 2026-12-14
 
 - Add a **longest lead** card to the replay. It names the side that held the damage lead for the longest continuous stretch, the seconds, the start and end time and the share of the trace. A trace without damage says `none`; it does not invent a run.

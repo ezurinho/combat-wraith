@@ -9,6 +9,7 @@ void printUsage()
     std::printf("combat-wraith [mode] [options]\n");
     std::printf("  --help, -h      print this usage and exit\n");
     std::printf("  --version       print the packaged version and exit\n");
+    std::printf("  --check-updates ask GitHub for the latest release, print it and exit\n");
     std::printf("  --verify        check every chain and exit\n");
     std::printf("  --dump          print the player list once\n");
     std::printf("  --dump-classes  walk reachable IL2CPP objects and report real offsets\n");
@@ -26,7 +27,7 @@ void printUsage()
     std::printf("  --capturable    let a screen recorder capture the overlay\n");
     std::printf("  --solid         draw an opaque overlay background\n");
     std::printf("  --shot <path>   render the menu offscreen to a PNG, no game needed\n");
-    std::printf("  --page <0-5>    with --shot: which menu page to render\n");
+    std::printf("  --page <0-6>    with --shot: which menu page to render\n");
     std::printf("  (no mode)       overlay + menu\n");
     std::printf("  made by ezur\n");
 }

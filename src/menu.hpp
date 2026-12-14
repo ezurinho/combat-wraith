@@ -1,6 +1,7 @@
 #pragma once
 
 #include "drawlist.h"
+#include "update.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -47,6 +48,13 @@ public:
     virtual void startKeyCapture(int slot) = 0;
     virtual int preset() const = 0;
     virtual void applyPreset(int preset) = 0;
+
+    // Update check. The defaults keep previews and tests headless; the live
+    // WinHost overrides them with WinHTTP, the cache and ShellExecuteW.
+    virtual wraith::update::Info updateInfo() const { return {}; }
+    virtual bool refreshUpdate() { return false; }
+    virtual void openReleasePage() {}
+    virtual std::string downloadUpdate() { return "no download offer"; }
 };
 
 struct State {

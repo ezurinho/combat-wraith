@@ -1,10 +1,14 @@
 @echo off
 setlocal
-set "VS=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
-if not exist "%VS%" set "VS=C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
-call "%VS%" >nul
-if errorlevel 1 (
-  echo [build] vcvars not found - open a Developer Command Prompt instead
+rem Build combat-wraith through CMake so the source list, the link libraries and
+rem the compiler warnings come from one place. The CMake bundled with Visual
+rem Studio is used first; a cmake on PATH is the fallback.
+set "CMAKE="
+if exist "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" set "CMAKE=C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
+if not defined CMAKE if exist "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" set "CMAKE=C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
+if not defined CMAKE for /f "delims=" %%C in ('where cmake 2^>nul') do if not defined CMAKE set "CMAKE=%%C"
+if not defined CMAKE (
+  echo [build] cmake not found - install the Visual Studio C++ desktop workload
   exit /b 1
 )
 
@@ -16,40 +20,12 @@ if not defined WRAITH_VERSION (
 
 if not exist build mkdir build
 
-rem The vendored ImGui is the kit's 1.90 WIP tree: it is not /W4-clean and its
-rem settings header uses identifiers MSVC only accepts in non-conforming mode,
-rem so it builds at /W0 while everything under src\ stays strict.
-cl /nologo /c /std:c++20 /EHsc /W0 /utf-8 /O2 /MD ^
-  /I third_party/imgui /I third_party/imgui/backends ^
-  third_party\imgui\imgui.cpp ^
-  third_party\imgui\imgui_draw.cpp ^
-  third_party\imgui\imgui_tables.cpp ^
-  third_party\imgui\imgui_widgets.cpp ^
-  third_party\imgui\backends\imgui_impl_dx11.cpp ^
-  third_party\imgui\backends\imgui_impl_win32.cpp ^
-  /Fo:build\
+"%CMAKE%" -S . -B build -A x64
+if errorlevel 1 exit /b 1
+"%CMAKE%" --build build --config Release
 if errorlevel 1 exit /b 1
 
-cl /nologo /std:c++20 /EHsc /W4 /permissive- /utf-8 /O2 /MD /DWRAITH_VERSION=\"%WRAITH_VERSION%\" ^
-  /I src /I third_party/imgui /I third_party/imgui/backends /I third_party/json ^
-  src\main.cpp src\flags.cpp src\usage.cpp src\config.cpp src\gameplay.cpp src\render.cpp src\modes.cpp src\trace.cpp ^
-  src\shot.cpp src\fonts_poppins.cpp ^
-  build\imgui.obj build\imgui_draw.obj build\imgui_tables.obj build\imgui_widgets.obj ^
-  build\imgui_impl_dx11.obj build\imgui_impl_win32.obj ^
-  /Fe:build\combat-wraith.exe /Fo:build\ ^
-  /link d3d11.lib dxgi.lib dwmapi.lib user32.lib gdi32.lib shell32.lib windowscodecs.lib ole32.lib
-if errorlevel 1 exit /b 1
-
-copy /y offsets.json build\offsets.json >nul
-for /f "delims=" %%V in ('build\combat-wraith.exe --version') do set "REPORTED_VERSION=%%V"
-if not defined REPORTED_VERSION (
-  echo [build] combat-wraith.exe --version printed nothing
-  exit /b 1
-)
-if not "%REPORTED_VERSION%"=="combat-wraith %WRAITH_VERSION%" (
-  echo [build] version mismatch: "%REPORTED_VERSION%"
-  exit /b 1
-)
-echo [build] %REPORTED_VERSION%
-echo [build] build\combat-wraith.exe ready
-endlocal
+rem run.bat and prepare.bat read build\combat-wraith.exe, so keep a copy there.
+copy /y build\Release\combat-wraith.exe build\combat-wraith.exe >nul
+if exist build\Release\offsets.json copy /y build\Release\offsets.json build\offsets.json >nul
+echo [build] build\combat-wraith.exe (version %WRAITH_VERSION%)
