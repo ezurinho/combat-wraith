@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.46 - 2026-12-14
+
+- Add a **longest lead** card to the replay. It names the side that held the damage lead for the longest continuous stretch, the seconds, the start and end time and the share of the trace. A trace without damage says `none`; it does not invent a run.
+- Add a `longest lead` row to **Check my setup** with the same rule.
+- Keep the flat card style and the 360 px fold: the new card stays inside the screen.
+- Add five native checks and a 360 px browser check for the card. The native suite now has 148 checks.
+- Add `docs/ROUND58.md` with three sourced ideas.
+
 ## 1.2.45 - 2026-12-14
 
 - Add a **half health** card to the replay. It names the first recorded second a team fell to half of its opening health, with one large number and a quiet note. A trace where no team gets there says so. **Check my setup** reports the same side and time.

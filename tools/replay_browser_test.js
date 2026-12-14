@@ -292,6 +292,9 @@ async function main() {
       assert.equal(await page.locator('#lead-time').isVisible(), true);
       assert.equal(await page.evaluate(() => document.querySelector('#lead-time').getBoundingClientRect().right <= window.innerWidth + 1), true,
         'the time in lead card stays inside a 360 px screen');
+      assert.equal(await page.locator('#longest-lead').isVisible(), true);
+      assert.equal(await page.evaluate(() => document.querySelector('#longest-lead').getBoundingClientRect().right <= window.innerWidth + 1), true,
+        'the longest lead card stays inside a 360 px screen');
       assert.equal(await page.locator('#play').isVisible(), true);
       assert.equal(await page.locator('#doctor-open').isVisible(), true);
       if (process.env.REPLAY_360_SHOT) await page.screenshot({ path: process.env.REPLAY_360_SHOT, fullPage: true });

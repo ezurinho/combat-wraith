@@ -332,6 +332,16 @@ int main(int argc, char** argv)
           "a trace without damage has no half health");
     check(html.find("id=\"doctor-half\">missing: no team at half health<") != std::string::npos,
           "the setup check names missing half health");
+    check(halfHtml.find("id=\"longest-lead\" data-side=\"blue\" data-seconds=\"1\"") != std::string::npos,
+          "the longest lead names the blue stretch");
+    check(halfHtml.find("longest lead</span><b>blue 1 s</b>") != std::string::npos,
+          "the longest lead shows one large number");
+    check(halfHtml.find("id=\"doctor-longest\">ready: blue 1 s<") != std::string::npos,
+          "the setup check reads the longest lead");
+    check(html.find("id=\"longest-lead\" data-side=\"none\"") != std::string::npos,
+          "a trace without damage has no longest lead");
+    check(html.find("id=\"doctor-longest\">missing: no damage<") != std::string::npos,
+          "the setup check names the missing longest lead");
     check(withEvents.find("<td>0 s</td><td>68.8%</td><td>31.2%</td>") != std::string::npos,
           "map control table keeps the real first sample");
     check(withEvents.find("id=\"shortcuts\"") != std::string::npos,

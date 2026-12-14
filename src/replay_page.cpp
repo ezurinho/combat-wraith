@@ -866,6 +866,49 @@ std::string replayHtml(const nlohmann::json& trace)
             + std::to_string(leadEvenPct) + "%"
         : std::string("missing: no damage");
 
+    // Longest lead: the longest continuous stretch where one side stayed
+    // ahead in cumulative damage. The clock comes from the recorded samples,
+    // so a pause adds no time. This is a damage signal, not an objective.
+    double bestRun = 0.0, bestStart = 0.0, bestEnd = 0.0;
+    char bestSide = 'n';
+    double runStart = 0.0, runLen = 0.0;
+    char runSide = 'n';
+    for (size_t k = 0; k + 1 < leadSamples.size(); ++k) {
+        const double span = leadSamples[k + 1].first - leadSamples[k].first;
+        if (span <= 0.0) continue;
+        char side = leadSamples[k].second > 0.05 ? 'b'
+            : (leadSamples[k].second < -0.05 ? 'r' : 'e');
+        if (side == 'e') { runLen = 0.0; runSide = 'n'; continue; }
+        if (side != runSide) { runSide = side; runStart = leadSamples[k].first; runLen = 0.0; }
+        runLen += span;
+        if (runLen > bestRun) {
+            bestRun = runLen;
+            bestStart = runStart;
+            bestEnd = leadSamples[k + 1].first;
+            bestSide = side;
+        }
+    }
+    const bool longestReady = bestRun > 0.0;
+    const std::string longestSide = longestReady ? (bestSide == 'b' ? "blue" : "red") : "none";
+    const int longestShare = longestReady && leadTime.total > 0.0
+        ? static_cast<int>(std::lround(bestRun * 100.0 / leadTime.total)) : 0;
+    const std::string longestHead = longestReady ? longestSide + " " + hpText(bestRun) + " s" : "none";
+    const std::string longestBlock = "<div class=\"leadtime\" id=\"longest-lead\" data-side=\""
+        + longestSide + "\" data-seconds=\"" + (longestReady ? hpText(bestRun) : "0")
+        + "\" data-share=\"" + std::to_string(longestShare) + "\" aria-label=\"Longest lead: "
+        + (longestReady
+            ? longestSide + " for " + hpText(bestRun) + " seconds, " + std::to_string(longestShare) + " percent of the trace"
+            : std::string("no side held the lead")) + "\">"
+        + "<div class=\"leadtime-head\"><span>longest lead</span><b>" + longestHead + "</b></div>"
+        + "<p class=\"leadtime-note\">" + (longestReady
+            ? (bestSide == 'b' ? "Blue" : "Red") + std::string(" held the damage lead from ")
+                + hpText(bestStart) + " s to " + hpText(bestEnd) + " s &middot; "
+                + std::to_string(longestShare) + "% of the trace."
+            : std::string("No side held the damage lead in this trace.")) + "</p></div>";
+    const std::string doctorLongest = longestReady
+        ? "ready: " + longestSide + " " + hpText(bestRun) + " s"
+        : std::string("missing: no damage");
+
     // Half health: the first recorded second each team fell to half of its
     // opening total. The earlier side is named. A trace where no team gets
     // there says so and does not invent a time.
@@ -1142,6 +1185,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>health control</span><b id=\"doctor-control\">" << doctorControl << "</b></div>"
          << "<div class=\"doctor-row\"><span>5 s swing</span><b id=\"doctor-swing\">" << doctorSwing << "</b></div>"
          << "<div class=\"doctor-row\"><span>time in lead</span><b id=\"doctor-lead-time\">" << doctorLeadTime << "</b></div>"
+         << "<div class=\"doctor-row\"><span>longest lead</span><b id=\"doctor-longest\">" << doctorLongest << "</b></div>"
          << "<div class=\"doctor-row\"><span>half health</span><b id=\"doctor-half\">" << doctorHalf << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
@@ -1176,6 +1220,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << leadBlock
          << swingBlock
          << leadTimeBlock
+        << longestBlock
          << halfBlock
          << firstHitBlock
          << firstDownBlock

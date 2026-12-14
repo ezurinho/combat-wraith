@@ -114,7 +114,7 @@ The page asks the public GitHub release API for the latest tag. It does not log 
 
 ## What this round tested
 
-- The replay test built with g++ 13.3.0 and passed 138 checks. CMake and ctest are not installed on this host, so the portable test binary and the Linux help CLI ran directly.
+- The replay test built with g++ 13.3.0 and passed 148 checks. CMake and ctest are not installed on this host, so the portable test binary and the Linux help CLI ran directly.
 - `combat-wraith-replay-test`: the 138-check native suite, including the largest 5 s swing, the time in lead shares and their empty state, the jump button, the doctor rows and the retry markup.
 - `tools/replay_browser_test.js` in Chromium 1259 at 1440x900, 390x844 and 360x800. It checked the swing card, its jump button, the time in lead shares and their sum, the control strip, the doctor retry, the 360 px layout and the page error list. The page used a mock release response (`v99.0.0` and a 404), so no real network call was made.
 - `tools/check_english.py`, `tools/check_ui_style.py`, `tools/check_action_pins.py`, `tools/check_workflow_hygiene.py` and `tools/check_readme_truth.py` against a help CLI built at 1.2.42. The menu test binary also passed.
@@ -127,3 +127,20 @@ The page asks the public GitHub release API for the latest tag. It does not log 
 - No real Combat Master match or real game trace was recorded. The tests use generated traces.
 - The real GitHub release call from the page was not made. The browser test replaces `fetch`.
 - Windows SmartScreen, the overlay window and the aim path were not touched or tested.
+
+## Longest lead (1.2.46)
+
+1. Open a replay with damage.
+2. Find **longest lead** in section 03.
+3. The card names `blue N s` or `red N s`, the start and end time, and the
+   share of the recorded trace. The card uses the same recorded clock as the
+   time in lead card, so a pause adds no time.
+4. Open **Check my setup**. The `longest lead` row shows the same side and
+   seconds.
+5. Use a trace with no damage. The card says `none`, the note says no side
+   held the lead, and the doctor row says `missing: no damage`.
+6. Set the window to 360 px. The card stays inside the screen and the page
+   does not scroll sideways.
+
+The native check covers the value, the large number, the empty state and the
+doctor row. The Chromium check covers the 360 px card.
