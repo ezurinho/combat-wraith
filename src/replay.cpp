@@ -76,8 +76,10 @@ std::string replaySummary(const nlohmann::json& trace)
         }
     }
     char line[160]{};
+    const size_t teamCount = (teams[0] ? size_t{ 1 } : size_t{ 0 })
+        + (teams[1] ? size_t{ 1 } : size_t{ 0 });
     std::snprintf(line, sizeof(line), "%zu frames, %.1f s, %zu players, %zu teams",
-        frames, seconds, players, (teams[0] ? 1u : 0u) + (teams[1] ? 1u : 0u));
+        frames, seconds, players, teamCount);
     return line;
 }
 
