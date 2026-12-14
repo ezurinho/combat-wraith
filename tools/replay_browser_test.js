@@ -71,6 +71,7 @@ async function main() {
       assert.match(await page.locator('#doctor-data').textContent(), /4 frames from/);
       assert.match(await page.locator('#doctor-alive').textContent(), /ready: 2 changes/);
       assert.match(await page.locator('#doctor-control').textContent(), /ready: 4 seconds/);
+      assert.match(await page.locator('#doctor-swing').textContent(), /ready: red \+110 hp from 0 s to 3 s/);
       assert.equal(await page.locator('#doctor-error').textContent(), 'none');
       await page.click('#doctor-close');
       assert.equal(await page.locator('#doctor').isHidden(), true);
@@ -129,6 +130,16 @@ async function main() {
       assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
       assert.equal(await page.locator('#clock').textContent(), '3.0 s');
       await page.click('#marks button[data-frame="1"]');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
+      assert.equal(await page.locator('#swing').getAttribute('data-hp'), '110');
+      assert.equal(await page.locator('#swing').getAttribute('data-side'), 'red');
+      assert.equal(await page.locator('#swing').getAttribute('data-start'), '0');
+      assert.equal(await page.locator('#swing').getAttribute('data-end'), '3');
+      assert.match(await page.locator('#swing .swing-head b').textContent(), /red \+110 hp/);
+      await page.click('#swing-jump');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
+      await page.click('#prev');
+      await page.click('#prev');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
       if (process.env.REPLAY_SHOT) await page.screenshot({ path: process.env.REPLAY_SHOT, fullPage: true });
       assert.equal(await page.locator('#dps').getAttribute('data-peak'), '90');
@@ -230,6 +241,9 @@ async function main() {
       assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
       assert.equal(await page.locator('#damage-lead').getAttribute('data-final'), '0');
       assert.match(await page.locator('#damage-lead').textContent(), /No damage in this trace/);
+      assert.equal(await page.locator('#swing').getAttribute('data-hp'), '0');
+      assert.equal(await page.locator('#swing-jump').count(), 0);
+      assert.match(await page.locator('#swing').textContent(), /No damage in this trace/);
       await page.goto(`file://${file}`);
       await page.setViewportSize({ width: 390, height: 844 });
       assert.equal(await page.locator('#timeline button').count(), 2);
@@ -257,6 +271,8 @@ async function main() {
         'the replay fits a 360 px screen');
       assert.equal(await page.locator('#health-control').isVisible(), true);
       assert.equal(await page.locator('#health-control .control-strip i').count(), 4);
+      assert.equal(await page.locator('#swing').isVisible(), true);
+      assert.equal(await page.locator('#swing-jump').isVisible(), true);
       assert.equal(await page.locator('#play').isVisible(), true);
       assert.equal(await page.locator('#doctor-open').isVisible(), true);
       if (process.env.REPLAY_360_SHOT) await page.screenshot({ path: process.env.REPLAY_360_SHOT, fullPage: true });

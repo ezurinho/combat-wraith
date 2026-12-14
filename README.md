@@ -6,11 +6,11 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 The HUD line shows the closest enemy, its distance and its health. It uses the same team filter and maximum distance as the ESP. If there is no target, it says `closest none`.
 
-Release [1.2.42](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.42) carries `combat-wraith.exe`, `CombatWraith-1.2.42-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-14. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn. The replay has a new **health control** strip and a flatter, tighter layout that fits 360 px.
+Release [1.2.43](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.43) carries `combat-wraith.exe`, `CombatWraith-1.2.43-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-14. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn. The replay adds a **largest 5 s swing** card with a jump button, a warm flat palette, 16 px text and a 30 px title. It fits 360 px.
 
 ## Screenshots
 
-These captures come from the replay page built from a real trace. They show the health control strip, the numbered sections and the 360 px layout.
+These captures come from the replay page built from a real trace. They show the largest 5 s swing, the health control strip, the numbered sections, the warmer flat palette and the 360 px layout.
 
 | Replay 1440x900 | Replay 390x844 | Replay 360x800 |
 |---|---|---|
@@ -18,7 +18,7 @@ These captures come from the replay page built from a real trace. They show the 
 
 ## Check your setup
 
-Open `docs/VERIFY.md` for the short check. The replay page has a **Check my setup** button. It shows the installed version, the latest release, the trace, the last error, the team spread and the health control seconds. It needs no account. The release check has a four-second timeout and keeps its cause on the page. A failed check shows a **Retry** button and sets `aria-busy` while it waits.
+Open `docs/VERIFY.md` for the short check. The replay page has a **Check my setup** button. It shows the installed version, the latest release, the trace, the last error, the team spread, the health control seconds and the largest 5 s swing. It needs no account. The release check has a four-second timeout and keeps its cause on the page. A failed check shows a **Retry** button and sets `aria-busy` while it waits.
 
 ## Build
 
@@ -48,7 +48,7 @@ The warning lists for cl.exe, g++ and clang live in `cmake/CompilerFlags.cmake`.
 
 The timeline marks health drops and player downs. Each mark has the side and the time in its label. Click a mark to jump to that frame. A trace with no health change shows no marks.
 
-The replay works from the keyboard. Focus the stage, then use Left and Right to step, Home and End to jump, Space to play or pause, and M to show the map cells. The scrubber has an accessible name and announces the frame and time. Every chart has a text summary; the map control chart also has a data table. The page uses a 15 px type scale, a flat four-cell summary, numbered section heads for fight flow, space and damage, and 38 px controls. It fits 360 px without horizontal scroll.
+The replay works from the keyboard. Focus the stage, then use Left and Right to step, Home and End to jump, Space to play or pause, and M to show the map cells. The scrubber has an accessible name and announces the frame and time. Every chart has a text summary; the map control chart also has a data table. The page uses a 16 px type scale, a 30 px title, a flat four-cell summary with 18 px tabular numbers, amber section indices, numbered section heads for fight flow, space and damage, and 40 px controls. It fits 360 px without horizontal scroll. The largest 5 s swing is a flat card with one large number and a jump button.
 
 The first hit row shows the first second each team took damage. It comes from the same health drops as the timeline. A team with no damage says `none`.
 
@@ -62,15 +62,17 @@ The team pressure chart shows the average distance from each living player to th
 
 The damage lead chart plots cumulative damage dealt by blue minus red. A line above zero means blue leads; below zero means red leads. It prints the final lead and the largest lead, and a trace without damage gets an empty state.
 
+The **largest 5 s swing** reads the same lead in a rolling five-second window. It names the side and the two times, and its **Jump to** button moves the stage to the end frame. A trace shorter than five seconds uses the whole trace and says so. A trace without damage says so and has no jump button.
+
 The map control chart shows the share of recorded map cells closest to each team. It uses the same recorded positions as the stage, caps at 64 samples and does not claim an objective. The final share is above the lines, and the details table keeps every sample. The **Map cells** button draws the same 16 by 16 grid on the stage for the current frame and prints the blue and red cell counts.
 
 Below the timeline, a flat histogram shows damage per second. Each bar is the health both teams lost in one second. The peak is written above the bars as hp/s. A trace with no damage shows a zero peak and no bar height.
 
-The damage lead chart uses the same recorded health drops as the damage share. It adds no game read and no network request. See `docs/RESEARCH.md` for the round 50 ideas, `docs/RESEARCH-R51.md` for round 51 and `docs/RESEARCH-54.md` for the round 54 sources.
+The damage lead chart uses the same recorded health drops as the damage share. It adds no game read and no network request. See `docs/RESEARCH.md` for the round 50 ideas, `docs/RESEARCH-R51.md` for round 51, `docs/RESEARCH-54.md` for the round 54 sources and `docs/RESEARCH-55.md` for the round 55 sources.
 
-The replay test is portable. `npm run test:replay` builds the plain C++ replay test with `g++` when no binary is given, then drives the page in Chromium on Linux. The Windows job still passes its CMake binary. The test checks the dps strip, the peak, the frame buttons, the keyboard controls, the map cell toggle, the map control table, the alive chart, its table, the health control strip, the retry state and the 360 px layout. The native replay test also calls the map grid directly, so a wrong cell owner fails without a browser.
+The replay test is portable. `npm run test:replay` builds the plain C++ replay test with `g++` when no binary is given, then drives the page in Chromium on Linux. The Windows job still passes its CMake binary. The test checks the dps strip, the peak, the frame buttons, the keyboard controls, the map cell toggle, the map control table, the alive chart, its table, the health control strip, the largest swing and its jump button, the retry state and the 360 px layout. The native replay test also calls the map grid directly, so a wrong cell owner fails without a browser.
 
-`combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. The replay test has a benchmark mode that builds a 20,000-frame page and prints its time; the 1.2.42 run took 1030 ms. `combat-wraith.exe --help` lists every flag. `--preview` opens the menu in a plain window with no game attached. `--test-overlay` draws the overlay over a plain full-screen test window, so the layered window can be checked without the game.
+`combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. The replay test has a benchmark mode that builds a 20,000-frame page and prints its time; the 1.2.43 run took 1230 ms. `combat-wraith.exe --help` lists every flag. `--preview` opens the menu in a plain window with no game attached. `--test-overlay` draws the overlay over a plain full-screen test window, so the layered window can be checked without the game.
 
 ## Flags
 

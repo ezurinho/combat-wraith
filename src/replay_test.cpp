@@ -281,8 +281,18 @@ int main(int argc, char** argv)
           "map cells start off");
     check(withEvents.find("showCells") != std::string::npos,
           "the toggle drives the map cell overlay");
-    check(withEvents.find("rgba(125,156,255") != std::string::npos,
+    check(withEvents.find("rgba(121,167,255") != std::string::npos,
           "blue map cells use the blue ink");
+    check(withEvents.find("id=\"swing\" data-hp=\"110\" data-side=\"red\" data-start=\"0\" data-end=\"3\" data-start-frame=\"0\" data-end-frame=\"3\"") != std::string::npos,
+          "the largest swing names its side, values and frames");
+    check(withEvents.find("id=\"swing-jump\" type=\"button\" data-frame=\"3\"") != std::string::npos,
+          "the swing has a button that jumps to its end frame");
+    check(withEvents.find("id=\"doctor-swing\">ready: red +110 hp from 0 s to 3 s<") != std::string::npos,
+          "the setup check reads the largest swing");
+    check(html.find("id=\"swing\" data-hp=\"0\" data-side=\"none\"") != std::string::npos,
+          "a trace without damage has no swing");
+    check(html.find("id=\"doctor-swing\">missing: no damage<") != std::string::npos,
+          "the setup check names the missing swing data");
     check(withEvents.find("<td>0 s</td><td>68.8%</td><td>31.2%</td>") != std::string::npos,
           "map control table keeps the real first sample");
     check(withEvents.find("id=\"shortcuts\"") != std::string::npos,
@@ -326,6 +336,10 @@ int main(int argc, char** argv)
           "an empty trace has no health control seconds");
     check(emptyHtml.find("id=\"doctor-control\">missing: both teams need one shared frame<") != std::string::npos,
           "the setup check names the missing health control data");
+    check(emptyHtml.find("id=\"swing\" data-hp=\"0\" data-side=\"none\"") != std::string::npos,
+          "an empty trace has no swing");
+    check(emptyHtml.find("id=\"doctor-swing\">missing: no damage<") != std::string::npos,
+          "the setup check names the missing swing in an empty trace");
     check(emptyHtml.find("Open a saved trace with at least one frame.") != std::string::npos,
           "the setup check names the cause of missing data");
     check(emptyHtml.find("id=\"map-control\" data-blue=\"\" data-red=\"\" data-points=\"0\"") != std::string::npos,
@@ -362,6 +376,8 @@ int main(int argc, char** argv)
         check(ms < 2000, "a 20000-frame replay builds under 2000 ms");
         check(page.find("id=\"health-control\"") != std::string::npos,
               "the benchmark page carries the health control strip");
+        check(page.find("id=\"swing\"") != std::string::npos,
+              "the benchmark page carries the largest swing");
         return 0;
     }
     std::printf("[replay-test] all checks passed\n");

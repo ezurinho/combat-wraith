@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.2.42`. These steps use a saved trace, so they need no
+The current version is `1.2.43`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Open
@@ -11,6 +11,7 @@ game and no account.
 4. Click **Check my setup**. Then press Left, Right, Home and End on the focused stage. Space must play or pause the replay.
 5. Open **Map control data** and compare its last row with the share above the chart.
 6. Click **Map cells**. The stage shows a 16 by 16 grid and the bar prints `blue N · red M cells`. Press M on the focused stage to turn it off and on.
+7. Find **largest 5 s swing** under **damage lead**. Read the side and the two times. Click **Jump to** and check that the frame and clock move to the end of the swing. Open **Check my setup** and read the `5 s swing` row.
 
 ## See these numbers
 
@@ -21,6 +22,7 @@ game and no account.
 - `data`: the number of frames and the capture time.
 - `alive chart`: `ready: N changes`, or what is missing.
 - `health control`: `ready: N seconds`, or what is missing.
+- `5 s swing`: `ready: red +110 hp from 0 s to 3 s`, `missing: no damage`, or `missing: no five-second window`.
 - `last error`: `none`.
 - `team spread`: one blue number and one red number, in units.
 - `team pressure`: one blue number and one red number, in units. Lower means closer to the enemy.
@@ -55,10 +57,19 @@ The chart counts a player as living when the recorded health is above zero. It d
 
 The strip is a health signal. It is not an objective, a round win or a player advantage. A team with one player at full health can hold a second against two hurt players.
 
+## Largest swing
+
+1. Find the **largest 5 s swing** card under **damage lead**.
+2. The head names the side and the hp. The note names the start and end seconds. The card uses the recorded health, not an estimate.
+3. Click **Jump to ... s**. The stage, the frame counter and the clock move to the end frame of the swing.
+4. A trace shorter than five seconds uses the whole trace and says so in the note. A trace without damage says `No damage in this trace.` and has no jump button.
+5. **Check my setup** must show `ready: ...` with the same side, hp and times, or `missing: no damage`.
+6. The card and the jump button must stay visible at 360 px.
+
 ## 360 px and retry
 
 1. Set the browser window to 360 px wide. The page must not scroll sideways.
-2. The summary, the health control strip, the playback buttons and **Check my setup** must stay visible.
+2. The summary, the health control strip, the largest swing card, its jump button, the playback buttons and **Check my setup** must stay visible.
 3. Open **Check my setup** with the network offline or the API blocked. The row says `check failed`, the cause is shown and **Retry** appears.
 4. Restore the network and press **Retry**. The row leaves `check failed` and **Retry** hides again. The section sets `aria-busy` while it waits.
 
@@ -83,16 +94,16 @@ The page asks the public GitHub release API for the latest tag. It does not log 
 
 ## What this round tested
 
-- The replay test built with g++ 13.3.0. `ctest` was not installed on this host, so the native test binary ran directly.
-- `combat-wraith-replay-test`: 126 checks, including the new health control strip, its shares, its empty state, the doctor row and the retry markup.
-- `tools/replay_browser_test.js` in Chromium 1259 at 1440x900, 390x844 and 360x800. It checked the control strip, the doctor retry, the 360 px layout and the page error list. The page used a mock release response (`v99.0.0` and a 404), so no real network call was made.
+- The replay test built with g++ 13.3.0 and passed 133 checks. CMake and ctest are not installed on this host, so the portable test binary and the Linux help CLI ran directly.
+- `combat-wraith-replay-test`: the 133-check native suite, including the new largest 5 s swing values, its jump button, its empty state, the doctor row and the retry markup.
+- `tools/replay_browser_test.js` in Chromium 1259 at 1440x900, 390x844 and 360x800. It checked the swing card, its jump button, the control strip, the doctor retry, the 360 px layout and the page error list. The page used a mock release response (`v99.0.0` and a 404), so no real network call was made.
 - `tools/check_english.py`, `tools/check_ui_style.py`, `tools/check_action_pins.py`, `tools/check_workflow_hygiene.py` and `tools/check_readme_truth.py` against a help CLI built at 1.2.42. The menu test binary also passed.
-- The speed result: 20,000 frames with 8 players per frame built in 1030 ms, under the 2000 ms test limit.
-- The three README screenshots were captured from the test page at 1440x900, 390x844 and 360x800.
+- The speed result: 20,000 frames with 8 players per frame built in 1230 ms, under the 2000 ms test limit.
+- The three README screenshots were captured from the test page at 1440x900, 390x844 and 360x800 after the new palette and swing card.
 
 ## What this round did not test
 
-- The Windows `.exe` was not run on this host. The Windows workflow runs `--version` and `--help` against the built file before it publishes. The overlay was not run in Windows.
+- The Windows `.exe` was not run on this host. CMake and the Windows build were not run on this host. The Windows workflow runs the native tests, `--version` and `--help` against the built file before it publishes. The overlay was not run in Windows.
 - No real Combat Master match or real game trace was recorded. The tests use generated traces.
 - The real GitHub release call from the page was not made. The browser test replaces `fetch`.
 - Windows SmartScreen, the overlay window and the aim path were not touched or tested.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.43 - 2026-12-14
+
+- Add a **largest 5 s swing** card to the replay. It reads the cumulative damage lead in a rolling five-second window, names the side and the two times, and adds a **Jump to** button for the end frame. A trace without damage says `no damage`; a trace shorter than five seconds uses the whole trace and says so. The setup check reports the same swing.
+- Give the replay a warmer flat palette, a 30 px title, 16 px body text, 18 px tabular summary numbers, amber section indices and 40 px controls. No gradient and no shadow. The health control, damage lead and every earlier chart stay.
+- Add C++ and Chromium checks for the swing values, its jump button, its empty state, the doctor row and the 360 px card. The native suite now covers the new page.
+- Add `docs/RESEARCH-55.md` with three sourced ideas.
+- Measure: a 20,000-frame, 8-player replay builds in 1230 ms, under the 2000 ms test limit.
+
 ## 1.2.42 - 2026-12-14
 
 - Add a **health control** strip to the replay. Each segment is one recorded second, colored by the team with the larger share of its opening health. The head counts the blue, red and even seconds; a trace without a shared frame gets an empty state. Check my setup reports the same count.
