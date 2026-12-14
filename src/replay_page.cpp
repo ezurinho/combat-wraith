@@ -1,0 +1,1332 @@
+#include "replay.hpp"
+#include "replay_css.hpp"
+#include "replay_script.hpp"
+#include "replay_util.hpp"
+
+#ifndef WRAITH_VERSION
+#define WRAITH_VERSION "dev"
+#endif
+
+#include <algorithm>
+#include <cmath>
+#include <iomanip>
+#include <sstream>
+#include <utility>
+#include <vector>
+
+namespace app {
+
+std::string replayHtml(const nlohmann::json& trace)
+{
+    nlohmann::json frames = nlohmann::json::array();
+    if (trace.contains("frames") && trace["frames"].is_array()) {
+        for (const auto& f : trace["frames"]) {
+            if (!f.is_object()) continue;
+            nlohmann::json row;
+            row["t"] = f.value("t", 0.0);
+            row["players"] = nlohmann::json::array();
+            if (f.contains("players") && f["players"].is_array()) {
+                for (const auto& p : f["players"]) {
+                    if (!p.is_object()) continue;
+                    const nlohmann::json* pos = nullptr;
+                    if (p.contains("head") && p["head"].is_array() && p["head"].size() == 3) pos = &p["head"];
+                    else if (p.contains("body") && p["body"].is_array() && p["body"].size() == 3) pos = &p["body"];
+                    if (!pos) continue;
+                    row["players"].push_back({
+                        { "x", (*pos)[0] }, { "z", (*pos)[2] },
+                        { "team", p.value("team", 0) },
+                        { "hp", p.value("health", -1.0) }
+                    });
+                }
+            }
+            frames.push_back(std::move(row));
+        }
+    }
+
+    // Events come from the recorded health only. A team is marked when its
+    // total health falls, and when one of its players stops being alive. No
+    // player id is needed, so a trace with missing ids still works.
+    nlohmann::json events = nlohmann::json::array();
+    double lastHit[2] = { -100.0, -100.0 };
+    struct TeamStats { double total = 0.0; int alive = 0; int present = 0; };
+    auto teamStats = [](const nlohmann::json& frame, int team) {
+        TeamStats out;
+        for (const auto& p : frame["players"]) {
+            if (p.value("team", 0) != team) continue;
+            const double hp = p.value("hp", -1.0);
+            if (hp < 0.0) continue;
+            out.present += 1;
+            out.total += hp;
+            if (hp > 0.01) out.alive += 1;
+        }
+        return out;
+    };
+    // Read every frame once. Events, health, damage and the alive chart all
+    // use these totals, so a long trace is not scanned again per chart.
+    struct FrameStats { TeamStats teams[2]; };
+    std::vector<FrameStats> stats(frames.size());
+    for (size_t k = 0; k < frames.size(); ++k) {
+        stats[k].teams[0] = teamStats(frames[k], 0);
+        stats[k].teams[1] = teamStats(frames[k], 1);
+    }
+    TeamStats first[2];
+    double hitBase[2] = { 0.0, 0.0 };
+    if (!frames.empty()) {
+        first[0] = stats[0].teams[0];
+        first[1] = stats[0].teams[1];
+        hitBase[0] = first[0].total;
+        hitBase[1] = first[1].total;
+    }
+    for (size_t k = 1; k < frames.size(); ++k) {
+        const double at = frames[k].value("t", 0.0);
+        for (int team = 0; team < 2; ++team) {
+            const TeamStats now = stats[k].teams[team];
+            const TeamStats prev = stats[k - 1].teams[team];
+            if (now.present == 0 || prev.present == 0) continue;
+            const std::string side = team == 0 ? "blue" : "red";
+            // A slow hit may take several samples to reach 20 points. Keep the
+            // last high-water total so small drops add up instead of vanishing.
+            if (now.total > hitBase[team]) hitBase[team] = now.total;
+            if (now.alive < prev.alive) {
+                const char* type = now.alive == 0 ? "wipe" : "down";
+                events.push_back({
+                    { "t", at }, { "frame", k }, { "team", team },
+                    { "type", type }, { "text", side + " " + type }
+                });
+                hitBase[team] = now.total;
+            } else if (hitBase[team] - now.total >= 20.0 && at - lastHit[team] >= 1.5) {
+                lastHit[team] = at;
+                hitBase[team] = now.total;
+                events.push_back({
+                    { "t", at }, { "frame", k }, { "team", team },
+                    { "type", "hit" }, { "text", side + " hit" }
+                });
+            }
+        }
+    }
+
+    // First down per team: the first recorded down or wipe event. A team with
+    // no down keeps -1, so the page can say "none" without inventing a time.
+    double firstDown[2] = { -1.0, -1.0 };
+    double firstHit[2] = { -1.0, -1.0 };
+    int downCount[2] = { 0, 0 };
+    for (const auto& event : events) {
+        const int team = event.value("team", -1);
+        if (team < 0 || team > 1) continue;
+        const std::string type = event.value("type", "");
+        if (type == "down" || type == "wipe") {
+            downCount[team] += 1;
+            if (firstDown[team] < 0.0) firstDown[team] = event.value("t", 0.0);
+        }
+    }
+    const auto downText = [](double at) {
+        return at < 0.0 ? std::string("none") : hpText(at) + " s";
+    };
+    const auto downData = [](double at) {
+        return at < 0.0 ? std::string("-1") : std::to_string(static_cast<int>(std::round(at)));
+    };
+    const std::string downCountBlock = "<div class=\"first-down\" id=\"down-count\" data-blue=\""
+        + std::to_string(downCount[0]) + "\" data-red=\"" + std::to_string(downCount[1])
+        + "\"><span>downs</span><b>blue " + std::to_string(downCount[0])
+        + " &middot; red " + std::to_string(downCount[1]) + "</b></div>";
+    // Time with a man advantage: while both teams are present, count the
+    // seconds where one side has more players alive. The trace has no kills or
+    // economy, so this is the honest space-control signal it can support.
+    double advantage[2] = { 0.0, 0.0 };
+    int advantageSamples = 0;
+    for (size_t k = 1; k < frames.size(); ++k) {
+        const TeamStats before[2] = { stats[k - 1].teams[0], stats[k - 1].teams[1] };
+        const TeamStats after[2] = { stats[k].teams[0], stats[k].teams[1] };
+        if (before[0].present == 0 || before[1].present == 0
+            || after[0].present == 0 || after[1].present == 0) continue;
+        const double previous = frames[k - 1].value("t", 0.0);
+        const double now = frames[k].value("t", 0.0);
+        const double span = now - previous;
+        if (span <= 0.0) continue;
+        advantageSamples += 1;
+        if (before[0].alive > before[1].alive) advantage[0] += span;
+        else if (before[1].alive > before[0].alive) advantage[1] += span;
+    }
+    const double advantageTotal = advantage[0] + advantage[1];
+    const int advantagePct[2] = {
+        advantageTotal > 0.0 ? static_cast<int>(std::round((advantage[0] / advantageTotal) * 100.0)) : 0,
+        advantageTotal > 0.0 ? static_cast<int>(std::round((advantage[1] / advantageTotal) * 100.0)) : 0
+    };
+    std::string advantageRows;
+    for (int team = 0; team < 2; ++team) {
+        const std::string side = team == 0 ? "blue" : "red";
+        advantageRows += "<div class=\"share-row " + side + "\"><span>" + side + "</span>"
+            + "<div class=\"share-track\"><i style=\"width:" + std::to_string(advantagePct[team])
+            + "%\"></i></div><b>" + hpText(advantage[team]) + " s" + "</b></div>";
+    }
+    const std::string advantageBlock = advantageSamples > 0
+        ? "<div class=\"share\" id=\"man-advantage\" data-blue=\"" + hpText(advantage[0])
+            + "\" data-red=\"" + hpText(advantage[1]) + "\" data-samples=\""
+            + std::to_string(advantageSamples) + "\" aria-label=\"Time with a man advantage: blue "
+            + hpText(advantage[0]) + " seconds, red " + hpText(advantage[1]) + " seconds\">"
+            + "<div class=\"share-head\"><span>time with a man advantage</span><b>"
+            + hpText(advantageTotal) + " s</b></div>" + advantageRows + "</div>"
+        : "<p class=\"share-empty\">No shared frames in this trace.</p>";
+    // Lowest health: the closest each team came to a wipe, as a share of its
+    // own opening health. A frame with one team missing is skipped, so the row
+    // never compares a real total with a missing one.
+    int lowPct[2] = { -1, -1 };
+    double lowAt[2] = { -1.0, -1.0 };
+    if (!frames.empty() && first[0].total > 0.0 && first[1].total > 0.0) {
+        for (size_t k = 0; k < frames.size(); ++k) {
+            if (stats[k].teams[0].present == 0 || stats[k].teams[1].present == 0) continue;
+            const double at = frames[k].value("t", 0.0);
+            for (int team = 0; team < 2; ++team) {
+                const int pct = static_cast<int>(std::round(std::max(0.0, std::min(100.0,
+                    (stats[k].teams[team].total / first[team].total) * 100.0))));
+                if (lowPct[team] < 0 || pct < lowPct[team]) {
+                    lowPct[team] = pct;
+                    lowAt[team] = at;
+                }
+            }
+        }
+    }
+    const auto lowText = [](int pct, double at) {
+        return pct < 0 ? std::string("none")
+                       : std::to_string(pct) + "% at " + hpText(at) + " s";
+    };
+    const auto lowData = [](int pct) {
+        return pct < 0 ? std::string("-1") : std::to_string(pct);
+    };
+    const auto lowTime = [](int pct, double at) {
+        return pct < 0 ? std::string("-1") : hpText(at);
+    };
+    const std::string lowBlock = "<div class=\"first-down\" id=\"team-low\" data-blue=\""
+        + lowData(lowPct[0]) + "\" data-red=\"" + lowData(lowPct[1])
+        + "\" data-blue-t=\"" + lowTime(lowPct[0], lowAt[0])
+        + "\" data-red-t=\"" + lowTime(lowPct[1], lowAt[1])
+        + "\" aria-label=\"Lowest health: blue " + lowText(lowPct[0], lowAt[0])
+        + ", red " + lowText(lowPct[1], lowAt[1]) + "\"><span>lowest health</span><b>blue "
+        + lowText(lowPct[0], lowAt[0]) + " &middot; red " + lowText(lowPct[1], lowAt[1])
+        + "</b></div>";
+    const std::string firstDownBlock = "<div class=\"first-down\" id=\"first-down\" data-blue=\""
+        + downData(firstDown[0]) + "\" data-red=\"" + downData(firstDown[1])
+        + "\" aria-label=\"First down: blue " + downText(firstDown[0]) + ", red "
+        + downText(firstDown[1]) + "\"><span>first down</span><b>blue " + downText(firstDown[0])
+        + " &middot; red " + downText(firstDown[1]) + "</b></div>";
+    // Damage per second: each pair of frames adds the health both teams lost
+    // in that second. The strip is a plain histogram, not a moving average.
+    std::vector<double> dpsBins;
+    std::vector<std::pair<double, double>> leadSamples;
+    std::vector<size_t> leadFrames;
+    double taken[2] = { 0.0, 0.0 };
+    if (!frames.empty()) {
+        leadSamples.emplace_back(frames[0].value("t", 0.0), 0.0);
+        leadFrames.push_back(0);
+        const double lastAt = frames.back().value("t", 0.0);
+        // The last second of a trace is the second the last frame belongs to,
+        // not the next one: `ceil` always added an empty bar at the right edge
+        // of a trace that ended mid-second. Six hours is the hard ceiling.
+        constexpr size_t kMaxDpsBins = 7200;
+        const size_t bins = std::min(kMaxDpsBins,
+            static_cast<size_t>(std::max(0.0, std::floor(lastAt))) + 1);
+        dpsBins.assign(std::max<size_t>(1, bins), 0.0);
+        for (size_t k = 1; k < frames.size(); ++k) {
+            const double at = frames[k].value("t", 0.0);
+            const size_t bin = std::min(dpsBins.size() - 1,
+                static_cast<size_t>(std::max(0.0, std::floor(at))));
+            double damage = 0.0;
+            for (int team = 0; team < 2; ++team) {
+                const TeamStats now = stats[k].teams[team];
+                const TeamStats prev = stats[k - 1].teams[team];
+                if (now.present == 0 || prev.present == 0) continue;
+                if (prev.total > now.total) {
+                    const double lost = prev.total - now.total;
+                    damage += lost;
+                    taken[team] += lost;
+                    if (firstHit[team] < 0.0) firstHit[team] = at;
+                }
+            }
+            dpsBins[bin] += damage;
+            leadSamples.emplace_back(at, taken[1] - taken[0]);
+            leadFrames.push_back(k);
+        }
+    }
+    const double dpsPeak = dpsBins.empty()
+        ? 0.0 : *std::max_element(dpsBins.begin(), dpsBins.end());
+    std::string dpsBars;
+    for (size_t k = 0; k < dpsBins.size(); ++k) {
+        const double share = dpsPeak > 0.0 ? (dpsBins[k] / dpsPeak) * 100.0 : 0.0;
+        dpsBars += "<i style=\"height:" + hpText(share)
+            + "%\" title=\"" + hpText(dpsBins[k]) + " hp/s at "
+            + std::to_string(k) + " s\"></i>";
+    }
+    const std::string firstHitBlock = "<div class=\"first-down\" id=\"first-hit\" data-blue=\""
+        + downData(firstHit[0]) + "\" data-red=\"" + downData(firstHit[1])
+        + "\" aria-label=\"First hit: blue " + downText(firstHit[0]) + ", red "
+        + downText(firstHit[1]) + "\"><span>first hit</span><b>blue " + downText(firstHit[0])
+        + " &middot; red " + downText(firstHit[1]) + "</b></div>";
+
+    // Damage dealt by a team is the health the other team lost. The two bars
+    // always add to the same total, so the share is easy to check.
+    // Team health over time: a flat two-line chart. Each team is a share of
+    // its own opening health, so unequal team sizes still compare without a
+    // hidden scale. The page samples at most 64 points and always keeps the
+    // last frame, which bounds the HTML on a 20k-frame trace.
+    std::string healthBlock;
+    if (frames.empty()) {
+        healthBlock = "<div class=\"health\" id=\"team-health\" data-points=\"0\" "
+            "data-blue-final=\"0\" data-red-final=\"0\" aria-label=\"Team health over time: no samples\">"
+            "<div class=\"health-head\"><span>team health</span><b>no samples</b></div>"
+            "<p class=\"health-empty\">No health samples in this trace.</p></div>";
+    } else {
+        const TeamStats open[2] = { stats[0].teams[0], stats[0].teams[1] };
+        const TeamStats close = stats.back().teams[0];
+        const TeamStats closeRed = stats.back().teams[1];
+        const double base[2] = { open[0].total, open[1].total };
+        const double span = std::max(0.001, frames.back().value("t", 0.0));
+        const size_t step = std::max<size_t>(1, frames.size() / 64);
+        std::string bluePoints;
+        std::string redPoints;
+        size_t samples = 0;
+        auto addPoint = [&](size_t index) {
+            if (index >= frames.size()) return;
+            const TeamStats now[2] = { stats[index].teams[0], stats[index].teams[1] };
+            if (now[0].present == 0 || now[1].present == 0) return;
+            if (base[0] <= 0.0 || base[1] <= 0.0) return;
+            const double at = frames[index].value("t", 0.0);
+            const double x = std::max(0.0, std::min(100.0, (at / span) * 100.0));
+            const double blue = std::max(0.0, std::min(100.0, (now[0].total / base[0]) * 100.0));
+            const double red = std::max(0.0, std::min(100.0, (now[1].total / base[1]) * 100.0));
+            auto point = [&](double value) {
+                std::ostringstream text;
+                text << std::fixed << std::setprecision(2) << x << ","
+                     << (40.0 - value * 0.4);
+                return text.str();
+            };
+            if (!bluePoints.empty()) bluePoints += " ";
+            if (!redPoints.empty()) redPoints += " ";
+            bluePoints += point(blue);
+            redPoints += point(red);
+            ++samples;
+        };
+        for (size_t k = 0; k < frames.size(); k += step) addPoint(k);
+        if ((frames.size() - 1) % step != 0) addPoint(frames.size() - 1);
+        const double blueFinal = base[0] > 0.0
+            ? std::max(0.0, std::min(100.0, (close.total / base[0]) * 100.0)) : 0.0;
+        const double redFinal = base[1] > 0.0
+            ? std::max(0.0, std::min(100.0, (closeRed.total / base[1]) * 100.0)) : 0.0;
+        if (samples == 0) {
+            healthBlock = "<p class=\"health-empty\">No health samples in this trace.</p>";
+        } else {
+            healthBlock = "<svg viewBox=\"0 0 100 40\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Team health over time: blue "
+                + hpText(blueFinal) + "%, red " + hpText(redFinal) + "%\">"
+                + "<line x1=\"0\" y1=\"20\" x2=\"100\" y2=\"20\" class=\"grid\"/>"
+                + "<polyline class=\"blue\" points=\"" + bluePoints + "\"/>"
+                + "<polyline class=\"red\" points=\"" + redPoints + "\"/>"
+                + "</svg>";
+        }
+        const std::string finalText = samples == 0
+            ? "no samples" : "blue " + hpText(blueFinal) + "% · red " + hpText(redFinal) + "%";
+        healthBlock = "<div class=\"health-head\"><span>team health</span><b>" + finalText + "</b></div>"
+            + healthBlock;
+        healthBlock = "<div class=\"health\" id=\"team-health\" data-points=\""
+            + std::to_string(samples) + "\" data-blue-final=\"" + hpText(blueFinal)
+            + "\" data-red-final=\"" + hpText(redFinal) + "\" aria-label=\"Team health over time: blue "
+            + hpText(blueFinal) + "%, red " + hpText(redFinal) + "%\">" + healthBlock + "</div>";
+    }
+
+    // Alive count: the number of living players on each team in every shared
+    // frame. A count change adds one step and a dashed line marks a down. The
+    // trace has no respawn events, so the page reports recorded frames only.
+    struct AliveSample { double t; int blue; int red; };
+    std::vector<AliveSample> aliveSamples;
+    bool aliveHasShared = false;
+    if (!frames.empty()) {
+        int lastBlue = -1;
+        int lastRed = -1;
+        for (size_t k = 0; k < frames.size(); ++k) {
+            const TeamStats& blue = stats[k].teams[0];
+            const TeamStats& red = stats[k].teams[1];
+            if (blue.present == 0 || red.present == 0) continue;
+            aliveHasShared = true;
+            if (lastBlue < 0 || blue.alive != lastBlue || red.alive != lastRed) {
+                aliveSamples.push_back({ frames[k].value("t", 0.0), blue.alive, red.alive });
+                lastBlue = blue.alive;
+                lastRed = red.alive;
+            }
+        }
+    }
+    // A long trace can hold many downs. Keep the first and the last change and
+    // bound the page at 64 samples; the note says when the view is sampled.
+    std::vector<AliveSample> aliveShown = aliveSamples;
+    constexpr size_t aliveLimit = 64;
+    if (aliveShown.size() > aliveLimit) {
+        aliveShown.clear();
+        const double aliveStep = static_cast<double>(aliveSamples.size() - 1)
+            / static_cast<double>(aliveLimit - 1);
+        for (size_t n = 0; n < aliveLimit; ++n) {
+            aliveShown.push_back(aliveSamples[static_cast<size_t>(std::llround(n * aliveStep))]);
+        }
+    }
+    int aliveMax = 1;
+    for (const auto& sample : aliveSamples) {
+        aliveMax = std::max(aliveMax, std::max(sample.blue, sample.red));
+    }
+    const double aliveSpan = std::max(0.001, frames.empty() ? 0.0 : frames.back().value("t", 0.0));
+    auto aliveY = [&](int count) {
+        return 95.0 - (static_cast<double>(count) / static_cast<double>(aliveMax)) * 90.0;
+    };
+    std::string aliveBluePoints;
+    std::string aliveRedPoints;
+    std::string aliveDownLines;
+    if (!aliveShown.empty()) {
+        double prevX = 0.0;
+        double prevBlueY = 0.0;
+        double prevRedY = 0.0;
+        int prevBlue = aliveShown[0].blue;
+        int prevRed = aliveShown[0].red;
+        for (size_t n = 0; n < aliveShown.size(); ++n) {
+            const AliveSample& sample = aliveShown[n];
+            const double x = std::max(0.0, std::min(100.0, (sample.t / aliveSpan) * 100.0));
+            const double blueY = aliveY(sample.blue);
+            const double redY = aliveY(sample.red);
+            if (n == 0) {
+                aliveBluePoints = hpText(x) + "," + hpText(blueY);
+                aliveRedPoints = hpText(x) + "," + hpText(redY);
+            } else {
+                aliveBluePoints += " " + hpText(prevX) + "," + hpText(prevBlueY)
+                    + " " + hpText(x) + "," + hpText(prevBlueY)
+                    + " " + hpText(x) + "," + hpText(blueY);
+                aliveRedPoints += " " + hpText(prevX) + "," + hpText(prevRedY)
+                    + " " + hpText(x) + "," + hpText(prevRedY)
+                    + " " + hpText(x) + "," + hpText(redY);
+                if (sample.blue < prevBlue || sample.red < prevRed) {
+                    aliveDownLines += "<line class=\"down\" x1=\"" + hpText(x)
+                        + "\" y1=\"0\" x2=\"" + hpText(x) + "\" y2=\"100\"></line>";
+                }
+            }
+            prevX = x;
+            prevBlueY = blueY;
+            prevRedY = redY;
+            prevBlue = sample.blue;
+            prevRed = sample.red;
+        }
+        // A step line must reach the right edge, even when the last down came
+        // early in the trace.
+        if (prevX < 100.0) {
+            aliveBluePoints += " 100," + hpText(prevBlueY);
+            aliveRedPoints += " 100," + hpText(prevRedY);
+        }
+    }
+    auto aliveSide = [](const char* side, int start, int end) {
+        std::string out = std::string(side) + " " + std::to_string(start);
+        if (start != end) out += " &rarr; " + std::to_string(end);
+        return out;
+    };
+    const std::string aliveText = aliveSamples.empty()
+        ? std::string("no shared frames")
+        : aliveSide("blue", aliveSamples.front().blue, aliveSamples.back().blue)
+            + " &middot; " + aliveSide("red", aliveSamples.front().red, aliveSamples.back().red);
+    const std::string aliveAria = aliveSamples.empty()
+        ? std::string("Alive players over time: no shared frames")
+        : "Alive players over time: blue " + std::to_string(aliveSamples.front().blue)
+            + (aliveSamples.front().blue == aliveSamples.back().blue ? std::string("")
+                : " to " + std::to_string(aliveSamples.back().blue))
+            + ", red " + std::to_string(aliveSamples.front().red)
+            + (aliveSamples.front().red == aliveSamples.back().red ? std::string("")
+                : " to " + std::to_string(aliveSamples.back().red));
+    std::string aliveRows;
+    for (const auto& sample : aliveShown) {
+        aliveRows += "<tr><td>" + hpText(sample.t) + " s</td><td>"
+            + std::to_string(sample.blue) + "</td><td>" + std::to_string(sample.red)
+            + "</td></tr>";
+    }
+    std::string aliveNote = "Living players in each recorded frame. A dashed line marks a down.";
+    if (aliveShown.size() < aliveSamples.size()) {
+        aliveNote += " Showing " + std::to_string(aliveShown.size()) + " of "
+            + std::to_string(aliveSamples.size()) + " changes.";
+    }
+    const std::string aliveBlock = aliveShown.empty()
+        ? "<div class=\"health\" id=\"alive-count\" data-blue-start=\"0\" data-red-start=\"0\" data-blue-end=\"0\" data-red-end=\"0\" data-points=\"0\" data-changes=\"0\" aria-label=\"Alive players over time: no shared frames\">"
+            "<div class=\"health-head\"><span>alive players</span><b>no shared frames</b></div>"
+            "<p class=\"health-empty\">"
+            + std::string(frames.empty() ? "No frames in this trace."
+                : "Both teams need one living player in one frame.") + "</p></div>"
+        : "<div class=\"health\" id=\"alive-count\" data-blue-start=\""
+            + std::to_string(aliveSamples.front().blue) + "\" data-red-start=\""
+            + std::to_string(aliveSamples.front().red) + "\" data-blue-end=\""
+            + std::to_string(aliveSamples.back().blue) + "\" data-red-end=\""
+            + std::to_string(aliveSamples.back().red) + "\" data-points=\""
+            + std::to_string(aliveShown.size()) + "\" data-changes=\""
+            + std::to_string(aliveSamples.size()) + "\" aria-label=\"" + aliveAria + "\">"
+            + "<div class=\"health-head\"><span>alive players</span><b>" + aliveText
+            + "</b></div><svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Living players per team over time\">"
+            + "<polyline class=\"blue\" points=\"" + aliveBluePoints + "\"></polyline>"
+            + "<polyline class=\"red\" points=\"" + aliveRedPoints + "\"></polyline>"
+            + aliveDownLines + "</svg><p class=\"alive-note\">" + aliveNote + "</p>"
+            + "<details class=\"data-table\"><summary>Alive count data</summary><table><caption>Alive count changes</caption><thead><tr><th>time</th><th>blue alive</th><th>red alive</th></tr></thead><tbody>"
+            + aliveRows + "</tbody></table></details></div>";
+
+    const double dealt[2] = { taken[1], taken[0] };
+    const double dealtTotal = dealt[0] + dealt[1];
+    // A flat two-team comparison: what each side dealt, and what it took.
+    // Both values come from the same recorded health deltas as the share.
+    const double compareMax = std::max({
+        dealt[0], dealt[1], taken[0], taken[1], 0.0
+    });
+    std::string tradeRows;
+    for (int team = 0; team < 2; ++team) {
+        const double dealtShare = compareMax > 0.0 ? (dealt[team] / compareMax) * 100.0 : 0.0;
+        const double takenShare = compareMax > 0.0 ? (taken[team] / compareMax) * 100.0 : 0.0;
+        const std::string side = team == 0 ? "blue" : "red";
+        tradeRows += "<div class=\"trade-row " + side + "\"><span>" + side + "</span>"
+            + "<div class=\"trade-meters\"><div class=\"trade-track\"><i class=\"dealt\" style=\"width:"
+            + hpText(dealtShare) + "%\"></i></div><div class=\"trade-track\"><i class=\"taken\" style=\"width:"
+            + hpText(takenShare) + "%\"></i></div></div>"
+            + "<b>dealt " + hpText(dealt[team]) + " &middot; taken " + hpText(taken[team]) + "</b></div>";
+    }
+    std::string tradeBlock;
+    if (dealtTotal > 0.0 || taken[0] > 0.0 || taken[1] > 0.0) {
+        tradeBlock = "<div class=\"trade\" id=\"damage-trade\" data-blue-dealt=\"" + hpText(dealt[0])
+            + "\" data-blue-taken=\"" + hpText(taken[0]) + "\" data-red-dealt=\"" + hpText(dealt[1])
+            + "\" data-red-taken=\"" + hpText(taken[1]) + "\" role=\"img\" aria-label=\"Damage dealt and taken: blue dealt "
+            + hpText(dealt[0]) + " and took " + hpText(taken[0]) + "; red dealt " + hpText(dealt[1])
+            + " and took " + hpText(taken[1]) + " hp\">"
+            + "<div class=\"trade-head\"><span>damage dealt vs taken</span><b><span class=\"dealt-key\">dealt &#9632;</span> &middot; <span class=\"taken-key\">taken &#9632;</span></b></div>"
+            + tradeRows + "</div>";
+    } else {
+        tradeBlock = "<p class=\"trade-empty\">No damage in this trace.</p>";
+    }
+    const int sharePct[2] = {
+        dealtTotal > 0.0 ? static_cast<int>(std::round((dealt[0] / dealtTotal) * 100.0)) : 0,
+        dealtTotal > 0.0 ? static_cast<int>(std::round((dealt[1] / dealtTotal) * 100.0)) : 0
+    };
+    std::string shareRows;
+    if (dealtTotal > 0.0) {
+        for (int team = 0; team < 2; ++team) {
+            shareRows += "<div class=\"share-row " + std::string(team == 0 ? "blue\"" : "red\"")
+                + "><span>" + std::string(team == 0 ? "blue" : "red") + "</span>"
+                + "<div class=\"share-track\"><i style=\"width:" + hpText(sharePct[team])
+                + "%\"></i></div><b>" + hpText(dealt[team]) + " hp &middot; "
+                + std::to_string(sharePct[team]) + "%</b></div>";
+        }
+    } else {
+        shareRows = "<p class=\"share-empty\">No damage in this trace.</p>";
+    }
+
+    // Team spread: the average distance between living teammates. A team
+    // that holds together keeps the line low; a split shows a jump. Both
+    // teams must have two living players in the same frame, so the chart
+    // never compares a real spread with a missing one.
+    auto teamSpread = [](const nlohmann::json& frame, int team) {
+        std::vector<std::pair<double, double>> points;
+        for (const auto& player : frame["players"]) {
+            if (player.value("team", -1) != team) continue;
+            if (player.value("hp", -1.0) <= 0.01) continue;
+            points.emplace_back(player.value("x", 0.0), player.value("z", 0.0));
+        }
+        if (points.size() < 2) return -1.0;
+        double total = 0.0;
+        int pairs = 0;
+        for (size_t a = 0; a < points.size(); ++a) {
+            for (size_t b = a + 1; b < points.size(); ++b) {
+                const double dx = points[a].first - points[b].first;
+                const double dz = points[a].second - points[b].second;
+                total += std::sqrt(dx * dx + dz * dz);
+                pairs += 1;
+            }
+        }
+        return pairs > 0 ? total / pairs : -1.0;
+    };
+    struct SpreadSample { double t; double blue; double red; };
+    std::vector<SpreadSample> spreadSamples;
+    if (!frames.empty()) {
+        const size_t step = std::max<size_t>(1, frames.size() / 64);
+        for (size_t k = 0; k < frames.size(); k += step) {
+            const double blue = teamSpread(frames[k], 0);
+            const double red = teamSpread(frames[k], 1);
+            if (blue < 0.0 || red < 0.0) continue;
+            spreadSamples.push_back({ frames[k].value("t", 0.0), blue, red });
+        }
+        if (!frames.empty() && (spreadSamples.empty()
+                || spreadSamples.back().t < frames.back().value("t", 0.0))) {
+            const double blue = teamSpread(frames.back(), 0);
+            const double red = teamSpread(frames.back(), 1);
+            if (blue >= 0.0 && red >= 0.0) {
+                spreadSamples.push_back({ frames.back().value("t", 0.0), blue, red });
+            }
+        }
+    }
+    double spreadMax = 0.0;
+    double spreadPeak = 0.0;
+    double spreadPeakAt = 0.0;
+    int spreadPeakTeam = 0;
+    for (const auto& sample : spreadSamples) {
+        spreadMax = std::max(spreadMax, std::max(sample.blue, sample.red));
+        for (int team = 0; team < 2; ++team) {
+            const double value = team == 0 ? sample.blue : sample.red;
+            if (value > spreadPeak) {
+                spreadPeak = value;
+                spreadPeakAt = sample.t;
+                spreadPeakTeam = team;
+            }
+        }
+    }
+    std::string spreadBlue;
+    std::string spreadRed;
+    const double spreadSpan = std::max(0.001, frames.empty() ? 0.0 : frames.back().value("t", 0.0));
+    for (const auto& sample : spreadSamples) {
+        const double x = std::max(0.0, std::min(100.0, (sample.t / spreadSpan) * 100.0));
+        const double by = 100.0 - (spreadMax > 0.0 ? (sample.blue / spreadMax) * 100.0 : 0.0);
+        const double ry = 100.0 - (spreadMax > 0.0 ? (sample.red / spreadMax) * 100.0 : 0.0);
+        spreadBlue += hpText(x) + "," + hpText(by) + " ";
+        spreadRed += hpText(x) + "," + hpText(ry) + " ";
+    }
+    const std::string spreadText = spreadSamples.empty()
+        ? std::string("no shared pairs")
+        : "blue " + hpText(spreadSamples.back().blue) + " · red "
+            + hpText(spreadSamples.back().red) + " units";
+    const std::string spreadPeakNote = spreadSamples.empty()
+        ? std::string()
+        : " Widest split: " + (spreadPeakTeam == 0 ? std::string("blue") : std::string("red"))
+            + " " + hpText(spreadPeak) + " units at " + hpText(spreadPeakAt) + " s.";
+    const std::string spreadBlock = "<div class=\"spread\" id=\"team-spread\" data-blue=\""
+        + (spreadSamples.empty() ? std::string("") : hpText(spreadSamples.back().blue))
+        + "\" data-red=\"" + (spreadSamples.empty() ? std::string("") : hpText(spreadSamples.back().red))
+        + "\" data-points=\"" + std::to_string(spreadSamples.size())
+        + "\" data-peak=\"" + (spreadSamples.empty() ? std::string("") : hpText(spreadPeak))
+        + "\" data-peak-team=\"" + (spreadSamples.empty() ? std::string("")
+            : (spreadPeakTeam == 0 ? std::string("blue") : std::string("red")))
+        + "\" data-peak-t=\"" + (spreadSamples.empty() ? std::string("") : hpText(spreadPeakAt))
+        + "\" aria-label=\"Team spread: " + spreadText + "\">"
+        + "<div class=\"spread-head\"><span>team spread</span><b>" + spreadText + "</b></div>"
+        + (spreadSamples.empty()
+            ? std::string("<p class=\"spread-empty\">Both teams need two living players in one frame.</p>")
+            : "<svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Average distance between living teammates over time\"><polyline class=\"blue\" points=\""
+                + spreadBlue + "\"></polyline><polyline class=\"red\" points=\"" + spreadRed
+                + "\"></polyline></svg>")
+        + "<p class=\"spread-note\">Average distance between living teammates. Lower means they hold together."
+        + spreadPeakNote + "</p></div>";
+
+    // Team pressure: for each living player, the distance to the nearest living
+    // enemy, averaged per team. Unlike team spread, this works with one player
+    // on a side. A lower line means the team is closing space and applying
+    // pressure; a high line means it is playing apart.
+    auto teamPressure = [](const nlohmann::json& frame, int team) {
+        std::vector<std::pair<double, double>> allies;
+        std::vector<std::pair<double, double>> enemies;
+        for (const auto& player : frame["players"]) {
+            if (player.value("hp", -1.0) <= 0.01) continue;
+            const std::pair<double, double> point(
+                player.value("x", 0.0), player.value("z", 0.0));
+            if (player.value("team", -1) == team) allies.push_back(point);
+            else if (player.value("team", -1) == (team == 0 ? 1 : 0)) enemies.push_back(point);
+        }
+        if (allies.empty() || enemies.empty()) return -1.0;
+        double total = 0.0;
+        for (const auto& ally : allies) {
+            double nearest = 1e100;
+            for (const auto& enemy : enemies) {
+                const double dx = ally.first - enemy.first;
+                const double dz = ally.second - enemy.second;
+                nearest = std::min(nearest, std::sqrt(dx * dx + dz * dz));
+            }
+            total += nearest;
+        }
+        return total / static_cast<double>(allies.size());
+    };
+    struct PressureSample { double t; double blue; double red; };
+    std::vector<PressureSample> pressureSamples;
+    if (!frames.empty()) {
+        const size_t step = std::max<size_t>(1, frames.size() / 64);
+        for (size_t k = 0; k < frames.size(); k += step) {
+            const double blue = teamPressure(frames[k], 0);
+            const double red = teamPressure(frames[k], 1);
+            if (blue < 0.0 || red < 0.0) continue;
+            pressureSamples.push_back({ frames[k].value("t", 0.0), blue, red });
+        }
+        if (!frames.empty() && (pressureSamples.empty()
+                || pressureSamples.back().t < frames.back().value("t", 0.0))) {
+            const double blue = teamPressure(frames.back(), 0);
+            const double red = teamPressure(frames.back(), 1);
+            if (blue >= 0.0 && red >= 0.0) {
+                pressureSamples.push_back({ frames.back().value("t", 0.0), blue, red });
+            }
+        }
+    }
+    double pressureMax = 0.0;
+    for (const auto& sample : pressureSamples) {
+        pressureMax = std::max(pressureMax, std::max(sample.blue, sample.red));
+    }
+    std::string pressureBlue;
+    std::string pressureRed;
+    const double pressureSpan = std::max(0.001, frames.empty() ? 0.0 : frames.back().value("t", 0.0));
+    for (const auto& sample : pressureSamples) {
+        const double x = std::max(0.0, std::min(100.0, (sample.t / pressureSpan) * 100.0));
+        const double by = 100.0 - (pressureMax > 0.0 ? (sample.blue / pressureMax) * 100.0 : 0.0);
+        const double ry = 100.0 - (pressureMax > 0.0 ? (sample.red / pressureMax) * 100.0 : 0.0);
+        pressureBlue += hpText(x) + "," + hpText(by) + " ";
+        pressureRed += hpText(x) + "," + hpText(ry) + " ";
+    }
+    const std::string pressureText = pressureSamples.empty()
+        ? std::string("no shared samples")
+        : "blue " + hpText(pressureSamples.back().blue) + " · red "
+            + hpText(pressureSamples.back().red) + " units";
+    const std::string pressureBlock = "<div class=\"spread\" id=\"team-pressure\" data-blue=\""
+        + (pressureSamples.empty() ? std::string("") : hpText(pressureSamples.back().blue))
+        + "\" data-red=\"" + (pressureSamples.empty() ? std::string("") : hpText(pressureSamples.back().red))
+        + "\" data-points=\"" + std::to_string(pressureSamples.size())
+        + "\" aria-label=\"Team pressure: " + pressureText + "\">"
+        + "<div class=\"spread-head\"><span>team pressure</span><b>" + pressureText + "</b></div>"
+        + (pressureSamples.empty()
+            ? std::string("<p class=\"spread-empty\">Both teams need one living player in one frame.</p>")
+            : "<svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Average distance to the nearest enemy over time\"><polyline class=\"blue\" points=\""
+                + pressureBlue + "\"></polyline><polyline class=\"red\" points=\"" + pressureRed
+                + "\"></polyline></svg>")
+        + "<p class=\"spread-note\">Average distance from each living player to the nearest enemy. Lower means pressure.</p></div>";
+
+    // Map control: each sample divides the recorded play area into a 16 by 16
+    // grid. A cell goes to the team with the nearest living player. It is a
+    // position proxy, not an objective claim, and the page says so. The work
+    // is capped at 64 samples so a long trace cannot grow the page without a
+    // bound.
+    struct MapSample { double t; double blue; double red; };
+    std::vector<MapSample> mapSamples;
+    double mapMinX = 0.0, mapMaxX = 0.0, mapMinZ = 0.0, mapMaxZ = 0.0;
+    bool mapHasPoint = false;
+    for (const auto& frame : frames) {
+        for (const auto& player : frame["players"]) {
+            const double x = player.value("x", 0.0);
+            const double z = player.value("z", 0.0);
+            if (!mapHasPoint) {
+                mapMinX = mapMaxX = x;
+                mapMinZ = mapMaxZ = z;
+                mapHasPoint = true;
+            } else {
+                mapMinX = std::min(mapMinX, x);
+                mapMaxX = std::max(mapMaxX, x);
+                mapMinZ = std::min(mapMinZ, z);
+                mapMaxZ = std::max(mapMaxZ, z);
+            }
+        }
+    }
+    if (mapHasPoint) {
+        constexpr int grid = 16;
+        auto addMapSample = [&](size_t index) {
+            if (index >= frames.size()) return;
+            std::vector<MapPoint> blue;
+            std::vector<MapPoint> red;
+            for (const auto& player : frames[index]["players"]) {
+                const double hp = player.value("hp", -1.0);
+                if (hp >= 0.0 && hp <= 0.01) continue;
+                const int team = player.value("team", -1);
+                if (team != 0 && team != 1) continue;
+                (team == 0 ? blue : red).push_back({
+                    player.value("x", 0.0), player.value("z", 0.0) });
+            }
+            if (blue.empty() || red.empty()) return;
+            const MapControl control = mapControl(blue, red, mapMinX, mapMaxX,
+                mapMinZ, mapMaxZ, grid);
+            if (control.cells <= 0) return;
+            mapSamples.push_back({ frames[index].value("t", 0.0),
+                control.blueShare, 100.0 - control.blueShare });
+        };
+        const size_t step = std::max<size_t>(1, frames.size() / 64);
+        for (size_t k = 0; k < frames.size(); k += step) addMapSample(k);
+        if ((frames.size() - 1) % step != 0) addMapSample(frames.size() - 1);
+    }
+    std::string mapBlue;
+    std::string mapRed;
+    const double mapSpan = std::max(0.001, frames.empty() ? 0.0 : frames.back().value("t", 0.0));
+    for (const auto& sample : mapSamples) {
+        const double x = std::max(0.0, std::min(100.0, (sample.t / mapSpan) * 100.0));
+        mapBlue += hpText(x) + "," + hpText(100.0 - sample.blue) + " ";
+        mapRed += hpText(x) + "," + hpText(100.0 - sample.red) + " ";
+    }
+    const std::string mapText = mapSamples.empty()
+        ? std::string("no samples")
+        : "blue " + hpText(mapSamples.back().blue) + "% · red "
+            + hpText(mapSamples.back().red) + "%";
+    std::string mapRows;
+    for (const auto& sample : mapSamples) {
+        mapRows += "<tr><td>" + hpText(sample.t) + " s</td><td>"
+            + hpText(sample.blue) + "%</td><td>" + hpText(sample.red) + "%</td></tr>";
+    }
+    const std::string mapBlock = "<div class=\"spread map-control\" id=\"map-control\" data-blue=\""
+        + (mapSamples.empty() ? std::string("") : hpText(mapSamples.back().blue))
+        + "\" data-red=\"" + (mapSamples.empty() ? std::string("") : hpText(mapSamples.back().red))
+        + "\" data-points=\"" + std::to_string(mapSamples.size())
+        + "\" aria-label=\"Map control: " + mapText + "\">"
+        + "<div class=\"spread-head\"><span>map control</span><b>" + mapText + "</b></div>"
+        + (mapSamples.empty()
+            ? std::string("<p class=\"spread-empty\">Both teams need one living player in one frame.</p>")
+            : "<svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Share of recorded map cells closest to each team over time\"><polyline class=\"blue\" points=\""
+                + mapBlue + "\"></polyline><polyline class=\"red\" points=\"" + mapRed
+                + "\"></polyline></svg>")
+        + "<p class=\"spread-note\">Each point is the share of recorded map cells closest to each team. It is a position proxy, not an objective claim.</p>"
+        + (mapSamples.empty() ? std::string("")
+            : "<details class=\"data-table\"><summary>Map control data</summary><table><caption>Map control samples</caption><thead><tr><th>time</th><th>blue</th><th>red</th></tr></thead><tbody>"
+                + mapRows + "</tbody></table></details>")
+        + "</div>";
+
+    double leadFinal = 0.0;
+    double leadPeak = 0.0;
+    for (const auto& sample : leadSamples) {
+        leadFinal = sample.second;
+        if (std::abs(sample.second) > std::abs(leadPeak)) leadPeak = sample.second;
+    }
+    std::string leadPoints;
+    const double leadSpan = std::max(0.001, frames.empty() ? 0.0 : frames.back().value("t", 0.0));
+    const double leadMax = std::max(std::abs(leadPeak), 1.0);
+    for (const auto& sample : leadSamples) {
+        const double x = std::max(0.0, std::min(100.0, (sample.first / leadSpan) * 100.0));
+        const double y = 50.0 - (sample.second / leadMax) * 40.0;
+        leadPoints += hpText(x) + "," + hpText(y) + " ";
+    }
+    const std::string leadText = std::abs(leadFinal) < 0.05
+        ? std::string("even")
+        : (leadFinal > 0.0 ? "blue +" : "red +") + hpText(std::abs(leadFinal)) + " hp";
+    const std::string leadPeakText = std::abs(leadPeak) < 0.05
+        ? std::string("peak even")
+        : "peak " + std::string(leadPeak > 0.0 ? "blue +" : "red +") + hpText(std::abs(leadPeak)) + " hp";
+    const std::string leadBlock = dealtTotal <= 0.0
+        ? "<div class=\"spread\" id=\"damage-lead\" data-final=\"0\" data-peak=\"0\" data-points=\"0\" aria-label=\"Damage lead: no damage\"><div class=\"spread-head\"><span>damage lead</span><b>no damage</b></div><p class=\"spread-empty\">No damage in this trace.</p></div>"
+        : "<div class=\"spread\" id=\"damage-lead\" data-final=\"" + signedHp(leadFinal)
+            + "\" data-peak=\"" + signedHp(leadPeak) + "\" data-points=\""
+            + std::to_string(leadSamples.size()) + "\" aria-label=\"Damage lead: "
+            + leadText + ", " + leadPeakText + "\">"
+            + "<div class=\"spread-head\"><span>damage lead</span><b>" + leadText
+            + " &middot; " + leadPeakText + "</b></div>"
+            + "<svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Cumulative damage lead: blue minus red\"><line class=\"zero\" x1=\"0\" y1=\"50\" x2=\"100\" y2=\"50\"></line><polyline class=\"lead\" points=\""
+            + leadPoints + "\"></polyline></svg>"
+            + "<p class=\"spread-note\">Blue above the zero line means blue leads. Red below means red leads.</p></div>";
+
+    // Largest 5 s swing: the biggest change in the cumulative damage lead
+    // over a rolling five-second window. A trace shorter than five seconds
+    // uses the whole trace and says so. This is a damage signal, not an
+    // objective claim.
+    struct Swing {
+        double hp = 0.0;
+        int side = 0;
+        double start = 0.0;
+        double end = 0.0;
+        size_t startFrame = 0;
+        size_t endFrame = 0;
+        bool shortTrace = false;
+    };
+    Swing swing;
+    if (dealtTotal > 0.0 && leadSamples.size() > 1) {
+        const double duration = frames.empty() ? 0.0 : frames.back().value("t", 0.0);
+        auto consider = [&](size_t from, size_t to) {
+            if (from >= to || to >= leadSamples.size()) return;
+            const double delta = leadSamples[to].second - leadSamples[from].second;
+            if (std::abs(delta) <= swing.hp + 1e-9) return;
+            swing.hp = std::abs(delta);
+            swing.side = delta > 0.0 ? 0 : 1;
+            swing.start = leadSamples[from].first;
+            swing.end = leadSamples[to].first;
+            swing.startFrame = leadFrames[from];
+            swing.endFrame = leadFrames[to];
+            swing.shortTrace = duration < 5.0 - 1e-9;
+        };
+        if (duration <= 5.0 + 1e-9) {
+            consider(0, leadSamples.size() - 1);
+        } else {
+            size_t from = 0;
+            for (size_t to = 1; to < leadSamples.size(); ++to) {
+                while (from + 1 < to
+                    && leadSamples[from + 1].first <= leadSamples[to].first - 5.0 + 1e-9) {
+                    ++from;
+                }
+                if (leadSamples[from].first <= leadSamples[to].first - 5.0 + 1e-9) {
+                    consider(from, to);
+                }
+            }
+        }
+    }
+    const bool swingReady = swing.hp > 0.0;
+    const std::string swingSide = swing.side == 0 ? "blue" : "red";
+    const std::string swingSideCap = swing.side == 0 ? "Blue" : "Red";
+    const std::string swingHead = swingReady
+        ? swingSide + " +" + hpText(swing.hp) + " hp"
+        : (dealtTotal <= 0.0 ? std::string("no damage") : std::string("no window"));
+    const std::string swingNote = swingReady
+        ? std::string(swingSideCap) + " won " + hpText(swing.hp)
+            + " hp of damage lead between " + hpText(swing.start) + " s and "
+            + hpText(swing.end) + " s."
+            + (swing.shortTrace ? " The trace is shorter than 5 s; this is the whole trace." : "")
+        : (dealtTotal <= 0.0
+            ? std::string("No damage in this trace.")
+            : std::string("This trace has no five-second window."));
+    const std::string swingBlock = "<div class=\"swing\" id=\"swing\" data-hp=\""
+        + hpText(swingReady ? swing.hp : 0.0) + "\" data-side=\""
+        + (swingReady ? swingSide : "none") + "\" data-start=\""
+        + (swingReady ? hpText(swing.start) : "-1") + "\" data-end=\""
+        + (swingReady ? hpText(swing.end) : "-1") + "\" data-start-frame=\""
+        + (swingReady ? std::to_string(swing.startFrame) : "-1") + "\" data-end-frame=\""
+        + (swingReady ? std::to_string(swing.endFrame) : "-1")
+        + "\" aria-label=\"Largest 5 s damage swing: " + swingHead + "\">"
+        + "<div class=\"swing-head\"><span>largest 5 s swing</span><b>" + swingHead
+        + "</b></div><p class=\"swing-note\">" + swingNote + "</p>"
+        + (swingReady
+            ? "<button id=\"swing-jump\" type=\"button\" data-frame=\""
+                + std::to_string(swing.endFrame) + "\">Jump to " + hpText(swing.end) + " s</button>"
+            : std::string(""))
+        + "</div>";
+    const std::string doctorSwing = swingReady
+        ? "ready: " + swingSide + " +" + hpText(swing.hp) + " hp from "
+            + hpText(swing.start) + " s to " + hpText(swing.end) + " s"
+        : (dealtTotal <= 0.0 ? std::string("missing: no damage")
+            : std::string("missing: no five-second window"));
+
+    // Time in lead: how long each side held the cumulative damage lead. The
+    // clock comes from the recorded sample times, so a pause adds no time to
+    // either side. This is a damage signal, not an objective claim.
+    struct LeadTime { double blue = 0.0, red = 0.0, even = 0.0, total = 0.0; };
+    LeadTime leadTime;
+    if (dealtTotal > 0.0 && leadSamples.size() > 1) {
+        for (size_t k = 0; k + 1 < leadSamples.size(); ++k) {
+            const double span = leadSamples[k + 1].first - leadSamples[k].first;
+            if (span <= 0.0) continue;
+            leadTime.total += span;
+            if (leadSamples[k].second > 0.05) leadTime.blue += span;
+            else if (leadSamples[k].second < -0.05) leadTime.red += span;
+            else leadTime.even += span;
+        }
+    }
+    const bool leadTimeReady = leadTime.total > 0.0;
+    const int leadBluePct = leadTimeReady
+        ? static_cast<int>(std::lround(leadTime.blue * 100.0 / leadTime.total)) : 0;
+    const int leadRedPct = leadTimeReady
+        ? static_cast<int>(std::lround(leadTime.red * 100.0 / leadTime.total)) : 0;
+    const int leadEvenPct = leadTimeReady ? std::max(0, 100 - leadBluePct - leadRedPct) : 0;
+    const std::string leadTimeHead = leadTimeReady
+        ? "blue " + std::to_string(leadBluePct) + "%"
+        : std::string("no damage");
+    const std::string leadTimeNote = leadTimeReady
+        ? "Blue " + std::to_string(leadBluePct) + "% &middot; red "
+            + std::to_string(leadRedPct) + "% &middot; even "
+            + std::to_string(leadEvenPct) + "% of " + hpText(leadTime.total) + " s."
+        : std::string("No damage in this trace.");
+    const std::string leadTimeBlock = "<div class=\"leadtime\" id=\"lead-time\" data-blue=\""
+        + std::to_string(leadBluePct) + "\" data-red=\"" + std::to_string(leadRedPct)
+        + "\" data-even=\"" + std::to_string(leadEvenPct) + "\" data-total=\""
+        + hpText(leadTime.total) + "\" aria-label=\"Time in lead: "
+        + (leadTimeReady
+            ? "blue " + std::to_string(leadBluePct) + " percent, red "
+                + std::to_string(leadRedPct) + " percent, even "
+                + std::to_string(leadEvenPct) + " percent"
+            : std::string("no damage")) + "\">"
+        + "<div class=\"leadtime-head\"><span>time in lead</span><b>" + leadTimeHead
+        + "</b></div>"
+        + (leadTimeReady
+            ? "<div class=\"leadtime-bar\" role=\"img\" aria-label=\"Lead time share by team\">"
+                "<span class=\"lt-blue\" style=\"width:" + std::to_string(leadBluePct) + "%\"></span>"
+                "<span class=\"lt-red\" style=\"width:" + std::to_string(leadRedPct) + "%\"></span>"
+                "<span class=\"lt-even\" style=\"width:" + std::to_string(leadEvenPct) + "%\"></span></div>"
+            : std::string(""))
+        + "<p class=\"leadtime-note\">" + leadTimeNote + "</p></div>";
+    const std::string doctorLeadTime = leadTimeReady
+        ? "ready: blue " + std::to_string(leadBluePct) + "% &middot; red "
+            + std::to_string(leadRedPct) + "% &middot; even "
+            + std::to_string(leadEvenPct) + "%"
+        : std::string("missing: no damage");
+
+    // Longest lead: the longest continuous stretch where one side stayed
+    // ahead in cumulative damage. The clock comes from the recorded samples,
+    // so a pause adds no time. This is a damage signal, not an objective.
+    double bestRun = 0.0, bestStart = 0.0, bestEnd = 0.0;
+    char bestSide = 'n';
+    double runStart = 0.0, runLen = 0.0;
+    char runSide = 'n';
+    for (size_t k = 0; k + 1 < leadSamples.size(); ++k) {
+        const double span = leadSamples[k + 1].first - leadSamples[k].first;
+        if (span <= 0.0) continue;
+        char side = leadSamples[k].second > 0.05 ? 'b'
+            : (leadSamples[k].second < -0.05 ? 'r' : 'e');
+        if (side == 'e') { runLen = 0.0; runSide = 'n'; continue; }
+        if (side != runSide) { runSide = side; runStart = leadSamples[k].first; runLen = 0.0; }
+        runLen += span;
+        if (runLen > bestRun) {
+            bestRun = runLen;
+            bestStart = runStart;
+            bestEnd = leadSamples[k + 1].first;
+            bestSide = side;
+        }
+    }
+    const bool longestReady = bestRun > 0.0;
+    const std::string longestSide = longestReady ? (bestSide == 'b' ? "blue" : "red") : "none";
+    const int longestShare = longestReady && leadTime.total > 0.0
+        ? static_cast<int>(std::lround(bestRun * 100.0 / leadTime.total)) : 0;
+    const std::string longestHead = longestReady ? longestSide + " " + hpText(bestRun) + " s" : "none";
+    const std::string longestBlock = "<div class=\"leadtime\" id=\"longest-lead\" data-side=\""
+        + longestSide + "\" data-seconds=\"" + (longestReady ? hpText(bestRun) : "0")
+        + "\" data-share=\"" + std::to_string(longestShare) + "\" aria-label=\"Longest lead: "
+        + (longestReady
+            ? longestSide + " for " + hpText(bestRun) + " seconds, " + std::to_string(longestShare) + " percent of the trace"
+            : std::string("no side held the lead")) + "\">"
+        + "<div class=\"leadtime-head\"><span>longest lead</span><b>" + longestHead + "</b></div>"
+        + "<p class=\"leadtime-note\">" + (longestReady
+            ? (bestSide == 'b' ? "Blue" : "Red") + std::string(" held the damage lead from ")
+                + hpText(bestStart) + " s to " + hpText(bestEnd) + " s &middot; "
+                + std::to_string(longestShare) + "% of the trace."
+            : std::string("No side held the damage lead in this trace.")) + "</p></div>";
+    const std::string doctorLongest = longestReady
+        ? "ready: " + longestSide + " " + hpText(bestRun) + " s"
+        : std::string("missing: no damage");
+
+    // Half health: the first recorded second each team fell to half of its
+    // opening total. The earlier side is named. A trace where no team gets
+    // there says so and does not invent a time.
+    double halfAt[2] = { -1.0, -1.0 };
+    for (size_t k = 0; k < frames.size(); ++k) {
+        for (int team = 0; team < 2; ++team) {
+            if (halfAt[team] >= 0.0 || first[team].total <= 0.0) continue;
+            if (stats[k].teams[team].present == 0) continue;
+            if (stats[k].teams[team].total <= first[team].total * 0.5) {
+                halfAt[team] = frames[k].value("t", 0.0);
+            }
+        }
+    }
+    const bool halfReady = halfAt[0] >= 0.0 || halfAt[1] >= 0.0;
+    std::string halfSide = "none";
+    if (halfReady) {
+        if (halfAt[0] >= 0.0 && (halfAt[1] < 0.0 || halfAt[0] < halfAt[1])) halfSide = "blue";
+        else if (halfAt[1] >= 0.0 && (halfAt[0] < 0.0 || halfAt[1] < halfAt[0])) halfSide = "red";
+        else halfSide = "both";
+    }
+    const double halfTime = halfSide == "blue" ? halfAt[0]
+        : (halfSide == "red" ? halfAt[1]
+        : (halfSide == "both" ? std::min(halfAt[0], halfAt[1]) : 0.0));
+    const std::string halfHead = halfReady ? halfSide + " " + hpText(halfTime) + " s" : "none";
+    const std::string halfBlock = "<div class=\"leadtime\" id=\"halfhp\" data-side=\"" + halfSide
+        + "\" data-at=\"" + (halfReady ? hpText(halfTime) : "0") + "\" aria-label=\"Half health: "
+        + (halfReady ? halfSide + " at " + hpText(halfTime) + " seconds" : "no team at half health")
+        + "\"><div class=\"leadtime-head\"><span>half health</span><b>" + halfHead + "</b></div>"
+        + "<p class=\"leadtime-note\">" + (halfReady
+            ? "First recorded second a team fell to half of its opening health."
+            : "No team fell to half health in this trace.") + "</p></div>";
+    const std::string doctorHalf = halfReady
+        ? "ready: " + halfSide + " at " + hpText(halfTime) + " s"
+        : "missing: no team at half health";
+
+    // Health control: one segment per recorded second. The team with the
+    // larger share of its opening health holds the second. This is a health
+    // signal, not an objective or a round win, and the note says so.
+    struct ControlSample { double t; char side; double blue; double red; };
+    std::vector<ControlSample> controlSamples;
+    int controlCount[3] = { 0, 0, 0 }; // blue, red, even
+    if (!frames.empty()) {
+        const TeamStats open[2] = { stats[0].teams[0], stats[0].teams[1] };
+        if (open[0].total > 0.0 && open[1].total > 0.0) {
+            const int seconds = std::max(1,
+                static_cast<int>(std::ceil(frames.back().value("t", 0.0))) + 1);
+            std::vector<double> blueSum(seconds, 0.0);
+            std::vector<double> redSum(seconds, 0.0);
+            std::vector<int> count(seconds, 0);
+            for (size_t k = 0; k < frames.size(); ++k) {
+                const TeamStats& blue = stats[k].teams[0];
+                const TeamStats& red = stats[k].teams[1];
+                if (blue.present == 0 || red.present == 0) continue;
+                int sec = static_cast<int>(std::floor(frames[k].value("t", 0.0)));
+                if (sec < 0) sec = 0;
+                if (sec >= seconds) sec = seconds - 1;
+                blueSum[sec] += (blue.total / open[0].total) * 100.0;
+                redSum[sec] += (red.total / open[1].total) * 100.0;
+                count[sec] += 1;
+            }
+            std::vector<int> shown;
+            for (int sec = 0; sec < seconds; ++sec) {
+                if (count[sec] > 0) shown.push_back(sec);
+            }
+            std::vector<int> pick = shown;
+            constexpr size_t limit = 120;
+            if (pick.size() > limit) {
+                pick.clear();
+                const double step = static_cast<double>(shown.size() - 1)
+                    / static_cast<double>(limit - 1);
+                for (size_t n = 0; n < limit; ++n) {
+                    pick.push_back(shown[static_cast<size_t>(std::llround(n * step))]);
+                }
+            }
+            for (const int sec : pick) {
+                const double blue = blueSum[sec] / count[sec];
+                const double red = redSum[sec] / count[sec];
+                const char side = std::abs(blue - red) < 0.5 ? 'e' : (blue > red ? 'b' : 'r');
+                if (side == 'b') controlCount[0] += 1;
+                else if (side == 'r') controlCount[1] += 1;
+                else controlCount[2] += 1;
+                controlSamples.push_back({ static_cast<double>(sec), side, blue, red });
+            }
+        }
+    }
+    std::string controlSegments;
+    std::string controlRows;
+    for (const auto& sample : controlSamples) {
+        const char* side = sample.side == 'b' ? "blue" : (sample.side == 'r' ? "red" : "even");
+        controlSegments += "<i class=\"" + std::string(side) + "\" title=\""
+            + hpText(sample.t) + " s: blue " + hpText(sample.blue) + "%, red "
+            + hpText(sample.red) + "%\"></i>";
+        controlRows += "<tr><td>" + hpText(sample.t) + " s</td><td>"
+            + hpText(sample.blue) + "%</td><td>" + hpText(sample.red)
+            + "%</td><td>" + side + "</td></tr>";
+    }
+    const std::string controlText = controlSamples.empty()
+        ? std::string("no shared seconds")
+        : "blue " + std::to_string(controlCount[0]) + " s &middot; red "
+            + std::to_string(controlCount[1]) + " s &middot; even "
+            + std::to_string(controlCount[2]) + " s";
+    const std::string controlBlock = controlSamples.empty()
+        ? "<div class=\"control\" id=\"health-control\" data-blue=\"0\" data-red=\"0\" data-even=\"0\" data-seconds=\"0\" aria-label=\"Health control: no shared seconds\"><div class=\"control-head\"><span>health control</span><b>no shared seconds</b></div><p class=\"control-note\">Both teams need one shared frame.</p></div>"
+        : "<div class=\"control\" id=\"health-control\" data-blue=\"" + std::to_string(controlCount[0])
+            + "\" data-red=\"" + std::to_string(controlCount[1]) + "\" data-even=\""
+            + std::to_string(controlCount[2]) + "\" data-seconds=\""
+            + std::to_string(controlSamples.size()) + "\" aria-label=\"Health control: blue "
+            + std::to_string(controlCount[0]) + " seconds, red " + std::to_string(controlCount[1])
+            + " seconds, even " + std::to_string(controlCount[2]) + " seconds\">"
+            + "<div class=\"control-head\"><span>health control</span><b>" + controlText
+            + "</b></div><div class=\"control-strip\" role=\"img\" aria-label=\"" + controlText
+            + "\">" + controlSegments + "</div>"
+            + "<div class=\"control-legend\"><span><i class=\"blue\"></i>blue</span><span><i class=\"red\"></i>red</span><span><i class=\"even\"></i>even</span></div>"
+            + "<p class=\"control-note\">Each segment is one recorded second. The team with the larger share of its opening health holds it.</p>"
+            + "<details class=\"data-table\"><summary>Health control data</summary><table><caption>Health control seconds</caption><thead><tr><th>time</th><th>blue</th><th>red</th><th>control</th></tr></thead><tbody>"
+            + controlRows + "</tbody></table></details></div>";
+
+    const std::string data = escapeScript(frames.dump());
+    const std::string eventData = escapeScript(events.dump());
+    const size_t count = frames.size();
+    const double duration = frames.empty() ? 0.0 : frames.back().value("t", 0.0);
+    const std::string durationText = frames.empty() ? "no frames" : hpText(duration) + " s";
+    const std::string mapFact = mapSamples.empty() ? std::string("no samples") : mapText;
+    const std::string captured = escapeHtml(trace.value("captured", std::string("unknown")));
+    const std::string traceError = escapeHtml(trace.value("error", std::string("none")));
+    const std::string doctorData = count == 0
+        ? std::string("missing: this trace has no frames")
+        : std::to_string(count) + " frames from " + captured;
+    const std::string doctorAlive = frames.empty()
+        ? std::string("missing: no frames")
+        : (!aliveHasShared ? std::string("missing: both teams need one living player")
+            : "ready: " + std::to_string(aliveSamples.size())
+                + (aliveSamples.size() == 1 ? " change" : " changes"));
+    const std::string doctorControl = controlSamples.empty()
+        ? std::string("missing: both teams need one shared frame")
+        : "ready: " + std::to_string(controlSamples.size())
+            + (controlSamples.size() == 1 ? " second" : " seconds");
+    const std::string doctorCause = count == 0
+        ? std::string("Open a saved trace with at least one frame.")
+        : std::string("none");
+    std::ostringstream html;
+    html << "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
+         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+         << "<meta name=\"color-scheme\" content=\"dark\">"
+         << "<title>Combat Wraith fight replay</title><style>"
+         << "body{margin:0;background:#0d1115;color:#f2f0e9;font:14px/1.45 system-ui,sans-serif}"
+         << "main{max-width:980px;margin:0 auto;padding:20px}"
+         << "header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:14px}"
+         << "h1{font-size:24px;line-height:1.15;margin:0 0 5px}p{margin:0 0 14px;color:#a6a39b}"
+         << ".byline{color:#f2f0e9;border:1px solid #3a434e;padding:4px 8px;font-size:12px;white-space:nowrap}"
+         << ".facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#2b323a;border:1px solid #2b323a;margin:0 0 12px}"
+         << ".facts div{background:#161b20;padding:8px}.facts span{display:block;color:#a6a39b;font-size:11px;text-transform:uppercase;letter-spacing:.06em}.facts b{display:block;margin-top:3px;font-size:15px;font-weight:600}"
+         << "canvas{display:block;width:100%;height:auto;background:#161b20;border:1px solid #2b323a}"
+         << "canvas:focus-visible{outline:2px solid #f2f0e9;outline-offset:2px}"
+         << "div.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}"
+         << "button,select{background:#1d232a;color:#f2f0e9;border:1px solid #3a434e;padding:7px 11px;min-height:34px;font:inherit;cursor:pointer}"
+         << "button:hover,select:hover{background:#222b35}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #f2f0e9;outline-offset:2px}"
+         << "button[aria-pressed=true]{border-color:#79a7ff}"
+         << "input[type=range]{flex:1 1 160px;min-width:100px;min-height:34px;accent-color:#79a7ff}"
+         << "#frame,#clock,#cells-count{white-space:nowrap;font-variant-numeric:tabular-nums}"
+         << "#cells-count{color:#a6a39b;font-size:12px}"
+         << ".shortcuts{color:#a6a39b;font-size:12px;margin:4px 0 0}"
+         << "div.marks{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}"
+         << "button.mark{padding:3px 7px;font-size:12px;color:#a6a39b;min-height:28px}"
+         << "div.timeline{position:relative;height:26px;margin-top:10px;border:1px solid #2b323a;background:#161b20}"
+         << "div.timeline button{position:absolute;top:2px;width:12px;height:22px;padding:0;border:1px solid #0d1115;transform:translateX(-50%)}"
+         << "div.timeline button.hit{background:#d8b25e}"
+         << "div.timeline button.down,div.timeline button.wipe{background:#e06c75}"
+         << "div.legend{display:flex;gap:14px;align-items:center;margin-top:6px;font-size:12px;color:#a6a39b}"
+         << "div.legend i{display:inline-block;width:9px;height:9px;margin-right:4px;vertical-align:-1px}"
+         << "div.legend i.hit{background:#d8b25e}div.legend i.down{background:#e06c75}"
+         << "div.dps{margin-top:12px;border:1px solid #2b323a;background:#161b20;padding:8px}"
+         << "div.dps-head{display:flex;justify-content:space-between;color:#a6a39b;font-size:12px;margin-bottom:6px}"
+         << "div.dps-head b{color:#d8b25e;font-weight:600}"
+         << "div.dps-bars{display:flex;align-items:flex-end;gap:1px;height:48px}"
+         << "div.dps-bars i{flex:1 1 0;min-width:2px;min-height:1px;background:#d8b25e}"
+         << "div.health{margin-top:12px;border:1px solid #2b323a;background:#161b20;padding:8px}"
+         << "div.health-head{display:flex;justify-content:space-between;color:#a6a39b;font-size:12px;margin-bottom:6px}"
+         << "div.health-head b{color:#f2f0e9;font-weight:600}"
+         << "div.first-down{display:flex;justify-content:space-between;gap:8px;margin-top:8px;border:1px solid #2b323a;background:#161b20;padding:8px;color:#a6a39b;font-size:12px}"
+         << "div.first-down b{color:#f2f0e9;font-weight:600}"
+         << "div.health svg{display:block;width:100%;height:96px;background:#161b20}"
+         << "div.health svg .grid{stroke:#2b323a;stroke-width:1}"
+         << "div.health svg polyline{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}"
+         << "div.health svg polyline.blue{stroke:#79a7ff}"
+         << "div.health svg polyline.red{stroke:#e06c75}"
+         << "div.health svg line.down{stroke:#e06c75;stroke-width:1;stroke-dasharray:3 3;opacity:.65}"
+         << "p.health-empty{margin:0;color:#a6a39b;font-size:12px}"
+         << "p.alive-note{margin:6px 0 0;color:#a6a39b;font-size:12px}"
+         << "div.share{margin-top:12px;border:1px solid #2b323a;background:#161b20;padding:8px}"
+         << "div.share-head{display:flex;justify-content:space-between;color:#a6a39b;font-size:12px;margin-bottom:6px}"
+         << "div.share-head b{color:#f2f0e9;font-weight:600}"
+         << "div.share-row{display:grid;grid-template-columns:46px minmax(80px,1fr) 118px;gap:8px;align-items:center;margin-top:6px;font-size:12px}"
+         << "div.share-track{height:10px;background:#1d232a}"
+         << "div.share-track i{display:block;height:10px;background:#79a7ff}"
+         << "div.share-row.red i{background:#e06c75}"
+         << "div.share-row b{text-align:right;font-weight:400;color:#f2f0e9}"
+         << "p.share-empty{margin:6px 0 0;color:#a6a39b;font-size:12px}"
+         << "div.trade{margin-top:12px;border:1px solid #2b323a;background:#161b20;padding:8px}"
+         << "div.trade-head{display:flex;justify-content:space-between;color:#a6a39b;font-size:12px;margin-bottom:6px}"
+         << "div.trade-head b{color:#f2f0e9;font-weight:400}"
+         << "div.trade-head .dealt-key{color:#77c7a8}div.trade-head .taken-key{color:#d8b25e}"
+         << "div.trade-row{display:grid;grid-template-columns:46px minmax(120px,1fr) 190px;gap:8px;align-items:center;margin-top:6px;font-size:12px}"
+         << "div.trade-meters{display:grid;gap:3px}"
+         << "div.trade-track{height:7px;background:#1d232a}"
+         << "div.trade-track i{display:block;height:7px}"
+         << "div.trade-track i.dealt{background:#77c7a8}"
+         << "div.trade-track i.taken{background:#d8b25e}"
+         << "div.trade-row b{text-align:right;font-weight:400;color:#f2f0e9}"
+         << "p.trade-empty{margin:6px 0 0;color:#a6a39b;font-size:12px}"
+         << "div.spread{margin-top:12px;border:1px solid #2b323a;background:#161b20;padding:8px}"
+         << "div.spread-head{display:flex;justify-content:space-between;color:#a6a39b;font-size:12px;margin-bottom:6px}"
+         << "div.spread-head b{color:#f2f0e9;font-weight:400}"
+         << "div.spread svg{display:block;width:100%;height:86px;background:#161b20}"
+         << "div.spread svg polyline{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}"
+         << "div.spread svg polyline.blue{stroke:#79a7ff}div.spread svg polyline.red{stroke:#e06c75}"
+         << "div.spread svg polyline.lead{stroke:#f2f0e9}div.spread svg line.zero{stroke:#3f4853;stroke-width:1;stroke-dasharray:4 4}"
+         << "p.spread-note,p.spread-empty{margin:6px 0 0;color:#a6a39b;font-size:12px}"
+         << "div.doctor-bar{margin:8px 0 12px}div.doctor-bar button{border-color:#79a7ff;color:#f2f0e9}"
+         << "section.doctor{border:1px solid #3a434e;background:#161b20;padding:10px;margin:0 0 12px}"
+         << "section.doctor h2{font-size:15px;margin:0 0 8px}section.doctor[hidden]{display:none}"
+         << "div.doctor-row{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #2b323a;padding:5px 0;font-size:12px;color:#a6a39b}"
+         << "div.doctor-row b{color:#f2f0e9;font-weight:400;text-align:right}"
+         << "p.doctor-cause{margin:8px 0;color:#d8b25e;font-size:12px}"
+         << "details.data-table{margin-top:8px;border-top:1px solid #2b323a;padding-top:7px;color:#a6a39b;font-size:12px}"
+         << "details.data-table summary{cursor:pointer;color:#f2f0e9;min-height:32px}"
+         << "details.data-table table{width:100%;border-collapse:collapse;margin-top:6px;font-variant-numeric:tabular-nums}"
+         << "details.data-table caption{text-align:left;color:#a6a39b;padding:4px 0}"
+         << "details.data-table th,details.data-table td{text-align:right;border-top:1px solid #2b323a;padding:4px 6px}details.data-table th:first-child,details.data-table td:first-child{text-align:left}"
+         << "@media(max-width:520px){header{display:block}.byline{display:inline-block;margin-top:2px}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}div.doctor-row{display:block}div.doctor-row b{display:block;text-align:left;margin-top:2px}}"
+         << "footer{margin-top:16px;color:#8b99ae;font-size:12px}"
+         << "</style><style>"
+         << ":root{--bg:#0d1115;--panel:#161b20;--line:#2b323a;--line2:#3a434e;--text:#f2f0e9;--muted:#a6a39b;--blue:#79a7ff;--red:#e06c75;--amber:#d8b25e;--green:#77c7a8;--radius:6px}"
+         << "html{background:var(--bg)}body{font:16px/1.6 ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);border-top:3px solid var(--amber);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}"
+         << "main{max-width:1040px;padding:30px 22px 44px}header{align-items:flex-end;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:18px}h1{font-size:30px;line-height:1.1;letter-spacing:-.03em;margin:0 0 6px;font-weight:700}header p{font-size:14px;margin:0;color:var(--muted)}"
+         << ".kicker{display:block;color:var(--amber);font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;margin-bottom:7px}.byline{border:1px solid var(--line2);background:transparent;border-radius:999px;padding:5px 10px;font-size:11px;letter-spacing:.04em;text-transform:uppercase}"
+         << ".facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--panel)}.facts div{padding:12px 14px;border-left:1px solid var(--line);background:transparent}.facts div:first-child{border-left:0}.facts span{font-size:11px;letter-spacing:.1em;color:var(--muted)}.facts b{font-size:18px;font-weight:650;margin-top:2px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}"
+         << ".section-title{display:flex;align-items:center;gap:8px;margin:30px 0 10px;font-size:12px;line-height:1;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}.section-title span{color:var(--amber);font-variant-numeric:tabular-nums}"
+         << ".notice{border:1px solid var(--line);border-left:3px solid var(--amber);background:var(--panel);padding:10px 12px;margin:12px 0;border-radius:0 var(--radius) var(--radius) 0;color:var(--muted);font-size:13px}.notice b{color:var(--text)}"
+         << ".control{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.control-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.control-head b{font-size:12px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:500}.control-strip{display:flex;gap:1px;height:20px;margin-top:8px;padding:2px;background:var(--bg);border:1px solid var(--line)}.control-strip i{display:block;flex:1 1 0;min-width:2px;height:100%}.control-strip i.blue{background:var(--blue)}.control-strip i.red{background:var(--red)}.control-strip i.even{background:#3f4853}.control-legend{display:flex;gap:12px;margin-top:7px;font-size:11px;color:var(--muted)}.control-legend i{display:inline-block;width:8px;height:8px;margin-right:4px}.control-legend i.blue{background:var(--blue)}.control-legend i.red{background:var(--red)}.control-legend i.even{background:#3f4853}.control-note{margin:8px 0 0;color:var(--muted);font-size:12px}"
+         << ".dps,.health,.spread,.share,.trade,.first-down{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}"
+         << ".swing{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.swing-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.swing-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.swing-note{margin:7px 0 0;color:var(--muted);font-size:13px}#swing-jump{margin-top:9px}"
+         << ".dps-head,.health-head,.spread-head,.share-head,.trade-head{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}.dps-head b,.health-head b,.spread-head b,.share-head b,.trade-head b{font-size:12px;letter-spacing:0;text-transform:none;font-weight:500}"
+         << "button,select{background:#1d232a;color:var(--text);border:1px solid var(--line2);border-radius:4px;padding:8px 13px;min-height:40px;font:inherit;font-weight:500;cursor:pointer}button:hover,select:hover{background:#222b35}button[aria-pressed=true]{border-color:var(--blue);background:#1c2732}input[type=range]{accent-color:var(--blue)}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--text);outline-offset:2px}"
+         << ".doctor-bar button{border-color:var(--blue)}section.doctor{border:1px solid var(--line2);border-radius:var(--radius);background:var(--panel);padding:12px;margin:0 0 12px}section.doctor[aria-busy=true]{border-color:var(--blue)}section.doctor h2{font-size:15px;margin:0 0 8px}.doctor-actions{display:flex;gap:8px;margin-top:10px}div.doctor-row{font-size:12px;padding:6px 0}div.doctor-row b{font-weight:500}"
+         << "details.data-table table{font-size:12px}details.data-table summary{min-height:36px}footer{font-size:11px;letter-spacing:.02em}"
+         << "@media(max-width:640px){main{padding:20px 16px 32px}h1{font-size:27px}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts div:nth-child(3){border-left:0;border-top:1px solid var(--line)}.facts div:nth-child(4){border-top:1px solid var(--line)}div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}div.doctor-row{display:block}div.doctor-row b{display:block;text-align:left;margin-top:2px}}"
+         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
+         << ".leadtime{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.leadtime-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.leadtime-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.leadtime-bar{display:flex;height:8px;margin-top:9px;background:#1d232a;overflow:hidden}.leadtime-bar span{display:block;height:100%}.leadtime-bar .lt-blue{background:var(--blue)}.leadtime-bar .lt-red{background:var(--red)}.leadtime-bar .lt-even{background:#3f4853}.leadtime-note{margin:7px 0 0;color:var(--muted);font-size:13px}"
+         << "[hidden]{display:none!important}"
+         << "</style></head><body><main>"
+         << "<header><div><span class=\"kicker\">combat wraith / saved fight</span>"
+         << "<h1>Fight replay</h1>"
+         << "<p data-replay=\"" << count << "\">" << count << " frames from a real trace, captured "
+         << captured << ".</p></div><span class=\"byline\">made by ezur</span></header>"
+         << (count == 0
+                ? std::string("<div class=\"notice\" role=\"alert\"><b>No frames in this trace.</b> Record a new trace with <code>--trace</code> and make the replay again.</div>")
+                : std::string(""))
+         << "<div class=\"facts\" aria-label=\"Replay summary\">"
+         << "<div><span>duration</span><b>" << durationText << "</b></div>"
+         << "<div><span>frames</span><b>" << count << "</b></div>"
+         << "<div><span>peak damage</span><b>" << hpText(dpsPeak) << " hp/s</b></div>"
+         << "<div><span>map control</span><b>" << mapFact << "</b></div></div>"
+         << "<div class=\"doctor-bar\"><button id=\"doctor-open\" type=\"button\" aria-expanded=\"false\" aria-controls=\"doctor\">Check my setup</button></div>"
+         << "<section class=\"doctor\" id=\"doctor\" hidden role=\"region\" aria-labelledby=\"doctor-title\" aria-busy=\"false\">"
+         << "<h2 id=\"doctor-title\">Check my setup</h2>"
+         << "<div class=\"doctor-row\"><span>installed version</span><b id=\"doctor-version\">" << WRAITH_VERSION << "</b></div>"
+         << "<div class=\"doctor-row\"><span>newer release</span><b id=\"doctor-latest\" aria-live=\"polite\">not checked</b></div>"
+         << "<div class=\"doctor-row\"><span>browser</span><b id=\"doctor-browser\">this page is open</b></div>"
+         << "<div class=\"doctor-row\"><span>account or trace</span><b id=\"doctor-account\">"
+         << (count == 0 ? "missing trace" : "trace loaded, no account needed") << "</b></div>"
+         << "<div class=\"doctor-row\"><span>data</span><b id=\"doctor-data\">" << doctorData << "</b></div>"
+         << "<div class=\"doctor-row\"><span>alive chart</span><b id=\"doctor-alive\">" << doctorAlive << "</b></div>"
+         << "<div class=\"doctor-row\"><span>health control</span><b id=\"doctor-control\">" << doctorControl << "</b></div>"
+         << "<div class=\"doctor-row\"><span>5 s swing</span><b id=\"doctor-swing\">" << doctorSwing << "</b></div>"
+         << "<div class=\"doctor-row\"><span>time in lead</span><b id=\"doctor-lead-time\">" << doctorLeadTime << "</b></div>"
+         << "<div class=\"doctor-row\"><span>longest lead</span><b id=\"doctor-longest\">" << doctorLongest << "</b></div>"
+         << "<div class=\"doctor-row\"><span>half health</span><b id=\"doctor-half\">" << doctorHalf << "</b></div>"
+         << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
+         << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
+         << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
+         << "<button id=\"doctor-retry\" type=\"button\" hidden>Retry</button></div></section>"
+         << "<canvas id=\"stage\" width=\"920\" height=\"560\" tabindex=\"0\" aria-label=\"Top-down replay stage. Use Left and Right to step, Home and End to jump, Space to play or pause, and M to show map cells.\" aria-describedby=\"shortcuts\">Replay stage. The charts and data tables below give the same values as text.</canvas>"
+         << "<div class=\"bar\"><button id=\"play\" type=\"button\" aria-pressed=\"false\">Play</button>"
+         << "<button id=\"prev\" type=\"button\" title=\"Go back one frame\">Prev</button>"
+         << "<button id=\"next\" type=\"button\" title=\"Go forward one frame\">Next</button>"
+         << "<button id=\"cells\" type=\"button\" aria-pressed=\"false\" title=\"Show the map cells at this frame\">Map cells</button>"
+         << "<input id=\"scrub\" type=\"range\" min=\"0\" max=\"" << (count ? count - 1 : 0) << "\" value=\"0\" aria-label=\"Replay frame\" aria-valuetext=\"Frame 1 of " << count << "\">"
+         << "<span id=\"frame\">Frame 0 / " << count << "</span>"
+         << "<span id=\"clock\">0.0 s</span>"
+         << "<span id=\"cells-count\" aria-live=\"polite\">map cells off</span></div>"
+         << "<p class=\"shortcuts\" id=\"shortcuts\">Keys: Left and Right step · Home and End jump · Space plays or pauses · M shows map cells.</p>"
+         << "<div class=\"timeline\" id=\"timeline\" data-events=\"" << events.size() << "\" aria-label=\"Event timeline\"></div>"
+         << "<div class=\"legend\"><span><i class=\"hit\"></i>health drop</span><span><i class=\"down\"></i>player down</span><span>click a mark to jump</span></div>"
+         << "<h2 class=\"section-title\"><span>01</span> fight flow</h2>"
+         << "<div class=\"dps\" id=\"dps\" data-peak=\"" << hpText(dpsPeak)
+         << "\" data-buckets=\"" << dpsBins.size()
+         << "\" aria-label=\"Damage per second, peak " << hpText(dpsPeak) << " hp per second\">"
+         << "<div class=\"dps-head\"><span>damage per second</span><b>peak " << hpText(dpsPeak) << " hp/s</b></div>"
+         << "<div class=\"dps-bars\">" << dpsBars << "</div></div>"
+         << controlBlock
+         << healthBlock
+         << aliveBlock
+         << "<h2 class=\"section-title\"><span>02</span> space</h2>"
+         << spreadBlock
+         << pressureBlock
+         << mapBlock
+         << "<h2 class=\"section-title\"><span>03</span> damage</h2>"
+         << leadBlock
+         << swingBlock
+         << leadTimeBlock
+        << longestBlock
+         << halfBlock
+         << firstHitBlock
+         << lowBlock
+         << firstDownBlock
+         << downCountBlock
+         << advantageBlock
+         << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
+         << "\" aria-label=\"Damage dealt, total " << hpText(dealtTotal) << " hp: blue "
+         << hpText(dealt[0]) << " hp, " << sharePct[0] << "%; red " << hpText(dealt[1])
+         << " hp, " << sharePct[1] << "%\">"
+         << "<div class=\"share-head\"><span>damage share</span><b>total " << hpText(dealtTotal)
+         << " hp</b></div>" << shareRows << "</div>"
+         << tradeBlock
+         << "<div class=\"marks\" id=\"marks\" aria-label=\"Time marks\"></div>"
+         << "<footer>Positions are the recorded head or body points. Team 0 is blue, team 1 is red. Health bars show the recorded value. made by ezur</footer>"
+         << "<script>const frames=" << data << ";const events=" << eventData << ";"
+         << "const c=document.getElementById('stage'),g=c.getContext('2d');"
+         << "const play=document.getElementById('play'),prev=document.getElementById('prev'),next=document.getElementById('next'),scrub=document.getElementById('scrub'),clock=document.getElementById('clock'),frame=document.getElementById('frame'),cells=document.getElementById('cells'),cellsCount=document.getElementById('cells-count');"
+         << "let i=0,playing=false,last=0,showCells=false;"
+         << "function setPlaying(next){playing=next;play.textContent=playing?'Pause':'Play';play.setAttribute('aria-pressed',String(playing));}"
+         << "function bounds(){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const f of frames)for(const p of f.players){x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);z0=Math.min(z0,p.z);z1=Math.max(z1,p.z);}if(x0>x1)return{x0:-10,x1:10,z0:-10,z1:10};const pad=4;return{x0:x0-pad,x1:x1+pad,z0:z0-pad,z1:z1+pad};}"
+         << "const B=bounds();"
+         << "function draw(){g.fillStyle='#161b20';g.fillRect(0,0,c.width,c.height);const f=frames[i]||{t:0,players:[]};g.strokeStyle='#2b323a';g.lineWidth=1;for(let n=1;n<8;n++){const x=n*c.width/8,y=n*c.height/8;g.beginPath();g.moveTo(x,0);g.lineTo(x,c.height);g.moveTo(0,y);g.lineTo(c.width,y);g.stroke();}if(showCells){const alive=f.players.filter(p=>p.hp<0||p.hp>0.01);const hasBlue=alive.some(p=>p.team===0),hasRed=alive.some(p=>p.team===1);if(!hasBlue||!hasRed){cellsCount.textContent='map cells need both teams';}else{let bc=0,rc=0;const gw=16,gh=16;for(let row=0;row<gh;row++){for(let col=0;col<gw;col++){const x=B.x0+(col+.5)*(B.x1-B.x0)/gw,z=B.z0+(row+.5)*(B.z1-B.z0)/gh;let nb=1e9,nr=1e9;for(const p of alive){const dx=p.x-x,dz=p.z-z,d=dx*dx+dz*dz;if(p.team===0)nb=Math.min(nb,d);else if(p.team===1)nr=Math.min(nr,d);}if(nb<nr){bc++;g.fillStyle='rgba(121,167,255,.18)';g.fillRect(col*c.width/gw,row*c.height/gh,c.width/gw+1,c.height/gh+1);}else if(nr<nb){rc++;g.fillStyle='rgba(228,106,106,.18)';g.fillRect(col*c.width/gw,row*c.height/gh,c.width/gw+1,c.height/gh+1);}}}cellsCount.textContent='blue '+bc+' · red '+rc+' cells';}}else{cellsCount.textContent='map cells off';}const sx=c.width/(B.x1-B.x0),sz=c.height/(B.z1-B.z0);for(const p of f.players){const x=(p.x-B.x0)*sx,z=(p.z-B.z0)*sz;g.fillStyle=p.team===1?'#e06c75':p.team===0?'#79a7ff':'#77c7a8';g.beginPath();g.arc(x,z,6,0,Math.PI*2);g.fill();if(p.hp>=0){g.fillStyle='#f2f0e9';g.fillRect(x-8,z-14,16,3);g.fillStyle='#77c7a8';g.fillRect(x-8,z-14,16*Math.max(0,Math.min(1,p.hp)),3);}}clock.textContent=f.t.toFixed(1)+' s';frame.textContent='Frame '+(frames.length?i+1:0)+' / '+frames.length;scrub.value=i;scrub.setAttribute('aria-valuetext','Frame '+(frames.length?i+1:0)+' of '+frames.length+', '+f.t.toFixed(1)+' seconds');}"
+         << "function tick(now){if(playing&&frames.length){if(now-last>80){if(i>=frames.length-1){setPlaying(false);}else{i+=1;last=now;}}requestAnimationFrame(tick);}draw();}"
+         << "function stopAt(at){setPlaying(false);i=Math.max(0,Math.min(frames.length-1,at));draw();}"
+         << "const swingJump=document.getElementById('swing-jump');if(swingJump)swingJump.onclick=()=>stopAt(Number(swingJump.dataset.frame));"
+         << "play.onclick=()=>{if(!playing&&frames.length&&i>=frames.length-1)i=0;setPlaying(!playing);if(playing){last=performance.now();requestAnimationFrame(tick);}};"
+         << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);"
+         << "cells.onclick=()=>{showCells=!showCells;cells.setAttribute('aria-pressed',String(showCells));draw();};"
+         << "scrub.oninput=()=>{setPlaying(false);i=+scrub.value;draw();};"
+         << "document.addEventListener('keydown',(event)=>{const tag=(event.target.tagName||'').toLowerCase();if(['button','input','select','textarea','summary'].includes(tag))return;if(event.key==='m'||event.key==='M'){event.preventDefault();cells.click();}else if(event.key==='ArrowLeft'){event.preventDefault();stopAt(i-1);}else if(event.key==='ArrowRight'){event.preventDefault();stopAt(i+1);}else if(event.key==='Home'){event.preventDefault();stopAt(0);}else if(event.key==='End'){event.preventDefault();stopAt(frames.length-1);}else if(event.key===' '){event.preventDefault();play.click();}});"
+         << "const timeline=document.getElementById('timeline'),span=Math.max(0.001,frames.length?frames[frames.length-1].t:0);for(const e of events){const b=document.createElement('button');b.type='button';b.className='event '+e.type;b.dataset.event=e.type;b.dataset.frame=e.frame;b.style.left='clamp(6px,'+Math.max(0,Math.min(100,e.t/span*100))+'%,calc(100% - 6px))';b.title=e.text+' at '+e.t.toFixed(1)+' s';b.setAttribute('aria-label',e.text+' at '+e.t.toFixed(1)+' seconds');b.onclick=()=>stopAt(e.frame);timeline.appendChild(b);}"
+         << "const marks=document.getElementById('marks');for(let n=0;n<frames.length;n++){if(frames.length>12&&n%Math.ceil(frames.length/12)!==0)continue;const m=document.createElement('button');m.type='button';m.className='mark';m.dataset.frame=n;m.textContent=frames[n].t.toFixed(1)+' s';m.setAttribute('aria-label','Jump to '+frames[n].t.toFixed(1)+' seconds');m.onclick=()=>stopAt(n);marks.appendChild(m);}"
+         << "const doctor=document.getElementById('doctor'),doctorLatest=document.getElementById('doctor-latest'),doctorError=document.getElementById('doctor-error'),doctorCause=document.getElementById('doctor-cause'),doctorRetry=document.getElementById('doctor-retry');"
+         << "const buildVersion='" << WRAITH_VERSION << "';"
+         << "function versionParts(value){return String(value||'').replace(/^v/,'').split('.').map((n)=>parseInt(n,10)||0);}"
+         << "function isNewer(remote,local){const a=versionParts(remote),b=versionParts(local);for(let n=0;n<Math.max(a.length,b.length);n++){if((a[n]||0)!==(b[n]||0))return (a[n]||0)>(b[n]||0);}return false;}"
+         << "async function checkLatest(){doctor.setAttribute('aria-busy','true');doctorRetry.hidden=true;doctorLatest.textContent='checking...';const control=typeof AbortController==='function'?new AbortController():null;const timer=setTimeout(()=>{if(control)control.abort();},4000);try{const r=await fetch('https://api.github.com/repos/ezurinho/combat-wraith/releases/latest',{headers:{Accept:'application/vnd.github+json'},signal:control?control.signal:undefined});if(!r.ok)throw new Error('GitHub returned '+r.status);const d=await r.json();const tag=String(d.tag_name||'unknown');doctorLatest.textContent=tag+(isNewer(tag,buildVersion)?' · newer release':' · up to date');}catch(e){doctorLatest.textContent='check failed';doctorCause.textContent='Cause: '+(e.name==='AbortError'?'release check timed out':e.message);doctorRetry.hidden=false;}finally{clearTimeout(timer);doctor.setAttribute('aria-busy','false');}}"
+         << "doctorRetry.onclick=()=>checkLatest();"
+         << "document.getElementById('doctor-open').onclick=()=>{doctor.hidden=false;document.getElementById('doctor-open').setAttribute('aria-expanded','true');checkLatest();};document.getElementById('doctor-close').onclick=()=>{doctor.hidden=true;document.getElementById('doctor-open').setAttribute('aria-expanded','false');document.getElementById('doctor-open').focus();};"
+         << "window.addEventListener('error',(e)=>{doctorError.textContent=e.message||'page error';doctorCause.textContent='Cause: '+e.message;});"
+         << "draw();"
+         << "</script></main></body></html>\n";
+    return html.str();
+}
+
+} // namespace app

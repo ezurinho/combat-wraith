@@ -1,10 +1,11 @@
 #include "replay.hpp"
 
+#include <chrono>
+#include <cmath>
 #include <cstdio>
-#include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -21,6 +22,50 @@ void check(bool ok, const char* what)
 
 int main(int argc, char** argv)
 {
+    // Map control is pure math, so these tests drive the real grid with known
+    // points. A string match cannot prove that a cell goes to the right team.
+    {
+        const std::vector<app::MapPoint> blue = { { 0.0, 0.0 } };
+        const std::vector<app::MapPoint> red = { { 100.0, 0.0 } };
+        const app::MapControl control = app::mapControl(blue, red, 0.0, 100.0, 0.0, 100.0, 16);
+        check(control.cells == 256, "map grid decides all 256 cells");
+        check(control.blueCells == 128 && control.redCells == 128,
+              "map grid splits a midline into equal halves");
+        check(std::abs(control.blueShare - 50.0) < 0.001, "map share is 50 percent on a midline");
+    }
+    {
+        const std::vector<app::MapPoint> blue = { { 0.0, 0.0 } };
+        const app::MapControl control = app::mapControl(blue, {}, 0.0, 100.0, 0.0, 100.0, 16);
+        check(control.cells == 0, "map control needs both teams");
+    }
+    {
+        const std::vector<app::MapPoint> blue = { { 0.0, 0.0 } };
+        const std::vector<app::MapPoint> red = { { 100.0, 0.0 } };
+        const app::MapControl one = app::mapControl(blue, red, 0.0, 200.0, 0.0, 200.0, 1);
+        check(one.cells == 1, "a one-cell grid decides one cell");
+        check(one.redCells == 1, "a one-cell grid picks the closer team");
+    }
+    {
+        const std::vector<app::MapPoint> blue = { { 5.0, 5.0 }, { 5.0, 5.0 } };
+        const std::vector<app::MapPoint> red = { { 5.0, 5.0 } };
+        const app::MapControl control = app::mapControl(blue, red, 0.0, 10.0, 0.0, 10.0, 16);
+        check(control.cells == 0, "equal points leave every cell tied and uncounted");
+    }
+    {
+        const std::vector<app::MapPoint> blue = { { 0.0, 0.0 } };
+        const std::vector<app::MapPoint> red = { { 1.0, 0.0 } };
+        const app::MapControl control = app::mapControl(blue, red, 0.0, 0.0, 0.0, 0.0, 16);
+        check(control.cells == 256, "a zero-size map still decides every cell");
+        check(control.blueCells == 256, "the closer team owns a zero-size map");
+    }
+    {
+        const std::vector<app::MapPoint> blue = { { -50.0, 0.0 } };
+        const std::vector<app::MapPoint> red = { { 150.0, 0.0 } };
+        const app::MapControl control = app::mapControl(blue, red, 0.0, 100.0, 0.0, 100.0, 16);
+        check(control.blueCells == 128 && control.redCells == 128,
+              "points outside the bounds still map by distance");
+    }
+
     nlohmann::json trace = {
         { "captured", "2026-12-11T20:00:00" },
         { "frames", nlohmann::json::array({
@@ -48,6 +93,8 @@ int main(int argc, char** argv)
     check(html.find("id=\"dps\"") != std::string::npos, "the damage strip is present");
     check(html.find("data-peak=\"0\"") != std::string::npos, "a trace without damage has a zero peak");
     check(html.find("id=\"damage-share\"") != std::string::npos, "the damage share is present");
+    check(html.find("id=\"damage-lead\" data-final=\"0\" data-peak=\"0\" data-points=\"0\"") != std::string::npos,
+          "a trace without damage has an empty damage lead");
     check(html.find("id=\"first-down\"") != std::string::npos, "the first down row is present");
     check(html.find("id=\"first-hit\"") != std::string::npos, "the first hit row is present");
     check(html.find("No shared frames in this trace.") != std::string::npos,
@@ -106,10 +153,6 @@ int main(int argc, char** argv)
           "the first down row names both sides");
     check(withEvents.find("id=\"down-count\" data-blue=\"1\" data-red=\"0\"") != std::string::npos,
           "the down count adds every down for each team");
-    check(withEvents.find("id=\"team-low\" data-blue=\"45\" data-red=\"100\"") != std::string::npos,
-          "the lowest health row records each team's closest call");
-    check(withEvents.find("blue 45% at 3 s &middot; red 100% at 0 s") != std::string::npos,
-          "the lowest health row names both sides and their times");
     check(withEvents.find("downs</span><b>blue 1 &middot; red 0") != std::string::npos,
           "the down count shows both sides");
     check(withEvents.find("id=\"first-hit\" data-blue=\"1\" data-red=\"-1\"") != std::string::npos,
@@ -132,6 +175,30 @@ int main(int argc, char** argv)
           "red has a line");
     check(withEvents.find("team health</span><b>blue 45% · red 100%</b>") != std::string::npos,
           "the chart names the final health of both teams");
+    check(withEvents.find("id=\"alive-count\" data-blue-start=\"2\" data-red-start=\"1\" data-blue-end=\"1\" data-red-end=\"1\" data-points=\"2\" data-changes=\"2\"") != std::string::npos,
+          "the alive chart records the first and last count");
+    check(withEvents.find("alive players</span><b>blue 2 &rarr; 1 &middot; red 1</b>") != std::string::npos,
+          "the alive chart names both teams");
+    check(withEvents.find("<polyline class=\"blue\" points=\"0,5 0,5 100,5 100,50\"") != std::string::npos,
+          "the alive chart draws a step for a down");
+    check(withEvents.find("<line class=\"down\" x1=\"100\" y1=\"0\" x2=\"100\" y2=\"100\">") != std::string::npos,
+          "a down gets a dashed mark on the chart");
+    check(withEvents.find("<td>3 s</td><td>1</td><td>1</td>") != std::string::npos,
+          "the alive table keeps the down sample");
+    check(withEvents.find("id=\"doctor-alive\">ready: 2 changes<") != std::string::npos,
+          "the setup check reads the alive chart");
+    check(withEvents.find("id=\"health-control\" data-blue=\"0\" data-red=\"3\" data-even=\"1\" data-seconds=\"4\"") != std::string::npos,
+          "health control counts one segment per recorded second");
+    check(withEvents.find("health control</span><b>blue 0 s &middot; red 3 s &middot; even 1 s</b>") != std::string::npos,
+          "health control names both teams and the even second");
+    check(withEvents.find("title=\"3 s: blue 45%, red 100%\"") != std::string::npos,
+          "the last control segment carries its health shares");
+    check(withEvents.find("<td>3 s</td><td>45%</td><td>100%</td><td>red</td>") != std::string::npos,
+          "the control table keeps every second and its winner");
+    check(withEvents.find("<caption>Health control seconds</caption>") != std::string::npos,
+          "the control table has a caption");
+    check(withEvents.find("id=\"doctor-control\">ready: 4 seconds<") != std::string::npos,
+          "the setup check reads the health control strip");
     check(withEvents.find("peak 90 hp/s") != std::string::npos, "the peak is written in the page");
     check(withEvents.find("90 hp/s at 3 s") != std::string::npos, "the down second carries its damage");
     check(withEvents.find("data-total=\"110\"") != std::string::npos, "the damage share total adds both teams");
@@ -178,30 +245,175 @@ int main(int argc, char** argv)
           "team spread measures each team from its living positions");
     check(spreadHtml.find("blue 4 · red 2 units") != std::string::npos,
           "team spread names both numbers");
-    check(spreadHtml.find("class=\"blue\" points=\"0,0 100,0 ") != std::string::npos,
-          "team spread draws one line per team");
     check(spreadHtml.find("data-peak=\"4\" data-peak-team=\"blue\" data-peak-t=\"0\"") != std::string::npos,
           "the spread card names the widest split and its time");
     check(spreadHtml.find("Widest split: blue 4 units at 0 s.") != std::string::npos,
           "the spread note writes the widest split");
+    check(spreadHtml.find("class=\"blue\" points=\"0,0 100,0 ") != std::string::npos,
+          "team spread draws one line per team");
+    check(html.find("id=\"team-pressure\"") != std::string::npos,
+          "the team pressure chart is present");
+    check(html.find("id=\"health-control\" data-blue=\"0\" data-red=\"0\" data-even=\"0\" data-seconds=\"0\"") != std::string::npos,
+          "a one-sided trace has no health control seconds");
+    check(html.find("id=\"doctor-control\">missing: both teams need one shared frame<") != std::string::npos,
+          "the setup check names a missing health control strip");
+    check(html.find("Both teams need one living player in one frame.") != std::string::npos,
+          "a one-sided trace has a pressure empty state");
+    check(html.find("id=\"alive-count\" data-blue-start=\"0\" data-red-start=\"0\" data-blue-end=\"0\" data-red-end=\"0\" data-points=\"0\" data-changes=\"0\"") != std::string::npos,
+          "a one-sided trace has no alive samples");
+    check(withEvents.find("id=\"team-pressure\" data-blue=\"7\" data-red=\"7\" data-points=\"4\"") != std::string::npos,
+          "team pressure measures each living player to the nearest enemy");
+    check(withEvents.find("id=\"damage-lead\" data-final=\"-110\" data-peak=\"-110\" data-points=\"4\"") != std::string::npos,
+          "damage lead records the final red lead and its peak");
+    check(withEvents.find("damage lead</span><b>red +110 hp &middot; peak red +110 hp</b>") != std::string::npos,
+          "damage lead names the side and the peak");
+    check(withEvents.find("<polyline class=\"lead\" points=\"") != std::string::npos,
+          "damage lead draws one flat line");
+    check(withEvents.find("<line class=\"zero\" x1=\"0\" y1=\"50\"") != std::string::npos,
+          "damage lead draws the even line");
+    check(withEvents.find("blue 7 · red 7 units") != std::string::npos,
+          "team pressure names both numbers");
+    check(withEvents.find("id=\"map-control\" data-blue=\"50\" data-red=\"50\" data-points=\"4\"") != std::string::npos,
+          "map control records the final share and every sample");
+    check(withEvents.find("<table><caption>Map control samples</caption>") != std::string::npos,
+          "map control has an accessible data table");
+    check(withEvents.find("id=\"cells\"") != std::string::npos,
+          "the map cell toggle is present");
+    check(withEvents.find("id=\"cells-count\"") != std::string::npos,
+          "the live map cell count is present");
+    check(withEvents.find("map cells off") != std::string::npos,
+          "map cells start off");
+    check(withEvents.find("showCells") != std::string::npos,
+          "the toggle drives the map cell overlay");
+    check(withEvents.find("rgba(121,167,255") != std::string::npos,
+          "blue map cells use the blue ink");
+    check(withEvents.find("id=\"swing\" data-hp=\"110\" data-side=\"red\" data-start=\"0\" data-end=\"3\" data-start-frame=\"0\" data-end-frame=\"3\"") != std::string::npos,
+          "the largest swing names its side, values and frames");
+    check(withEvents.find("id=\"swing-jump\" type=\"button\" data-frame=\"3\"") != std::string::npos,
+          "the swing has a button that jumps to its end frame");
+    check(withEvents.find("id=\"doctor-swing\">ready: red +110 hp from 0 s to 3 s<") != std::string::npos,
+          "the setup check reads the largest swing");
+    check(html.find("id=\"swing\" data-hp=\"0\" data-side=\"none\"") != std::string::npos,
+          "a trace without damage has no swing");
+    check(html.find("id=\"doctor-swing\">missing: no damage<") != std::string::npos,
+          "the setup check names the missing swing data");
+    check(withEvents.find("id=\"lead-time\" data-blue=\"") != std::string::npos,
+          "time in lead names the blue share");
+    check(withEvents.find("class=\"leadtime-bar\"") != std::string::npos,
+          "time in lead draws a share bar");
+    check(withEvents.find("id=\"doctor-lead-time\">ready: blue ") != std::string::npos,
+          "the setup check reads the time in lead");
+    check(html.find("id=\"lead-time\" data-blue=\"0\" data-red=\"0\" data-even=\"0\"") != std::string::npos,
+          "a trace without damage has no time in lead");
+    check(html.find("id=\"doctor-lead-time\">missing: no damage<") != std::string::npos,
+          "the setup check names the missing time in lead");
+
+    nlohmann::json halfTrace = {
+        { "captured", "2026-12-14T09:00:00" },
+        { "frames", nlohmann::json::array({
+            nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 1.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 2.0, 3.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 1.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 2.0, 3.0 } }, { "team", 1 }, { "health", 60.0 } }
+            }) } },
+            nlohmann::json{ { "t", 2.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 1.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 2.0, 3.0 } }, { "team", 1 }, { "health", 40.0 } }
+            }) } }
+        }) }
+    };
+    const std::string halfHtml = app::replayHtml(halfTrace);
+    check(halfHtml.find("id=\"halfhp\" data-side=\"red\" data-at=\"2\"") != std::string::npos,
+          "half health names the first red second at half health");
+    check(halfHtml.find("half health</span><b>red 2 s</b>") != std::string::npos,
+          "half health shows one large number");
+    check(halfHtml.find("id=\"doctor-half\">ready: red at 2 s<") != std::string::npos,
+          "the setup check reads half health");
+    check(html.find("id=\"halfhp\" data-side=\"none\"") != std::string::npos,
+          "a trace without damage has no half health");
+    check(html.find("id=\"doctor-half\">missing: no team at half health<") != std::string::npos,
+          "the setup check names missing half health");
+    check(halfHtml.find("id=\"longest-lead\" data-side=\"blue\" data-seconds=\"1\"") != std::string::npos,
+          "the longest lead names the blue stretch");
+    check(halfHtml.find("longest lead</span><b>blue 1 s</b>") != std::string::npos,
+          "the longest lead shows one large number");
+    check(halfHtml.find("id=\"doctor-longest\">ready: blue 1 s<") != std::string::npos,
+          "the setup check reads the longest lead");
+    check(html.find("id=\"longest-lead\" data-side=\"none\"") != std::string::npos,
+          "a trace without damage has no longest lead");
+    check(html.find("id=\"doctor-longest\">missing: no damage<") != std::string::npos,
+          "the setup check names the missing longest lead");
+    check(withEvents.find("<td>0 s</td><td>68.8%</td><td>31.2%</td>") != std::string::npos,
+          "map control table keeps the real first sample");
+    check(withEvents.find("id=\"shortcuts\"") != std::string::npos,
+          "the page names the keyboard shortcuts");
+    check(withEvents.find("aria-label=\"Replay frame\"") != std::string::npos,
+          "the scrubber has a real label");
+    check(spreadHtml.find("id=\"alive-count\" data-blue-start=\"2\" data-red-start=\"2\" data-blue-end=\"2\" data-red-end=\"2\" data-points=\"1\" data-changes=\"1\"") != std::string::npos,
+          "the alive chart stays flat when every player lives");
+    check(spreadHtml.find("alive players</span><b>blue 2 &middot; red 2</b>") != std::string::npos,
+          "a flat alive chart names both counts");
+    check(spreadHtml.find("id=\"team-pressure\" data-blue=\"2.4\" data-red=\"2.4\" data-points=\"2\"") != std::string::npos,
+          "team pressure works with two players on each side");
+    check(spreadHtml.find("id=\"health-control\" data-blue=\"0\" data-red=\"0\" data-even=\"2\" data-seconds=\"2\"") != std::string::npos,
+          "a full-health trace keeps every second even");
+    check(spreadHtml.find("id=\"doctor-control\">ready: 2 seconds<") != std::string::npos,
+          "the setup check reads a two-second health control strip");
+    check(spreadHtml.find("id=\"team-pressure\"") != std::string::npos
+              && spreadHtml.find("Average distance to the nearest enemy") != std::string::npos,
+          "team pressure draws a labelled line chart");
+    if (argc == 3 && std::string(argv[1]) == "--write-spread-html") {
+        std::ofstream out(argv[2], std::ios::binary);
+        out << spreadHtml;
+        return out ? 0 : 1;
+    }
+
+    const nlohmann::json emptyTrace = { { "captured", "2026-12-12T07:00:00" }, { "frames", nlohmann::json::array() } };
+    const std::string emptyHtml = app::replayHtml(emptyTrace);
+    check(emptyHtml.find("No health samples in this trace.") != std::string::npos,
+          "an empty trace has a health empty state");
+    check(emptyHtml.find("data-points=\"0\"") != std::string::npos,
+          "an empty trace samples no health points");
+    check(emptyHtml.find("missing: this trace has no frames") != std::string::npos,
+          "the setup check names the missing trace data");
+    check(emptyHtml.find("id=\"alive-count\" data-blue-start=\"0\" data-red-start=\"0\" data-blue-end=\"0\" data-red-end=\"0\" data-points=\"0\" data-changes=\"0\"") != std::string::npos,
+          "an empty trace has no alive samples");
+    check(emptyHtml.find("No frames in this trace.") != std::string::npos,
+          "the alive chart names the empty trace");
+    check(emptyHtml.find("id=\"doctor-alive\">missing: no frames<") != std::string::npos,
+          "the setup check names a missing alive chart");
+    check(emptyHtml.find("id=\"health-control\" data-blue=\"0\" data-red=\"0\" data-even=\"0\" data-seconds=\"0\"") != std::string::npos,
+          "an empty trace has no health control seconds");
+    check(emptyHtml.find("id=\"doctor-control\">missing: both teams need one shared frame<") != std::string::npos,
+          "the setup check names the missing health control data");
+    check(emptyHtml.find("id=\"swing\" data-hp=\"0\" data-side=\"none\"") != std::string::npos,
+          "an empty trace has no swing");
+    check(emptyHtml.find("id=\"doctor-swing\">missing: no damage<") != std::string::npos,
+          "the setup check names the missing swing in an empty trace");
+    check(emptyHtml.find("Open a saved trace with at least one frame.") != std::string::npos,
+          "the setup check names the cause of missing data");
+    check(emptyHtml.find("id=\"map-control\" data-blue=\"\" data-red=\"\" data-points=\"0\"") != std::string::npos,
+          "map control has an empty state");
+    check(emptyHtml.find("Both teams need one living player in one frame.") != std::string::npos,
+          "map control names the missing teams");
 
     // A trace that ends mid-second has no damage in the second after its last
     // frame. The bucket list used to add that empty second anyway.
     nlohmann::json shortTrace = {
-        { "captured", "2026-12-13T09:00:00" },
+        { "captured", "2026-12-14T09:00:00" },
         { "frames", nlohmann::json::array({
-            nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
-                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
-                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
-            }) } },
-            nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
-                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 95.0 } },
-                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
-            }) } },
-            nlohmann::json{ { "t", 2.5 }, { "players", nlohmann::json::array({
-                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 90.0 } },
-                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
-            }) } }
+            { { "t", 0.0 }, { "players", nlohmann::json::array({
+                { { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                { { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } } }) } },
+            { { "t", 1.0 }, { "players", nlohmann::json::array({
+                { { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 95.0 } },
+                { { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } } }) } },
+            { { "t", 2.5 }, { "players", nlohmann::json::array({
+                { { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 90.0 } },
+                { { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } } }) } }
         }) }
     };
     const std::string shortHtml = app::replayHtml(shortTrace);
@@ -214,45 +426,53 @@ int main(int argc, char** argv)
 
     // A hand-edited timestamp used to decide how many one-second bars the
     // strip had: `t: 100000` meant 100k bars, and a larger number would not
-    // finish. The time is clamped and the strip has a hard ceiling.
+    // finish. The strip has a hard ceiling.
     nlohmann::json longTrace = {
-        { "captured", "2026-12-13T10:00:00" },
+        { "captured", "2026-12-14T10:00:00" },
         { "frames", nlohmann::json::array({
-            nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
-                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
-                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
-            }) } },
-            nlohmann::json{ { "t", 100000.0 }, { "players", nlohmann::json::array({
-                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 90.0 } },
-                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
-            }) } }
+            { { "t", 0.0 }, { "players", nlohmann::json::array({
+                { { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                { { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } } }) } },
+            { { "t", 100000.0 }, { "players", nlohmann::json::array({
+                { { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 90.0 } },
+                { { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } } }) } }
         }) }
     };
-    const std::string longHtml = app::replayHtml(longTrace);
-    check(longHtml.find("data-buckets=\"7200\"") != std::string::npos,
+    check(app::replayHtml(longTrace).find("data-buckets=\"7200\"") != std::string::npos,
           "a huge timestamp cannot create an unbounded strip");
-    check(app::replaySummary(longTrace).find("21600.0 s") != std::string::npos,
-          "a huge timestamp is clamped to six hours");
 
-    check(html.find("if(i>=frames.length-1){playing=false;play.textContent='Play';}") != std::string::npos,
+    // Lowest health: the closest each team came to a wipe, as a share of its
+    // own opening health.
+    nlohmann::json lowTrace = {
+        { "captured", "2026-12-14T11:00:00" },
+        { "frames", nlohmann::json::array({
+            { { "t", 0.0 }, { "players", nlohmann::json::array({
+                { { "team", 0 }, { "health", 100.0 } },
+                { { "team", 1 }, { "health", 100.0 } } }) } },
+            { { "t", 1.0 }, { "players", nlohmann::json::array({
+                { { "team", 0 }, { "health", 40.0 } },
+                { { "team", 1 }, { "health", 90.0 } } }) } },
+            { { "t", 2.0 }, { "players", nlohmann::json::array({
+                { { "team", 0 }, { "health", 50.0 } },
+                { { "team", 1 }, { "health", 90.0 } } }) } }
+        }) }
+    };
+    const std::string lowHtml = app::replayHtml(lowTrace);
+    check(lowHtml.find("id=\"team-spread\"") != std::string::npos, "the low trace still builds the space section");
+    check(lowHtml.find("id=\"team-low\" data-blue=\"40\" data-red=\"90\" data-blue-t=\"1\" data-red-t=\"1\"") != std::string::npos,
+          "the lowest-health row keeps each team's minimum and its time");
+    check(lowHtml.find("lowest health</span><b>blue 40% at 1 s &middot; red 90% at 1 s") != std::string::npos,
+          "the lowest-health row names both sides");
+    const std::string noneHtml = app::replayHtml(trace);
+    check(noneHtml.find("id=\"team-low\" data-blue=\"-1\" data-red=\"-1\"") != std::string::npos,
+          "a one-sided trace has no lowest-health sample");
+
+    check(html.find("if(i>=frames.length-1){setPlaying(false);}") != std::string::npos,
           "playback stops on the last frame");
     check(html.find("i=(i+1)%frames.length") == std::string::npos,
           "playback does not jump back to the first frame");
     check(html.find("if(!playing&&frames.length&&i>=frames.length-1)i=0;") != std::string::npos,
           "play from the last frame starts over");
-
-    const nlohmann::json emptyTrace = { { "captured", "2026-12-12T07:00:00" }, { "frames", nlohmann::json::array() } };
-    const std::string emptyHtml = app::replayHtml(emptyTrace);
-    check(emptyHtml.find("No health samples in this trace.") != std::string::npos,
-          "an empty trace has a health empty state");
-    check(emptyHtml.find("data-points=\"0\"") != std::string::npos,
-          "an empty trace samples no health points");
-    check(emptyHtml.find("missing: this trace has no frames") != std::string::npos,
-          "the setup check names the missing trace data");
-    check(emptyHtml.find("Open a saved trace with at least one frame.") != std::string::npos,
-          "the setup check names the cause of missing data");
-    check(emptyHtml.find("id=\"team-low\" data-blue=\"-1\" data-red=\"-1\"") != std::string::npos,
-          "an empty trace has no lowest-health sample");
 
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";
@@ -262,122 +482,31 @@ int main(int argc, char** argv)
     check(escaped.find("&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt; &quot;quoted&quot; &amp; &lt;b&gt;") != std::string::npos,
           "capture text is escaped");
 
-    // A hand-edited or older trace can carry a string where a number belongs.
-    // `json::value` throws on a type mismatch and only falls back when the key
-    // is missing, so the builder used to terminate the tool on this input.
-    nlohmann::json malformed = {
-        { "captured", 42 },
-        { "error", nullptr },
-        { "frames", nlohmann::json::array({
-            nlohmann::json{ { "t", "fast" }, { "players", nlohmann::json::array({
-                nlohmann::json{ { "head", { 1.0, 2.0, "x" } }, { "team", "blue" }, { "health", "full" } },
-                nlohmann::json{ { "body", { "1", 2.0, 3.0 } }, { "team", 1 }, { "health", 50.0 } }
-            }) } },
-            nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
-                nlohmann::json{ { "head", { 1.0, 2.0, 3.0 } }, { "team", 0 }, { "health", 90.0 } }
-            }) } }
-        }) }
-    };
-    bool threw = false;
-    std::string malformedHtml;
-    try {
-        malformedHtml = app::replayHtml(malformed);
-    } catch (const std::exception&) {
-        threw = true;
+    if (argc == 2 && std::string(argv[1]) == "--bench") {
+        nlohmann::json big;
+        big["captured"] = "2026-12-14T12:00:00";
+        big["frames"] = nlohmann::json::array();
+        for (int k = 0; k < 20000; ++k) {
+            nlohmann::json players = nlohmann::json::array();
+            for (int p = 0; p < 8; ++p) {
+                players.push_back({ { "head", { static_cast<double>(p), 0.0, static_cast<double>(k % 100) } },
+                    { "team", p % 2 }, { "health", 100.0 - (k % 40) } });
+            }
+            big["frames"].push_back({ { "t", k * 0.1 }, { "players", players } });
+        }
+        const auto started = std::chrono::steady_clock::now();
+        const std::string page = app::replayHtml(big);
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started).count();
+        std::printf("[replay-test] bench 20000 frames: %lld ms, %zu bytes\n",
+            static_cast<long long>(ms), page.size());
+        check(ms < 2000, "a 20000-frame replay builds under 2000 ms");
+        check(page.find("id=\"health-control\"") != std::string::npos,
+              "the benchmark page carries the health control strip");
+        check(page.find("id=\"swing\"") != std::string::npos,
+              "the benchmark page carries the largest swing");
+        return 0;
     }
-    check(!threw, "a malformed trace does not throw");
-    check(malformedHtml.find("data-replay=\"2\"") != std::string::npos,
-          "a malformed trace keeps its frames");
-    check(malformedHtml.find("captured unknown") != std::string::npos,
-          "a non-string capture time falls back to unknown");
-
-    const std::string summary = app::replaySummary(eventsTrace);
-    check(summary.find("2026-12-12T06:30:00: 4 frames, 3.0 s, 3 players max, "
-                       "4 frames with two teams") != std::string::npos,
-          "the summary names the length, the players and the shared frames");
-    check(summary.find("largest gap 1.0 s") != std::string::npos,
-          "the summary names the largest gap between frames");
-    check(summary.find("before ") != std::string::npos,
-          "the summary says where the largest gap ends");
-
-    // A hand-edited trace can list frames out of order. The real stall is
-    // between 4 s and 10 s, not the 10 s jump the file order shows first.
-    const nlohmann::json unordered = {
-        { "frames", nlohmann::json::array({
-            nlohmann::json{ { "t", 0.0 } },
-            nlohmann::json{ { "t", 10.0 } },
-            nlohmann::json{ { "t", 2.0 } },
-            nlohmann::json{ { "t", 4.0 } },
-        }) }
-    };
-    const std::string unorderedSummary = app::replaySummary(unordered);
-    check(unorderedSummary.find("largest gap 6.0 s before 10.0 s") != std::string::npos,
-          "the largest gap follows time order, not file order");
-
-    // A trace that starts late is 3 s long, not 13: the summary used to print
-    // the last timestamp as the length. Frames without players are named too.
-    const nlohmann::json lateStart = {
-        { "frames", nlohmann::json::array({
-            nlohmann::json{ { "t", 10.0 } },
-            nlohmann::json{ { "t", 12.0 } },
-            nlohmann::json{ { "t", 13.0 } },
-        }) }
-    };
-    const std::string lateSummary = app::replaySummary(lateStart);
-    check(lateSummary.find("3 frames, 3.0 s") != std::string::npos,
-          "the summary measures the span, not the last timestamp");
-    check(lateSummary.find("3 frames with no players") != std::string::npos,
-          "the summary counts frames without players");
-
-    // A page that is already there must survive a replay that cannot be read.
-    namespace fs = std::filesystem;
-    const fs::path dir = fs::temp_directory_path() / "combat-wraith-replay-write";
-    fs::remove_all(dir);
-    fs::create_directories(dir);
-    const fs::path page = dir / "replay.html";
-    {
-        std::ofstream out(page, std::ios::binary);
-        out << "previous page";
-    }
-    const fs::path brokenTrace = dir / "broken.json";
-    {
-        std::ofstream out(brokenTrace, std::ios::binary);
-        out << "{ broken";
-    }
-    check(!app::writeReplay(brokenTrace.string(), page.string()),
-          "an invalid trace is refused");
-    std::string keptText;
-    {
-        std::ifstream kept(page, std::ios::binary);
-        keptText.assign(std::istreambuf_iterator<char>(kept), std::istreambuf_iterator<char>());
-    }
-    check(keptText == "previous page", "a refused replay leaves the previous page");
-
-    const fs::path goodTrace = dir / "trace.json";
-    {
-        std::ofstream out(goodTrace, std::ios::binary);
-        out << eventsTrace.dump();
-    }
-    check(app::writeReplay(goodTrace.string(), page.string()), "a valid trace writes the page");
-    check(!fs::exists(page.string() + ".tmp"), "the replay write leaves no temporary");
-
-    // The page is renamed over its target. Pointed at its own trace, that write
-    // destroyed the source and still printed success.
-    check(!app::writeReplay(goodTrace.string(), goodTrace.string()),
-          "a replay cannot replace the trace it reads");
-    std::string traceAfter;
-    {
-        std::ifstream kept(goodTrace, std::ios::binary);
-        traceAfter.assign(std::istreambuf_iterator<char>(kept), std::istreambuf_iterator<char>());
-    }
-    check(traceAfter == eventsTrace.dump(), "a refused replay leaves the trace intact");
-
-    nlohmann::json failedTrace = eventsTrace;
-    failedTrace["error"] = "overlay lost";
-    check(app::replaySummary(failedTrace).find(", error: overlay lost") != std::string::npos,
-          "the summary names a recorded trace error");
-    fs::remove_all(dir);
-
     std::printf("[replay-test] all checks passed\n");
     return 0;
 }

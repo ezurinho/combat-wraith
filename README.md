@@ -6,19 +6,19 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 The HUD line shows the closest enemy, its distance and its health. It uses the same team filter and maximum distance as the ESP. If there is no target, it says `closest none`.
 
-Release [1.2.36](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.36) carries `combat-wraith.exe`, `CombatWraith-1.2.36-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-13. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn.
+Release [1.2.46](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.46) carries `combat-wraith.exe`, `CombatWraith-1.2.46-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-14. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn. The replay adds a **largest 5 s swing** card with a jump button, a **time in lead** card that splits the clock into blue, red and even time, a **half health** card that names the first second a team fell to half of its opening health, and a **longest lead** card that names the side that held the damage lead the longest, with its share of the trace. Each card has one large number and a flat bar. The page keeps a warm flat palette, 16 px text and a 30 px title. It fits 360 px.
 
 ## Screenshots
 
-The Linux software backend writes these files with the same draw list as the Windows menu. The renderer takes a window size.
+These captures come from the replay page built from a real trace. They show the largest 5 s swing, the health control strip, the numbered sections, the warmer flat palette and the 360 px layout.
 
-| Desktop 1440x900 | Narrow 390x844 |
-|---|---|
-| ![combat wraith desktop](docs/screenshots/combat-wraith-1440x900.png) | ![combat wraith narrow](docs/screenshots/combat-wraith-390x844.png) |
+| Replay 1440x900 | Replay 390x844 | Replay 360x800 |
+|---|---|---|
+| ![replay at 1440](docs/screenshots/replay-1440x900.png) | ![replay at 390](docs/screenshots/replay-390x844.png) | ![replay at 360](docs/screenshots/replay-360x800.png) |
 
 ## Check your setup
 
-Open `docs/VERIFY.md` for the short check. The replay page has a **Check my setup** button. It shows the installed version, the latest release, the trace, the last error and the team spread. It needs no account.
+Open `docs/VERIFY.md` for the short check. The replay page has a **Check my setup** button. It shows the installed version, the latest release, the trace, the last error, the team spread, the health control seconds and the largest 5 s swing. It needs no account. The release check has a four-second timeout and keeps its cause on the page. A failed check shows a **Retry** button and sets `aria-busy` while it waits.
 
 ## Build
 
@@ -38,37 +38,51 @@ The build copies `offsets.json` next to the exe, so `build\` is self-contained. 
 
 ## Run the release zip
 
-Unzip the release and double-click `combat-wraith.exe`. The first launch copies `offsets.default.json` to `offsets.json` next to the executable. The menu opens with `INSERT`. Aim and trigger only fire while the menu is closed. Settings save on exit and from the Config tab. The game live/offline pill in the header opens the process page from any tab. The two arrows beside it move one page at a time and wrap at the ends.
+Unzip the release and double-click `combat-wraith.exe`. The first launch copies `offsets.default.json` to `offsets.json` next to the executable. The menu opens with `INSERT`. Aim and trigger only fire while the menu is closed. Settings save on exit and from the Config tab.
 
 The menu is a plain list of rectangles, lines and text in `src/drawlist.h`; one ImGui backend and one software backend read it. The menu can be rendered without the game: `--shot menu.png` writes the page to a PNG. On Linux the same menu builds as `combat-wraith-menu`, a small software renderer that CI checks against `tests/fixtures/menu-720x680.png`; it needs no Windows API and no GPU.
 
 The warning lists for cl.exe, g++ and clang live in `cmake/CompilerFlags.cmake`. `cmake -P cmake/CheckCompilerFlags.cmake` prints the three lists and fails when a flag is in the wrong one. It needs no compiler and no Windows. `python3 tools/check_workflow_flags.py` compares every cmake step in `.github/workflows` with those lists, so a Windows step that passes a gcc flag fails on Linux. A job that expands a matrix must pass only flags every runner accepts, and every cmake job declares `WRAITH_FLAGS: MSVC` or `GNU`; a new workflow without that line fails the check.
 
-`combat-wraith.exe --replay trace.json --out replay.html` turns a real `--trace` file into a flat HTML fight replay, and prints the same one-line summary after it writes the page. It refuses an output path that is the trace itself: the page is renamed over its target, so that write would destroy the only copy of the source. `--replay-summary trace.json` prints the frame count, the length, the frames with both teams and the largest gap between frames in time order, with the time where the gap ends, so a trace can be checked before a page is written. An out-of-order trace names the real stall, not the first jump in the file. The page draws the recorded head or body points on a top-down canvas, with team colors, health bars, play/pause, a scrubber, previous/next frame buttons, clickable time marks and a frame counter. It needs no game or Python. The capture time and frame count are in the page.
+`combat-wraith.exe --replay trace.json --out replay.html` turns a real `--trace` file into a flat HTML fight replay. The page draws the recorded head or body points on a top-down canvas, with team colors, health bars, play/pause, a scrubber, previous/next frame buttons, clickable time marks and a frame counter. It needs no game or Python. The capture time and frame count are in the page.
 
 The timeline marks health drops and player downs. Each mark has the side and the time in its label. Click a mark to jump to that frame. A trace with no health change shows no marks.
+
+The replay works from the keyboard. Focus the stage, then use Left and Right to step, Home and End to jump, Space to play or pause, and M to show the map cells. The scrubber has an accessible name and announces the frame and time. Every chart has a text summary; the map control chart also has a data table. The page uses a 16 px type scale, a 30 px title, a flat four-cell summary with 18 px tabular numbers, amber section indices, numbered section heads for fight flow, space and damage, and 40 px controls. It fits 360 px without horizontal scroll. The largest 5 s swing is a flat card with one large number and a jump button.
 
 The first hit row shows the first second each team took damage. It comes from the same health drops as the timeline. A team with no damage says `none`.
 
 The lowest-health row shows the closest each team came to a wipe, as a share of its opening health, with the time it happened. It needs one frame where both teams are present; a trace without one says `none`.
 
+The team-spread card draws the average distance between living teammates for each side and names the widest split with its time. Playback stops on the last frame instead of looping; pressing play there starts the fight again from the first frame. A trace that ends mid-second does not add an empty bar after it in the damage-per-second strip, and a hand-edited timestamp cannot grow the strip past six hours.
+
 The team health chart plots each side as a share of its opening health. It uses the recorded values, so it needs no new game read. The final percentages are written above the lines, and an empty trace says it has no samples. A second flat chart puts damage dealt beside damage taken for each team, on one shared scale.
 
-Below the timeline, a flat histogram shows damage per second. Each bar is the health both teams lost in one second. The peak is written above the bars as hp/s. A trace with no damage shows a zero peak and no bar height. The last bar is the second of the last frame; a trace that ends mid-second does not add an empty bar after it.
+The alive chart plots the number of living players on each team as a step line. A dashed line marks each down, and the **Alive count data** table lists every change. The setup check reports how many changes the trace holds. A trace without both teams, or without frames, gets a clear empty state.
 
-The team-spread card draws the average distance between living teammates for each side and names the widest split with its time. Playback stops on the last frame instead of looping; pressing play there starts the fight again from the first frame.
+The health control strip divides the fight into one segment per recorded second. It colors each second by the team with the larger share of its opening health. The head counts the blue, red and even seconds. It is a health signal, not an objective claim. A trace without a shared frame says so, and the setup check reports the same count.
 
-The replay test is portable. `npm run test:replay` uses `build\replay-test.exe` on Windows and rebuilds it with `build-replay-test.bat` when the binary is missing or older than its sources; Linux and macOS build the same test with `g++`. The page runs headless in Playwright's Chromium, or in an installed Chrome or Edge when Playwright's browser is not downloaded. The test checks the dps strip, the peak, the frame buttons and the 390 px layout.
+The team pressure chart shows the average distance from each living player to the nearest enemy, one flat line per team. A lower line means that team is closing space; a higher line means it is playing apart. It works with one player on each side, and a trace without both sides says so.
+
+The damage lead chart plots cumulative damage dealt by blue minus red. A line above zero means blue leads; below zero means red leads. It prints the final lead and the largest lead, and a trace without damage gets an empty state.
+
+The **largest 5 s swing** reads the same lead in a rolling five-second window. It names the side and the two times, and its **Jump to** button moves the stage to the end frame. A trace shorter than five seconds uses the whole trace and says so. A trace without damage says so and has no jump button.
+
+The map control chart shows the share of recorded map cells closest to each team. It uses the same recorded positions as the stage, caps at 64 samples and does not claim an objective. The final share is above the lines, and the details table keeps every sample. The **Map cells** button draws the same 16 by 16 grid on the stage for the current frame and prints the blue and red cell counts.
+
+Below the timeline, a flat histogram shows damage per second. Each bar is the health both teams lost in one second. The peak is written above the bars as hp/s. A trace with no damage shows a zero peak and no bar height.
+
+The damage lead chart uses the same recorded health drops as the damage share. It adds no game read and no network request. See `docs/RESEARCH.md` for the round 50 ideas, `docs/RESEARCH-R51.md` for round 51, `docs/RESEARCH-54.md` for the round 54 sources and `docs/RESEARCH-55.md` for the round 55 sources.
 
 `combat-wraith.exe --settings-check` prints the stored settings and names every value the loader clamped to the range the menu offers, so a hand-edited file cannot leave the radar or a key outside the UI. A value with the wrong type is named as ignored (`radar_size: ignored (string)`) instead of calling the file clean, and the three bound keys are printed in hex. It names the preset those sliders match (`legit`, `semi-rage`, `rage` or `custom`). It also names a `settings` block that is not an object, names every key this build does not read (a typo such as `radar_sise`), and names two actions that share a key and exits 6, because one press would do both. It exits 7 when it finds an unknown key. It opens no game and writes nothing. `--settings-check --settings-file <path>` reads another file, such as a backup or the `settings.json.invalid` the save path keeps, without replacing the live file.
 
-`combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. `combat-wraith.exe --help` lists every flag. `--preview` opens the menu in a plain window with no game attached. `--test-overlay` draws the overlay over a plain full-screen test window, so the layered window can be checked without the game.
+The replay builder is split by job: `src/replay_page.cpp` assembles the page, `src/replay_css.cpp` holds the stylesheet, `src/replay_script.cpp` holds the client script, `src/replay_util.cpp` formats text and `src/replay.cpp` keeps map control and file I/O. The replay test is portable. `npm run test:replay` builds the plain C++ replay test with `g++` when no binary is given, then drives the page in Chromium on Linux. The Windows job still passes its CMake binary. The test checks the dps strip, the peak, the frame buttons, the keyboard controls, the map cell toggle, the map control table, the alive chart, its table, the health control strip, the largest swing and its jump button, the time in lead shares, the longest lead run, the retry state and the 360 px layout. The native replay test also calls the map grid directly, so a wrong cell owner fails without a browser.
+
+`combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. The replay test has a benchmark mode that builds a 20,000-frame page and prints its time; the 1.2.45 run took 1412 ms. `combat-wraith.exe --help` lists every flag. `--preview` opens the menu in a plain window with no game attached. `--test-overlay` draws the overlay over a plain full-screen test window, so the layered window can be checked without the game.
 
 ## Flags
 
-The executable accepts `--help`, `--version`, `--verify`, `--dump`, `--dump-classes`, `--prepare`, `--calibrate`, `--scan-patches`, `--trace`, `--replay`, `--replay-summary`, `--settings-check`, `--settings-file`, `--out`, `--wait`, `--write`, `--menu`, `--preview`, `--test-overlay`, `--capturable`, `--solid`, `--shot` and `--page`.
-
-The menu's `release` page reads the latest GitHub release only when you press `check github`, shows a short changelog line, and `open page` hands the release to your browser. It never replaces the running exe by itself.
+The executable accepts `--help`, `--version`, `--verify`, `--dump`, `--dump-classes`, `--prepare`, `--calibrate`, `--scan-patches`, `--trace`, `--replay`, `--out`, `--wait`, `--write`, `--menu`, `--preview`, `--test-overlay`, `--capturable`, `--solid`, `--shot` and `--page`.
 
 ## Run from a source checkout
 

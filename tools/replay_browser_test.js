@@ -10,95 +10,35 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 
-function replayVersion(root) {
-  return fs.readFileSync(path.join(root, '.github', 'version'), 'utf8').trim();
-}
-
-function buildReplayTest(root) {
-  const version = replayVersion(root);
-  const built = path.join(root, 'build', process.platform === 'win32' ? 'replay-test.exe' : 'replay-test');
-  if (process.platform === 'win32') {
-    // cl.exe is only on PATH inside the vcvars shell; the batch script sets it
-    // up and passes the real version, so the page cannot say "dev".
-    execFileSync(process.env.ComSpec || 'cmd.exe',
-      ['/d', '/s', '/c', '.\\build-replay-test.bat'],
-      { cwd: root, stdio: 'inherit', windowsHide: true });
-  } else {
-    // The replay builder is plain C++ with vendored JSON.
-    const compiler = process.env.CXX || 'g++';
+function resolveReplayTest() {
+  if (process.argv[2]) return process.argv[2];
+  if (process.env.REPLAY_TEST_EXE) return process.env.REPLAY_TEST_EXE;
+  const root = path.resolve(__dirname, '..');
+  const built = path.join(root, 'build', 'replay-test');
+  const compiler = process.env.CXX || 'g++';
+  const version = fs.readFileSync(path.join(root, '.github', 'version'), 'utf8').trim();
+  // The replay builder is plain C++ with vendored JSON. Linux and macOS can
+  // build the same test binary the Windows job gets from CMake.
+  try {
     fs.mkdirSync(path.dirname(built), { recursive: true });
     execFileSync(compiler, [
       '-std=c++17', '-O2', `-DWRAITH_VERSION="${version}"`,
       '-I', path.join(root, 'third_party', 'json'),
       path.join(root, 'src', 'replay.cpp'),
+      path.join(root, 'src', 'replay_page.cpp'),
+      path.join(root, 'src', 'replay_css.cpp'),
+      path.join(root, 'src', 'replay_script.cpp'),
+      path.join(root, 'src', 'replay_util.cpp'),
       path.join(root, 'src', 'replay_test.cpp'),
       '-o', built,
     ], { stdio: 'inherit' });
+    return built;
+  } catch (error) {
+    throw new Error(
+      `cannot build the portable replay test; pass its path as the first argument: ${error.message}`,
+      { cause: error },
+    );
   }
-  return built;
-}
-
-function resolveReplayTest() {
-  if (process.argv[2]) return process.argv[2];
-  if (process.env.REPLAY_TEST_EXE) return process.env.REPLAY_TEST_EXE;
-  const root = path.resolve(__dirname, '..');
-  const built = path.join(root, 'build', process.platform === 'win32' ? 'replay-test.exe' : 'replay-test');
-  const sources = [
-    path.join(root, 'src', 'replay.cpp'),
-    path.join(root, 'src', 'replay_test.cpp'),
-    path.join(root, '.github', 'version'),
-  ];
-  const newest = Math.max(...sources.map((file) => fs.statSync(file).mtimeMs));
-  if (fs.existsSync(built) && fs.statSync(built).mtimeMs >= newest) return built;
-  // A binary built before a source or version change reports a stale version in
-  // the page. Rebuild it now instead of failing later inside the browser.
-  return buildReplayTest(root);
-}
-
-function versionInPage(file) {
-  const match = /id="doctor-version">([^<]*)</.exec(fs.readFileSync(file, 'utf8'));
-  return match ? match[1] : '';
-}
-
-function installedBrowserPaths() {
-  const paths = [];
-  for (const base of [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean)) {
-    paths.push(path.join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'));
-    paths.push(path.join(base, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
-  }
-  if (process.env.LOCALAPPDATA) {
-    paths.push(path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe'));
-    paths.push(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
-  }
-  return paths.filter((file) => fs.existsSync(file));
-}
-
-async function launchBrowser() {
-  const attempts = [];
-  if (process.env.CHROMIUM_PATH) {
-    attempts.push({ label: `CHROMIUM_PATH ${process.env.CHROMIUM_PATH}`,
-      options: { executablePath: process.env.CHROMIUM_PATH } });
-  }
-  attempts.push({ label: 'playwright chromium', options: {} });
-  attempts.push({ label: 'installed chrome', options: { channel: 'chrome' } });
-  attempts.push({ label: 'installed edge', options: { channel: 'msedge' } });
-  for (const file of installedBrowserPaths()) {
-    attempts.push({ label: file, options: { executablePath: file } });
-  }
-  const failures = [];
-  for (const attempt of attempts) {
-    try {
-      // Headless is explicit: this test never puts a window on the screen.
-      const browser = await chromium.launch({ headless: true, ...attempt.options });
-      console.log(`[replay] browser: ${attempt.label}`);
-      return browser;
-    } catch (error) {
-      failures.push(`${attempt.label}: ${String(error && error.message || error).split('\n')[0]}`);
-    }
-  }
-  throw new Error('no headless browser could start. Run `npx playwright install chromium` '
-    + 'or set CHROMIUM_PATH to an installed Chrome or Edge.\n'
-    + failures.map((line) => `- ${line}`).join('\n'));
 }
 
 async function main() {
@@ -106,27 +46,17 @@ async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'combat-replay-'));
   const file = path.join(dir, 'replay.html');
   try {
-    try {
-      execFileSync(exe, ['--write-events-html', file], { windowsHide: true });
-    } catch (error) {
-      throw new Error(`cannot run the replay test binary (${exe}): `
-        + String(error && error.message || error).split('\n')[0]);
-    }
-    const root = path.resolve(__dirname, '..');
-    const expectedVersion = replayVersion(root);
-    console.log(`[replay] version: ${expectedVersion}`);
-    if (versionInPage(file) !== expectedVersion) {
-      // A stale binary is a build problem, not a page failure. Rebuild once and
-      // say which version is wrong if it still does not carry the real one.
-      const fresh = buildReplayTest(root);
-      execFileSync(fresh, ['--write-events-html', file], { windowsHide: true });
-      if (versionInPage(file) !== expectedVersion) {
-        throw new Error(`the replay test reports ${versionInPage(file) || 'no version'}, `
-          + `expected ${expectedVersion}; rebuild it with build-replay-test.bat`);
-      }
-    }
-    const browser = await launchBrowser();
+    execFileSync(exe, ['--write-events-html', file], { windowsHide: true });
+    const spreadFile = path.join(dir, 'spread.html');
+    execFileSync(exe, ['--write-spread-html', spreadFile], { windowsHide: true });
+    // Headless is explicit: this test never puts a window on the screen.
+    const browser = await chromium.launch({
+      headless: true,
+      windowsHide: true,
+      ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    });
     const page = await browser.newPage();
+    await page.setViewportSize({ width: 1440, height: 900 });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript(() => {
@@ -141,15 +71,76 @@ async function main() {
       assert.equal(await page.locator('#doctor').isHidden(), true);
       await page.click('#doctor-open');
       assert.equal(await page.locator('#doctor').isVisible(), true);
+      assert.equal(await page.locator('#doctor-open').getAttribute('aria-expanded'), 'true');
       assert.equal(await page.locator('#doctor-version').textContent(), fs.readFileSync(path.join(__dirname, '..', '.github', 'version'), 'utf8').trim());
       await page.waitForFunction(() => document.querySelector('#doctor-latest').textContent.includes('newer release'));
       assert.match(await page.locator('#doctor-latest').textContent(), /v99\.0\.0 · newer release/);
       assert.match(await page.locator('#doctor-account').textContent(), /trace loaded, no account needed/);
       assert.match(await page.locator('#doctor-data').textContent(), /4 frames from/);
+      assert.match(await page.locator('#doctor-alive').textContent(), /ready: 2 changes/);
+      assert.match(await page.locator('#doctor-control').textContent(), /ready: 4 seconds/);
+      assert.match(await page.locator('#doctor-swing').textContent(), /ready: red \+110 hp from 0 s to 3 s/);
+      const leadShares = await page.locator('#lead-time').evaluate((node) => ({
+        blue: Number(node.dataset.blue), red: Number(node.dataset.red),
+        even: Number(node.dataset.even), total: Number(node.dataset.total),
+      }));
+      assert.equal(leadShares.blue + leadShares.red + leadShares.even, 100,
+        'the lead-time shares add to 100');
+      assert.equal(leadShares.total > 0, true, 'the lead-time card has a clock');
+      assert.equal(await page.locator('#lead-time .leadtime-bar span').count(), 3);
+      assert.equal(await page.locator('#lead-time .leadtime-bar span.lt-blue')
+        .evaluate((node) => node.getBoundingClientRect().width >= 0), true);
+      assert.match(await page.locator('#doctor-lead-time').textContent(), /ready: blue \d+% · red \d+% · even \d+%/);
+      assert.match(await page.locator('#lead-time').getAttribute('aria-label'), /Time in lead: blue \d+ percent/);
       assert.equal(await page.locator('#doctor-error').textContent(), 'none');
       await page.click('#doctor-close');
       assert.equal(await page.locator('#doctor').isHidden(), true);
+      assert.equal(await page.locator('#doctor-open').getAttribute('aria-expanded'), 'false');
+      await page.evaluate(() => {
+        window.fetch = async () => ({ ok: false, status: 404 });
+      });
+      await page.click('#doctor-open');
+      await page.waitForFunction(() => document.querySelector('#doctor-latest').textContent === 'check failed');
+      assert.match(await page.locator('#doctor-cause').textContent(), /GitHub returned 404/);
+      assert.equal(await page.locator('#doctor-retry').isVisible(), true);
+      await page.evaluate(() => {
+        window.fetch = async () => ({ ok: true, json: async () => ({ tag_name: 'v99.0.0' }) });
+      });
+      await page.click('#doctor-retry');
+      await page.waitForFunction(() => document.querySelector('#doctor-latest').textContent.includes('newer release'));
+      assert.equal(await page.locator('#doctor-retry').isVisible(), false);
+      await page.click('#doctor-close');
+      await page.locator('#stage').focus();
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
+      await page.keyboard.press('End');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
+      await page.keyboard.press('Home');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      await page.keyboard.press('Space');
+      assert.equal(await page.locator('#play').getAttribute('aria-pressed'), 'true');
+      await page.keyboard.press('Space');
+      assert.equal(await page.locator('#play').getAttribute('aria-pressed'), 'false');
+      await page.keyboard.press('Home');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      assert.equal(await page.locator('#cells').getAttribute('aria-pressed'), 'false');
+      assert.equal(await page.locator('#cells-count').textContent(), 'map cells off');
+      await page.click('#cells');
+      assert.equal(await page.locator('#cells').getAttribute('aria-pressed'), 'true');
+      assert.match(await page.locator('#cells-count').textContent(), /^blue \d+ · red \d+ cells$/);
+      if (process.env.REPLAY_CELLS_SHOT) await page.screenshot({ path: process.env.REPLAY_CELLS_SHOT, fullPage: true });
+      await page.locator('#stage').focus();
+      await page.keyboard.press('m');
+      assert.equal(await page.locator('#cells').getAttribute('aria-pressed'), 'false');
+      assert.equal(await page.locator('#cells-count').textContent(), 'map cells off');
+      assert.equal(await page.locator('#scrub').getAttribute('aria-label'), 'Replay frame');
+      assert.match(await page.locator('#scrub').getAttribute('aria-valuetext'), /Frame 1 of 4, 0\.0 seconds/);
       assert.equal(await page.locator('#timeline button').count(), 2);
+      const timelineBox = await page.locator('#timeline').boundingBox();
+      const downBox = await page.locator('#timeline button[data-event="down"]').boundingBox();
+      assert.ok(downBox.x >= timelineBox.x - 0.5, 'the last mark starts inside the timeline');
+      assert.ok(downBox.x + downBox.width <= timelineBox.x + timelineBox.width + 0.5,
+        'the last mark ends inside the timeline');
       await page.click('#next');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
       assert.equal(await page.locator('#clock').textContent(), '1.0 s');
@@ -160,11 +151,32 @@ async function main() {
       assert.equal(await page.locator('#clock').textContent(), '3.0 s');
       await page.click('#marks button[data-frame="1"]');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
+      assert.equal(await page.locator('#swing').getAttribute('data-hp'), '110');
+      assert.equal(await page.locator('#swing').getAttribute('data-side'), 'red');
+      assert.equal(await page.locator('#swing').getAttribute('data-start'), '0');
+      assert.equal(await page.locator('#swing').getAttribute('data-end'), '3');
+      assert.match(await page.locator('#swing .swing-head b').textContent(), /red \+110 hp/);
+      await page.click('#swing-jump');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
+      await page.click('#prev');
+      await page.click('#prev');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
       if (process.env.REPLAY_SHOT) await page.screenshot({ path: process.env.REPLAY_SHOT, fullPage: true });
       assert.equal(await page.locator('#dps').getAttribute('data-peak'), '90');
       assert.equal(await page.locator('#dps .dps-bars i').count(), 4);
       assert.match(await page.locator('#dps .dps-head b').textContent(), /peak 90 hp\/s/);
       assert.equal(await page.locator('#dps .dps-bars i').last().evaluate((node) => node.getBoundingClientRect().height > 2), true);
+      assert.equal(await page.locator('#health-control').getAttribute('data-blue'), '0');
+      assert.equal(await page.locator('#health-control').getAttribute('data-red'), '3');
+      assert.equal(await page.locator('#health-control').getAttribute('data-even'), '1');
+      assert.equal(await page.locator('#health-control').getAttribute('data-seconds'), '4');
+      assert.match(await page.locator('#health-control .control-head b').textContent(), /blue 0 s · red 3 s · even 1 s/);
+      assert.equal(await page.locator('#health-control .control-strip i').count(), 4);
+      assert.equal(await page.locator('#health-control .control-strip i.red').count(), 3);
+      assert.equal(await page.locator('#health-control .control-strip i.even').count(), 1);
+      assert.equal(await page.locator('#health-control .control-legend i').count(), 3);
+      assert.equal(await page.locator('#health-control details tbody tr').count(), 4);
+      assert.match(await page.locator('#health-control details tbody tr').last().textContent(), /3 s\s*45%\s*100%\s*red/);
       assert.equal(await page.locator('#team-health').getAttribute('data-points'), '4');
       assert.equal(await page.locator('#team-health').getAttribute('data-blue-final'), '45');
       assert.equal(await page.locator('#first-down').getAttribute('data-blue'), '3');
@@ -173,19 +185,48 @@ async function main() {
       assert.equal(await page.locator('#first-hit').getAttribute('data-blue'), '1');
       assert.equal(await page.locator('#first-hit').getAttribute('data-red'), '-1');
       assert.match(await page.locator('#first-hit').textContent(), /blue 1 s · red none/);
-      assert.equal(await page.locator('#team-low').getAttribute('data-blue'), '45');
-      assert.equal(await page.locator('#team-low').getAttribute('data-blue-t'), '3');
-      assert.match(await page.locator('#team-low').textContent(), /blue 45% at 3 s · red 100% at 0 s/);
       assert.equal(await page.locator('#man-advantage').getAttribute('data-blue'), '3');
       assert.equal(await page.locator('#man-advantage').getAttribute('data-red'), '0');
       assert.match(await page.locator('#man-advantage').textContent(), /blue3 s/);
       assert.match(await page.locator('#man-advantage').textContent(), /red0 s/);
       assert.equal(await page.locator('#team-spread').getAttribute('data-points'), '0');
       assert.match(await page.locator('#team-spread').textContent(), /Both teams need two living players/);
+      assert.equal(await page.locator('#team-pressure').getAttribute('data-points'), '4');
+      assert.equal(await page.locator('#team-pressure').getAttribute('data-blue'), '7');
+      assert.equal(await page.locator('#team-pressure').getAttribute('data-red'), '7');
+      assert.match(await page.locator('#team-pressure .spread-head b').textContent(), /blue 7 · red 7 units/);
+      assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
+      assert.equal(await page.locator('#team-pressure svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
+      assert.equal(await page.locator('#map-control').getAttribute('data-points'), '4');
+      assert.equal(await page.locator('#map-control').getAttribute('data-blue'), '50');
+      assert.equal(await page.locator('#map-control').getAttribute('data-red'), '50');
+      assert.match(await page.locator('#map-control .spread-head b').textContent(), /blue 50% · red 50%/);
+      assert.equal(await page.locator('#map-control svg polyline').count(), 2);
+      assert.equal(await page.locator('#map-control details table tbody tr').count(), 4);
+      assert.match(await page.locator('#map-control details table tbody tr').first().textContent(), /0 s\s*68\.8%\s*31\.2%/);
+      assert.equal(await page.locator('#damage-lead').getAttribute('data-final'), '-110');
+      assert.equal(await page.locator('#damage-lead').getAttribute('data-peak'), '-110');
+      assert.equal(await page.locator('#damage-lead').getAttribute('data-points'), '4');
+      assert.match(await page.locator('#damage-lead .spread-head b').textContent(), /red \+110 hp · peak red \+110 hp/);
+      assert.equal(await page.locator('#damage-lead svg polyline.lead').count(), 1);
+      assert.equal(await page.locator('#damage-lead svg line.zero').count(), 1);
+      assert.equal(await page.locator('#damage-lead svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
       assert.equal(await page.locator('#team-health').getAttribute('data-red-final'), '100');
       assert.equal(await page.locator('#team-health svg polyline').count(), 2);
       assert.match(await page.locator('#team-health .health-head b').textContent(), /blue 45% · red 100%/);
       assert.equal(await page.locator('#team-health svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
+      assert.equal(await page.locator('#alive-count').getAttribute('data-blue-start'), '2');
+      assert.equal(await page.locator('#alive-count').getAttribute('data-red-start'), '1');
+      assert.equal(await page.locator('#alive-count').getAttribute('data-blue-end'), '1');
+      assert.equal(await page.locator('#alive-count').getAttribute('data-red-end'), '1');
+      assert.equal(await page.locator('#alive-count').getAttribute('data-points'), '2');
+      assert.equal(await page.locator('#alive-count').getAttribute('data-changes'), '2');
+      assert.match(await page.locator('#alive-count .health-head b').textContent(), /blue 2 → 1 · red 1/);
+      assert.equal(await page.locator('#alive-count svg polyline').count(), 2);
+      assert.equal(await page.locator('#alive-count svg line.down').count(), 1);
+      assert.equal(await page.locator('#alive-count details table tbody tr').count(), 2);
+      assert.match(await page.locator('#alive-count details table tbody tr').last().textContent(), /3 s\s*1\s*1/);
+      assert.equal(await page.locator('#alive-count svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
       assert.equal(await page.locator('#damage-share').getAttribute('data-total'), '110');
       assert.equal(await page.locator('#damage-share .share-head b').textContent(), 'total 110 hp');
       assert.equal(await page.locator('#damage-share .share-row').count(), 2);
@@ -203,14 +244,64 @@ async function main() {
       assert.match(await page.locator('#damage-trade .trade-row').nth(1).textContent(), /red\s*dealt 110 · taken 0/);
       assert.equal(await page.locator('#damage-trade .trade-track').count(), 4);
       assert.equal(await page.locator('#damage-trade .trade-track i.taken').first().evaluate((node) => node.getBoundingClientRect().width > 2), true);
+      await page.goto(`file://${spreadFile}`);
+      assert.equal(await page.locator('#team-spread').getAttribute('data-points'), '2');
+      assert.equal(await page.locator('#team-spread').getAttribute('data-blue'), '4');
+      assert.equal(await page.locator('#team-spread').getAttribute('data-red'), '2');
+      assert.match(await page.locator('#team-spread .spread-head b').textContent(), /blue 4 · red 2 units/);
+      assert.equal(await page.locator('#team-spread svg polyline').count(), 2);
+      assert.equal(await page.locator('#team-spread svg').evaluate((node) => node.getBoundingClientRect().height > 40), true);
+      assert.equal(await page.locator('#alive-count').getAttribute('data-points'), '1');
+      assert.match(await page.locator('#alive-count .health-head b').textContent(), /blue 2 · red 2/);
+      assert.equal(await page.locator('#alive-count svg line.down').count(), 0);
+      assert.equal(await page.locator('#team-pressure').getAttribute('data-points'), '2');
+      assert.equal(await page.locator('#team-pressure').getAttribute('data-blue'), '2.4');
+      assert.equal(await page.locator('#team-pressure').getAttribute('data-red'), '2.4');
+      assert.match(await page.locator('#team-pressure .spread-head b').textContent(), /blue 2.4 · red 2.4 units/);
+      assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
+      assert.equal(await page.locator('#damage-lead').getAttribute('data-final'), '0');
+      assert.match(await page.locator('#damage-lead').textContent(), /No damage in this trace/);
+      assert.equal(await page.locator('#swing').getAttribute('data-hp'), '0');
+      assert.equal(await page.locator('#swing-jump').count(), 0);
+      assert.match(await page.locator('#swing').textContent(), /No damage in this trace/);
+      await page.goto(`file://${file}`);
       await page.setViewportSize({ width: 390, height: 844 });
       assert.equal(await page.locator('#timeline button').count(), 2);
       assert.equal(await page.locator('#dps .dps-bars i').count(), 4);
       assert.equal(await page.locator('#damage-share .share-row').count(), 2);
       assert.equal(await page.locator('#damage-trade .trade-row').count(), 2);
-      assert.equal(await page.locator('#team-low').getAttribute('data-blue'), '45');
+            assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
+      assert.equal(await page.locator('#health-control .control-strip i').count(), 4);
+
+      assert.equal(await page.locator('#alive-count svg polyline').count(), 2);
+      assert.equal(await page.locator('#alive-count details table tbody tr').count(), 2);
+      assert.equal(await page.locator('#map-control svg polyline').count(), 2);
+      assert.equal(await page.locator('#map-control details table tbody tr').count(), 4);
+      assert.equal(await page.locator('#cells').isVisible(), true);
+      if (process.env.REPLAY_NARROW_SHOT) await page.screenshot({ path: process.env.REPLAY_NARROW_SHOT, fullPage: true });
+      await page.click('#cells');
+      assert.match(await page.locator('#cells-count').textContent(), /^blue \d+ · red \d+ cells$/);
+      if (process.env.REPLAY_NARROW_CELLS_SHOT) await page.screenshot({ path: process.env.REPLAY_NARROW_CELLS_SHOT, fullPage: true });
+      assert.equal(await page.locator('#damage-lead svg polyline.lead').count(), 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
         'the replay fits a 390 px screen');
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.goto(`file://${file}`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
+        'the replay fits a 360 px screen');
+      assert.equal(await page.locator('#health-control').isVisible(), true);
+      assert.equal(await page.locator('#health-control .control-strip i').count(), 4);
+      assert.equal(await page.locator('#swing').isVisible(), true);
+      assert.equal(await page.locator('#swing-jump').isVisible(), true);
+      assert.equal(await page.locator('#lead-time').isVisible(), true);
+      assert.equal(await page.evaluate(() => document.querySelector('#lead-time').getBoundingClientRect().right <= window.innerWidth + 1), true,
+        'the time in lead card stays inside a 360 px screen');
+      assert.equal(await page.locator('#longest-lead').isVisible(), true);
+      assert.equal(await page.evaluate(() => document.querySelector('#longest-lead').getBoundingClientRect().right <= window.innerWidth + 1), true,
+        'the longest lead card stays inside a 360 px screen');
+      assert.equal(await page.locator('#play').isVisible(), true);
+      assert.equal(await page.locator('#doctor-open').isVisible(), true);
+      if (process.env.REPLAY_360_SHOT) await page.screenshot({ path: process.env.REPLAY_360_SHOT, fullPage: true });
       assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`);
     } finally {
       await browser.close();
@@ -221,9 +312,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  // One line for the reason, so a failed CI job says what broke without a
-  // stack of Node internals first. REPLAY_DEBUG=1 keeps the full stack.
-  console.error(`[replay] failed: ${String(error && error.message || error).split('\n')[0]}`);
-  if (process.env.REPLAY_DEBUG) console.error(error.stack || error.message);
+  console.error(error.stack || error.message);
   process.exit(1);
 });

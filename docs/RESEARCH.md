@@ -1,48 +1,27 @@
-# Combat Wraith research, round 43
+# Combat Wraith research, round 50
 
-## Ideas for round 43
+## Ideas for round 50
 
-1. **Weapons table by damage.** The current trace has no weapon id, weapon
-   slot or attack event. It would need new offsets and a game read, so the
-   table would show invented groups. Reject.
-2. **Team health over time** (chosen). The trace already stores health on every
-   frame. Two flat lines show which side lost health first, and the final
-   percentages answer who won the fight. Riot's match timeline exposes
-   participant health snapshots over time, and Parsertime's replay puts player
-   state on the match timeline. The same idea fits the data already here.
-   [Riot match timeline](https://developer.riotgames.com/apis#match-v5/GET_getTimeline),
-   [Parsertime replay](https://docs.parsertime.app/docs/maps/replay)
-3. **Healing per second.** The trace records health, not healing events. A rise
-   can be a heal, a respawn or a new player entering the sample, so the number
-   would lie. Reject.
+1. **Damage lead over time** (chosen). Plot the running difference between
+   blue damage and red damage, with a zero line, the final lead and the largest
+   lead. This is the same idea as the team souls and gold-difference charts in
+   match reports: a single line answers who was ahead at each moment.
+   [ReplayDojo souls graph](https://www.replaydojo.com/deadlock/guides/deadlock-souls-graph),
+   [Riot win probability and gold difference](https://lolesports.com/news/dev-diary-win-probability-powered-by-aws-at-worlds).
+2. **Fight tempo.** Plot the gap between damage events or the time each team
+   spent attacking. The trace has no attacker id and no shot event, so the
+   number would be a guess. Reject.
+3. **Objective control.** Show who held an objective and for how long. The
+   trace has no objective id or position, so the chart would invent data.
+   Reject.
 
-## Why team health
+## Why damage lead
 
-It uses recorded health only, adds no game read and no network call, and a
-fixed trace can prove the final values. It also completes the existing damage
-view: damage says how much, the health lines say when the fight turned.
+It uses the health values already in the trace. Two teams in one frame produce
+one signed sample, and a frame without both sides is skipped. It adds no offset,
+no game read and no network call. The chart is plain SVG, has a text summary
+for screen readers, and has an empty state for a trace with no damage.
 
-# Combat Wraith research, round 40
-
-The trace already stores time, team and health. The next feature should use that
-data without new offsets or new game reads.
-
-## Ideas
-
-1. **Event marks on the replay timeline** (chosen). Mark a health drop and a
-   player down. Click a mark to jump to its frame. Similar viewers do this:
-   [Parsertime](https://docs.parsertime.app/docs/maps/replay) shows a timeline
-   and an event feed, [cs2-demo-viewer](https://github.com/skkwowee/cs2-demo-viewer)
-   has a timeline slider with kill markers, and the
-   [Iron Curtain replay design](https://iron-curtain-engine.github.io/iron-curtain-design-docs/player-flow/replays.html)
-   lists automatic event markers above the bar.
-2. A heat map of health loss. It is useful, but it hides the moment of each
-   fight on a scrubber.
-3. A per-team damage summary. It is easy to read, but it adds another panel and
-   does not help navigation.
-
-## Why the timeline marks
-
-They answer a direct question: where did the fight turn? The page already has a
-scrubber, and the trace already has the health values. The marks add no game
-read and no network call. A test can build them from fixed frames.
+The idea also differs from the existing panels: damage share and dealt-versus-
+taken show totals, team health shows remaining room, and the lead shows the
+order of the fight. A fixed trace can prove the final value and the peak.

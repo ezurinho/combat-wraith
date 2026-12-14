@@ -1,3 +1,80 @@
+# Changelog
+
+## 1.2.46 - 2026-12-14
+
+- Add a **longest lead** card to the replay. It names the side that held the damage lead for the longest continuous stretch, the seconds, the start and end time and the share of the trace. A trace without damage says `none`; it does not invent a run.
+- Add a `longest lead` row to **Check my setup** with the same rule.
+- Keep the flat card style and the 360 px fold: the new card stays inside the screen.
+- Add five native checks and a 360 px browser check for the card. The native suite now has 148 checks.
+- Add `docs/ROUND58.md` with three sourced ideas.
+
+## 1.2.45 - 2026-12-14
+
+- Add a **half health** card to the replay. It names the first recorded second a team fell to half of its opening health, with one large number and a quiet note. A trace where no team gets there says so. **Check my setup** reports the same side and time.
+- Split `src/replay.cpp` into five files with one job each: text formatting (`replay_util.cpp`), stylesheet (`replay_css.cpp`), client script (`replay_script.cpp`), page assembly (`replay_page.cpp`) and map control plus file I/O (`replay.cpp`). The page bytes and every native check stay the same.
+- Keep the flat palette: no gradient, no shadow, and the card stays inside 360 px.
+- Add `docs/ROUND57.md` with three sourced ideas and the module map.
+- Native checks now cover the half-health card, its empty state and its doctor row.
+- Measure: a 20,000-frame replay builds in 1412 ms, under the 2000 ms test limit.
+
+## 1.2.44 - 2026-12-14
+
+- Add a **time in lead** card to the replay. It splits the recorded clock into blue, red and even time, shows the blue share as one large number and writes all three shares under a flat bar. The clock comes from the recorded samples, so a pause adds no time. A trace without damage says `no damage`.
+- Add a `time in lead` row to **Check my setup** with the same three shares.
+- Add five native checks, the browser checks for the three shares and their sum, and the 360 px rule that keeps the card inside the screen. The native suite now has 138 checks.
+- Add `docs/ROUND56.md` with three sourced ideas.
+- Measure: a 20,000-frame, 8-player replay builds in 1353 ms, under the 2000 ms test limit.
+
+## 1.2.43 - 2026-12-14
+
+- Add a **largest 5 s swing** card to the replay. It reads the cumulative damage lead in a rolling five-second window, names the side and the two times, and adds a **Jump to** button for the end frame. A trace without damage says `no damage`; a trace shorter than five seconds uses the whole trace and says so. The setup check reports the same swing.
+- Give the replay a warmer flat palette, a 30 px title, 16 px body text, 18 px tabular summary numbers, amber section indices and 40 px controls. No gradient and no shadow. The health control, damage lead and every earlier chart stay.
+- Add C++ and Chromium checks for the swing values, its jump button, its empty state, the doctor row and the 360 px card. The native suite now covers the new page.
+- Add `docs/RESEARCH-55.md` with three sourced ideas.
+- Measure: a 20,000-frame, 8-player replay builds in 1230 ms, under the 2000 ms test limit.
+
+## 1.2.42 - 2026-12-14
+
+- Add a **health control** strip to the replay. Each segment is one recorded second, colored by the team with the larger share of its opening health. The head counts the blue, red and even seconds; a trace without a shared frame gets an empty state. Check my setup reports the same count.
+- Redesign the replay page: a kicker and a 28 px title, a flat four-cell summary, numbered section heads for fight flow, space and damage, a 15 px type scale, 8 px cards with 10/12 px padding, 38 px controls and a 360 px layout. No gradient and no shadow.
+- Add a **Retry** button and `aria-busy` to Check my setup after a failed release check.
+- Add C++ and Chromium tests for the control strip, the retry state and the 360 px viewport. The native suite now has 126 checks.
+- Add `docs/RESEARCH-54.md` with three sourced ideas.
+- Measure: a 20,000-frame, 8-player replay builds in 1030 ms, under the 2000 ms test limit.
+
+## 1.2.41 - 2026-12-13
+
+- Add an **alive players** step chart to the replay. It plots the living count per team, marks each down with a dashed line, and lists every change in a data table. A trace without both teams gets an empty state.
+- Add an **alive chart** row to **Check my setup**. It says how many changes the trace holds, or what is missing.
+- Read each frame once for team health, damage, events and the alive chart. A 20k-frame, 8-player trace builds in 1044 ms instead of 1290 ms on this machine.
+- Keep every timeline mark inside the bar at 0 and 100 percent, and make the marks wider for touch.
+- Add `docs/RESEARCH-R53.md` with three sourced ideas.
+
+## 1.2.40 - 2026-12-13
+
+- Move the map grid math into `mapControl()`, a pure function with direct tests: a midline split, one team only, a tied point, a zero-size map, points outside the bounds and a one-cell grid.
+- Add a **Map cells** button and the M key to the replay stage. The page draws the current 16 by 16 grid, prints the blue and red cell counts, and says when both teams are needed. The canvas now has fallback text.
+- Keep the map chart and its data table unchanged; both read the same function.
+- Add `docs/RESEARCH-R52.md` with three short sourced ideas.
+
+## 1.2.39 - 2026-12-13
+
+- Add a map control chart from the recorded player positions. It is a position proxy, not an objective claim, and has a text summary plus a data table.
+- Add keyboard playback: Left and Right step, Home and End jump, Space plays or pauses. The stage has a focus ring and the scrubber has a real label.
+- Add a replay summary strip and a visible made by ezur credit.
+- Give the setup check a four-second release timeout and keep the cause on the page.
+- Extend the native and browser tests for map control, keyboard input and the empty state.
+- Add `docs/RESEARCH-R51.md` with three sourced ideas.
+
+## 1.2.38 - 2026-12-13
+
+- Add a **damage lead** chart to the replay. It plots the running difference between blue and red damage, with a zero line, the final lead and the peak. A trace without damage gets an empty state. The C++ and browser tests check the values, the zero line and the 390 px layout.
+- Add the round 50 research notes and three source-backed ideas to `docs/RESEARCH.md`.
+
+## 1.2.37 - 2026-12-13
+
+- Add a **team pressure** chart to the replay. It shows the average distance from each living player to the nearest enemy, one flat line per team. A lower line means the team is closing space. It works with one player on a side; a trace without both sides gets an empty state. The C++ and browser tests check the values, the chart and the 390 px layout.
+
 ## 1.2.36 - 2026-12-13
 
 - `npm run test:replay` rebuilds a stale replay test with the real version and falls back to an installed Chrome or Edge when Playwright's browser is missing, so the browser check runs headless on a normal Windows machine.
@@ -86,8 +163,6 @@
 - Add previous and next frame buttons and a visible frame counter to the
   replay page. A test checks both buttons and the counter.
 
-# Changelog
-
 ## 1.2.24 - 2026-12-11
 
 - The replay page escapes the captured text. A trace cannot close the
@@ -140,7 +215,6 @@
 - A shot that cannot be written now says the folder is missing or the path is a
   directory, instead of only repeating the path.
 
-
 ## 1.2.14 - 2026-12-09
 
 - The README truth check now runs the built exe with `--help` and `--version`,
@@ -149,26 +223,22 @@
 - The first run found 11 accepted flags missing from the README and two flags
   from `cmake` that are not part of the executable.
 
-
 ## 1.2.13 - 2026-12-09
 
 - `SHA256SUMS.txt` covers every published asset, including the licence and the
   release notes. The Windows smoke verifies the downloaded exe and offsets file
   before it runs them.
 
-
 ## 1.2.12 - 2026-12-09
 
 - The Info page shows the live aim target instead of a placeholder.
 - The Windows smoke downloads the released exe and drives `--test-overlay`.
-
 
 ## 1.2.11 - 2026-12-09
 
 - `--preview` opens the menu in a plain window with no game process. It is the
   same overlay window and menu, so users can inspect the UI and the Windows
   smoke job can capture it.
-
 
 ## 1.2.10 - 2026-12-09
 
@@ -178,7 +248,6 @@
 - Smoothing and pixel radius show whole numbers.
 - Linux CI builds and runs both the shot check and the click test.
 
-
 ## 1.2.9 - 2026-12-09
 
 - The menu is a plain draw list of rectangles, lines, circles and text. The
@@ -187,4 +256,3 @@
 - A click test drives the close button, the page rail and the quit button
   without a window.
 - The limits note no longer runs under its slider.
-

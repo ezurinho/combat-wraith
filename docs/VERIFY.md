@@ -1,28 +1,106 @@
 # Check Combat Wraith
 
+The current version is `1.2.45`. These steps use a saved trace, so they need no
+game and no account.
+
 ## Open
 
 1. Make a saved trace with `combat-wraith.exe --trace trace.json`.
 2. Make the replay with `combat-wraith.exe --replay trace.json --out replay.html`.
 3. Open `replay.html` in the browser.
-4. Click **Check my setup**.
+4. Click **Check my setup**. Then press Left, Right, Home and End on the focused stage. Space must play or pause the replay.
+5. Open **Map control data** and compare its last row with the share above the chart.
+6. Click **Map cells**. The stage shows a 16 by 16 grid and the bar prints `blue N · red M cells`. Press M on the focused stage to turn it off and on.
+7. Find **largest 5 s swing** under **damage lead**. Read the side and the two times. Click **Jump to** and check that the frame and clock move to the end of the swing. Open **Check my setup** and read the `5 s swing` row.
 
 ## See these numbers
 
-- `installed version`: `1.2.36`.
+- `installed version`: `1.2.42`.
 - `newer release`: `up to date`, or a newer tag.
 - `browser`: `this page is open`.
 - `account or trace`: `trace loaded, no account needed`.
 - `data`: the number of frames and the capture time.
+- `alive chart`: `ready: N changes`, or what is missing.
+- `health control`: `ready: N seconds`, or what is missing.
+- `5 s swing`: `ready: red +110 hp from 0 s to 3 s`, `missing: no damage`, or `missing: no five-second window`.
+- `time in lead`: `ready: blue 0% · red 67% · even 33%`, or `missing: no damage`.
+- `half health`: `ready: red at 2 s`, or `missing: no team at half health`.
 - `last error`: `none`.
 - `team spread`: one blue number and one red number, in units.
+- `team pressure`: one blue number and one red number, in units. Lower means closer to the enemy.
+- `damage lead`: one signed number in hp. A blue plus means blue leads; a red plus means red leads. The peak is on the same line. `No damage in this trace.` means there were no health drops.
+- `map control`: one blue share and one red share. The two shares add to 100 percent. The table repeats the value for each sampled second.
+- `map cells`: a blue count, a red count and a live total for the current frame. Tied cells are not counted, so the two counts can be less than 256.
 
 The team spread chart shows the average distance between living teammates. A low line means the team holds together. A high line means the team is split.
+
+The damage lead chart shows the running difference between blue and red damage. Read it with the damage share and the team health chart: the lead says who is ahead, the health chart says how much room is left.
+
+## Alive chart
+
+1. Find the **alive players** card under **team health**.
+2. The head shows the first and last count, for example `blue 2 → 1 · red 1`. A team with no change shows one number, for example `red 1`.
+3. A dashed red line marks each down. A step down in the blue or red line shows the same moment.
+4. Open **Alive count data**. The table must start at the first shared frame and end at the last change. The blue and red values must match the lines above.
+5. The note must say `Living players in each recorded frame. A dashed line marks a down.` A trace with more than 64 changes adds `Showing 64 of N changes.`
+6. A trace with no frames says `No frames in this trace.` A trace with only one team says `Both teams need one living player in one frame.`
+7. **Check my setup** must show `ready: N changes` for the same trace.
+
+The chart counts a player as living when the recorded health is above zero. It does not infer a respawn and it does not name an attacker.
+
+## Health control
+
+1. Open the replay and find the **health control** strip under **damage per second**.
+2. The strip has one segment for each recorded second. Blue means blue had the larger share of its opening health in that second; red means red had it; gray means the shares were even.
+3. Read the head: `blue N s · red M s · even E s`. The three counts add to the number of shared seconds.
+4. Hover a segment. Its title gives the second and both health shares.
+5. **Check my setup** must show `ready: N seconds` for the same trace.
+6. A trace without a frame with both teams says `Both teams need one shared frame.` It does not invent a control value.
+
+The strip is a health signal. It is not an objective, a round win or a player advantage. A team with one player at full health can hold a second against two hurt players.
+
+## Largest swing
+
+1. Find the **largest 5 s swing** card under **damage lead**.
+2. The head names the side and the hp. The note names the start and end seconds. The card uses the recorded health, not an estimate.
+3. Click **Jump to ... s**. The stage, the frame counter and the clock move to the end frame of the swing.
+4. A trace shorter than five seconds uses the whole trace and says so in the note. A trace without damage says `No damage in this trace.` and has no jump button.
+5. **Check my setup** must show `ready: ...` with the same side, hp and times, or `missing: no damage`.
+6. The card and the jump button must stay visible at 360 px.
+
+## Time in lead
+
+1. Find the **time in lead** card under **largest 5 s swing**.
+2. The head is the blue share, for example `blue 62%`. The note writes the blue, red and even shares and the recorded seconds.
+3. The three shares add to 100 percent. The bar has one segment for each share. A segment with zero share has no width.
+4. The clock uses the recorded sample times, so a pause does not add time to a side.
+5. A trace without damage says `No damage in this trace.` and has no bar.
+6. **Check my setup** must show `time in lead` with the same three shares, or `missing: no damage`.
+7. At 360 px the card and its bar stay inside the screen.
+
+## Half health
+
+1. Find the **half health** card under **time in lead**.
+2. The head names the first side and the second in which that team fell to half of its opening total, for example `red 2 s`.
+3. The note says the number comes from the first recorded second. A trace where no team gets there says `No team fell to half health in this trace.` and shows `none`.
+4. **Check my setup** must show the same side and time, or `missing: no team at half health`.
+5. The card stays inside 360 px and uses the same flat surface as the other cards.
+
+## 360 px and retry
+
+1. Set the browser window to 360 px wide. The page must not scroll sideways.
+2. The summary, the health control strip, the largest swing card, its jump button, the playback buttons and **Check my setup** must stay visible.
+3. Open **Check my setup** with the network offline or the API blocked. The row says `check failed`, the cause is shown and **Retry** appears.
+4. Restore the network and press **Retry**. The row leaves `check failed` and **Retry** hides again. The section sets `aria-busy` while it waits.
+
+## Timeline marks
+
+A mark at the last second must stay fully inside the timeline bar. The bar uses `clamp(6px, N%, calc(100% - 6px))` so the first and last marks are not cut in half.
 
 ## If a number is missing
 
 - `missing: this trace has no frames`: record a new trace. The saved file is empty.
-- `check failed`: the public release check did not answer. The cause is on the same screen.
+- `check failed`: the public release check did not answer. The cause is on the same screen. Press **Retry** after the network returns.
 - `not checked`: click **Check my setup** again.
 - `last error` is not `none`: read the cause below it. The page does not change or send the trace.
 
@@ -33,3 +111,36 @@ Record one real match with `combat-wraith.exe --trace trace.json`, then open its
 ## Release check
 
 The page asks the public GitHub release API for the latest tag. It does not log in and does not send the trace.
+
+## What this round tested
+
+- The replay test built with g++ 13.3.0 and passed 148 checks. CMake and ctest are not installed on this host, so the portable test binary and the Linux help CLI ran directly.
+- `combat-wraith-replay-test`: the 138-check native suite, including the largest 5 s swing, the time in lead shares and their empty state, the jump button, the doctor rows and the retry markup.
+- `tools/replay_browser_test.js` in Chromium 1259 at 1440x900, 390x844 and 360x800. It checked the swing card, its jump button, the time in lead shares and their sum, the control strip, the doctor retry, the 360 px layout and the page error list. The page used a mock release response (`v99.0.0` and a 404), so no real network call was made.
+- `tools/check_english.py`, `tools/check_ui_style.py`, `tools/check_action_pins.py`, `tools/check_workflow_hygiene.py` and `tools/check_readme_truth.py` against a help CLI built at 1.2.42. The menu test binary also passed.
+- The speed result: 20,000 frames with 8 players per frame built in 1353 ms, under the 2000 ms test limit.
+- The three README screenshots were captured from the test page at 1440x900, 390x844 and 360x800. The 360 capture shows the time in lead card inside the screen.
+
+## What this round did not test
+
+- The Windows `.exe` was not run on this host. CMake and the Windows build were not run on this host. The Windows workflow runs the native tests, `--version` and `--help` against the built file before it publishes. The overlay was not run in Windows.
+- No real Combat Master match or real game trace was recorded. The tests use generated traces.
+- The real GitHub release call from the page was not made. The browser test replaces `fetch`.
+- Windows SmartScreen, the overlay window and the aim path were not touched or tested.
+
+## Longest lead (1.2.46)
+
+1. Open a replay with damage.
+2. Find **longest lead** in section 03.
+3. The card names `blue N s` or `red N s`, the start and end time, and the
+   share of the recorded trace. The card uses the same recorded clock as the
+   time in lead card, so a pause adds no time.
+4. Open **Check my setup**. The `longest lead` row shows the same side and
+   seconds.
+5. Use a trace with no damage. The card says `none`, the note says no side
+   held the lead, and the doctor row says `missing: no damage`.
+6. Set the window to 360 px. The card stays inside the screen and the page
+   does not scroll sideways.
+
+The native check covers the value, the large number, the empty state and the
+doctor row. The Chromium check covers the 360 px card.

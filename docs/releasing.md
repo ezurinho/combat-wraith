@@ -39,7 +39,13 @@ gh workflow run windows-release.yml --repo ezurinho/combat-wraith --ref vX.Y.Z
 gh run watch --repo ezurinho/combat-wraith
 ```
 
-5. Check the author and the files. Publish the draft only when the checks pass.
+5. Check the author and the files. Publish the draft only when the build and asset checks pass. Then run the window smoke against the published files; a draft is not visible to the read-only workflow token.
+
+```bash
+gh release edit vX.Y.Z --repo ezurinho/combat-wraith --draft=false
+gh workflow run windows-smoke.yml --repo ezurinho/combat-wraith --ref main
+gh run watch --repo ezurinho/combat-wraith
+```
 
 ```bash
 gh release view vX.Y.Z --repo ezurinho/combat-wraith --json author,assets,isDraft
