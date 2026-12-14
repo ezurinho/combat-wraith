@@ -20,23 +20,68 @@ namespace menu {
 
 namespace {
 
-const draw::Color kText = draw::rgba(236, 237, 242);
-const draw::Color kMuted = draw::rgba(154, 160, 180);
-const draw::Color kDim = draw::rgba(128, 135, 158);
-const draw::Color kAccent = draw::rgba(169, 139, 255);
-const draw::Color kAccentDeep = draw::rgba(106, 71, 224);
-const draw::Color kAccentLine = draw::rgba(169, 139, 255, 71);
-const draw::Color kLive = draw::rgba(94, 214, 234);
-const draw::Color kWarning = draw::rgba(245, 185, 66);
-const draw::Color kDanger = draw::rgba(248, 113, 113);
-const draw::Color kSuccess = draw::rgba(74, 222, 128);
-const draw::Color kWindow = draw::rgba(12, 13, 17, 251);
-const draw::Color kRailBg = draw::rgba(6, 7, 10, 210);
-const draw::Color kSurface = draw::rgba(255, 255, 255, 9);
-const draw::Color kHover = draw::rgba(255, 255, 255, 16);
-const draw::Color kBorder = draw::rgba(255, 255, 255, 18);
-const draw::Color kTrack = draw::rgba(0, 0, 0, 87);
-const draw::Color kRowLine = draw::rgba(255, 255, 255, 10);
+// The menu paints its own list, so it keeps its own copy of the tokens: the
+// overlay's theme.hpp cannot be included here (no ImGui in this file). The
+// values below are the dark default; `applyPalette` rewrites them from the
+// saved setting before every frame.
+draw::Color kText = draw::rgba(236, 237, 242);
+draw::Color kMuted = draw::rgba(154, 160, 180);
+draw::Color kDim = draw::rgba(128, 135, 158);
+draw::Color kAccent = draw::rgba(169, 139, 255);
+draw::Color kAccentDeep = draw::rgba(106, 71, 224);
+draw::Color kAccentLine = draw::rgba(169, 139, 255, 71);
+draw::Color kLive = draw::rgba(94, 214, 234);
+draw::Color kWarning = draw::rgba(245, 185, 66);
+draw::Color kDanger = draw::rgba(248, 113, 113);
+draw::Color kSuccess = draw::rgba(74, 222, 128);
+draw::Color kWindow = draw::rgba(12, 13, 17, 251);
+draw::Color kRailBg = draw::rgba(6, 7, 10, 210);
+draw::Color kSurface = draw::rgba(255, 255, 255, 9);
+draw::Color kHover = draw::rgba(255, 255, 255, 16);
+draw::Color kBorder = draw::rgba(255, 255, 255, 18);
+draw::Color kTrack = draw::rgba(0, 0, 0, 87);
+draw::Color kRowLine = draw::rgba(255, 255, 255, 10);
+
+void applyPalette(bool dark)
+{
+    if (dark) {
+        kText = draw::rgba(236, 237, 242);
+        kMuted = draw::rgba(154, 160, 180);
+        kDim = draw::rgba(128, 135, 158);
+        kAccent = draw::rgba(169, 139, 255);
+        kAccentDeep = draw::rgba(106, 71, 224);
+        kAccentLine = draw::rgba(169, 139, 255, 71);
+        kLive = draw::rgba(94, 214, 234);
+        kWarning = draw::rgba(245, 185, 66);
+        kDanger = draw::rgba(248, 113, 113);
+        kSuccess = draw::rgba(74, 222, 128);
+        kWindow = draw::rgba(12, 13, 17, 251);
+        kRailBg = draw::rgba(6, 7, 10, 210);
+        kSurface = draw::rgba(255, 255, 255, 9);
+        kHover = draw::rgba(255, 255, 255, 16);
+        kBorder = draw::rgba(255, 255, 255, 18);
+        kTrack = draw::rgba(0, 0, 0, 87);
+        kRowLine = draw::rgba(255, 255, 255, 10);
+    } else {
+        kText = draw::rgba(24, 26, 34);
+        kMuted = draw::rgba(84, 90, 108);
+        kDim = draw::rgba(108, 114, 132);
+        kAccent = draw::rgba(106, 71, 224);
+        kAccentDeep = draw::rgba(74, 45, 170);
+        kAccentLine = draw::rgba(106, 71, 224, 77);
+        kLive = draw::rgba(12, 120, 150);
+        kWarning = draw::rgba(150, 100, 10);
+        kDanger = draw::rgba(190, 40, 40);
+        kSuccess = draw::rgba(22, 140, 60);
+        kWindow = draw::rgba(246, 247, 250, 252);
+        kRailBg = draw::rgba(238, 239, 244, 235);
+        kSurface = draw::rgba(0, 0, 0, 9);
+        kHover = draw::rgba(0, 0, 0, 15);
+        kBorder = draw::rgba(0, 0, 0, 23);
+        kTrack = draw::rgba(0, 0, 0, 18);
+        kRowLine = draw::rgba(0, 0, 0, 12);
+    }
+}
 
 const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info",
     "release" };
@@ -621,10 +666,18 @@ void pageConfig(Canvas& c, Host& host, State& state)
     if (pressed) { host.startKeyCapture(2); state.status = "press a key for trigger"; }
     cardNote(c, keys, "click a chip, then press the key you want");
 
-    Card save = card(c, 178.f, keys.y + keys.h + 12.f, 374.f, 1.f, "persistence", 5, nullptr, true);
-    if (accentButton(c, save.x + 13.f, save.rowY, 132.f, 30.f, "save settings"))
+    Card save = card(c, 178.f, keys.y + keys.h + 12.f, 374.f, 2.f, "appearance", 5, nullptr, true);
+    bool dark = app::gSet.dark.load();
+    if (toggleRow(c, save, 0.f, "dark theme", dark)) {
+        app::gSet.dark = dark;
+        applyPalette(dark);
+        // The choice has to survive a restart, so the toggle writes the file
+        // instead of waiting for the save button.
         state.status = host.save();
-    c.text(save.x + 13.f + 144.f, save.rowY + 8.f, 15.f, "writes settings.json", kDim);
+    }
+    if (accentButton(c, save.x + 13.f, save.rowY + 34.f, 132.f, 30.f, "save settings"))
+        state.status = host.save();
+    c.text(save.x + 13.f + 144.f, save.rowY + 34.f + 8.f, 15.f, "writes settings.json", kDim);
     cardNote(c, save, "offsets.json stays untouched by a version jump");
 }
 
@@ -735,6 +788,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     float scale)
 {
     if (!state.open) return;
+    applyPalette(app::gSet.dark.load());
     Canvas c(list, input, scale);
 
     c.rect(0, 0, kWidth, kHeight, 10.f, kWindow, kBorder, 1.f);

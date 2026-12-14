@@ -187,6 +187,13 @@ public:
 
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
+        // The theme row writes the setting mid-run; the ImGui colours refresh on
+        // the next frame instead of at the next start.
+        static bool appliedDark = app::gSet.dark.load();
+        if (appliedDark != app::gSet.dark.load()) {
+            appliedDark = app::gSet.dark.load();
+            theme::applyStyle();
+        }
         ImGui::NewFrame();
         return true;
     }

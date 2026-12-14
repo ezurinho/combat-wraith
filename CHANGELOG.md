@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The menu opens in the **dark** theme, as before, and the config page has one **dark theme** row that switches to a light palette and back. The choice is written to `settings.json` as soon as the row is pressed, so it survives a restart. The overlay's ImGui colours refresh on the next frame.
+- Both palettes live in one place: `theme::usePalette` for the overlay and `applyPalette` for the menu's draw list. No widget reads a colour from a branch, so the light theme cannot leave a surface behind.
+- Every row label stays lowercase, and the menu keeps its flat style: no gradient, no glow, no shadow.
+- `tools/test_theme_default.py` fails when the default flips, when the loader or the saver loses the `dark` key, when a palette goes missing or when a row label stops being lowercase. It runs in the Windows job.
+
 ## 1.2.46 - 2026-12-14
 
 - Add a **longest lead** card to the replay. It names the side that held the damage lead for the longest continuous stretch, the seconds, the start and end time and the share of the trace. A trace without damage says `none`; it does not invent a run.

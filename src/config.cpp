@@ -75,7 +75,7 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "distance", "snaplines", "team_check", "aimbot", "aimbot_method", "aim_fov",
         "aim_smooth", "max_distance", "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "fov_circle", "trigger_delay_ms",
-        "hud"
+        "hud", "dark"
     };
     std::string out;
     if (!j.is_object() || !j.contains("settings") || !j["settings"].is_object()) return out;
@@ -173,6 +173,7 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadInt("trigger_delay_ms", "trigger_delay_ms", gSet.triggerDelay,
         limits::triggerDelayMin, limits::triggerDelayMax);
     loadBool("hud", "hud", gSet.hud);
+    loadBool("dark", "dark", gSet.dark);
 }
 
 bool saveSettings(const std::string& path)
@@ -226,7 +227,8 @@ bool saveSettings(const std::string& path)
         { "radar_cone", gSet.radarCone.load() },
         { "fov_circle", gSet.fovCircle.load() },
         { "trigger_delay_ms", gSet.triggerDelay.load() },
-        { "hud", gSet.hud.load() }
+        { "hud", gSet.hud.load() },
+        { "dark", gSet.dark.load() }
     };
 
     return writeFileAtomic(path, j.dump(2));

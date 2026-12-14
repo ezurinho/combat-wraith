@@ -4,6 +4,8 @@ combat wraith is an external ESP and aim overlay for Combat Master on Windows, f
 
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
+The menu opens dark. The config page has one `dark theme` row that switches to a light palette and writes the choice to `settings.json`; the next start uses it.
+
 The HUD line shows the closest enemy, its distance and its health. It uses the same team filter and maximum distance as the ESP. If there is no target, it says `closest none`.
 
 Release [1.2.46](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.46) carries `combat-wraith.exe`, `CombatWraith-1.2.46-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-14. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn. The replay adds a **largest 5 s swing** card with a jump button, a **time in lead** card that splits the clock into blue, red and even time, a **half health** card that names the first second a team fell to half of its opening health, and a **longest lead** card that names the side that held the damage lead the longest, with its share of the trace. Each card has one large number and a flat bar. The page keeps a warm flat palette, 16 px text and a 30 px title. It fits 360 px.

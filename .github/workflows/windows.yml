@@ -27,6 +27,8 @@ jobs:
           python tools/check_english.py
       - name: Check the overlay has no gradients or glows
         run: python tools/check_ui_style.py --self-test && python tools/check_ui_style.py
+      - name: Check the menu opens dark and keeps one theme row
+        run: python tools/test_theme_default.py
       - name: Configure
         run: cmake -S . -B build -A x64
       - name: Build

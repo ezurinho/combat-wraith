@@ -1,6 +1,7 @@
 #pragma once
 
 #include "fonts_poppins.h"
+#include "settings.hpp"
 
 #include <imgui.h>
 
@@ -20,38 +21,42 @@ inline ImVec4 rgba(int r, int g, int b, float a = 1.f)
 }
 
 // ---- accent ----------------------------------------------------------------
+//
+// The tokens are not const: the menu offers one light theme, so `usePalette`
+// rewrites them from `app::gSet.dark` before the style is applied. The dark
+// values below are the default and the ones the overlay was tuned against.
 
-inline const ImVec4 accent = rgba(169, 139, 255);
-inline const ImVec4 accentDeep = rgba(106, 71, 224);
-inline const ImVec4 accentBright = rgba(203, 183, 255);
-inline const ImVec4 accentSoft = rgba(169, 139, 255, 0.13f);
-inline const ImVec4 accentLine = rgba(169, 139, 255, 0.28f);
+inline ImVec4 accent = rgba(169, 139, 255);
+inline ImVec4 accentDeep = rgba(106, 71, 224);
+inline ImVec4 accentBright = rgba(203, 183, 255);
+inline ImVec4 accentSoft = rgba(169, 139, 255, 0.13f);
+inline ImVec4 accentLine = rgba(169, 139, 255, 0.28f);
 
 // ---- state -----------------------------------------------------------------
 
-inline const ImVec4 live = rgba(94, 214, 234);
-inline const ImVec4 success = rgba(74, 222, 128);
-inline const ImVec4 warning = rgba(245, 185, 66);
-inline const ImVec4 danger = rgba(248, 113, 113);
+inline ImVec4 live = rgba(94, 214, 234);
+inline ImVec4 success = rgba(74, 222, 128);
+inline ImVec4 warning = rgba(245, 185, 66);
+inline ImVec4 danger = rgba(248, 113, 113);
 
 // ---- text ------------------------------------------------------------------
 
-inline const ImVec4 text = rgba(236, 237, 242);
-inline const ImVec4 textMuted = rgba(154, 160, 180);
-inline const ImVec4 textDim = rgba(128, 135, 158);
+inline ImVec4 text = rgba(236, 237, 242);
+inline ImVec4 textMuted = rgba(154, 160, 180);
+inline ImVec4 textDim = rgba(128, 135, 158);
 
 // ---- surfaces --------------------------------------------------------------
 
-inline const ImVec4 windowBg = rgba(12, 13, 17, 0.985f);
-inline const ImVec4 headerBg = rgba(255, 255, 255, 0.018f);
-inline const ImVec4 sidebarBg = rgba(6, 7, 10, 0.45f);
-inline const ImVec4 surface = rgba(255, 255, 255, 0.034f);
-inline const ImVec4 surfaceHover = rgba(255, 255, 255, 0.062f);
-inline const ImVec4 surfaceActive = rgba(255, 255, 255, 0.09f);
-inline const ImVec4 track = rgba(0, 0, 0, 0.34f);
-inline const ImVec4 border = rgba(255, 255, 255, 0.07f);
-inline const ImVec4 borderStrong = rgba(255, 255, 255, 0.13f);
-inline const ImVec4 highlight = rgba(255, 255, 255, 0.055f); // 1 px top edge of a card
+inline ImVec4 windowBg = rgba(12, 13, 17, 0.985f);
+inline ImVec4 headerBg = rgba(255, 255, 255, 0.018f);
+inline ImVec4 sidebarBg = rgba(6, 7, 10, 0.45f);
+inline ImVec4 surface = rgba(255, 255, 255, 0.034f);
+inline ImVec4 surfaceHover = rgba(255, 255, 255, 0.062f);
+inline ImVec4 surfaceActive = rgba(255, 255, 255, 0.09f);
+inline ImVec4 track = rgba(0, 0, 0, 0.34f);
+inline ImVec4 border = rgba(255, 255, 255, 0.07f);
+inline ImVec4 borderStrong = rgba(255, 255, 255, 0.13f);
+inline ImVec4 highlight = rgba(255, 255, 255, 0.055f); // 1 px top edge of a card
 
 // ---- geometry --------------------------------------------------------------
 
@@ -63,6 +68,62 @@ inline constexpr float radiusPill = 999.f;
 inline constexpr float sidebarWidth = 158.f;
 inline constexpr float headerHeight = 54.f;
 
+// ---- palette ---------------------------------------------------------------
+
+// One function, both palettes: a widget never reads a colour from a branch, so
+// the light theme cannot leave a surface behind. The light values only need to
+// pass contrast; they do not try to be a second design.
+inline void usePalette(bool dark)
+{
+    if (dark) {
+        accent = rgba(169, 139, 255);
+        accentDeep = rgba(106, 71, 224);
+        accentBright = rgba(203, 183, 255);
+        accentSoft = rgba(169, 139, 255, 0.13f);
+        accentLine = rgba(169, 139, 255, 0.28f);
+        live = rgba(94, 214, 234);
+        success = rgba(74, 222, 128);
+        warning = rgba(245, 185, 66);
+        danger = rgba(248, 113, 113);
+        text = rgba(236, 237, 242);
+        textMuted = rgba(154, 160, 180);
+        textDim = rgba(128, 135, 158);
+        windowBg = rgba(12, 13, 17, 0.985f);
+        headerBg = rgba(255, 255, 255, 0.018f);
+        sidebarBg = rgba(6, 7, 10, 0.45f);
+        surface = rgba(255, 255, 255, 0.034f);
+        surfaceHover = rgba(255, 255, 255, 0.062f);
+        surfaceActive = rgba(255, 255, 255, 0.09f);
+        track = rgba(0, 0, 0, 0.34f);
+        border = rgba(255, 255, 255, 0.07f);
+        borderStrong = rgba(255, 255, 255, 0.13f);
+        highlight = rgba(255, 255, 255, 0.055f);
+    } else {
+        accent = rgba(106, 71, 224);
+        accentDeep = rgba(74, 45, 170);
+        accentBright = rgba(79, 52, 190);
+        accentSoft = rgba(106, 71, 224, 0.10f);
+        accentLine = rgba(106, 71, 224, 0.30f);
+        live = rgba(12, 120, 150);
+        success = rgba(22, 140, 60);
+        warning = rgba(150, 100, 10);
+        danger = rgba(190, 40, 40);
+        text = rgba(24, 26, 34);
+        textMuted = rgba(84, 90, 108);
+        textDim = rgba(108, 114, 132);
+        windowBg = rgba(246, 247, 250, 0.99f);
+        headerBg = rgba(0, 0, 0, 0.025f);
+        sidebarBg = rgba(0, 0, 0, 0.035f);
+        surface = rgba(0, 0, 0, 0.035f);
+        surfaceHover = rgba(0, 0, 0, 0.06f);
+        surfaceActive = rgba(0, 0, 0, 0.085f);
+        track = rgba(0, 0, 0, 0.07f);
+        border = rgba(0, 0, 0, 0.09f);
+        borderStrong = rgba(0, 0, 0, 0.16f);
+        highlight = rgba(0, 0, 0, 0.05f);
+    }
+}
+
 // ---- fonts -----------------------------------------------------------------
 
 inline ImFont* fontSmall = nullptr; // 15 px, labels and values
@@ -71,6 +132,7 @@ inline ImFont* fontTitle = nullptr; // 21 px, headings and the HUD
 
 inline void applyStyle()
 {
+    usePalette(app::gSet.dark.load());
     ImGuiStyle& s = ImGui::GetStyle();
     s.FramePadding = ImVec2(12, 7);
     s.ItemSpacing = ImVec2(8, 8);

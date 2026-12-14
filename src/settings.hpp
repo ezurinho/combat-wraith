@@ -65,6 +65,8 @@ struct Settings {
     std::atomic<bool> radarCone{ true };
     std::atomic<bool> hud{ true };
     std::atomic<bool> fovCircle{ true };
+    // The menu opens dark; the one theme row in the config page writes this.
+    std::atomic<bool> dark{ true };
     std::atomic<int> triggerDelay{ 120 };
 };
 
