@@ -211,6 +211,17 @@ int main()
         check(host.quitCalled, "the quit button asks the host to quit");
     }
 
+    // The game status pill is a shortcut to the process page, not decoration.
+    {
+        menu::State state;
+        menu::build(host, state, clickAt(menu::layout::statusPill(false)), list);
+        check(state.page == 5, "the game status pill opens the process page");
+        menu::State closed;
+        menu::build(host, closed, clickAt(menu::layout::close()), list);
+        check(!closed.open && closed.page == 0,
+            "the close button does not open the process page");
+    }
+
     // The real renderer uses this same fit and transform. At 390 the panel
     // used to start at -91 px; now every primitive is inside the frame.
     {

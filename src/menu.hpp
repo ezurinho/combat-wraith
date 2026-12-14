@@ -68,6 +68,8 @@ namespace layout {
 draw::Rect close();
 draw::Rect nav(int page);
 draw::Rect quit();
+// The game live/offline pill in the header. It opens the process page.
+draw::Rect statusPill(bool live);
 
 } // namespace layout
 

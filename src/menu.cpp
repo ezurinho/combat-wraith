@@ -353,7 +353,7 @@ void keyChip(Canvas& c, const Card& card, float row, const char* label, const ch
         waiting ? kAccent : kText);
 }
 
-void header(Canvas& c, const Host& host)
+void header(Canvas& c, const Host& host, State& state)
 {
     c.rect(0, 0, kWidth, kHeader, 0.f, draw::rgba(255, 255, 255, 5));
     c.rect(0, kHeader - 1.f, kWidth, 1.f, 0.f, kBorder);
@@ -366,12 +366,16 @@ void header(Canvas& c, const Host& host)
     const bool live = host.live();
     const char* stateText = live ? "game live" : "game offline";
     const draw::Color tint = live ? kLive : kWarning;
-    const float pillW = textWidth(stateText, 15.f) + 26.f;
-    const float pillX = kWidth - 18.f - kCloseSize - 10.f - pillW;
-    c.rect(pillX, 14.f, pillW, 20.f, 4.f, draw::rgba(tint.r, tint.g, tint.b, 31),
-        draw::rgba(tint.r, tint.g, tint.b, 70), 1.f);
-    c.circle(pillX + 11.f, 24.f, 3.2f, tint);
-    c.text(pillX + 18.f, 18.f, 15.f, stateText, tint);
+    const draw::Rect pill = layout::statusPill(live);
+    // The status is also the shortest way to the process page: one click on
+    // the pill answers "what is it reading?" from any page.
+    const bool hot = c.hot(pill);
+    c.rect(pill.x, pill.y, pill.w, pill.h, 4.f,
+        draw::rgba(tint.r, tint.g, tint.b, hot ? 55 : 31),
+        draw::rgba(tint.r, tint.g, tint.b, hot ? 110 : 70), 1.f);
+    c.circle(pill.x + 11.f, pill.y + 10.f, 3.2f, tint);
+    c.text(pill.x + 18.f, pill.y + 4.f, 15.f, stateText, tint);
+    if (c.clicked(pill)) state.page = 5;
 
     const draw::Rect close = layout::close();
     if (c.hot(close)) c.rect(close.x, close.y, close.w, close.h, 8.f, draw::rgba(248, 113, 113, 41));
@@ -412,12 +416,12 @@ void pageVisuals(Canvas& c)
     bool distance = app::gSet.distance.load();
     bool snaplines = app::gSet.snaplines.load();
     bool team = app::gSet.teamCheck.load();
-    toggleRow(c, elements, 0.f, "ESP master", esp);
-    toggleRow(c, elements, 1.f, "Boxes", box);
-    toggleRow(c, elements, 2.f, "Health bars", health);
-    toggleRow(c, elements, 3.f, "Distance", distance);
-    toggleRow(c, elements, 4.f, "Snaplines", snaplines);
-    toggleRow(c, elements, 5.f, "Team filter", team);
+    toggleRow(c, elements, 0.f, "esp master", esp);
+    toggleRow(c, elements, 1.f, "boxes", box);
+    toggleRow(c, elements, 2.f, "health bars", health);
+    toggleRow(c, elements, 3.f, "distance", distance);
+    toggleRow(c, elements, 4.f, "snaplines", snaplines);
+    toggleRow(c, elements, 5.f, "team filter", team);
     app::gSet.esp = esp;
     app::gSet.box = box;
     app::gSet.healthBar = health;
@@ -427,7 +431,7 @@ void pageVisuals(Canvas& c)
 
     Card limits = card(c, 178.f, elements.y + elements.h + 12.f, 374.f, 1.f, "limits", 4, nullptr, true);
     float maxDistance = app::gSet.maxDistance.load();
-    sliderRow(c, limits, 0.f, "Max distance", maxDistance, 0.f, 1000.f, " m", 0);
+    sliderRow(c, limits, 0.f, "max distance", maxDistance, 0.f, 1000.f, " m", 0);
     app::gSet.maxDistance = maxDistance;
     cardNote(c, limits, "0 m draws every player the list holds");
 }
@@ -449,21 +453,21 @@ void pageAim(Canvas& c, Host& host, State& state)
     int method = app::gSet.aimMethod.load();
     float fov = app::gSet.aimFov.load();
     float smooth = app::gSet.aimSmooth.load();
-    toggleRow(c, aim, 0.f, "Aimbot", aimbot);
+    toggleRow(c, aim, 0.f, "aimbot", aimbot);
     // The Method row is one hit area. Its combo is only 24 px tall, so a click
     // on the label or on the row above the combo did nothing. One click on the
     // row flips the method once, the same as every toggle row.
     const draw::Rect methodRow{ aim.x, aim.rowY + 34.f, aim.w, 34.f };
     if (c.hot(methodRow)) c.rect(methodRow.x, methodRow.y, methodRow.w, methodRow.h, 4.f, kHover);
-    c.text(aim.x + 13.f, aim.rowY + 34.f + 8.f, 15.f, "Method", kText);
+    c.text(aim.x + 13.f, aim.rowY + 34.f + 8.f, 15.f, "method", kText);
     const draw::Rect combo{ aim.x + aim.w - 13.f - 132.f, aim.rowY + 34.f + 5.f, 132.f, 24.f };
     c.rect(combo.x, combo.y, combo.w, combo.h, 7.f, kSurface, kBorder, 1.f);
     c.text(combo.x + 10.f, combo.y + 4.f, 15.f, method == 0 ? "mouse" : "angle write", kText);
     c.line(combo.x + combo.w - 18.f, combo.y + 10.f, combo.x + combo.w - 14.f, combo.y + 14.f, kDim, 1.3f);
     c.line(combo.x + combo.w - 14.f, combo.y + 14.f, combo.x + combo.w - 10.f, combo.y + 10.f, kDim, 1.3f);
     if (c.clicked(methodRow)) method = (method + 1) % 2;
-    sliderRow(c, aim, 2.f, "FOV", fov, 10.f, 600.f, " px", 0);
-    sliderRow(c, aim, 3.f, "Smoothing", smooth, 1.f, 30.f, "", 0);
+    sliderRow(c, aim, 2.f, "fov", fov, 10.f, 600.f, " px", 0);
+    sliderRow(c, aim, 3.f, "smoothing", smooth, 1.f, 30.f, "", 0);
     app::gSet.aimbot = aimbot;
     app::gSet.aimMethod = method;
     app::gSet.aimFov = fov;
@@ -473,11 +477,11 @@ void pageAim(Canvas& c, Host& host, State& state)
     bool triggerbot = app::gSet.triggerbot.load();
     float radius = app::gSet.triggerRadius.load();
     int delay = app::gSet.triggerDelay.load();
-    toggleRow(c, trigger, 0.f, "Triggerbot", triggerbot);
-    sliderRow(c, trigger, 1.f, "Pixel radius", radius, 1.f, 40.f, " px", 0);
+    toggleRow(c, trigger, 0.f, "triggerbot", triggerbot);
+    sliderRow(c, trigger, 1.f, "pixel radius", radius, 1.f, 40.f, " px", 0);
     // Integer delay: the draw list helper takes a float view.
     float delayValue = static_cast<float>(delay);
-    c.text(trigger.x + 13.f, trigger.rowY + 68.f + 8.f, 15.f, "Delay", kText);
+    c.text(trigger.x + 13.f, trigger.rowY + 68.f + 8.f, 15.f, "delay", kText);
     const float chipW = 62.f;
     const float trackX = trigger.x + 13.f + 112.f;
     const float trackW = trigger.w - 13.f * 2.f - 112.f - chipW - 10.f;
@@ -507,10 +511,10 @@ void pageRadar(Canvas& c)
     bool cone = app::gSet.radarCone.load();
     float size = app::gSet.radarSize.load();
     float range = app::gSet.radarRange.load();
-    toggleRow(c, radar, 0.f, "Radar", on);
-    toggleRow(c, radar, 1.f, "View cone", cone);
-    sliderRow(c, radar, 2.f, "Size", size, 80.f, 360.f, " px", 0);
-    sliderRow(c, radar, 3.f, "Range", range, 20.f, 400.f, " m", 0);
+    toggleRow(c, radar, 0.f, "radar", on);
+    toggleRow(c, radar, 1.f, "view cone", cone);
+    sliderRow(c, radar, 2.f, "size", size, 80.f, 360.f, " px", 0);
+    sliderRow(c, radar, 3.f, "range", range, 20.f, 400.f, " m", 0);
     app::gSet.radar = on;
     app::gSet.radarCone = cone;
     app::gSet.radarSize = size;
@@ -518,7 +522,7 @@ void pageRadar(Canvas& c)
 
     Card extras = card(c, 178.f, radar.y + radar.h + 12.f, 374.f, 1.f, "world", 1, nullptr, true);
     bool fov = app::gSet.fovCircle.load();
-    toggleRow(c, extras, 0.f, "FOV circle", fov);
+    toggleRow(c, extras, 0.f, "fov circle", fov);
     app::gSet.fovCircle = fov;
     cardNote(c, extras, "rotates with your own yaw, drawn from the player list alone");
 }
@@ -526,9 +530,9 @@ void pageRadar(Canvas& c)
 void pagePatches(Canvas& c, Host& host, State& state)
 {
     const float y = 122.f;
-    if (accentButton(c, 178.f, y, 104.f, 30.f, "Rescan"))
+    if (accentButton(c, 178.f, y, 104.f, 30.f, "rescan"))
         state.status = host.rescan();
-    if (ghostButton(c, 290.f, y, 104.f, 30.f, "Restore all"))
+    if (ghostButton(c, 290.f, y, 104.f, 30.f, "restore all"))
         state.status = host.restoreAll();
     c.text(178.f, y + 38.f, 13.f, "byte verified before every write", kDim);
 
@@ -584,19 +588,19 @@ void pageConfig(Canvas& c, Host& host, State& state)
 {
     Card keys = card(c, 178.f, 122.f, 374.f, 3.f, "keys", 4, nullptr, true);
     bool pressed = false;
-    keyChip(c, keys, 0.f, "Menu key", keys::label(app::gSet.menuKey.load()),
+    keyChip(c, keys, 0.f, "menu key", keys::label(app::gSet.menuKey.load()),
         host.captureSlot() == 0, pressed);
     if (pressed) { host.startKeyCapture(0); state.status = "press a key for the menu"; }
-    keyChip(c, keys, 1.f, "Aim key", keys::label(app::gSet.aimKey.load()),
+    keyChip(c, keys, 1.f, "aim key", keys::label(app::gSet.aimKey.load()),
         host.captureSlot() == 1, pressed);
     if (pressed) { host.startKeyCapture(1); state.status = "press a key for aim"; }
-    keyChip(c, keys, 2.f, "Trigger key", keys::label(app::gSet.triggerKey.load()),
+    keyChip(c, keys, 2.f, "trigger key", keys::label(app::gSet.triggerKey.load()),
         host.captureSlot() == 2, pressed);
     if (pressed) { host.startKeyCapture(2); state.status = "press a key for trigger"; }
     cardNote(c, keys, "click a chip, then press the key you want");
 
     Card save = card(c, 178.f, keys.y + keys.h + 12.f, 374.f, 1.f, "persistence", 5, nullptr, true);
-    if (accentButton(c, save.x + 13.f, save.rowY, 132.f, 30.f, "Save settings"))
+    if (accentButton(c, save.x + 13.f, save.rowY, 132.f, 30.f, "save settings"))
         state.status = host.save();
     c.text(save.x + 13.f + 144.f, save.rowY + 8.f, 15.f, "writes settings.json", kDim);
     cardNote(c, save, "offsets.json stays untouched by a version jump");
@@ -626,7 +630,7 @@ void pageInfo(Canvas& c, Host& host)
     std::snprintf(buffer, sizeof(buffer), "%zu / %zu", host.appliedPatches(), host.patchCount());
     valueRow(c, info, 8.f, "patches", buffer, kText);
 
-    if (ghostButton(c, info.x + 13.f, info.y + info.h + 10.f, 120.f, 30.f, "Quit overlay"))
+    if (ghostButton(c, info.x + 13.f, info.y + info.h + 10.f, 120.f, 30.f, "quit overlay"))
         host.quit();
 }
 
@@ -645,6 +649,13 @@ draw::Rect layout::nav(int page)
 draw::Rect layout::quit()
 {
     return draw::Rect{ 191.f, 122.f + 52.f + 9.f * 34.f + 10.f, 120.f, 30.f };
+}
+
+draw::Rect layout::statusPill(bool live)
+{
+    const char* stateText = live ? "game live" : "game offline";
+    const float pillW = textWidth(stateText, 15.f) + 26.f;
+    return draw::Rect{ kWidth - 18.f - kCloseSize - 10.f - pillW, 14.f, pillW, 20.f };
 }
 
 int rowAt(const RowBand* rows, int count, float y, float scale)
@@ -670,7 +681,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     Canvas c(list, input, scale);
 
     c.rect(0, 0, kWidth, kHeight, 10.f, kWindow, kBorder, 1.f);
-    header(c, host);
+    header(c, host, state);
     if (c.clicked(layout::close())) state.open = false;
     rail(c, state);
 
