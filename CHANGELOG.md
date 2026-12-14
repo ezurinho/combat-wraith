@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.42 - 2026-12-14
+
+- Add a **health control** strip to the replay. Each segment is one recorded second, colored by the team with the larger share of its opening health. The head counts the blue, red and even seconds; a trace without a shared frame gets an empty state. Check my setup reports the same count.
+- Redesign the replay page: a kicker and a 28 px title, a flat four-cell summary, numbered section heads for fight flow, space and damage, a 15 px type scale, 8 px cards with 10/12 px padding, 38 px controls and a 360 px layout. No gradient and no shadow.
+- Add a **Retry** button and `aria-busy` to Check my setup after a failed release check.
+- Add C++ and Chromium tests for the control strip, the retry state and the 360 px viewport. The native suite now has 126 checks.
+- Add `docs/RESEARCH-54.md` with three sourced ideas.
+- Measure: a 20,000-frame, 8-player replay builds in 1030 ms, under the 2000 ms test limit.
+
 ## 1.2.41 - 2026-12-13
 
 - Add an **alive players** step chart to the replay. It plots the living count per team, marks each down with a dashed line, and lists every change in a data table. A trace without both teams gets an empty state.

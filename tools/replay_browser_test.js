@@ -70,6 +70,7 @@ async function main() {
       assert.match(await page.locator('#doctor-account').textContent(), /trace loaded, no account needed/);
       assert.match(await page.locator('#doctor-data').textContent(), /4 frames from/);
       assert.match(await page.locator('#doctor-alive').textContent(), /ready: 2 changes/);
+      assert.match(await page.locator('#doctor-control').textContent(), /ready: 4 seconds/);
       assert.equal(await page.locator('#doctor-error').textContent(), 'none');
       await page.click('#doctor-close');
       assert.equal(await page.locator('#doctor').isHidden(), true);
@@ -80,6 +81,13 @@ async function main() {
       await page.click('#doctor-open');
       await page.waitForFunction(() => document.querySelector('#doctor-latest').textContent === 'check failed');
       assert.match(await page.locator('#doctor-cause').textContent(), /GitHub returned 404/);
+      assert.equal(await page.locator('#doctor-retry').isVisible(), true);
+      await page.evaluate(() => {
+        window.fetch = async () => ({ ok: true, json: async () => ({ tag_name: 'v99.0.0' }) });
+      });
+      await page.click('#doctor-retry');
+      await page.waitForFunction(() => document.querySelector('#doctor-latest').textContent.includes('newer release'));
+      assert.equal(await page.locator('#doctor-retry').isVisible(), false);
       await page.click('#doctor-close');
       await page.locator('#stage').focus();
       await page.keyboard.press('ArrowRight');
@@ -127,6 +135,17 @@ async function main() {
       assert.equal(await page.locator('#dps .dps-bars i').count(), 4);
       assert.match(await page.locator('#dps .dps-head b').textContent(), /peak 90 hp\/s/);
       assert.equal(await page.locator('#dps .dps-bars i').last().evaluate((node) => node.getBoundingClientRect().height > 2), true);
+      assert.equal(await page.locator('#health-control').getAttribute('data-blue'), '0');
+      assert.equal(await page.locator('#health-control').getAttribute('data-red'), '3');
+      assert.equal(await page.locator('#health-control').getAttribute('data-even'), '1');
+      assert.equal(await page.locator('#health-control').getAttribute('data-seconds'), '4');
+      assert.match(await page.locator('#health-control .control-head b').textContent(), /blue 0 s · red 3 s · even 1 s/);
+      assert.equal(await page.locator('#health-control .control-strip i').count(), 4);
+      assert.equal(await page.locator('#health-control .control-strip i.red').count(), 3);
+      assert.equal(await page.locator('#health-control .control-strip i.even').count(), 1);
+      assert.equal(await page.locator('#health-control .control-legend i').count(), 3);
+      assert.equal(await page.locator('#health-control details tbody tr').count(), 4);
+      assert.match(await page.locator('#health-control details tbody tr').last().textContent(), /3 s\s*45%\s*100%\s*red/);
       assert.equal(await page.locator('#team-health').getAttribute('data-points'), '4');
       assert.equal(await page.locator('#team-health').getAttribute('data-blue-final'), '45');
       assert.equal(await page.locator('#first-down').getAttribute('data-blue'), '3');
@@ -217,18 +236,30 @@ async function main() {
       assert.equal(await page.locator('#dps .dps-bars i').count(), 4);
       assert.equal(await page.locator('#damage-share .share-row').count(), 2);
       assert.equal(await page.locator('#damage-trade .trade-row').count(), 2);
-      assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
+            assert.equal(await page.locator('#team-pressure svg polyline').count(), 2);
+      assert.equal(await page.locator('#health-control .control-strip i').count(), 4);
+
       assert.equal(await page.locator('#alive-count svg polyline').count(), 2);
       assert.equal(await page.locator('#alive-count details table tbody tr').count(), 2);
       assert.equal(await page.locator('#map-control svg polyline').count(), 2);
       assert.equal(await page.locator('#map-control details table tbody tr').count(), 4);
       assert.equal(await page.locator('#cells').isVisible(), true);
+      if (process.env.REPLAY_NARROW_SHOT) await page.screenshot({ path: process.env.REPLAY_NARROW_SHOT, fullPage: true });
       await page.click('#cells');
       assert.match(await page.locator('#cells-count').textContent(), /^blue \d+ · red \d+ cells$/);
       if (process.env.REPLAY_NARROW_CELLS_SHOT) await page.screenshot({ path: process.env.REPLAY_NARROW_CELLS_SHOT, fullPage: true });
       assert.equal(await page.locator('#damage-lead svg polyline.lead').count(), 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
         'the replay fits a 390 px screen');
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.goto(`file://${file}`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
+        'the replay fits a 360 px screen');
+      assert.equal(await page.locator('#health-control').isVisible(), true);
+      assert.equal(await page.locator('#health-control .control-strip i').count(), 4);
+      assert.equal(await page.locator('#play').isVisible(), true);
+      assert.equal(await page.locator('#doctor-open').isVisible(), true);
+      if (process.env.REPLAY_360_SHOT) await page.screenshot({ path: process.env.REPLAY_360_SHOT, fullPage: true });
       assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`);
     } finally {
       await browser.close();

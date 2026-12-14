@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.2.41`. These steps use a saved trace, so they need no
+The current version is `1.2.42`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Open
@@ -14,12 +14,13 @@ game and no account.
 
 ## See these numbers
 
-- `installed version`: `1.2.41`.
+- `installed version`: `1.2.42`.
 - `newer release`: `up to date`, or a newer tag.
 - `browser`: `this page is open`.
 - `account or trace`: `trace loaded, no account needed`.
 - `data`: the number of frames and the capture time.
 - `alive chart`: `ready: N changes`, or what is missing.
+- `health control`: `ready: N seconds`, or what is missing.
 - `last error`: `none`.
 - `team spread`: one blue number and one red number, in units.
 - `team pressure`: one blue number and one red number, in units. Lower means closer to the enemy.
@@ -43,6 +44,24 @@ The damage lead chart shows the running difference between blue and red damage. 
 
 The chart counts a player as living when the recorded health is above zero. It does not infer a respawn and it does not name an attacker.
 
+## Health control
+
+1. Open the replay and find the **health control** strip under **damage per second**.
+2. The strip has one segment for each recorded second. Blue means blue had the larger share of its opening health in that second; red means red had it; gray means the shares were even.
+3. Read the head: `blue N s · red M s · even E s`. The three counts add to the number of shared seconds.
+4. Hover a segment. Its title gives the second and both health shares.
+5. **Check my setup** must show `ready: N seconds` for the same trace.
+6. A trace without a frame with both teams says `Both teams need one shared frame.` It does not invent a control value.
+
+The strip is a health signal. It is not an objective, a round win or a player advantage. A team with one player at full health can hold a second against two hurt players.
+
+## 360 px and retry
+
+1. Set the browser window to 360 px wide. The page must not scroll sideways.
+2. The summary, the health control strip, the playback buttons and **Check my setup** must stay visible.
+3. Open **Check my setup** with the network offline or the API blocked. The row says `check failed`, the cause is shown and **Retry** appears.
+4. Restore the network and press **Retry**. The row leaves `check failed` and **Retry** hides again. The section sets `aria-busy` while it waits.
+
 ## Timeline marks
 
 A mark at the last second must stay fully inside the timeline bar. The bar uses `clamp(6px, N%, calc(100% - 6px))` so the first and last marks are not cut in half.
@@ -50,7 +69,7 @@ A mark at the last second must stay fully inside the timeline bar. The bar uses 
 ## If a number is missing
 
 - `missing: this trace has no frames`: record a new trace. The saved file is empty.
-- `check failed`: the public release check did not answer. The cause is on the same screen.
+- `check failed`: the public release check did not answer. The cause is on the same screen. Press **Retry** after the network returns.
 - `not checked`: click **Check my setup** again.
 - `last error` is not `none`: read the cause below it. The page does not change or send the trace.
 
@@ -65,15 +84,15 @@ The page asks the public GitHub release API for the latest tag. It does not log 
 ## What this round tested
 
 - The replay test built with g++ 13.3.0. `ctest` was not installed on this host, so the native test binary ran directly.
-- `combat-wraith-replay-test`: 114 checks, including the new alive chart, its table, the down line and the doctor row.
-- `tools/replay_browser_test.js` in Chromium 1259 at 1440x900 and 390x844. The page used a mock release response (`v99.0.0` and a 404), so no real network call was made.
-- `tools/check_english.py`, `tools/check_ui_style.py`, `tools/check_action_pins.py`, `tools/check_workflow_hygiene.py` and `tools/check_readme_truth.py` against a help CLI built at 1.2.41. The menu test binary also passed.
-- The speed result: 20,000 frames with 8 players per frame, best of three runs, 1044 ms after the change and 1290 ms before it.
-- The two README screenshots were captured from the test page at 1440x900 and 390x844.
+- `combat-wraith-replay-test`: 126 checks, including the new health control strip, its shares, its empty state, the doctor row and the retry markup.
+- `tools/replay_browser_test.js` in Chromium 1259 at 1440x900, 390x844 and 360x800. It checked the control strip, the doctor retry, the 360 px layout and the page error list. The page used a mock release response (`v99.0.0` and a 404), so no real network call was made.
+- `tools/check_english.py`, `tools/check_ui_style.py`, `tools/check_action_pins.py`, `tools/check_workflow_hygiene.py` and `tools/check_readme_truth.py` against a help CLI built at 1.2.42. The menu test binary also passed.
+- The speed result: 20,000 frames with 8 players per frame built in 1030 ms, under the 2000 ms test limit.
+- The three README screenshots were captured from the test page at 1440x900, 390x844 and 360x800.
 
 ## What this round did not test
 
-- The Windows `.exe` was not run. This machine is Linux, and the release build runs on the Windows workflow.
+- The Windows `.exe` was not run on this host. The Windows workflow runs `--version` and `--help` against the built file before it publishes. The overlay was not run in Windows.
 - No real Combat Master match or real game trace was recorded. The tests use generated traces.
 - The real GitHub release call from the page was not made. The browser test replaces `fetch`.
 - Windows SmartScreen, the overlay window and the aim path were not touched or tested.

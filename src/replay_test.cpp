@@ -1,5 +1,6 @@
 #include "replay.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -186,6 +187,18 @@ int main(int argc, char** argv)
           "the alive table keeps the down sample");
     check(withEvents.find("id=\"doctor-alive\">ready: 2 changes<") != std::string::npos,
           "the setup check reads the alive chart");
+    check(withEvents.find("id=\"health-control\" data-blue=\"0\" data-red=\"3\" data-even=\"1\" data-seconds=\"4\"") != std::string::npos,
+          "health control counts one segment per recorded second");
+    check(withEvents.find("health control</span><b>blue 0 s &middot; red 3 s &middot; even 1 s</b>") != std::string::npos,
+          "health control names both teams and the even second");
+    check(withEvents.find("title=\"3 s: blue 45%, red 100%\"") != std::string::npos,
+          "the last control segment carries its health shares");
+    check(withEvents.find("<td>3 s</td><td>45%</td><td>100%</td><td>red</td>") != std::string::npos,
+          "the control table keeps every second and its winner");
+    check(withEvents.find("<caption>Health control seconds</caption>") != std::string::npos,
+          "the control table has a caption");
+    check(withEvents.find("id=\"doctor-control\">ready: 4 seconds<") != std::string::npos,
+          "the setup check reads the health control strip");
     check(withEvents.find("peak 90 hp/s") != std::string::npos, "the peak is written in the page");
     check(withEvents.find("90 hp/s at 3 s") != std::string::npos, "the down second carries its damage");
     check(withEvents.find("data-total=\"110\"") != std::string::npos, "the damage share total adds both teams");
@@ -236,6 +249,10 @@ int main(int argc, char** argv)
           "team spread draws one line per team");
     check(html.find("id=\"team-pressure\"") != std::string::npos,
           "the team pressure chart is present");
+    check(html.find("id=\"health-control\" data-blue=\"0\" data-red=\"0\" data-even=\"0\" data-seconds=\"0\"") != std::string::npos,
+          "a one-sided trace has no health control seconds");
+    check(html.find("id=\"doctor-control\">missing: both teams need one shared frame<") != std::string::npos,
+          "the setup check names a missing health control strip");
     check(html.find("Both teams need one living player in one frame.") != std::string::npos,
           "a one-sided trace has a pressure empty state");
     check(html.find("id=\"alive-count\" data-blue-start=\"0\" data-red-start=\"0\" data-blue-end=\"0\" data-red-end=\"0\" data-points=\"0\" data-changes=\"0\"") != std::string::npos,
@@ -278,6 +295,10 @@ int main(int argc, char** argv)
           "a flat alive chart names both counts");
     check(spreadHtml.find("id=\"team-pressure\" data-blue=\"2.4\" data-red=\"2.4\" data-points=\"2\"") != std::string::npos,
           "team pressure works with two players on each side");
+    check(spreadHtml.find("id=\"health-control\" data-blue=\"0\" data-red=\"0\" data-even=\"2\" data-seconds=\"2\"") != std::string::npos,
+          "a full-health trace keeps every second even");
+    check(spreadHtml.find("id=\"doctor-control\">ready: 2 seconds<") != std::string::npos,
+          "the setup check reads a two-second health control strip");
     check(spreadHtml.find("id=\"team-pressure\"") != std::string::npos
               && spreadHtml.find("Average distance to the nearest enemy") != std::string::npos,
           "team pressure draws a labelled line chart");
@@ -301,6 +322,10 @@ int main(int argc, char** argv)
           "the alive chart names the empty trace");
     check(emptyHtml.find("id=\"doctor-alive\">missing: no frames<") != std::string::npos,
           "the setup check names a missing alive chart");
+    check(emptyHtml.find("id=\"health-control\" data-blue=\"0\" data-red=\"0\" data-even=\"0\" data-seconds=\"0\"") != std::string::npos,
+          "an empty trace has no health control seconds");
+    check(emptyHtml.find("id=\"doctor-control\">missing: both teams need one shared frame<") != std::string::npos,
+          "the setup check names the missing health control data");
     check(emptyHtml.find("Open a saved trace with at least one frame.") != std::string::npos,
           "the setup check names the cause of missing data");
     check(emptyHtml.find("id=\"map-control\" data-blue=\"\" data-red=\"\" data-points=\"0\"") != std::string::npos,
@@ -315,6 +340,30 @@ int main(int argc, char** argv)
           "capture text cannot close the paragraph or open a script");
     check(escaped.find("&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt; &quot;quoted&quot; &amp; &lt;b&gt;") != std::string::npos,
           "capture text is escaped");
+
+    if (argc == 2 && std::string(argv[1]) == "--bench") {
+        nlohmann::json big;
+        big["captured"] = "2026-12-14T12:00:00";
+        big["frames"] = nlohmann::json::array();
+        for (int k = 0; k < 20000; ++k) {
+            nlohmann::json players = nlohmann::json::array();
+            for (int p = 0; p < 8; ++p) {
+                players.push_back({ { "head", { static_cast<double>(p), 0.0, static_cast<double>(k % 100) } },
+                    { "team", p % 2 }, { "health", 100.0 - (k % 40) } });
+            }
+            big["frames"].push_back({ { "t", k * 0.1 }, { "players", players } });
+        }
+        const auto started = std::chrono::steady_clock::now();
+        const std::string page = app::replayHtml(big);
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started).count();
+        std::printf("[replay-test] bench 20000 frames: %lld ms, %zu bytes\n",
+            static_cast<long long>(ms), page.size());
+        check(ms < 2000, "a 20000-frame replay builds under 2000 ms");
+        check(page.find("id=\"health-control\"") != std::string::npos,
+              "the benchmark page carries the health control strip");
+        return 0;
+    }
     std::printf("[replay-test] all checks passed\n");
     return 0;
 }
