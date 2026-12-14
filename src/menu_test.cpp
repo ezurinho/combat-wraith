@@ -37,16 +37,12 @@ struct TestHost : menu::Host {
     void startKeyCapture(int slot) override { startedCapture = slot; }
     int preset() const override { return -1; }
     void applyPreset(int preset) override { appliedPreset = preset; }
-    menu::UpdateCheck checkUpdate() override
+    bool refreshUpdate() override
     {
         updateChecked = true;
-        return { "v9.9.9 · newer release", "adds a cleaner release page" };
+        return true;
     }
-    std::string openReleasePage() override
-    {
-        releaseOpened = true;
-        return "release page opened";
-    }
+    void openReleasePage() override { releaseOpened = true; }
 };
 
 int failures = 0;
@@ -121,30 +117,26 @@ int main()
         check(state.page == 6, "the previous arrow wraps to release");
     }
 
-    // The release page reads GitHub only on demand and never installs behind
+    // The update page reads GitHub only on demand and never installs behind
     // the user's back; the open button hands the page to the browser.
     {
         menu::State state;
         state.page = 6;
         menu::build(host, state, clickAt(menu::layout::releaseCheck()), list);
-        check(host.updateChecked, "the release page checks github on click");
-        check(state.updateVersion == "v9.9.9 · newer release",
-            "the check names the latest release");
-        check(state.updateNote == "adds a cleaner release page",
-            "the check keeps a short changelog");
-        bool sawVersion = false, sawNote = false;
+        check(host.updateChecked, "the update page checks github on click");
+        bool sawInstalled = false, sawLatest = false;
         for (const draw::Text& text : list.texts) {
-            if (text.value == "v9.9.9 · newer release") sawVersion = true;
-            if (text.value == "adds a cleaner release page") sawNote = true;
+            if (text.value == WRAITH_VERSION) sawInstalled = true;
+            if (text.value == "unknown") sawLatest = true;
         }
-        check(sawVersion, "the release page paints the latest version");
-        check(sawNote, "the release page paints the changelog");
+        check(sawInstalled, "the update page paints the installed build");
+        check(sawLatest, "the update page says when the latest tag is unknown");
         menu::build(host, state, clickAt(menu::layout::releaseOpen()), list);
         check(host.releaseOpened, "the open button opens the release page");
         const draw::Rect checkRect = menu::layout::releaseCheck();
         const draw::Rect openRect = menu::layout::releaseOpen();
         check(checkRect.x + checkRect.w <= openRect.x,
-            "the release controls do not overlap");
+            "the update controls do not overlap");
     }
 
     {

@@ -25,6 +25,7 @@ struct Flags {
     bool shot = false;
     bool preview = false;
     bool testOverlay = false;
+    bool checkUpdates = false;
     bool pageSet = false;
     int page = 0;
     double traceSeconds = 0.0;

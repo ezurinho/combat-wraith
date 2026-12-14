@@ -9,6 +9,7 @@ void printUsage()
     std::printf("combat-wraith [mode] [options]\n");
     std::printf("  --help, -h      print this usage and exit\n");
     std::printf("  --version       print the packaged version and exit\n");
+    std::printf("  --check-updates ask GitHub for the latest release, print it and exit\n");
     std::printf("  --verify        check every chain and exit\n");
     std::printf("  --dump          print the player list once\n");
     std::printf("  --dump-classes  walk reachable IL2CPP objects and report real offsets\n");

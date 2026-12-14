@@ -58,13 +58,14 @@ struct PreviewHost : menu::Host {
     void startKeyCapture(int next) override { slot = next; }
     int preset() const override { return -1; }
     void applyPreset(int) override {}
-    menu::UpdateCheck checkUpdate() override
+    wraith::update::Info updateInfo() const override
     {
-        return { "v1.2.36 · preview", "preview: no network" };
-    }
-    std::string openReleasePage() override
-    {
-        return "preview: release page not opened";
+        wraith::update::Info info;
+        info.installed = WRAITH_VERSION;
+        info.latest = WRAITH_VERSION;
+        info.status = wraith::update::Status::Current;
+        info.releaseUrl = wraith::update::kReleasePage;
+        return info;
     }
 };
 

@@ -249,7 +249,7 @@ int main(int argc, char** argv)
           "the spread card names the widest split and its time");
     check(spreadHtml.find("Widest split: blue 4 units at 0 s.") != std::string::npos,
           "the spread note writes the widest split");
-    check(spreadHtml.find("class=\"blue\" points=\"0,0 100,0 ") != std::string::npos,
+    check(spreadHtml.find("class=\"blue\" points=\"0,3 100,3 ") != std::string::npos,
           "team spread draws one line per team");
     check(html.find("id=\"team-pressure\"") != std::string::npos,
           "the team pressure chart is present");
@@ -346,6 +346,152 @@ int main(int argc, char** argv)
           "a trace without damage has no longest lead");
     check(html.find("id=\"doctor-longest\">missing: no damage<") != std::string::npos,
           "the setup check names the missing longest lead");
+    check(html.find("id=\"comebacks\" data-blue=\"0\" data-red=\"0\" data-total=\"0\" data-first=\"-1\"") != std::string::npos,
+          "a trace without damage has no comebacks");
+    check(html.find("comebacks</span><b>none</b>") != std::string::npos,
+          "a trace without damage says no comeback");
+    check(html.find("id=\"doctor-comebacks\">missing: no damage<") != std::string::npos,
+          "the setup check names the missing comeback data");
+    check(withEvents.find("id=\"comebacks\" data-blue=\"0\" data-red=\"0\" data-total=\"0\" data-first=\"-1\"") != std::string::npos,
+          "a lead that never changes is not a comeback");
+    check(withEvents.find("comebacks</span><b>no lead change</b>") != std::string::npos,
+          "a one-sided fight says the lead never changed");
+    check(withEvents.find("One side held the damage lead for the whole trace.") != std::string::npos,
+          "a one-sided fight explains the empty comeback card");
+    check(withEvents.find("id=\"doctor-comebacks\">ready: no lead change<") != std::string::npos,
+          "the setup check reports a lead with no comeback");
+    check(withEvents.find("Showing ") == std::string::npos,
+          "a short trace shows every health control second");
+
+    // Two lead swaps, then one back: blue takes the lead back twice, red once.
+    const nlohmann::json comebackTrace = {
+        { "captured", "2026-12-14T10:00:00" },
+        { "frames", nlohmann::json::array({
+            nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 80.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 2.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 80.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 40.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 3.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 20.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 40.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 4.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 20.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 0.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 40.0 } }
+            }) } }
+        }) }
+    };
+    const std::string comebackHtml = app::replayHtml(comebackTrace);
+    check(comebackHtml.find("id=\"comebacks\" data-blue=\"2\" data-red=\"1\" data-total=\"3\" data-first=\"2\"") != std::string::npos,
+          "comebacks count each side and keep the first time");
+    check(comebackHtml.find("comebacks</span><b>blue 2 &middot; red 1</b>") != std::string::npos,
+          "the comeback card names both counts");
+    check(comebackHtml.find("Blue came back at 2 s and 4 s. Red came back at 3 s.") != std::string::npos,
+          "the comeback card names every time");
+    check(comebackHtml.find("id=\"doctor-comebacks\">ready: blue 2 &middot; red 1<") != std::string::npos,
+          "the setup check reads the comeback count");
+    check(comebackHtml.find("aria-label=\"Comebacks: blue 2, red 1\"") != std::string::npos,
+          "the comeback card has a text label");
+
+    // One swap each way: the count is level, so the card says tied.
+    const nlohmann::json tieTrace = {
+        { "captured", "2026-12-14T10:05:00" },
+        { "frames", nlohmann::json::array({
+            nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 80.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 2.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 80.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 40.0 } }
+            }) } },
+            nlohmann::json{ { "t", 3.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 20.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 40.0 } }
+            }) } }
+        }) }
+    };
+    const std::string tieHtml = app::replayHtml(tieTrace);
+    check(tieHtml.find("id=\"comebacks\" data-blue=\"1\" data-red=\"1\" data-total=\"2\" data-first=\"2\"") != std::string::npos,
+          "one comeback each is a tied count");
+    check(tieHtml.find("comebacks</span><b>tied 1 each</b>") != std::string::npos,
+          "a level comeback count says tied");
+    check(tieHtml.find("Blue came back at 2 s. Red came back at 3 s.") != std::string::npos,
+          "a tied count still names both times");
+    check(tieHtml.find("id=\"doctor-comebacks\">ready: tied 1 each<") != std::string::npos,
+          "the setup check reports the tie");
+
+    // Both sides lose the same health on every sample. Nobody leads, so the
+    // card must not say that one side held the lead.
+    const nlohmann::json evenTrace = {
+        { "captured", "2026-12-14T10:07:00" },
+        { "frames", nlohmann::json::array({
+            nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 90.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 90.0 } }
+            }) } },
+            nlohmann::json{ { "t", 2.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 80.0 } },
+                nlohmann::json{ { "head", { 0.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 80.0 } }
+            }) } }
+        }) }
+    };
+    const std::string evenHtml = app::replayHtml(evenTrace);
+    check(evenHtml.find("id=\"comebacks\" data-blue=\"0\" data-red=\"0\" data-total=\"0\" data-first=\"-1\"") != std::string::npos,
+          "equal damage on both sides has no comeback");
+    check(evenHtml.find("comebacks</span><b>even</b>") != std::string::npos,
+          "equal damage says the lead stayed even");
+    check(evenHtml.find("The damage lead stayed even in this trace.") != std::string::npos,
+          "equal damage explains the even card");
+    check(evenHtml.find("id=\"doctor-comebacks\">ready: damage stayed even<") != std::string::npos,
+          "the setup check reports an even damage lead");
+
+    // A fight longer than the 120-second strip keeps the cap and says so.
+    nlohmann::json longTrace = {
+        { "captured", "2026-12-14T10:10:00" },
+        { "frames", nlohmann::json::array() }
+    };
+    for (int k = 0; k < 200; ++k) {
+        longTrace["frames"].push_back({ { "t", static_cast<double>(k) }, { "players",
+            nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 },
+                    { "health", 100.0 - static_cast<double>(k) * 0.1 } }
+            }) } });
+    }
+    const std::string longHtml = app::replayHtml(longTrace);
+    check(longHtml.find("id=\"health-control\" data-blue=\"") != std::string::npos
+              && longHtml.find("data-seconds=\"120\"") != std::string::npos,
+          "a long trace caps the health control strip at 120 seconds");
+    check(longHtml.find("Showing 120 of 200 recorded seconds.") != std::string::npos,
+          "the control note names the seconds it left out");
+
     check(withEvents.find("<td>0 s</td><td>68.8%</td><td>31.2%</td>") != std::string::npos,
           "map control table keeps the real first sample");
     check(withEvents.find("id=\"shortcuts\"") != std::string::npos,
@@ -368,6 +514,12 @@ int main(int argc, char** argv)
     if (argc == 3 && std::string(argv[1]) == "--write-spread-html") {
         std::ofstream out(argv[2], std::ios::binary);
         out << spreadHtml;
+        return out ? 0 : 1;
+    }
+
+    if (argc == 3 && std::string(argv[1]) == "--write-comeback-html") {
+        std::ofstream out(argv[2], std::ios::binary);
+        out << comebackHtml;
         return out ? 0 : 1;
     }
 

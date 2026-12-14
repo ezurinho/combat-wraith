@@ -573,8 +573,10 @@ std::string replayHtml(const nlohmann::json& trace)
     const double spreadSpan = std::max(0.001, frames.empty() ? 0.0 : frames.back().value("t", 0.0));
     for (const auto& sample : spreadSamples) {
         const double x = std::max(0.0, std::min(100.0, (sample.t / spreadSpan) * 100.0));
-        const double by = 100.0 - (spreadMax > 0.0 ? (sample.blue / spreadMax) * 100.0 : 0.0);
-        const double ry = 100.0 - (spreadMax > 0.0 ? (sample.red / spreadMax) * 100.0 : 0.0);
+        // Keep the top and the bottom of the line inside the box. A flat run
+        // at the maximum sat on the border and read as an empty chart.
+        const double by = 97.0 - (spreadMax > 0.0 ? (sample.blue / spreadMax) * 94.0 : 0.0);
+        const double ry = 97.0 - (spreadMax > 0.0 ? (sample.red / spreadMax) * 94.0 : 0.0);
         spreadBlue += hpText(x) + "," + hpText(by) + " ";
         spreadRed += hpText(x) + "," + hpText(ry) + " ";
     }
@@ -659,8 +661,8 @@ std::string replayHtml(const nlohmann::json& trace)
     const double pressureSpan = std::max(0.001, frames.empty() ? 0.0 : frames.back().value("t", 0.0));
     for (const auto& sample : pressureSamples) {
         const double x = std::max(0.0, std::min(100.0, (sample.t / pressureSpan) * 100.0));
-        const double by = 100.0 - (pressureMax > 0.0 ? (sample.blue / pressureMax) * 100.0 : 0.0);
-        const double ry = 100.0 - (pressureMax > 0.0 ? (sample.red / pressureMax) * 100.0 : 0.0);
+        const double by = 97.0 - (pressureMax > 0.0 ? (sample.blue / pressureMax) * 94.0 : 0.0);
+        const double ry = 97.0 - (pressureMax > 0.0 ? (sample.red / pressureMax) * 94.0 : 0.0);
         pressureBlue += hpText(x) + "," + hpText(by) + " ";
         pressureRed += hpText(x) + "," + hpText(ry) + " ";
     }
@@ -971,6 +973,99 @@ std::string replayHtml(const nlohmann::json& trace)
         ? "ready: " + longestSide + " " + hpText(bestRun) + " s"
         : std::string("missing: no damage");
 
+    // Comebacks: every time a side takes the damage lead back after it lost
+    // it. The first side that leads is not a comeback, and a move from even
+    // back to the same side is not one either. The times are the recorded
+    // samples, so a pause adds no time to either side.
+    std::vector<double> comebackTimes[2];
+    int comebackOwner = -1;
+    // Read every sample, including the last one: a lead can change hands on
+    // the final recorded frame.
+    for (size_t k = 0; k < leadSamples.size(); ++k) {
+        const double value = leadSamples[k].second;
+        const int side = value > 0.05 ? 0 : (value < -0.05 ? 1 : -1);
+        if (side < 0) continue;
+        if (comebackOwner < 0) { comebackOwner = side; continue; }
+        if (side != comebackOwner) {
+            comebackTimes[side].push_back(leadSamples[k].first);
+            comebackOwner = side;
+        }
+    }
+    const int comebackCount[2] = { static_cast<int>(comebackTimes[0].size()),
+                                   static_cast<int>(comebackTimes[1].size()) };
+    const int comebackTotal = comebackCount[0] + comebackCount[1];
+    const bool comebackReady = comebackTotal > 0;
+    // Damage can be equal at every sample. Then no side ever leads, and the
+    // card must not claim that one side held the lead.
+    const bool comebackHadLeader = comebackOwner >= 0;
+    const bool comebackTied = comebackCount[0] > 0 && comebackCount[0] == comebackCount[1];
+    // Three times per side are enough for the card. A longer list would grow
+    // the page and hide the count, so the rest become one short note.
+    const auto comebackList = [](const std::vector<double>& times) {
+        std::string out;
+        if (times.size() <= 3) {
+            for (size_t n = 0; n < times.size(); ++n) {
+                if (n > 0) out += (n + 1 == times.size()) ? " and " : ", ";
+                out += hpText(times[n]) + " s";
+            }
+        } else {
+            for (size_t n = 0; n < 3; ++n) {
+                if (n > 0) out += ", ";
+                out += hpText(times[n]) + " s";
+            }
+            out += ", and " + std::to_string(times.size() - 3) + " more";
+        }
+        return out;
+    };
+    const std::string comebackHead = comebackTied
+        ? "tied " + std::to_string(comebackCount[0]) + " each"
+        : (comebackReady
+            ? "blue " + std::to_string(comebackCount[0]) + " &middot; red "
+                + std::to_string(comebackCount[1])
+            : (dealtTotal <= 0.0 ? std::string("none")
+                : (comebackHadLeader ? std::string("no lead change") : std::string("even"))));
+    std::string comebackNote;
+    if (comebackReady) {
+        if (!comebackTimes[0].empty()) {
+            comebackNote += "Blue came back at " + comebackList(comebackTimes[0]) + ". ";
+        }
+        if (!comebackTimes[1].empty()) {
+            comebackNote += "Red came back at " + comebackList(comebackTimes[1]) + ".";
+        }
+    } else {
+        comebackNote = dealtTotal <= 0.0
+            ? "No damage in this trace."
+            : (comebackHadLeader
+                ? "One side held the damage lead for the whole trace."
+                : "The damage lead stayed even in this trace.");
+    }
+    const std::string comebackAria = comebackTied
+        ? "Comebacks: tied " + std::to_string(comebackCount[0]) + " each"
+        : (comebackReady
+            ? "Comebacks: blue " + std::to_string(comebackCount[0]) + ", red "
+                + std::to_string(comebackCount[1])
+            : (dealtTotal <= 0.0 ? std::string("Comebacks: no damage")
+                : (comebackHadLeader ? std::string("Comebacks: no lead change")
+                    : std::string("Comebacks: even damage"))));
+    const double comebackFirst = !comebackReady ? -1.0
+        : std::min(comebackTimes[0].empty() ? 1e9 : comebackTimes[0].front(),
+                   comebackTimes[1].empty() ? 1e9 : comebackTimes[1].front());
+    const std::string comebackBlock = "<div class=\"leadtime\" id=\"comebacks\" data-blue=\""
+        + std::to_string(comebackCount[0]) + "\" data-red=\"" + std::to_string(comebackCount[1])
+        + "\" data-total=\"" + std::to_string(comebackTotal) + "\" data-first=\""
+        + (comebackReady ? hpText(comebackFirst) : "-1") + "\" aria-label=\""
+        + comebackAria + "\"><div class=\"leadtime-head\"><span>comebacks</span><b>"
+        + comebackHead + "</b></div><p class=\"leadtime-note\">" + comebackNote
+        + "</p></div>";
+    const std::string doctorComeback = comebackTied
+        ? "ready: tied " + std::to_string(comebackCount[0]) + " each"
+        : (comebackReady
+            ? "ready: blue " + std::to_string(comebackCount[0]) + " &middot; red "
+                + std::to_string(comebackCount[1])
+            : (dealtTotal <= 0.0 ? std::string("missing: no damage")
+                : (comebackHadLeader ? std::string("ready: no lead change")
+                    : std::string("ready: damage stayed even"))));
+
     // Half health: the first recorded second each team fell to half of its
     // opening total. The earlier side is named. A trace where no team gets
     // there says so and does not invent a time.
@@ -1012,6 +1107,8 @@ std::string replayHtml(const nlohmann::json& trace)
     struct ControlSample { double t; char side; double blue; double red; };
     std::vector<ControlSample> controlSamples;
     int controlCount[3] = { 0, 0, 0 }; // blue, red, even
+    size_t controlRecorded = 0;
+    bool controlSampled = false;
     if (!frames.empty()) {
         const TeamStats open[2] = { stats[0].teams[0], stats[0].teams[1] };
         if (open[0].total > 0.0 && open[1].total > 0.0) {
@@ -1045,6 +1142,11 @@ std::string replayHtml(const nlohmann::json& trace)
                     pick.push_back(shown[static_cast<size_t>(std::llround(n * step))]);
                 }
             }
+            // A long fight has more seconds than the strip can show. Keep the
+            // cap, but say how many recorded seconds were left out, so the
+            // head counts are not read as the whole match.
+            controlRecorded = shown.size();
+            controlSampled = pick.size() < shown.size();
             for (const int sec : pick) {
                 const double blue = blueSum[sec] / count[sec];
                 const double red = redSum[sec] / count[sec];
@@ -1072,6 +1174,11 @@ std::string replayHtml(const nlohmann::json& trace)
         : "blue " + std::to_string(controlCount[0]) + " s &middot; red "
             + std::to_string(controlCount[1]) + " s &middot; even "
             + std::to_string(controlCount[2]) + " s";
+    const std::string controlNote = std::string("Each segment is one recorded second. The team with the larger share of its opening health holds it.")
+        + (controlSampled
+            ? " Showing " + std::to_string(controlSamples.size()) + " of "
+                + std::to_string(controlRecorded) + " recorded seconds."
+            : std::string(""));
     const std::string controlBlock = controlSamples.empty()
         ? "<div class=\"control\" id=\"health-control\" data-blue=\"0\" data-red=\"0\" data-even=\"0\" data-seconds=\"0\" aria-label=\"Health control: no shared seconds\"><div class=\"control-head\"><span>health control</span><b>no shared seconds</b></div><p class=\"control-note\">Both teams need one shared frame.</p></div>"
         : "<div class=\"control\" id=\"health-control\" data-blue=\"" + std::to_string(controlCount[0])
@@ -1084,7 +1191,7 @@ std::string replayHtml(const nlohmann::json& trace)
             + "</b></div><div class=\"control-strip\" role=\"img\" aria-label=\"" + controlText
             + "\">" + controlSegments + "</div>"
             + "<div class=\"control-legend\"><span><i class=\"blue\"></i>blue</span><span><i class=\"red\"></i>red</span><span><i class=\"even\"></i>even</span></div>"
-            + "<p class=\"control-note\">Each segment is one recorded second. The team with the larger share of its opening health holds it.</p>"
+            + "<p class=\"control-note\">" + controlNote + "</p>"
             + "<details class=\"data-table\"><summary>Health control data</summary><table><caption>Health control seconds</caption><thead><tr><th>time</th><th>blue</th><th>red</th><th>control</th></tr></thead><tbody>"
             + controlRows + "</tbody></table></details></div>";
 
@@ -1248,6 +1355,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>5 s swing</span><b id=\"doctor-swing\">" << doctorSwing << "</b></div>"
          << "<div class=\"doctor-row\"><span>time in lead</span><b id=\"doctor-lead-time\">" << doctorLeadTime << "</b></div>"
          << "<div class=\"doctor-row\"><span>longest lead</span><b id=\"doctor-longest\">" << doctorLongest << "</b></div>"
+         << "<div class=\"doctor-row\"><span>comebacks</span><b id=\"doctor-comebacks\">" << doctorComeback << "</b></div>"
          << "<div class=\"doctor-row\"><span>half health</span><b id=\"doctor-half\">" << doctorHalf << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
@@ -1282,7 +1390,8 @@ std::string replayHtml(const nlohmann::json& trace)
          << leadBlock
          << swingBlock
          << leadTimeBlock
-        << longestBlock
+         << longestBlock
+         << comebackBlock
          << halfBlock
          << firstHitBlock
          << lowBlock

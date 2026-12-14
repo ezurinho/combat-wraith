@@ -8,11 +8,11 @@ The menu opens dark. The config page has one `dark theme` row that switches to a
 
 The HUD line shows the closest enemy, its distance and its health. It uses the same team filter and maximum distance as the ESP. If there is no target, it says `closest none`.
 
-Release [1.2.46](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.46) carries `combat-wraith.exe`, `CombatWraith-1.2.46-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-14. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn. The replay adds a **largest 5 s swing** card with a jump button, a **time in lead** card that splits the clock into blue, red and even time, a **half health** card that names the first second a team fell to half of its opening health, and a **longest lead** card that names the side that held the damage lead the longest, with its share of the trace. Each card has one large number and a flat bar. The page keeps a warm flat palette, 16 px text and a 30 px title. It fits 360 px.
+Release [1.2.48](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.48) carries `combat-wraith.exe`, `CombatWraith-1.2.48-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. Published 2026-12-14. The zip is the recommended download because it carries the default offsets file; the first launch copies it to `offsets.json`. The builds are unsigned, so Windows may warn. The menu has a native **update** page: it shows the installed and latest release, checks the public feed once with a six-hour cache, and downloads the release zip to the local data folder after verifying its SHA-256 against the published checksum list. `--check-updates` prints the same answer in a terminal and exits 0, 1 or 2. The replay adds a **largest 5 s swing** card with a jump button, a **time in lead** card that splits the clock into blue, red and even time, a **half health** card that names the first second a team fell to half of its opening health, a **longest lead** card that names the side that held the damage lead the longest, with its share of the trace, and a **comebacks** card that counts every time a side went behind and then took the lead, with the second of each one. Each card has one large number and a flat bar. The page keeps a warm flat palette, 16 px text and a 30 px title. It fits 360 px.
 
 ## Screenshots
 
-These captures come from the replay page built from a real trace. They show the largest 5 s swing, the health control strip, the numbered sections, the warmer flat palette and the 360 px layout.
+These captures come from the replay page built from a real trace. They show the largest 5 s swing, the comeback card, the health control strip, the numbered sections, the warmer flat palette and the 360 px layout. Each capture is a full page at that viewport, not a crop.
 
 | Replay 1440x900 | Replay 390x844 | Replay 360x800 |
 |---|---|---|
@@ -20,7 +20,7 @@ These captures come from the replay page built from a real trace. They show the 
 
 ## Check your setup
 
-Open `docs/VERIFY.md` for the short check. The replay page has a **Check my setup** button. It shows the installed version, the latest release, the trace, the last error, the team spread, the health control seconds and the largest 5 s swing. It needs no account. The release check has a four-second timeout and keeps its cause on the page. A failed check shows a **Retry** button and sets `aria-busy` while it waits.
+Open `docs/VERIFY.md` for the short check. The replay page has a **Check my setup** button. It shows the installed version, the latest release, the trace, the last error, the team spread, the health control seconds, the largest 5 s swing and the comeback count. It needs no account. The release check has a four-second timeout and keeps its cause on the page. A failed check shows a **Retry** button and sets `aria-busy` while it waits.
 
 ## Build
 
@@ -62,13 +62,15 @@ The team health chart plots each side as a share of its opening health. It uses 
 
 The alive chart plots the number of living players on each team as a step line. A dashed line marks each down, and the **Alive count data** table lists every change. The setup check reports how many changes the trace holds. A trace without both teams, or without frames, gets a clear empty state.
 
-The health control strip divides the fight into one segment per recorded second. It colors each second by the team with the larger share of its opening health. The head counts the blue, red and even seconds. It is a health signal, not an objective claim. A trace without a shared frame says so, and the setup check reports the same count.
+The health control strip divides the fight into one segment per recorded second. It colors each second by the team with the larger share of its opening health. The head counts the blue, red and even seconds. It is a health signal, not an objective claim. A trace without a shared frame says so, and the setup check reports the same count. A fight longer than 120 seconds adds `Showing 120 of N recorded seconds.`, so the head is not read as the whole match.
 
 The team pressure chart shows the average distance from each living player to the nearest enemy, one flat line per team. A lower line means that team is closing space; a higher line means it is playing apart. It works with one player on each side, and a trace without both sides says so.
 
 The damage lead chart plots cumulative damage dealt by blue minus red. A line above zero means blue leads; below zero means red leads. It prints the final lead and the largest lead, and a trace without damage gets an empty state.
 
 The **largest 5 s swing** reads the same lead in a rolling five-second window. It names the side and the two times, and its **Jump to** button moves the stage to the end frame. A trace shorter than five seconds uses the whole trace and says so. A trace without damage says so and has no jump button.
+
+The **comebacks** card counts each time a side went behind on damage and then took the lead. It names the second of every comeback and keeps one count per side. The first side to lead is not a comeback, and a move from even back to the same side is not one either. A level count reads `tied 1 each`; a fight where one side led from the first hit says `no lead change`; equal damage on both sides says `even`; a trace without damage says `none`. The setup check repeats the same count.
 
 The map control chart shows the share of recorded map cells closest to each team. It uses the same recorded positions as the stage, caps at 64 samples and does not claim an objective. The final share is above the lines, and the details table keeps every sample. The **Map cells** button draws the same 16 by 16 grid on the stage for the current frame and prints the blue and red cell counts.
 
@@ -80,11 +82,13 @@ The damage lead chart uses the same recorded health drops as the damage share. I
 
 The replay builder is split by job: `src/replay_page.cpp` assembles the page, `src/replay_css.cpp` holds the stylesheet, `src/replay_script.cpp` holds the client script, `src/replay_util.cpp` formats text and `src/replay.cpp` keeps map control and file I/O. The replay test is portable. `npm run test:replay` builds the plain C++ replay test with `g++` when no binary is given, then drives the page in Chromium on Linux. The Windows job still passes its CMake binary. The test checks the dps strip, the peak, the frame buttons, the keyboard controls, the map cell toggle, the map control table, the alive chart, its table, the health control strip, the largest swing and its jump button, the time in lead shares, the longest lead run, the retry state and the 360 px layout. The native replay test also calls the map grid directly, so a wrong cell owner fails without a browser.
 
-`combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. The replay test has a benchmark mode that builds a 20,000-frame page and prints its time; the 1.2.45 run took 1412 ms. `combat-wraith.exe --help` lists every flag. `--preview` opens the menu in a plain window with no game attached. `--test-overlay` draws the overlay over a plain full-screen test window, so the layered window can be checked without the game.
+The replay builder is split by job: `src/replay_page.cpp` assembles the page, `src/replay_css.cpp` holds the stylesheet, `src/replay_script.cpp` holds the client script, `src/replay_util.cpp` formats text and `src/replay.cpp` keeps map control and file I/O. The replay test is portable. `npm run test:replay` builds the plain C++ replay test with `g++` when no binary is given, then drives the page in Chromium on Linux. The Windows job still passes its CMake binary. The test checks the dps strip, the peak, the frame buttons, the keyboard controls, the map cell toggle, the map control table, the alive chart, its table, the health control strip, the largest swing and its jump button, the time in lead shares, the longest lead run, the comeback count and its tie, the sampled control note, the retry state and the 360 px layout. The native replay test also calls the map grid directly, so a wrong cell owner fails without a browser.
+
+`combat-wraith.exe --version` prints the packaged version without opening the game or reading another process. The replay test has a benchmark mode that builds a 20,000-frame page and prints its time; the 1.2.48 run took 1587 ms. `combat-wraith.exe --help` lists every flag. `--preview` opens the menu in a plain window with no game attached. `--test-overlay` draws the overlay over a plain full-screen test window, so the layered window can be checked without the game.
 
 ## Flags
 
-The executable accepts `--help`, `--version`, `--verify`, `--dump`, `--dump-classes`, `--prepare`, `--calibrate`, `--scan-patches`, `--trace`, `--replay`, `--out`, `--wait`, `--write`, `--menu`, `--preview`, `--test-overlay`, `--capturable`, `--solid`, `--shot` and `--page`.
+The executable accepts `--help`, `--version`, `--verify`, `--dump`, `--dump-classes`, `--prepare`, `--calibrate`, `--scan-patches`, `--trace`, `--replay`, `--out`, `--wait`, `--write`, `--menu`, `--preview`, `--test-overlay`, `--capturable`, `--solid`, `--shot`, `--page` and `--check-updates`.
 
 ## Run from a source checkout
 

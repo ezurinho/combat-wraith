@@ -83,17 +83,24 @@ void applyPalette(bool dark)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info",
-    "release" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update" };
 const char* kHints[] = { "what is drawn over the game", "how the crosshair moves",
     "minimap without the camera", "verified byte edits", "keys and persistence",
-    "live process state", "the latest github release" };
+    "live process state", "installed build and release page" };
 constexpr int kPageCount = 7;
 
 float textWidth(const char* text, float size)
 {
     if (!text) return 0.f;
     return static_cast<float>(std::char_traits<char>::length(text)) * size * 0.51f;
+}
+
+std::string elide(const std::string& text, float size, float maxWidth)
+{
+    const size_t fits = static_cast<size_t>(maxWidth / (size * 0.51f));
+    if (text.size() <= fits) return text;
+    if (fits <= 3) return text.substr(0, fits);
+    return text.substr(0, fits - 3) + "...";
 }
 
 class Canvas {
@@ -681,26 +688,6 @@ void pageConfig(Canvas& c, Host& host, State& state)
     cardNote(c, save, "offsets.json stays untouched by a version jump");
 }
 
-void pageRelease(Canvas& c, Host& host, State& state)
-{
-    Card release = card(c, 178.f, 122.f, 374.f, 3.f, "release", 6, "github");
-    valueRow(c, release, 0.f, "installed", WRAITH_VERSION, kText);
-    valueRow(c, release, 1.f, "latest", state.updateVersion.c_str(),
-        state.updateVersion == "not checked" ? kDim : kAccent);
-    // The two controls share row 2; they sit inside the card so a narrow
-    // window scales them with everything else.
-    const draw::Rect check = layout::releaseCheck();
-    const draw::Rect open = layout::releaseOpen();
-    if (accentButton(c, check.x, check.y, check.w, check.h, "check github")) {
-        const UpdateCheck result = host.checkUpdate();
-        state.updateVersion = result.version;
-        state.updateNote = result.note;
-    }
-    if (ghostButton(c, open.x, open.y, open.w, open.h, "open page"))
-        state.status = host.openReleasePage();
-    cardNote(c, release, state.updateNote.c_str());
-}
-
 void pageInfo(Canvas& c, Host& host)
 {
     Card info = card(c, 178.f, 122.f, 374.f, 9.f, "process", 5);
@@ -729,6 +716,72 @@ void pageInfo(Canvas& c, Host& host)
         host.quit();
 }
 
+void pageUpdate(Canvas& c, Host& host, State& state)
+{
+    const wraith::update::Info info = host.updateInfo();
+    const bool offer = wraith::update::hasVerifiedDownloadOffer(info);
+
+    Card release = card(c, 178.f, 122.f, 374.f, 4.f, "release", 6, nullptr, true);
+    valueRow(c, release, 0.f, "installed", WRAITH_VERSION, kText);
+    const std::string latest = info.latest.empty() ? "unknown" : info.latest;
+    valueRow(c, release, 1.f, "latest", latest.c_str(), info.latest.empty() ? kDim : kText);
+
+    const std::string verdict = wraith::update::statusText(info);
+    draw::Color tint = kDim;
+    if (info.checking) tint = kMuted;
+    else if (info.status == wraith::update::Status::Current) tint = kSuccess;
+    else if (info.status == wraith::update::Status::Available) tint = kWarning;
+    valueRow(c, release, 2.f, "status", verdict.c_str(), tint);
+
+    const std::string pageUrl = info.releaseUrl.empty()
+        ? std::string(wraith::update::kReleasePage) : info.releaseUrl;
+    valueRow(c, release, 3.f, "release page", elide(pageUrl, 15.f, 240.f).c_str(),
+        info.status == wraith::update::Status::Unknown ? kDim : kMuted);
+
+    std::string note = "this build is the newest release";
+    if (info.checking) note = "asking api.github.com, 8 s budget";
+    else if (info.status == wraith::update::Status::Available) note = "a newer tag exists; download below";
+    else if (info.status == wraith::update::Status::Unknown)
+        note = info.error.empty() ? "release check failed; the game still runs" : info.error;
+    cardNote(c, release, elide(note, 13.f, 348.f).c_str());
+
+    const draw::Rect check = layout::releaseCheck();
+    if (ghostButton(c, check.x, check.y, check.w, check.h, "Check now")) {
+        state.status = host.refreshUpdate() ? "checking releases" : "release check already running";
+    }
+    const draw::Rect open = layout::releaseOpen();
+    if (ghostButton(c, open.x, open.y, open.w, open.h, "Open release page")) {
+        host.openReleasePage();
+        state.status = "release page opened in the browser";
+    }
+
+    const float actionY = rowY + 40.f;
+    if (offer) {
+        const bool busy = info.download == "downloading";
+        if (busy) {
+            c.text(178.f, actionY + 7.f, 13.f, "downloading the zip, then the sha256 check",
+                kMuted);
+        } else if (ghostButton(c, 178.f, actionY, 374.f, 32.f, "Download zip + verify sha256")) {
+            state.status = host.downloadUpdate();
+        }
+        const std::string line = busy ? ""
+            : info.download == "verified"
+                ? "verified " + info.downloadAsset + " -> " + info.downloadFile
+                : info.download == "failed" ? "failed: " + info.downloadError
+                : "same zip named by the release; the exe is never run or replaced";
+        if (!line.empty()) {
+            c.text(178.f, actionY + 44.f, 13.f, elide(line, 13.f, 374.f),
+                info.download == "failed" ? kDanger
+                    : info.download == "verified" ? kSuccess : kDim);
+        }
+    } else {
+        c.text(178.f, actionY + 7.f, 13.f,
+            info.checking ? "the button waits for the first answer"
+                          : "no zip asset with a checksum list to download",
+            kDim);
+    }
+}
+
 } // namespace
 
 draw::Rect layout::close()
@@ -753,12 +806,12 @@ draw::Rect layout::pageStep(int delta)
 
 draw::Rect layout::releaseCheck()
 {
-    return draw::Rect{ 191.f, 228.f, 150.f, 30.f };
+    return draw::Rect{ 178.f, 340.f, 182.f, 30.f };
 }
 
 draw::Rect layout::releaseOpen()
 {
-    return draw::Rect{ 351.f, 228.f, 150.f, 30.f };
+    return draw::Rect{ 370.f, 340.f, 182.f, 30.f };
 }
 
 draw::Rect layout::statusPill(bool live)
@@ -806,7 +859,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 3: pagePatches(c, host, state); break;
     case 4: pageConfig(c, host, state); break;
     case 5: pageInfo(c, host); break;
-    default: pageRelease(c, host, state); break;
+    default: pageUpdate(c, host, state); break;
     }
 
     char hints[96]{};

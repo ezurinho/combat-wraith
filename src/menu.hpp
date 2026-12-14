@@ -1,6 +1,7 @@
 #pragma once
 
 #include "drawlist.h"
+#include "update.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -11,11 +12,6 @@
 // This header and menu.cpp include no ImGui, no Windows and no D3D11 type. The
 // overlay and the software preview both read the list menu::build produces.
 namespace menu {
-
-struct UpdateCheck {
-    std::string version;
-    std::string note;
-};
 
 struct PatchRow {
     std::string name;
@@ -53,11 +49,12 @@ public:
     virtual int preset() const = 0;
     virtual void applyPreset(int preset) = 0;
 
-    // The release page reads GitHub only when the user asks. It never drops an
-    // installer over the running exe: the open button hands the page to the
-    // browser, where the user downloads the asset.
-    virtual UpdateCheck checkUpdate() = 0;
-    virtual std::string openReleasePage() = 0;
+    // Update check. The defaults keep previews and tests headless; the live
+    // WinHost overrides them with WinHTTP, the cache and ShellExecuteW.
+    virtual wraith::update::Info updateInfo() const { return {}; }
+    virtual bool refreshUpdate() { return false; }
+    virtual void openReleasePage() {}
+    virtual std::string downloadUpdate() { return "no download offer"; }
 };
 
 struct State {
@@ -66,9 +63,6 @@ struct State {
     bool quit = false;
     float fps = 60.f;
     std::string status;
-    // Release page: the last check and the short changelog line it returned.
-    std::string updateVersion = "not checked";
-    std::string updateNote = "reads the latest github release";
 };
 
 constexpr float kWidth = 572.f;
