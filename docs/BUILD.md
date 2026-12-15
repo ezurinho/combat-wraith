@@ -1,39 +1,109 @@
 # Build combat wraith
 
-Windows 10/11 x64. The overlay is plain C++20 with CMake; the replay page is
-generated HTML and needs Node only for its browser test and the docs renders.
+The overlay is plain C++20 with CMake. The replay builder, the headless CLI, the
+help tool, the software menu preview and most tests are portable and build on
+Windows, Linux and macOS. The overlay window, DirectX 11 drawing, process memory
+reads and the config tests are Windows-only.
 
-## Prerequisites
+## Windows overlay and portable build
 
+Prerequisites:
+
+- Windows 10/11 x64.
 - Visual Studio 2022 or newer with the **Desktop development with C++**
   workload (MSVC v143+, Windows 10/11 SDK).
 - CMake 3.21 or newer (the copy that ships with Visual Studio works).
+- Python 3.9 or newer for the menu preview test, the CLI test and the source
+  gates.
 - Node 20 or newer, only for `npm ci` in `tools/` (Playwright browser test and
   the docs renders).
-
-## Build
 
 ```bat
 cmake -S . -B build -A x64
 cmake --build build --config Release
 ```
 
-The executable lands in `build\Release\combat-wraith.exe`. `build.bat` runs the
+The executable lands in `build\Release\combat-wraith.exe`, beside
+`combat-wraith-cli.exe` and the portable test executables. `build.bat` runs the
 same two commands with the vcvars environment already loaded.
-
-## Test
 
 ```bat
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-`ctest` runs the config and settings tests, the flags parser, the pattern
-matcher, the draw list, the replay builder (259 checks), the update parser and
-the menu preview tests (Linux and Windows).
+On Windows `ctest` runs the config and settings tests, the flags parser, the
+pattern matcher, the draw list, the replay builder, the update parser, the CLI
+replay check and the README help check. The menu preview tests do not exist on
+Windows because the preview uses the software rasterizer built for non-Windows
+hosts.
 
 `tests.bat` is not a second full suite: it compiles `tests.cpp` and `fixture.cpp`
 with `cl /W4 /permissive-` outside CMake and runs only the config and settings
 checks. Use `ctest` or the individual test executables for everything else.
+
+## Linux and macOS portable build
+
+CMake only defines the portable targets here. ImGui, DirectX 11, the Win32
+overlay and `combat-wraith-tests` are skipped, so the build is clean with the
+system compiler and no Windows libraries.
+
+Ubuntu/Debian prerequisites:
+
+```bash
+sudo apt-get update && sudo apt-get install -y build-essential cmake zlib1g-dev python3
+```
+
+macOS prerequisites (Xcode Command Line Tools include zlib and the compiler):
+
+```bash
+xcode-select --install
+brew install cmake
+```
+
+Configure, build and test:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j 2
+ctest --test-dir build --output-on-failure
+python3 tools/check_readme_truth.py --exe build/combat-wraith-help
+```
+
+The portable targets are:
+
+| target | what it is |
+| --- | --- |
+| `combat-wraith-cli` | headless replay CLI: `--replay`, `--replay-summary`, `--version`, `--help` |
+| `combat-wraith-help` | same flags and help text as the overlay, used by the README check |
+| `combat-wraith-core` | static library with the replay builder, page, CSS, script and helpers |
+| `combat-wraith-replay-test` | replay data tests and the HTML fixtures the browser test uses |
+| `combat-wraith-flags-test` | flag parser tests |
+| `combat-wraith-drawlist-test` | draw list geometry tests |
+| `combat-wraith-pattern-test` | byte-pattern parser tests |
+| `combat-wraith-update-test` | version, release JSON, checksum and cache parser tests |
+| `combat-wraith-menu` | non-Windows only: software menu renderer and preview CLI |
+| `combat-wraith-menu-test` | non-Windows only: menu click-path tests |
+
+The portable CLI writes the same replay page as the overlay:
+
+```bash
+build/combat-wraith-cli --replay tests/fixtures/trace.json --out replay.html
+build/combat-wraith-cli --replay-summary tests/fixtures/trace.json
+```
+
+The summary reads `4 frames, 3.0 s, 3 players, 2 teams`. A missing or invalid
+trace exits 5 without writing a page. `tools/check_cli.py` runs those paths,
+and the `portable build` workflow (`.github/workflows/linux-menu.yml`) builds and
+tests everything on Ubuntu, writes a replay page with the CLI and opens that
+page in headless Chromium.
+
+What stays Windows-only: the overlay window (`--preview`, `--menu`,
+`--test-overlay`), DirectX 11 rendering, process memory access (`--verify`,
+`--dump`, `--trace`), the update downloader, and the config/settings clamp tests
+in `tests.cpp`. The ESP geometry, aim math, draw list, flags, replay builder and
+update parser are portable and tested on every host.
+
+## Source, docs and workflow gates
 
 The gates that read the source, docs and workflows (the same ones `windows.yml`
 runs in its `build` job, plus the `action-pins` job):
@@ -55,7 +125,8 @@ python tools\check_workflow_hygiene.py
 workflows and `cmake/CompilerFlags.cmake` carry; run it when a compiler flag
 changes.
 
-The replay test can also be built alone, without CMake or the game libraries:
+The replay test can also be built alone on Windows, without CMake or the game
+libraries:
 
 ```bat
 build-replay-test.bat
@@ -80,9 +151,10 @@ The replay builder writes the HTML without the game:
 build\Release\combat-wraith.exe --replay trace.json --out replay.html
 ```
 
+On Linux and macOS use `build/combat-wraith-cli --replay trace.json --out replay.html`.
 Its browser test needs Playwright once:
 
-```bat
+```bash
 npm ci
 npm run test:replay
 ```
@@ -90,10 +162,10 @@ npm run test:replay
 ## Docs renders
 
 `tools/render_pages.js` writes the full replay page at 1920x1080 and 1366x768
-into `docs\renders\`. It fails when the page scrolls sideways or a card leaves
+into `docs/renders/`. It fails when the page scrolls sideways or a card leaves
 the viewport, so a layout regression cannot reach the docs.
 
-```bat
+```bash
 node tools/render_pages.js
 ```
 

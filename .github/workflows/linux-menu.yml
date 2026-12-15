@@ -1,4 +1,4 @@
-name: menu shot
+name: portable build
 
 on:
   workflow_dispatch:
@@ -10,25 +10,29 @@ permissions:
   contents: read
 
 jobs:
-  menu-shot:
+  portable:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       WRAITH_FLAGS: GNU
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install zlib
-        run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
-      - name: Configure
+      - name: Install zlib and the C++ toolchain
+        run: sudo apt-get update && sudo apt-get install -y zlib1g-dev g++ cmake python3
+      - name: Configure the portable build (no Windows overlay targets)
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - name: Build the menu preview, its test, the replay test and the help CLI
-        run: cmake --build build --target combat-wraith-menu combat-wraith-menu-test combat-wraith-replay-test combat-wraith-help -j 2
+      - name: Build the portable CLI, menu preview, help and every portable test
+        run: cmake --build build -j 2
+      - name: Run every portable CTest target
+        run: ctest --test-dir build --output-on-failure
       - name: Check the README against the help CLI
         run: python3 tools/check_readme_truth.py --exe build/combat-wraith-help
-      - name: Render and check the menu
-        run: ctest --test-dir build -R menu --output-on-failure
+      - name: Build one replay page with the portable CLI
+        run: build/combat-wraith-cli --replay tests/fixtures/trace.json --out build/cli-replay.html
+      - name: Read the summary of the fixture trace
+        run: test "$(build/combat-wraith-cli --replay-summary tests/fixtures/trace.json)" = "4 frames, 3.0 s, 3 players, 2 teams"
       - name: Set up Node for the portable replay test
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -53,5 +57,7 @@ jobs:
       # A clean ubuntu runner does not carry every shared library Chromium needs.
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Press the replay controls on Linux
+      - name: Press the replay controls on Linux and open the CLI page
+        env:
+          REPLAY_CLI_HTML: build/cli-replay.html
         run: node tools/replay_browser_test.js build/combat-wraith-replay-test

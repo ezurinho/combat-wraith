@@ -638,6 +638,12 @@ int main(int argc, char** argv)
     check(html.find("else if(event.key===']'){event.preventDefault();stepEvent(1);}") != std::string::npos, "the right bracket jumps to the next event");
     check(html.find("transition:background-color .16s ease,color .16s ease,transform .14s ease,opacity .14s ease") != std::string::npos, "hover motion uses short transform and opacity transitions");
     check(html.find("@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}html[data-rgb=\"1\"]{animation:none!important}") != std::string::npos, "reduce-motion stops the RGB hue and the transitions");
+    check(html.find("button,select{min-height:40px}button.mark{min-height:32px}") != std::string::npos,
+          "primary replay controls keep a 40 px touch target");
+    check(html.find(".facts span,.kicker,.byline,.leadtime-head,footer,#export-status{font-size:12px}") != std::string::npos,
+          "small labels stay at 12 px or more");
+    check(html.find("::selection{background:var(--blue);color:#0d1115}") != std::string::npos,
+          "text selection uses the blue ink");
     check(html.find("gradient") == std::string::npos, "the new controls add no gradient");
     check(html.find("if(i>=frames.length-1){if(loop){i=0;last=now;}else{setPlaying(false);}}") != std::string::npos,
           "playback stops on the last frame unless loop is on");

@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.2.49`. These steps use a saved trace, so they need no
+The current version is `1.2.50`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Open
@@ -15,7 +15,7 @@ game and no account.
 
 ## See these numbers
 
-- `installed version`: `1.2.49`.
+- `installed version`: `1.2.50`.
 - `newer release`: `up to date`, or a newer tag.
 - `browser`: `this page is open`.
 - `account or trace`: `trace loaded, no account needed`.
@@ -134,7 +134,7 @@ The count reads the recorded damage lead. The first side to lead is not a
 comeback, and a move from even back to the same side is not one either. The
 card does not predict a winner and does not read the game.
 
-## Accent, aim axes, box style, export/import and scoreboard (1.2.49)
+## Accent, aim axes, box style, export/import and scoreboard (1.2.50)
 
 1. Open the menu config page. The appearance card has the `accent` row with `carbon`, `amber`, `lime`, `sky`, `rose` and `rgb`; picking `amber` changes the accent tokens in the menu and the overlay, and `rgb` moves the hue while the clock runs.
 2. Open the aim page. `smooth x` and `smooth y` can differ; changing one marks the preset row `custom: the sliders match no preset`.
@@ -179,7 +179,7 @@ card does not predict a winner and does not read the game.
 The native check covers the value, the large number, the empty state and the
 doctor row. The Chromium check covers the 360 px card.
 
-## Event list and loop playback (1.2.49)
+## Event list and loop playback (1.2.50)
 
 1. Open a replay with at least one hit and one down.
 2. Find the **events** card under the bookmarks row. Each recorded event is a row with its time and side (`2.0 s`, `blue hit`).
@@ -192,7 +192,7 @@ doctor row. The Chromium check covers the 360 px card.
 
 `build-replay-test.bat` builds the portable replay test alone on Windows. The browser test presses both new buttons, the `E` and `L` keys, reloads the page to prove the filter and speed survive, and waits for a real loop wrap while Play stays pressed.
 
-## Trails and manifest export (1.2.49)
+## Trails and manifest export (1.2.50)
 
 1. Open a replay with at least two frames and players on both sides.
 2. Press `trails` or `T` on the focused stage. The button stays pressed and the lines of both sides are drawn from the first frame to the current one. The stage reports the trail point count in `data-trails`; each step forward adds points.

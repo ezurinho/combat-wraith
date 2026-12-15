@@ -70,6 +70,10 @@ async function main() {
     try {
       await page.goto(`file://${file}`);
       assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      assert.equal(await page.locator('#play').evaluate((node) => getComputedStyle(node).minHeight), '40px',
+        'primary replay buttons are 40 px tall');
+      assert.ok(await page.locator('.facts span').first().evaluate((node) => parseFloat(getComputedStyle(node).fontSize)) >= 12,
+        'small labels stay at 12 px or more');
       await page.goto(`file://${file}?t=2`);
       assert.notEqual(await page.locator('#clock').textContent(), '0.0 s',
         'the ?t= link starts the replay at that second');
@@ -655,6 +659,18 @@ async function main() {
       assert.equal(await page.locator('#play').isVisible(), true);
       assert.equal(await page.locator('#doctor-open').isVisible(), true);
       if (process.env.REPLAY_360_SHOT) await page.screenshot({ path: process.env.REPLAY_360_SHOT, fullPage: true });
+      if (process.env.REPLAY_CLI_HTML) {
+        // The portable CLI writes the same page without any Windows code; open
+        // its real output and check it draws the controls and the cards.
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto(`file://${path.resolve(process.env.REPLAY_CLI_HTML)}`);
+        assert.equal(await page.locator('h1').textContent(), 'Fight replay');
+        assert.equal(await page.locator('#play').isVisible(), true);
+        assert.equal(await page.locator('#timeline').isVisible(), true);
+        assert.equal(await page.locator('#scoreboard').isVisible(), true);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
+          'the CLI replay page fits 1366 px');
+      }
       assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`);
     } finally {
       await browser.close();

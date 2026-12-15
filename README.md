@@ -3,7 +3,7 @@
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.2.49](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.49) carries `combat-wraith.exe`, `CombatWraith-1.2.49-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+Release [1.2.50](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.50) carries `combat-wraith.exe`, `CombatWraith-1.2.50-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
 - Overlay **accent picker**: `carbon` (default), `amber`, `lime`, `sky`, `rose` or `rgb`, applied to the ImGui overlay and the menu.
 - **Per-axis aim smoothing** (`smooth x`, `smooth y`), **box style** (`full` / `corners`) and **box fill** on the visuals page.
@@ -19,7 +19,7 @@ Release [1.2.49](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.49)
 
 ## Build
 
-`docs/BUILD.md` has the prerequisites, the CMake commands, the test gates and the docs renders.
+`docs/BUILD.md` has the prerequisites, the Windows overlay build and the Linux/macOS portable build, the test gates and the docs renders.
 
 ## Install
 
@@ -58,6 +58,7 @@ The page draws a top-down map, health bars, a timeline, an event list, a scrubbe
 - A closest-enemy HUD line.
 - A replay page with cards for damage, lead, half health, time in lead, longest lead and comebacks, event stepping, playback speed, a filtered event list, loop playback, bookmarks, movement trails, a JSON manifest export, a key list and an animated RGB accent.
 - A setup check that names the trace, the release and the last error.
+- A portable headless CLI (`combat-wraith-cli`) that builds on Windows, Linux and macOS and turns a saved trace into the replay page with no overlay or GPU.
 
 ## Flags
 
@@ -68,5 +69,5 @@ The page draws a top-down map, health bars, a timeline, an event list, a scrubbe
 ## Usage notice
 
 This tool can get the account banned and may carry legal exposure. Use it only on an account you own and control, and only where the rules allow it.
-It does not bypass the anti-cheat and does not promise that an account avoids a ban. It runs on Windows only.
+It does not bypass the anti-cheat and does not promise that an account avoids a ban. The overlay runs on Windows only; the portable CLI and the replay builder build on Linux and macOS.
 Close the overlay and delete the folder to remove it; there is no installer, service or registry entry.
