@@ -619,6 +619,26 @@ int main(int argc, char** argv)
     check(noneHtml.find("id=\"team-low\" data-blue=\"-1\" data-red=\"-1\"") != std::string::npos,
           "a one-sided trace has no lowest-health sample");
 
+    check(html.find("id=\"prev-event\"") != std::string::npos, "the previous event button is present");
+    check(html.find("id=\"next-event\"") != std::string::npos, "the next event button is present");
+    check(html.find("function eventFrame(dir)") != std::string::npos, "event jumps find the next event frame");
+    check(html.find("function stepEvent(dir)") != std::string::npos, "the event stepper stops on an event frame");
+    check(html.find("paintEventButtons();}") != std::string::npos, "the event buttons follow the frame");
+    check(html.find("id=\"speed\"") != std::string::npos, "the playback speed select is present");
+    check(html.find("<option value=\"0.5\">") != std::string::npos && html.find("<option value=\"4\">") != std::string::npos, "the speed select offers half and four times");
+    check(html.find("window.__replaySpeedMs=()=>80/speed;") != std::string::npos, "the frame interval reads the speed");
+    check(html.find("if(now-last>80/speed)") != std::string::npos, "playback advances faster at a higher speed");
+    check(html.find("if(speedSel)speedSel.onchange=()=>{speed=Number(speedSel.value)||1;") != std::string::npos, "the speed select changes the speed");
+    check(html.find("data-rgb=\"1\"") != std::string::npos, "the page opens with the RGB accent on");
+    check(html.find("@property --cw-hue") != std::string::npos, "the RGB accent animates one hue property");
+    check(html.find("@keyframes cw-hue{to{--cw-hue:570deg}}") != std::string::npos, "the hue keyframes are present");
+    check(html.find("html[data-rgb=\"1\"]{animation:cw-hue 10s linear infinite}") != std::string::npos, "the hue animation runs while RGB is on");
+    check(html.find("id=\"rgb\"") != std::string::npos && html.find("aria-pressed=\"true\" title=\"Animate the accent hue (C)\">RGB") != std::string::npos, "the RGB toggle starts pressed");
+    check(html.find("if(event.key==='c'||event.key==='C')") != std::string::npos, "C toggles RGB");
+    check(html.find("else if(event.key===']'){event.preventDefault();stepEvent(1);}") != std::string::npos, "the right bracket jumps to the next event");
+    check(html.find("transition:background-color .16s ease,color .16s ease,transform .14s ease,opacity .14s ease") != std::string::npos, "hover motion uses short transform and opacity transitions");
+    check(html.find("@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}html[data-rgb=\"1\"]{animation:none!important}") != std::string::npos, "reduce-motion stops the RGB hue and the transitions");
+    check(html.find("gradient") == std::string::npos, "the new controls add no gradient");
     check(html.find("if(i>=frames.length-1){setPlaying(false);}") != std::string::npos,
           "playback stops on the last frame");
     check(html.find("i=(i+1)%frames.length") == std::string::npos,

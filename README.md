@@ -6,6 +6,7 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 Release [1.2.48](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.48) carries `combat-wraith.exe`, `CombatWraith-1.2.48-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
 - Replay **Share frame**: copies a link to the current second; pressing `S` does the same.
+- Replay **event stepping and speed**: Prev event / Next event (or `[` and `]`) jump between the recorded hits and downs, the speed select plays at 0.5x, 1x, 2x or 4x, and the RGB toggle (or `C`) animates the accent hue.
 
 ## Build
 
@@ -39,14 +40,14 @@ The replay reads a recorded trace and needs no game:
 combat-wraith.exe --replay trace.json --out replay.html
 ```
 
-The page draws a top-down map, health bars, a timeline, a scrubber and a comeback card. It fits 360 px. Full-page renders at 1920x1080 and 1366x768 live in `docs/renders/` and come from `node tools/render_pages.js`.
+The page draws a top-down map, health bars, a timeline, a scrubber and a comeback card. Keys: Left and Right step one frame, Home and End jump to the ends, `[` and `]` jump between events, Space plays or pauses, M shows map cells, C toggles the RGB accent and S copies a link to this frame. The dark theme opens with the RGB accent on and the hue animation pauses under reduced motion. It fits 360 px. Full-page renders at 1920x1080 and 1366x768 live in `docs/renders/` and come from `node tools/render_pages.js`.
 
 ## Features
 
 - ESP boxes with health, distance, a team filter and a radar.
 - Aim and trigger with presets, bindable keys and a saved config.
 - A closest-enemy HUD line.
-- A replay page with cards for damage, lead, half health, time in lead, longest lead and comebacks.
+- A replay page with cards for damage, lead, half health, time in lead, longest lead and comebacks, event stepping, playback speed and an animated RGB accent.
 - A setup check that names the trace, the release and the last error.
 
 ## Flags

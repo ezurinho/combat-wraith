@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add **Prev event** and **Next event** buttons to the replay (also `[` and `]`): they jump straight to the next recorded hit or down and turn off at the ends of the trace. The buttons follow the current frame.
+- Add a **playback speed** select (0.5x, 1x, 2x, 4x): the frame interval is 80 ms at 1x and scales with the choice, and the play button still stops on the last frame.
+- Add an **RGB** accent toggle (also `C`): on by default, one hue custom property animates the top rule, the kicker, the section numbers and the button edge; switching it off returns the amber accent, and reduce-motion turns the hue animation off and keeps the colour still. No gradient and no shadow are added.
+- Buttons lift 1 px on hover with 140-160 ms transform, opacity and colour transitions, and reduce-motion removes the movement.
+- `src/replay_test.cpp` adds 21 checks for the new controls, the key handlers and the reduce-motion rule (portable suite: 206 checks). `tools/replay_browser_test.js` presses the buttons and keys, runs playback at 4x, reads the hue at two moments to prove it changes, toggles RGB off and checks reduce-motion holds the colour. Renders at 1920x1080 and 1366x768 regenerated.
 - Add a **Share frame** button to the replay: it copies a link with the current second (`?t=`), the URL follows every frame change, the status line says `link copied` (or shows the link when the clipboard is blocked), and pressing `S` copies too. `tools/replay_browser_test.js` checks the URL, the status, the copied state and the frame change.
 
 - Add `docs/BUILD.md` with the build, test and release steps, and `tools/render_pages.js`: full-page replay renders at 1920x1080 and 1366x768 in `docs/renders/`, with a sideways-scroll and overflow check.
