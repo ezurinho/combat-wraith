@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Open the replay at a second with `replay.html?t=12.5`: the page starts at the nearest recorded frame, so a link can point at one lead change or one fight. The replay buttons now fade on hover and stop moving under `prefers-reduced-motion`. `tools/replay_browser_test.js` loads the `?t=` link and reads the clock.
+
 - The menu opens in the **dark** theme, as before, and the config page has one **dark theme** row that switches to a light palette and back. The choice is written to `settings.json` as soon as the row is pressed, so it survives a restart. The overlay's ImGui colours refresh on the next frame.
 - Both palettes live in one place: `theme::usePalette` for the overlay and `applyPalette` for the menu's draw list. No widget reads a colour from a branch, so the light theme cannot leave a surface behind.
 - Every row label stays lowercase, and the menu keeps its flat style: no gradient, no glow, no shadow.

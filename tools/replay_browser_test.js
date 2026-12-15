@@ -70,6 +70,11 @@ async function main() {
     try {
       await page.goto(`file://${file}`);
       assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      await page.goto(`file://${file}?t=2`);
+      assert.notEqual(await page.locator('#clock').textContent(), '0.0 s',
+        'the ?t= link starts the replay at that second');
+      assert.notEqual(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      await page.goto(`file://${file}`);
       assert.equal(await page.locator('#doctor').isHidden(), true);
       await page.click('#doctor-open');
       assert.equal(await page.locator('#doctor').isVisible(), true);
