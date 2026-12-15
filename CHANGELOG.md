@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add **bookmarks** to the replay: the `bookmark` button (or `B`) saves or removes the current frame, saved frames show as chips under the controls that jump or remove on click, the count appears in **Check my setup**, and the list survives a reload through `localStorage`.
+- Add a **keyboard keys** card to the replay: the `keys` button (or `?`) opens the full key list, and Escape, the close button, a backdrop click or `?` closes it and returns focus to the keys button. The shortcuts line now names `B` and `?`.
+- The bookmark row takes the RGB accent hue when the current frame is saved; the row and the key card are flat: no shadow and no gradient.
+- `src/replay_test.cpp` adds 18 checks for bookmarks, the key list and the new lowercase labels (portable suite: 224 checks). `tools/replay_browser_test.js` opens and closes the key list through the button, `?`, Escape and the backdrop, then saves, jumps, removes and reloads bookmarks in the real page. Renders at 1920x1080 and 1366x768 regenerated, plus `docs/renders/replay-keys-1366x768.png` with the key list open.
 - Add **Prev event** and **Next event** buttons to the replay (also `[` and `]`): they jump straight to the next recorded hit or down and turn off at the ends of the trace. The buttons follow the current frame.
 - Add a **playback speed** select (0.5x, 1x, 2x, 4x): the frame interval is 80 ms at 1x and scales with the choice, and the play button still stops on the last frame.
 - Add an **RGB** accent toggle (also `C`): on by default, one hue custom property animates the top rule, the kicker, the section numbers and the button edge; switching it off returns the amber accent, and reduce-motion turns the hue animation off and keeps the colour still. No gradient and no shadow are added.

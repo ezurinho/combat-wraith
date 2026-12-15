@@ -623,7 +623,7 @@ int main(int argc, char** argv)
     check(html.find("id=\"next-event\"") != std::string::npos, "the next event button is present");
     check(html.find("function eventFrame(dir)") != std::string::npos, "event jumps find the next event frame");
     check(html.find("function stepEvent(dir)") != std::string::npos, "the event stepper stops on an event frame");
-    check(html.find("paintEventButtons();}") != std::string::npos, "the event buttons follow the frame");
+    check(html.find("paintEventButtons();paintBookmarkButton();}") != std::string::npos, "the event and bookmark buttons follow the frame");
     check(html.find("id=\"speed\"") != std::string::npos, "the playback speed select is present");
     check(html.find("<option value=\"0.5\">") != std::string::npos && html.find("<option value=\"4\">") != std::string::npos, "the speed select offers half and four times");
     check(html.find("window.__replaySpeedMs=()=>80/speed;") != std::string::npos, "the frame interval reads the speed");
@@ -645,6 +645,43 @@ int main(int argc, char** argv)
           "playback does not jump back to the first frame");
     check(html.find("if(!playing&&frames.length&&i>=frames.length-1)i=0;") != std::string::npos,
           "play from the last frame starts over");
+
+    check(html.find("id=\"bookmark\" type=\"button\" aria-pressed=\"false\" title=\"Save this frame as a bookmark (B)\">bookmark</button>") != std::string::npos,
+          "the bookmark button is present with a lowercase label");
+    check(html.find("id=\"keys-open\"") != std::string::npos && html.find(">keys</button>") != std::string::npos,
+          "the keys button is present with a lowercase label");
+    check(html.find("id=\"bookmarks\" data-count=\"0\"") != std::string::npos,
+          "the bookmark row starts empty and counts its entries");
+    check(html.find("id=\"keys-help\" hidden role=\"dialog\"") != std::string::npos,
+          "the keyboard key list starts hidden");
+    check(html.find("<dt>[ / ]</dt><dd>previous or next event</dd>") != std::string::npos,
+          "the key list names the event keys");
+    check(html.find("id=\"doctor-bookmarks\"") != std::string::npos,
+          "the setup check carries the bookmark count");
+    check(html.find("function toggleBookmark()") != std::string::npos && html.find("function paintBookmarks()") != std::string::npos,
+          "bookmarks are saved, painted and toggled in the page");
+    check(html.find("localStorage.getItem(bookmarkKey)") != std::string::npos && html.find("localStorage.setItem(bookmarkKey") != std::string::npos,
+          "bookmarks survive a reload through localStorage");
+    check(html.find("bookmarkBtn.setAttribute('aria-pressed',String(on))") != std::string::npos,
+          "the bookmark button shows whether this frame is saved");
+    check(html.find("paintShare(f);paintEventButtons();paintBookmarkButton();}") != std::string::npos,
+          "the bookmark button follows the drawn frame");
+    check(html.find("function openKeys()") != std::string::npos && html.find("function closeKeys()") != std::string::npos,
+          "the key list opens and closes in the page");
+    check(html.find("if(event.key==='Escape'){if(keysHelp&&!keysHelp.hidden){event.preventDefault();closeKeys();}return;}") != std::string::npos,
+          "escape closes the key list before the button guard");
+    check(html.find("if(event.key==='?'){event.preventDefault();toggleKeys();}") != std::string::npos,
+          "the question mark opens and closes the key list");
+    check(html.find("else if((event.key==='b'||event.key==='B')&&(!keysHelp||keysHelp.hidden))") != std::string::npos,
+          "B toggles a bookmark while the key list is closed");
+    check(html.find("html[data-rgb=\"1\"] #bookmark[aria-pressed=\"true\"]{border-color:hsl(var(--cw-hue) 85% 66%)") != std::string::npos,
+          "an active bookmark takes the RGB accent hue");
+    check(html.find(">bookmark</button>") != std::string::npos && html.find(">close</button>") != std::string::npos && html.find("Bookmark</button>") == std::string::npos,
+          "the new control labels stay lowercase");
+    check(html.find(".keys-help[hidden]{display:none}") != std::string::npos,
+          "the key list is hidden by the hidden attribute");
+    check(html.find("box-shadow") == std::string::npos && html.find("radial-gradient") == std::string::npos,
+          "the bookmark row and key list add no shadow or gradient");
 
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";
