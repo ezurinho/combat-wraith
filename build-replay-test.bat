@@ -20,7 +20,7 @@ rem The replay test prints its version in the page, so the binary has to carry
 rem the same number as the app instead of the "dev" fallback.
 cl /nologo /std:c++20 /EHsc /W4 /permissive- /utf-8 /O2 /MD /DWRAITH_VERSION=\"%WRAITH_VERSION%\" ^
   /I src /I third_party\json ^
-  src\replay.cpp src\replay_test.cpp ^
+  src\replay.cpp src\replay_page.cpp src\replay_css.cpp src\replay_script.cpp src\replay_util.cpp src\replay_test.cpp ^
   /Fe:build\replay-test.exe /Fo:build\replay-test\
 if errorlevel 1 exit /b 1
 echo [replay] build\replay-test.exe ready for %WRAITH_VERSION%

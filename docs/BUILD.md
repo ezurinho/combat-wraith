@@ -41,6 +41,20 @@ python tools\test_theme_default.py
 python tools\check_workflow_flags.py
 ```
 
+The replay test can also be built alone, without CMake or the game libraries:
+
+```bat
+build-replay-test.bat
+```
+
+It writes `build\replay-test.exe` with the version from `.github\version`, then the
+browser test and the docs renders use it:
+
+```bat
+npm run test:replay -- build\replay-test.exe
+node tools\render_pages.js build\replay-test.exe
+```
+
 `tools\check_shot.py` renders the menu with the software backend and compares
 it against `tests\fixtures\menu-720x680.png`.
 

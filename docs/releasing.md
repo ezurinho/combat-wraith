@@ -6,7 +6,7 @@ release must exist first and must be created by the `ezurinho` account.
 
 ## Steps
 
-1. Check the account. The login must print `ezurinho`.
+1. Check the account. The login must print `ezurinho`. Bump `.github\version` and the notes first; the README release link and the zip name must name a real published version.
 
 ```bash
 gh auth status
@@ -55,6 +55,13 @@ gh release edit vX.Y.Z --repo ezurinho/combat-wraith --draft=false
 Download the files and run `sha256sum -c SHA256SUMS.txt`.
 
 Do not let a workflow create a release.
+
+## Workflows
+
+- `windows.yml` (`windows`): runs every gate on push to `main` and on pull requests — English copy, UI style, dark theme default, Release build, README truth, `ctest`, the replay browser test and the docs renders.
+- `linux-menu.yml` (`menu shot`): builds the Linux menu preview, its test, the replay test and the help CLI, checks the README against the help CLI and runs the replay browser test.
+- `windows-release.yml` (`Windows .exe release`): builds the exe and the zip and attaches `combat-wraith.exe`, `CombatWraith-<version>-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt` to the release that already exists for the pushed tag. It does not create the release.
+- `windows-smoke.yml` (`Windows window smoke`): runs the window smoke against the published release assets.
 
 ## Release ownership
 

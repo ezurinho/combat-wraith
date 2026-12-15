@@ -623,7 +623,7 @@ int main(int argc, char** argv)
     check(html.find("id=\"next-event\"") != std::string::npos, "the next event button is present");
     check(html.find("function eventFrame(dir)") != std::string::npos, "event jumps find the next event frame");
     check(html.find("function stepEvent(dir)") != std::string::npos, "the event stepper stops on an event frame");
-    check(html.find("paintEventButtons();paintBookmarkButton();}") != std::string::npos, "the event and bookmark buttons follow the frame");
+    check(html.find("paintEventButtons();paintBookmarkButton();paintEventList();}") != std::string::npos, "the event and bookmark buttons follow the frame");
     check(html.find("id=\"speed\"") != std::string::npos, "the playback speed select is present");
     check(html.find("<option value=\"0.5\">") != std::string::npos && html.find("<option value=\"4\">") != std::string::npos, "the speed select offers half and four times");
     check(html.find("window.__replaySpeedMs=()=>80/speed;") != std::string::npos, "the frame interval reads the speed");
@@ -639,8 +639,8 @@ int main(int argc, char** argv)
     check(html.find("transition:background-color .16s ease,color .16s ease,transform .14s ease,opacity .14s ease") != std::string::npos, "hover motion uses short transform and opacity transitions");
     check(html.find("@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}html[data-rgb=\"1\"]{animation:none!important}") != std::string::npos, "reduce-motion stops the RGB hue and the transitions");
     check(html.find("gradient") == std::string::npos, "the new controls add no gradient");
-    check(html.find("if(i>=frames.length-1){setPlaying(false);}") != std::string::npos,
-          "playback stops on the last frame");
+    check(html.find("if(i>=frames.length-1){if(loop){i=0;last=now;}else{setPlaying(false);}}") != std::string::npos,
+          "playback stops on the last frame unless loop is on");
     check(html.find("i=(i+1)%frames.length") == std::string::npos,
           "playback does not jump back to the first frame");
     check(html.find("if(!playing&&frames.length&&i>=frames.length-1)i=0;") != std::string::npos,
@@ -664,7 +664,7 @@ int main(int argc, char** argv)
           "bookmarks survive a reload through localStorage");
     check(html.find("bookmarkBtn.setAttribute('aria-pressed',String(on))") != std::string::npos,
           "the bookmark button shows whether this frame is saved");
-    check(html.find("paintShare(f);paintEventButtons();paintBookmarkButton();}") != std::string::npos,
+    check(html.find("paintShare(f);paintEventButtons();paintBookmarkButton();paintEventList();}") != std::string::npos,
           "the bookmark button follows the drawn frame");
     check(html.find("function openKeys()") != std::string::npos && html.find("function closeKeys()") != std::string::npos,
           "the key list opens and closes in the page");
@@ -683,6 +683,40 @@ int main(int argc, char** argv)
     check(html.find("box-shadow") == std::string::npos && html.find("radial-gradient") == std::string::npos,
           "the bookmark row and key list add no shadow or gradient");
 
+    check(html.find("id=\"loop\" type=\"button\" aria-pressed=\"false\" title=\"Loop playback (L)\">loop</button>") != std::string::npos,
+          "the loop button is present with a lowercase label");
+    check(html.find("id=\"event-list\" data-count=\"0\" data-shown=\"0\" data-filter=\"all\"") != std::string::npos,
+          "the event list starts empty and counts its entries");
+    check(html.find("id=\"ev-filter-all\" type=\"button\" aria-pressed=\"true\">all</button>") != std::string::npos
+              && html.find("id=\"ev-filter-hits\" type=\"button\" aria-pressed=\"false\">hits</button>") != std::string::npos
+              && html.find("id=\"ev-filter-downs\" type=\"button\" aria-pressed=\"false\">downs</button>") != std::string::npos,
+          "the event filter buttons are present in lowercase");
+    check(html.find("id=\"doctor-events\"") != std::string::npos, "the setup check carries the event list count");
+    check(html.find("function paintEventList()") != std::string::npos && html.find("function buildEventList()") != std::string::npos,
+          "the event list is built and painted in the page");
+    check(html.find("if(loop){i=0;last=now;}else{setPlaying(false);}") != std::string::npos,
+          "loop playback wraps to the first frame instead of stopping");
+    check(html.find("localStorage.getItem(loopKey)") != std::string::npos && html.find("localStorage.setItem(loopKey") != std::string::npos,
+          "the loop switch survives a reload through localStorage");
+    check(html.find("localStorage.setItem(speedKey,String(speed))") != std::string::npos && html.find("localStorage.getItem(speedKey)") != std::string::npos,
+          "the playback speed survives a reload through localStorage");
+    check(html.find("localStorage.setItem(eventFilterKey,eventFilter)") != std::string::npos,
+          "the event filter survives a reload through localStorage");
+    check(html.find("else if((event.key==='l'||event.key==='L')&&(!keysHelp||keysHelp.hidden))") != std::string::npos,
+          "L toggles loop playback");
+    check(html.find("else if(event.key==='e'||event.key==='E')") != std::string::npos,
+          "E cycles the event filter");
+    check(html.find("<dt>l</dt><dd>loop playback on or off</dd><dt>e</dt><dd>cycle the event filter: all, hits, downs</dd>") != std::string::npos,
+          "the key list names the loop and event filter keys");
+    check(html.find("html[data-rgb=\"1\"] #loop[aria-pressed=\"true\"]{border-color:hsl(var(--cw-hue) 85% 66%)") != std::string::npos,
+          "an active loop button takes the RGB accent hue");
+    check(html.find(">loop</button>") != std::string::npos && html.find(">all</button>") != std::string::npos
+              && html.find("Loop</button>") == std::string::npos && html.find(">All</button>") == std::string::npos,
+          "the loop and filter labels stay lowercase");
+    check(withEvents.find("id=\"event-list\" data-count=\"2\" data-shown=\"2\" data-filter=\"all\"") != std::string::npos,
+          "the event list counts the recorded events");
+    check(withEvents.find("id=\"events-count\">2 of 2</b>") != std::string::npos,
+          "the event list shows shown of total");
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";
     const std::string escaped = app::replayHtml(hostile);

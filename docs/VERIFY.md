@@ -167,3 +167,17 @@ card does not predict a winner and does not read the game.
 
 The native check covers the value, the large number, the empty state and the
 doctor row. The Chromium check covers the 360 px card.
+
+## Event list and loop playback (Unreleased)
+
+1. Open a replay with at least one hit and one down.
+2. Find the **events** card under the bookmarks row. Each recorded event is a row with its time and side (`2.0 s`, `blue hit`).
+3. Click a row. The frame and the clock jump to that event, and the row shows as the current one.
+4. Press `all`, `hits` and `downs`, or press `E` on the focused stage to cycle them. The counter in the card reads `shown of total`, **Check my setup** shows the same `listed` and `shown` counts, and a reload keeps the last filter.
+5. Press `loop` (or `L`). It stays pressed after a reload. Press Play: on the last frame the replay wraps to the first and keeps running.
+6. Change the speed select to 4x and reload. The select and the frame interval (`window.__replaySpeedMs()`) keep the chosen speed.
+7. In **Check my setup**, the `event list` row sits under `bookmarks`.
+8. Set the window to 360 px. The event list stays inside the page and the page does not scroll sideways.
+
+`build-replay-test.bat` builds the portable replay test alone on Windows. The browser test presses both new buttons, the `E` and `L` keys, reloads the page to prove the filter and speed survive, and waits for a real loop wrap while Play stays pressed.
+

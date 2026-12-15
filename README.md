@@ -8,6 +8,8 @@ Release [1.2.48](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.48)
 - Replay **Share frame**: copies a link to the current second; pressing `S` does the same.
 - Replay **event stepping and speed**: Prev event / Next event (or `[` and `]`) jump between the recorded hits and downs, the speed select plays at 0.5x, 1x, 2x or 4x, and the RGB toggle (or `C`) animates the accent hue.
 - Replay **bookmarks and keys**: the `bookmark` button (or `B`) saves or removes the current frame, saved frames show as chips that jump or remove on click, and the list survives a reload. The `keys` button (or `?`) opens the full key list.
+- Replay **event list**: every recorded hit and down is a row under the timeline with its time and side; a row jumps to that frame, the `all` / `hits` / `downs` filters narrow the list (`E` cycles them), and the chosen filter survives a reload. **Check my setup** shows how many events are listed and shown.
+- Replay **loop and remembered speed**: the `loop` button (or `L`) wraps playback from the last frame back to the first instead of stopping, the speed select (0.5x, 1x, 2x, 4x) and the loop switch are remembered across reloads, and both buttons take the RGB accent hue when active.
 
 ## Build
 
@@ -41,14 +43,14 @@ The replay reads a recorded trace and needs no game:
 combat-wraith.exe --replay trace.json --out replay.html
 ```
 
-The page draws a top-down map, health bars, a timeline, a scrubber and a comeback card. Keys: Left and Right step one frame, Home and End jump to the ends, `[` and `]` jump between events, Space plays or pauses, M shows map cells, C toggles the RGB accent, S copies a link to this frame, B saves or removes a bookmark, `?` opens the key list and Escape closes it. The dark theme opens with the RGB accent on and the hue animation pauses under reduced motion. It fits 360 px. Full-page renders at 1920x1080 and 1366x768 live in `docs/renders/` and come from `node tools/render_pages.js`.
+The page draws a top-down map, health bars, a timeline, an event list, a scrubber and a comeback card. Keys: Left and Right step one frame, Home and End jump to the ends, `[` and `]` jump between events, Space plays or pauses, L toggles loop playback, E cycles the event filter (all, hits, downs), M shows map cells, C toggles the RGB accent, S copies a link to this frame, B saves or removes a bookmark, `?` opens the key list and Escape closes it. The dark theme opens with the RGB accent on and the hue animation pauses under reduced motion. It fits 360 px. Full-page renders at 1920x1080 and 1366x768 live in `docs/renders/` and come from `node tools/render_pages.js`.
 
 ## Features
 
 - ESP boxes with health, distance, a team filter and a radar.
 - Aim and trigger with presets, bindable keys and a saved config.
 - A closest-enemy HUD line.
-- A replay page with cards for damage, lead, half health, time in lead, longest lead and comebacks, event stepping, playback speed, bookmarks, a key list and an animated RGB accent.
+- A replay page with cards for damage, lead, half health, time in lead, longest lead and comebacks, event stepping, playback speed, a filtered event list, loop playback, bookmarks, a key list and an animated RGB accent.
 - A setup check that names the trace, the release and the last error.
 
 ## Flags

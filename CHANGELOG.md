@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add an **event list** to the replay: every recorded hit, down and wipe is a row under the timeline with its time and side, clicking a row jumps to that frame and the current event row follows the frame. The `all` / `hits` / `downs` filter buttons (or `E` to cycle them) narrow the list, the counts show `shown of total`, **Check my setup** gains an `event list` row, and the chosen filter survives a reload through `localStorage`.
+- Add **loop playback** (`loop` button or `L`) and remember the **playback speed** across reloads: with loop on the last frame wraps back to the first and playback keeps running instead of stopping; the loop switch survives a reload too. Both the loop button and the active event row take the RGB accent hue.
+- The keyboard keys card names `L` (loop) and `E` (event filter); the shortcuts line and the stage label match. `src/replay_test.cpp` adds 16 checks (portable suite: 240 checks). `tools/replay_browser_test.js` clicks filter rows, presses `E` and `L`, proves the filter and the speed survive a reload, and waits for a real loop wrap while the Play button stays pressed.
+- `build-replay-test.bat` now compiles `replay_page.cpp`, `replay_css.cpp`, `replay_script.cpp` and `replay_util.cpp` too, so it links a working `build\replay-test.exe` without CMake.
 - Add **bookmarks** to the replay: the `bookmark` button (or `B`) saves or removes the current frame, saved frames show as chips under the controls that jump or remove on click, the count appears in **Check my setup**, and the list survives a reload through `localStorage`.
 - Add a **keyboard keys** card to the replay: the `keys` button (or `?`) opens the full key list, and Escape, the close button, a backdrop click or `?` closes it and returns focus to the keys button. The shortcuts line now names `B` and `?`.
 - The bookmark row takes the RGB accent hue when the current frame is saved; the row and the key card are flat: no shadow and no gradient.
