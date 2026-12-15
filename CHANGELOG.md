@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.50 - 2026-12-15
+## 1.2.51 - 2026-12-15
 
 - Add the portable headless CLI `combat-wraith-cli` (`src/cli_main.cpp`): `--replay`, `--replay-summary`, `--out`, `--version` and `--help` build on Windows, Linux and macOS, turn a saved trace into the same replay page and exit 5 on a missing or invalid trace without writing a file.
 - `CMakeLists.txt` now builds `combat-wraith-core` (replay builder, page, CSS, script and helpers) on every host and puts ImGui, DirectX 11, `combat-wraith.exe` and the Win32 `combat-wraith-tests` behind `if(WIN32)`. Linux and macOS configure cleanly without Windows libraries.
@@ -8,6 +8,7 @@
 - Add `tools/check_cli.py` and `tests/fixtures/trace.json`, registered in `ctest` as `cli-replay`.
 - Replay polish: primary buttons keep 40 px touch targets, small labels are at least 12 px, focus rings use the blue accent, text selection uses the accent ink, and buttons have short 140-160 ms colour and transform transitions. No gradient and no shadow are added.
 - `docs/BUILD.md` adds the Linux/macOS prerequisites, portable target table and the Windows-only list; `docs/RESEARCH-56.md` and `docs/ROUND61.md` record the sources and limits.
+- Fix the non-Windows configure: the vendored `third_party/imgui` include directory is set before the Windows block, so the software menu preview finds `imstb_truetype.h` and the portable build compiles every target on Linux/macOS.
 
 ## 1.2.49 - 2026-12-15
 

@@ -64,11 +64,15 @@ target_compile_definitions(combat-wraith-help PRIVATE WRAITH_VERSION="${WRAITH_V
 # window only exist here; the portable targets above are the same on all hosts.
 # ---------------------------------------------------------------------------
 
+# Dependencies are vendored under third_party/ so the build works offline.
+# The header-only stb_truetype lives there too, so the software menu preview
+# needs this include directory on Linux and macOS even without imgui_lib.
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui/imgui.cpp")
+    set(IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
+endif()
+
 if(WIN32)
-    # Dependencies are vendored under third_party/ so the build works offline.
-    if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui/imgui.cpp")
-        set(IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
-    else()
+    if (NOT IMGUI_DIR)
         include(FetchContent)
         # Closest upstream release to the kit's 1.90 WIP tree, used only when the
         # vendored copy is missing.
