@@ -168,6 +168,18 @@ async function main() {
       await page.click('#prev');
       await page.click('#prev');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
+      // Share link: the URL carries the current second and follows the frame.
+      assert.match(await page.locator('#share').getAttribute('data-url'), /[?&]t=1(&|$)/);
+      await page.click('#share');
+      await page.waitForFunction(() => (document.getElementById('share-status').textContent || '').length > 0, null, { timeout: 5000 });
+      assert.equal(await page.locator('#share').getAttribute('data-copied'), 'true');
+      const shareText = await page.locator('#share-status').textContent();
+      assert.match(shareText, /^link (copied · 1\.0 s|: .*[?&]t=1)/);
+      await page.locator('#stage').focus();
+      await page.keyboard.press('ArrowRight');
+      assert.match(await page.locator('#share').getAttribute('data-url'), /[?&]t=2(&|$)/);
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
       if (process.env.REPLAY_SHOT) await page.screenshot({ path: process.env.REPLAY_SHOT, fullPage: true });
       assert.equal(await page.locator('#dps').getAttribute('data-peak'), '90');
       assert.equal(await page.locator('#dps .dps-bars i').count(), 4);

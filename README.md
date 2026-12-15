@@ -5,6 +5,8 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 Release [1.2.48](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.48) carries `combat-wraith.exe`, `CombatWraith-1.2.48-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
+- Replay **Share frame**: copies a link to the current second; pressing `S` does the same.
+
 ## Build
 
 `docs/BUILD.md` has the prerequisites, the CMake commands, the test gates and the docs renders.

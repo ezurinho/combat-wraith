@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a **Share frame** button to the replay: it copies a link with the current second (`?t=`), the URL follows every frame change, the status line says `link copied` (or shows the link when the clipboard is blocked), and pressing `S` copies too. `tools/replay_browser_test.js` checks the URL, the status, the copied state and the frame change.
+
 - Add `docs/BUILD.md` with the build, test and release steps, and `tools/render_pages.js`: full-page replay renders at 1920x1080 and 1366x768 in `docs/renders/`, with a sideways-scroll and overflow check.
 
 - The update page now shows a short changelog under the status: the first two bullets of the release body, markdown stripped and cut to one line. A release without a body keeps the old note. `src/update_test.cpp` covers the bullets, the two-bullet cap and the cut.
