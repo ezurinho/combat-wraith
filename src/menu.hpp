@@ -49,6 +49,12 @@ public:
     virtual int preset() const = 0;
     virtual void applyPreset(int preset) = 0;
 
+    // RGB accent clock in seconds; 0 holds the hue still (previews, tests,
+    // reduced motion).
+    virtual float animationTime() const { return 0.f; }
+    virtual std::string exportConfig() { return "export unavailable"; }
+    virtual std::string importConfig() { return "import unavailable"; }
+
     // Update check. The defaults keep previews and tests headless; the live
     // WinHost overrides them with WinHTTP, the cache and ShellExecuteW.
     virtual wraith::update::Info updateInfo() const { return {}; }

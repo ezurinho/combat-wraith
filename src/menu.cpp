@@ -1,5 +1,6 @@
 #include "menu.hpp"
 
+#include "accent.hpp"
 #include "keys.hpp"
 #include "settings.hpp"
 
@@ -27,9 +28,10 @@ namespace {
 draw::Color kText = draw::rgba(236, 237, 242);
 draw::Color kMuted = draw::rgba(154, 160, 180);
 draw::Color kDim = draw::rgba(128, 135, 158);
-draw::Color kAccent = draw::rgba(169, 139, 255);
-draw::Color kAccentDeep = draw::rgba(106, 71, 224);
-draw::Color kAccentLine = draw::rgba(169, 139, 255, 71);
+draw::Color kAccent = draw::rgba(203, 213, 225);
+draw::Color kAccentDeep = draw::rgba(71, 85, 105);
+draw::Color kAccentBright = draw::rgba(241, 245, 249);
+draw::Color kAccentLine = draw::rgba(203, 213, 225, 71);
 draw::Color kLive = draw::rgba(94, 214, 234);
 draw::Color kWarning = draw::rgba(245, 185, 66);
 draw::Color kDanger = draw::rgba(248, 113, 113);
@@ -42,15 +44,17 @@ draw::Color kBorder = draw::rgba(255, 255, 255, 18);
 draw::Color kTrack = draw::rgba(0, 0, 0, 87);
 draw::Color kRowLine = draw::rgba(255, 255, 255, 10);
 
-void applyPalette(bool dark)
+void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
 {
+    const accent::Set a = accent::palette(accentMode, dark, timeSeconds);
+    kAccent = draw::rgba(a.accent.r, a.accent.g, a.accent.b);
+    kAccentDeep = draw::rgba(a.deep.r, a.deep.g, a.deep.b);
+    kAccentBright = draw::rgba(a.bright.r, a.bright.g, a.bright.b);
+    kAccentLine = draw::rgba(a.accent.r, a.accent.g, a.accent.b, a.lineAlpha);
     if (dark) {
         kText = draw::rgba(236, 237, 242);
         kMuted = draw::rgba(154, 160, 180);
         kDim = draw::rgba(128, 135, 158);
-        kAccent = draw::rgba(169, 139, 255);
-        kAccentDeep = draw::rgba(106, 71, 224);
-        kAccentLine = draw::rgba(169, 139, 255, 71);
         kLive = draw::rgba(94, 214, 234);
         kWarning = draw::rgba(245, 185, 66);
         kDanger = draw::rgba(248, 113, 113);
@@ -66,9 +70,6 @@ void applyPalette(bool dark)
         kText = draw::rgba(24, 26, 34);
         kMuted = draw::rgba(84, 90, 108);
         kDim = draw::rgba(108, 114, 132);
-        kAccent = draw::rgba(106, 71, 224);
-        kAccentDeep = draw::rgba(74, 45, 170);
-        kAccentLine = draw::rgba(106, 71, 224, 77);
         kLive = draw::rgba(12, 120, 150);
         kWarning = draw::rgba(150, 100, 10);
         kDanger = draw::rgba(190, 40, 40);
@@ -385,7 +386,7 @@ bool accentButton(Canvas& c, float x, float y, float w, float h, const char* lab
 {
     const draw::Rect hit{ x, y, w, h };
     const bool pressed = c.clicked(hit);
-    c.rect(x, y, w, h, 5.f, c.hot(hit) ? draw::rgba(203, 183, 255) : kAccentDeep,
+    c.rect(x, y, w, h, 5.f, c.hot(hit) ? kAccentBright : kAccentDeep,
         kAccentLine, 1.f);
     c.centered(x, y, w, h, 15.f, label, kText, true);
     return pressed;
@@ -420,7 +421,7 @@ void header(Canvas& c, const Host& host, State& state)
     c.rect(0, kHeader - 1.f, kWidth, 1.f, 0.f, kBorder);
 
     c.rect(18.f, 14.f, 26.f, 26.f, 7.f, kAccentDeep, kAccentLine, 1.f);
-    iconBolt(c, 31.f, 27.f, 15.f, draw::rgba(18, 14, 28));
+    iconBolt(c, 31.f, 27.f, 15.f, draw::rgba(255, 255, 255));
     c.text(54.f, 8.f, 21.f, "combat wraith", kText, true);
     c.text(54.f, 31.f, 15.f, std::string("external overlay  |  v") + WRAITH_VERSION, kDim);
 
@@ -483,21 +484,30 @@ void rail(Canvas& c, State& state)
 
 void pageVisuals(Canvas& c)
 {
-    Card elements = card(c, 178.f, 122.f, 374.f, 6.f, "elements", 0, "per-player drawing");
+    static const char* boxStyles[] = { "full", "corners" };
+    Card elements = card(c, 178.f, 122.f, 374.f, 8.f, "elements", 0, "per-player drawing");
     bool esp = app::gSet.esp.load();
     bool box = app::gSet.box.load();
+    bool boxFilled = app::gSet.boxFilled.load();
     bool health = app::gSet.healthBar.load();
     bool distance = app::gSet.distance.load();
     bool snaplines = app::gSet.snaplines.load();
     bool team = app::gSet.teamCheck.load();
+    int style = app::gSet.boxStyle.load();
     toggleRow(c, elements, 0.f, "esp master", esp);
     toggleRow(c, elements, 1.f, "boxes", box);
-    toggleRow(c, elements, 2.f, "health bars", health);
-    toggleRow(c, elements, 3.f, "distance", distance);
-    toggleRow(c, elements, 4.f, "snaplines", snaplines);
-    toggleRow(c, elements, 5.f, "team filter", team);
+    c.text(elements.x + 13.f, elements.rowY + 68.f + 8.f, 15.f, "box style", kText);
+    Card styleCard = elements;
+    styleCard.rowY = elements.rowY + 2.f * 34.f;
+    if (segment(c, styleCard, boxStyles, 2, style, 348.f)) app::gSet.boxStyle = style;
+    toggleRow(c, elements, 3.f, "box fill", boxFilled);
+    toggleRow(c, elements, 4.f, "health bars", health);
+    toggleRow(c, elements, 5.f, "distance", distance);
+    toggleRow(c, elements, 6.f, "snaplines", snaplines);
+    toggleRow(c, elements, 7.f, "team filter", team);
     app::gSet.esp = esp;
     app::gSet.box = box;
+    app::gSet.boxFilled = boxFilled;
     app::gSet.healthBar = health;
     app::gSet.distance = distance;
     app::gSet.snaplines = snaplines;
@@ -522,11 +532,12 @@ void pageAim(Canvas& c, Host& host, State& state)
     if (host.preset() < 0) c.text(178.f, 156.f, 13.f,
         "custom: the sliders match no preset", kDim);
 
-    Card aim = card(c, 178.f, 180.f, 374.f, 4.f, "aim", 1);
+    Card aim = card(c, 178.f, 180.f, 374.f, 5.f, "aim", 1);
     bool aimbot = app::gSet.aimbot.load();
     int method = app::gSet.aimMethod.load();
     float fov = app::gSet.aimFov.load();
     float smooth = app::gSet.aimSmooth.load();
+    float smoothY = app::gSet.aimSmoothY.load();
     toggleRow(c, aim, 0.f, "aimbot", aimbot);
     // The Method row is one hit area. Its combo is only 24 px tall, so a click
     // on the label or on the row above the combo did nothing. One click on the
@@ -541,11 +552,13 @@ void pageAim(Canvas& c, Host& host, State& state)
     c.line(combo.x + combo.w - 14.f, combo.y + 14.f, combo.x + combo.w - 10.f, combo.y + 10.f, kDim, 1.3f);
     if (c.clicked(methodRow)) method = (method + 1) % 2;
     sliderRow(c, aim, 2.f, "fov", fov, 10.f, 600.f, " px", 0);
-    sliderRow(c, aim, 3.f, "smoothing", smooth, 1.f, 30.f, "", 0);
+    sliderRow(c, aim, 3.f, "smooth x", smooth, 1.f, 30.f, "", 0);
+    sliderRow(c, aim, 4.f, "smooth y", smoothY, 1.f, 30.f, "", 0);
     app::gSet.aimbot = aimbot;
     app::gSet.aimMethod = method;
     app::gSet.aimFov = fov;
     app::gSet.aimSmooth = smooth;
+    app::gSet.aimSmoothY = smoothY;
 
     Card trigger = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 3.f, "trigger", 6);
     bool triggerbot = app::gSet.triggerbot.load();
@@ -673,19 +686,33 @@ void pageConfig(Canvas& c, Host& host, State& state)
     if (pressed) { host.startKeyCapture(2); state.status = "press a key for trigger"; }
     cardNote(c, keys, "click a chip, then press the key you want");
 
-    Card save = card(c, 178.f, keys.y + keys.h + 12.f, 374.f, 2.f, "appearance", 5, nullptr, true);
+    Card save = card(c, 178.f, keys.y + keys.h + 12.f, 374.f, 5.f, "appearance", 5, nullptr, true);
     bool dark = app::gSet.dark.load();
     if (toggleRow(c, save, 0.f, "dark theme", dark)) {
         app::gSet.dark = dark;
-        applyPalette(dark);
+        applyPalette(dark, app::gSet.accent.load(), host.animationTime());
         // The choice has to survive a restart, so the toggle writes the file
         // instead of waiting for the save button.
         state.status = host.save();
     }
-    if (accentButton(c, save.x + 13.f, save.rowY + 34.f, 132.f, 30.f, "save settings"))
+    static const char* accents[] = { "carbon", "amber", "lime", "sky", "rose", "rgb" };
+    int mode = app::gSet.accent.load();
+    valueRow(c, save, 1.f, "accent", accent::name(mode), kAccent);
+    Card accentCard = save;
+    accentCard.rowY = save.rowY + 2.f * 34.f;
+    if (segment(c, accentCard, accents, accent::count, mode, 348.f)) {
+        app::gSet.accent = mode;
+        applyPalette(dark, mode, host.animationTime());
         state.status = host.save();
-    c.text(save.x + 13.f + 144.f, save.rowY + 34.f + 8.f, 15.f, "writes settings.json", kDim);
-    cardNote(c, save, "offsets.json stays untouched by a version jump");
+    }
+    if (accentButton(c, save.x + 13.f, save.rowY + 3.f * 34.f + 2.f, 132.f, 28.f, "save settings"))
+        state.status = host.save();
+    c.text(save.x + 13.f + 144.f, save.rowY + 3.f * 34.f + 10.f, 15.f, "writes settings.json", kDim);
+    if (ghostButton(c, save.x + 13.f, save.rowY + 4.f * 34.f + 2.f, 170.f, 28.f, "export config"))
+        state.status = host.exportConfig();
+    if (ghostButton(c, save.x + 13.f + 178.f, save.rowY + 4.f * 34.f + 2.f, 170.f, 28.f, "import config"))
+        state.status = host.importConfig();
+    cardNote(c, save, "export writes settings.export.json beside the exe");
 }
 
 void pageInfo(Canvas& c, Host& host)
@@ -848,7 +875,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     float scale)
 {
     if (!state.open) return;
-    applyPalette(app::gSet.dark.load());
+    applyPalette(app::gSet.dark.load(), app::gSet.accent.load(), host.animationTime());
     Canvas c(list, input, scale);
 
     c.rect(0, 0, kWidth, kHeight, 10.f, kWindow, kBorder, 1.f);
@@ -880,7 +907,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     if (!state.status.empty()) {
         const std::string shown = state.status.size() > 42 ? state.status.substr(0, 42) : state.status;
         c.rect(178.f, kHeight - 68.f, textWidth(shown.c_str(), 15.f) + 40.f, 26.f, 8.f,
-            draw::rgba(169, 139, 255, 26), kAccentLine, 1.f);
+            draw::rgba(kAccent.r, kAccent.g, kAccent.b, 26), kAccentLine, 1.f);
         iconBolt(c, 193.f, kHeight - 55.f, 12.f, kAccent);
         c.text(205.f, kHeight - 61.f, 15.f, shown, kText);
     }

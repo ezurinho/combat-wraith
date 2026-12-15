@@ -45,17 +45,32 @@ def problems() -> list[str]:
             found.append(f"config.cpp: {label}")
 
     # 3. Both palettes exist and the style reads the saved setting.
-    if "inline void usePalette(bool dark)" not in theme:
+    if "inline void usePalette(bool dark, int accentMode" not in theme:
         found.append("theme.hpp: usePalette is missing")
-    if "usePalette(app::gSet.dark.load());" not in theme:
-        found.append("theme.hpp: applyStyle does not read the saved setting")
+    if "usePalette(app::gSet.dark.load(), app::gSet.accent.load(), animationTime());" not in theme:
+        found.append("theme.hpp: applyStyle does not read the saved theme and accent")
+    accent = read(ROOT / "src" / "accent.hpp") if (ROOT / "src" / "accent.hpp").exists() else ""
+    for needle, label in (
+        ("case carbon: return \"carbon\";", "the carbon accent is missing"),
+        ("case rgb: return \"rgb\";", "the rgb accent is missing"),
+        ("{ 203, 213, 225 }", "the default accent is not carbon"),
+        ("hsv(hue, 0.55f, 0.98f)", "the rgb accent does not derive from the clock"),
+    ):
+        if needle not in accent:
+            found.append(f"accent.hpp: {label}")
+    if "169, 139, 255" in theme or "169, 139, 255" in menu:
+        found.append("violet accent is still hard-coded")
+    if "accents[] = { \"carbon\", \"amber\", \"lime\", \"sky\", \"rose\", \"rgb\" }" not in menu:
+        found.append("menu.cpp: accent picker row is missing")
+    if menu.count('"export config"') != 1 or menu.count('"import config"') != 1:
+        found.append("menu.cpp: export/import config buttons are missing")
     light_block = theme.split("} else {", 1)
     if len(light_block) < 2 or "text = rgba(24, 26, 34);" not in light_block[1]:
         found.append("theme.hpp: the light text token is missing")
 
     # 4. The menu paints from the setting every frame and offers one row.
-    if "applyPalette(app::gSet.dark.load());" not in menu:
-        found.append("menu.cpp: build does not apply the saved palette")
+    if "applyPalette(app::gSet.dark.load(), app::gSet.accent.load(), host.animationTime());" not in menu:
+        found.append("menu.cpp: build does not apply the saved palette and accent")
     if menu.count('"dark theme"') != 1:
         found.append("menu.cpp: expected exactly one dark theme row")
     if "app::gSet.dark = dark;" not in menu:
@@ -77,7 +92,7 @@ def main() -> int:
         for line in found:
             print(f"  {line}")
         return 1
-    print("theme check: dark by default, one persisted row, both palettes present")
+    print("theme check: dark by default, persisted accent picker, rgb clock and export/import present")
     return 0
 
 

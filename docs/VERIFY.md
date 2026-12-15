@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.2.48`. These steps use a saved trace, so they need no
+The current version is `1.2.49`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Open
@@ -15,7 +15,7 @@ game and no account.
 
 ## See these numbers
 
-- `installed version`: `1.2.48`.
+- `installed version`: `1.2.49`.
 - `newer release`: `up to date`, or a newer tag.
 - `browser`: `this page is open`.
 - `account or trace`: `trace loaded, no account needed`.
@@ -134,6 +134,17 @@ The count reads the recorded damage lead. The first side to lead is not a
 comeback, and a move from even back to the same side is not one either. The
 card does not predict a winner and does not read the game.
 
+## Accent, aim axes, box style, export/import and scoreboard (1.2.49)
+
+1. Open the menu config page. The appearance card has the `accent` row with `carbon`, `amber`, `lime`, `sky`, `rose` and `rgb`; picking `amber` changes the accent tokens in the menu and the overlay, and `rgb` moves the hue while the clock runs.
+2. Open the aim page. `smooth x` and `smooth y` can differ; changing one marks the preset row `custom: the sliders match no preset`.
+3. Open the visuals page. `box style` switches between `full` and `corners`; `box fill` adds a faint fill in the ESP draw.
+4. Press `export config` on the config page. `settings.export.json` appears beside the exe and the status reads `exported config`.
+5. Edit the export (set `accent` to 3), press `import config`. The status starts with `imported`, the accent row changes and the file is saved. Break the JSON and press `import config`: the status reads `import failed: not valid JSON` and nothing changes.
+6. Open a replay with damage. Under **damage dealt vs taken** the **side scoreboard** shows one row per side with `hits taken`, `damage dealt`, `downs` and `k/d`, plus the note that the trace has no player ids. At 360 px the table stays inside the screen.
+
+`combat-wraith-tests` covers the accent palettes, rgb clock and hold, the box geometry, clamps for the new keys and export/import for good, missing, corrupt, blockless and out-of-range files. `combat-wraith-replay-test` adds 11 scoreboard checks (270 total). `tools/replay_browser_test.js` checks the scoreboard at desktop and 360 px. `tools/test_theme_default.py` guards the accent picker, the rgb clock and both buttons. The real game and a live trace were not run on this host.
+
 ## What this round tested
 
 - The replay test built with g++ 13.3.0 and passed 171 checks. CMake and ctest are not installed on this host, so the portable replay test and the help CLI were compiled directly.
@@ -168,7 +179,7 @@ card does not predict a winner and does not read the game.
 The native check covers the value, the large number, the empty state and the
 doctor row. The Chromium check covers the 360 px card.
 
-## Event list and loop playback (Unreleased)
+## Event list and loop playback (1.2.49)
 
 1. Open a replay with at least one hit and one down.
 2. Find the **events** card under the bookmarks row. Each recorded event is a row with its time and side (`2.0 s`, `blue hit`).
@@ -181,7 +192,7 @@ doctor row. The Chromium check covers the 360 px card.
 
 `build-replay-test.bat` builds the portable replay test alone on Windows. The browser test presses both new buttons, the `E` and `L` keys, reloads the page to prove the filter and speed survive, and waits for a real loop wrap while Play stays pressed.
 
-## Trails and manifest export (Unreleased)
+## Trails and manifest export (1.2.49)
 
 1. Open a replay with at least two frames and players on both sides.
 2. Press `trails` or `T` on the focused stage. The button stays pressed and the lines of both sides are drawn from the first frame to the current one. The stage reports the trail point count in `data-trails`; each step forward adds points.

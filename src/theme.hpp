@@ -1,17 +1,28 @@
 #pragma once
 
+#include "accent.hpp"
 #include "fonts_poppins.h"
 #include "settings.hpp"
 
 #include <imgui.h>
 
+#include <chrono>
+#include <cmath>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 // Visual language for the overlay.
 //
 // The palette is a token set, not a list of colours: widgets read from here, so
 // retuning the look is one edit. The base is a near-black neutral warm-free
-// slate, the accent is the violet the kit shipped with, and a cold cyan is
-// reserved for values that come from the game (fps, player counts, camera mode)
-// so "is this live?" is answered by colour, not by reading.
+// slate, the accent comes from the saved accent row (carbon by default), and a
+// cold cyan is reserved for values that come from the game (fps, player counts,
+// camera mode) so "is this live?" is answered by colour, not by reading.
 namespace theme {
 
 inline ImVec4 rgba(int r, int g, int b, float a = 1.f)
@@ -26,11 +37,11 @@ inline ImVec4 rgba(int r, int g, int b, float a = 1.f)
 // rewrites them from `app::gSet.dark` before the style is applied. The dark
 // values below are the default and the ones the overlay was tuned against.
 
-inline ImVec4 accent = rgba(169, 139, 255);
-inline ImVec4 accentDeep = rgba(106, 71, 224);
-inline ImVec4 accentBright = rgba(203, 183, 255);
-inline ImVec4 accentSoft = rgba(169, 139, 255, 0.13f);
-inline ImVec4 accentLine = rgba(169, 139, 255, 0.28f);
+inline ImVec4 accent = rgba(203, 213, 225);
+inline ImVec4 accentDeep = rgba(71, 85, 105);
+inline ImVec4 accentBright = rgba(241, 245, 249);
+inline ImVec4 accentSoft = rgba(203, 213, 225, 0.13f);
+inline ImVec4 accentLine = rgba(203, 213, 225, 0.28f);
 
 // ---- state -----------------------------------------------------------------
 
@@ -73,14 +84,29 @@ inline constexpr float headerHeight = 54.f;
 // One function, both palettes: a widget never reads a colour from a branch, so
 // the light theme cannot leave a surface behind. The light values only need to
 // pass contrast; they do not try to be a second design.
-inline void usePalette(bool dark)
+// Seconds on the animation clock; 0 freezes an RGB accent on its base hue.
+inline float animationTime()
 {
+#ifdef _WIN32
+    BOOL enabled = TRUE;
+    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) && !enabled)
+        return 0.f;
+    static const auto started = std::chrono::steady_clock::now();
+    return std::chrono::duration<float>(std::chrono::steady_clock::now() - started).count();
+#else
+    return 0.f;
+#endif
+}
+
+inline void usePalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
+{
+    const accent::Set a = accent::palette(accentMode, dark, timeSeconds);
+    accent = rgba(a.accent.r, a.accent.g, a.accent.b);
+    accentDeep = rgba(a.deep.r, a.deep.g, a.deep.b);
+    accentBright = rgba(a.bright.r, a.bright.g, a.bright.b);
+    accentSoft = rgba(a.accent.r, a.accent.g, a.accent.b, dark ? 0.13f : 0.10f);
+    accentLine = rgba(a.accent.r, a.accent.g, a.accent.b, static_cast<float>(a.lineAlpha) / 255.f);
     if (dark) {
-        accent = rgba(169, 139, 255);
-        accentDeep = rgba(106, 71, 224);
-        accentBright = rgba(203, 183, 255);
-        accentSoft = rgba(169, 139, 255, 0.13f);
-        accentLine = rgba(169, 139, 255, 0.28f);
         live = rgba(94, 214, 234);
         success = rgba(74, 222, 128);
         warning = rgba(245, 185, 66);
@@ -99,11 +125,6 @@ inline void usePalette(bool dark)
         borderStrong = rgba(255, 255, 255, 0.13f);
         highlight = rgba(255, 255, 255, 0.055f);
     } else {
-        accent = rgba(106, 71, 224);
-        accentDeep = rgba(74, 45, 170);
-        accentBright = rgba(79, 52, 190);
-        accentSoft = rgba(106, 71, 224, 0.10f);
-        accentLine = rgba(106, 71, 224, 0.30f);
         live = rgba(12, 120, 150);
         success = rgba(22, 140, 60);
         warning = rgba(150, 100, 10);
@@ -132,7 +153,7 @@ inline ImFont* fontTitle = nullptr; // 21 px, headings and the HUD
 
 inline void applyStyle()
 {
-    usePalette(app::gSet.dark.load());
+    usePalette(app::gSet.dark.load(), app::gSet.accent.load(), animationTime());
     ImGuiStyle& s = ImGui::GetStyle();
     s.FramePadding = ImVec2(12, 7);
     s.ItemSpacing = ImVec2(8, 8);

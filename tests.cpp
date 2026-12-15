@@ -1,7 +1,9 @@
 // No framework: a handful of asserts over the pure helpers, runnable without
 // the game or the overlay. Exit code 0 means everything passed.
 
+#include "accent.hpp"
 #include "app.hpp"
+#include "esp_shape.hpp"
 #include "fileio.hpp"
 #include "fixture.hpp"
 #include "jsonfields.hpp"
@@ -372,6 +374,7 @@ void testPresetDetection()
     // sliders matched "legit" even with the radar switched off.
     app::gSet.esp = true; app::gSet.box = true; app::gSet.aimbot = true;
     app::gSet.triggerbot = false; app::gSet.aimFov = 90.f; app::gSet.aimSmooth = 14.f;
+    app::gSet.aimSmoothY = 14.f;
     app::gSet.triggerDelay = 200; app::gSet.triggerRadius = 2.5f;
     app::gSet.healthBar = false; app::gSet.snaplines = false; app::gSet.distance = true;
     app::gSet.maxDistance = 250.f; app::gSet.radarRange = 60.f; app::gSet.teamCheck = true;
@@ -392,7 +395,8 @@ void testPresetDetection()
 
     // Back to the defaults the other checks expect.
     app::gSet.esp = true; app::gSet.box = true; app::gSet.aimbot = false;
-    app::gSet.aimFov = 140.f; app::gSet.aimSmooth = 8.f; app::gSet.triggerDelay = 120;
+    app::gSet.aimFov = 140.f; app::gSet.aimSmooth = 8.f; app::gSet.aimSmoothY = 8.f;
+    app::gSet.triggerDelay = 120;
     app::gSet.triggerRadius = 3.f; app::gSet.healthBar = true; app::gSet.snaplines = false;
     app::gSet.distance = true; app::gSet.maxDistance = 400.f; app::gSet.radarRange = 120.f;
     app::gSet.teamCheck = true; app::gSet.fovCircle = true; app::gSet.radar = true;
@@ -616,6 +620,101 @@ void testSettingsBlock()
         "settings: a known key is not called unknown");
     check(app::unknownSettingKeys(nlohmann::json::object()).empty(),
         "settings: a missing block has no unknown keys");
+}
+
+void testAccentAndBox()
+{
+    const accent::Set carbon = accent::palette(accent::carbon, true, 0.f);
+    check(carbon.accent.r == 203 && carbon.accent.g == 213 && carbon.accent.b == 225,
+        "accent: carbon is the flat slate default, not violet");
+    const accent::Set amber = accent::palette(accent::amber, true, 0.f);
+    check(amber.accent.r == 245 && amber.accent.g == 185 && amber.accent.b == 66,
+        "accent: amber palette is distinct");
+    const accent::Set rgb0 = accent::palette(accent::rgb, true, 0.f);
+    const accent::Set rgbLater = accent::palette(accent::rgb, true, 2.f);
+    check(rgb0.accent.r != rgbLater.accent.r || rgb0.accent.g != rgbLater.accent.g,
+        "accent: rgb hue moves with the clock");
+    const accent::Set rgbFrozen = accent::palette(accent::rgb, true, 0.f);
+    check(rgbFrozen.accent.r == rgb0.accent.r && rgbFrozen.accent.b == rgb0.accent.b,
+        "accent: rgb holds still on the base hue at time zero");
+    check(accent::palette(99, true, 0.f).accent.r == carbon.accent.r,
+        "accent: an unknown mode falls back to carbon");
+    check(std::string(accent::name(accent::rgb)) == "rgb", "accent: rgb has a lowercase name");
+
+    const esp::BoxLines full = esp::boxLines(0, 10.f, 20.f, 40.f, 80.f);
+    check(full.count == 4, "esp box: full style draws four sides");
+    check(full.segs[0].y1 == 20.f && full.segs[0].x2 == 50.f, "esp box: top side spans the width");
+    check(full.segs[1].y2 == 100.f && full.segs[1].x1 == 50.f, "esp box: right side spans the height");
+    const esp::BoxLines corners = esp::boxLines(1, 10.f, 20.f, 40.f, 80.f);
+    check(corners.count == 8, "esp box: corner style draws eight bracket segments");
+    check(corners.segs[0].x1 == 10.f && corners.segs[0].x2 > 10.f && corners.segs[0].y1 == 20.f,
+        "esp box: first bracket starts at the top left");
+    check(corners.segs[7].x1 == 50.f && corners.segs[7].y2 == 100.f,
+        "esp box: last bracket ends at the bottom right");
+    const esp::BoxLines fallback = esp::boxLines(7, 0.f, 0.f, 10.f, 10.f);
+    check(fallback.count == 4, "esp box: an unknown style falls back to the full box");
+}
+
+void testNewSettingsAndConfigIO()
+{
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-config-io";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+
+    app::gSet.aimSmooth = 8.f; app::gSet.aimSmoothY = 8.f;
+    app::gSet.boxStyle = 0; app::gSet.boxFilled = false; app::gSet.accent = 0;
+    const nlohmann::json j = { { "settings", {
+        { "aim_smooth", 8.0 }, { "aim_smooth_y", 999.0 },
+        { "box_style", 9 }, { "box_filled", true }, { "accent", -4 },
+    } } };
+    std::string report;
+    app::loadSettings(j, &report);
+    check(app::gSet.aimSmoothY.load() == 30.f, "settings: vertical smooth is clamped to 30");
+    check(app::gSet.boxStyle.load() == 1, "settings: box style above 1 is clamped");
+    check(app::gSet.boxFilled.load(), "settings: box fill loads");
+    check(app::gSet.accent.load() == 0, "settings: a negative accent clamps to carbon");
+    check(report.find("aim_smooth_y") != std::string::npos, "settings: clamp report names vertical smooth");
+    check(app::unknownSettingKeys(j).empty(), "settings: the new keys are known");
+
+    app::gSet.aimSmoothY = 13.f; app::gSet.boxStyle = 1; app::gSet.boxFilled = true; app::gSet.accent = 3;
+    const std::string exportPath = (dir / "settings.export.json").string();
+    std::string status;
+    check(app::exportSettingsToFile(exportPath, status), "export: writes the export file");
+    check(status == "exported config", "export: status line names the export");
+    check(fs::exists(dir / "settings.export.json"), "export: file exists on disk");
+
+    app::gSet.aimSmoothY = 8.f; app::gSet.boxStyle = 0; app::gSet.boxFilled = false; app::gSet.accent = 0;
+    check(app::importSettingsFromFile(exportPath, status), "import: reads the exported file");
+    check(app::gSet.aimSmoothY.load() == 13.f && app::gSet.boxStyle.load() == 1
+        && app::gSet.boxFilled.load() && app::gSet.accent.load() == 3,
+        "import: values come back from the export");
+    check(status.find("imported") == 0, "import: status starts with imported");
+
+    std::string bad;
+    check(!app::importSettingsFromFile((dir / "missing.json").string(), bad),
+        "import: a missing file is refused");
+    check(bad.find("no settings file") != std::string::npos, "import: missing file reason");
+    { std::ofstream out(dir / "broken.json"); out << "{not json"; }
+    check(!app::importSettingsFromFile((dir / "broken.json").string(), bad),
+        "import: corrupt JSON is refused");
+    check(bad.find("not valid JSON") != std::string::npos, "import: corrupt JSON reason");
+    { std::ofstream out(dir / "noblock.json"); out << "{\"app\":\"x\"}"; }
+    check(!app::importSettingsFromFile((dir / "noblock.json").string(), bad),
+        "import: a file without settings is refused");
+    check(bad.find("no settings block") != std::string::npos, "import: missing block reason");
+    { std::ofstream out(dir / "clamped.json"); out << "{\"settings\":{\"accent\":99,\"aim_smooth_y\":0}}"; }
+    check(app::importSettingsFromFile((dir / "clamped.json").string(), bad),
+        "import: out-of-range values are accepted and clamped");
+    check(bad.find("clamped") != std::string::npos, "import: status reports clamped values");
+    check(app::gSet.accent.load() == 5 && app::gSet.aimSmoothY.load() == 1.f,
+        "import: clamped values land in range");
+
+    // Leave globals at defaults.
+    app::gSet.aimSmooth = 8.f; app::gSet.aimSmoothY = 8.f;
+    app::gSet.boxStyle = 0; app::gSet.boxFilled = false; app::gSet.accent = 0;
+    fs::remove_all(dir, ec);
 }
 
 int main(int argc, char** argv)

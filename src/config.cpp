@@ -65,6 +65,42 @@ bool keyDown(int vk)
 
 // ---- settings --------------------------------------------------------------
 
+// One JSON object with every setting the menu can write. saveSettings keeps
+// unknown top-level keys from the old file; export writes a fresh document.
+nlohmann::json settingsMap()
+{
+    return {
+        { "menu_key", gSet.menuKey.load() },
+        { "aim_key", gSet.aimKey.load() },
+        { "trigger_key", gSet.triggerKey.load() },
+        { "esp_enabled", gSet.esp.load() },
+        { "box", gSet.box.load() },
+        { "box_style", gSet.boxStyle.load() },
+        { "box_filled", gSet.boxFilled.load() },
+        { "health_bar", gSet.healthBar.load() },
+        { "distance", gSet.distance.load() },
+        { "snaplines", gSet.snaplines.load() },
+        { "team_check", gSet.teamCheck.load() },
+        { "aimbot", gSet.aimbot.load() },
+        { "aimbot_method", gSet.aimMethod.load() },
+        { "aim_fov", gSet.aimFov.load() },
+        { "aim_smooth", gSet.aimSmooth.load() },
+        { "aim_smooth_y", gSet.aimSmoothY.load() },
+        { "max_distance", gSet.maxDistance.load() },
+        { "triggerbot", gSet.triggerbot.load() },
+        { "trigger_radius", gSet.triggerRadius.load() },
+        { "radar", gSet.radar.load() },
+        { "radar_size", gSet.radarSize.load() },
+        { "radar_range", gSet.radarRange.load() },
+        { "radar_cone", gSet.radarCone.load() },
+        { "fov_circle", gSet.fovCircle.load() },
+        { "trigger_delay_ms", gSet.triggerDelay.load() },
+        { "hud", gSet.hud.load() },
+        { "dark", gSet.dark.load() },
+        { "accent", gSet.accent.load() }
+    };
+}
+
 // Every key the loader reads. A file can also carry a key this build does not
 // know, and a typo (`radar_sise`) used to look exactly like a clean file: the
 // loader skipped it and the check said every value was in range.
@@ -73,9 +109,9 @@ std::string unknownSettingKeys(const nlohmann::json& j)
     static constexpr const char* known[] = {
         "menu_key", "aim_key", "trigger_key", "esp_enabled", "box", "health_bar",
         "distance", "snaplines", "team_check", "aimbot", "aimbot_method", "aim_fov",
-        "aim_smooth", "max_distance", "triggerbot", "trigger_radius", "radar",
+        "aim_smooth", "aim_smooth_y", "max_distance", "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "fov_circle", "trigger_delay_ms",
-        "hud", "dark"
+        "hud", "dark", "accent", "box_style", "box_filled"
     };
     std::string out;
     if (!j.is_object() || !j.contains("settings") || !j["settings"].is_object()) return out;
@@ -158,6 +194,11 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadFloat("aim_fov", "aim_fov", gSet.aimFov, limits::aimFovMin, limits::aimFovMax);
     loadFloat("aim_smooth", "aim_smooth", gSet.aimSmooth,
         limits::aimSmoothMin, limits::aimSmoothMax);
+    loadFloat("aim_smooth_y", "aim_smooth_y", gSet.aimSmoothY,
+        limits::aimSmoothMin, limits::aimSmoothMax);
+    loadInt("box_style", "box_style", gSet.boxStyle,
+        limits::boxStyleMin, limits::boxStyleMax);
+    loadBool("box_filled", "box_filled", gSet.boxFilled);
     loadFloat("max_distance", "max_distance", gSet.maxDistance,
         limits::maxDistanceMin, limits::maxDistanceMax);
     loadBool("triggerbot", "triggerbot", gSet.triggerbot);
@@ -174,11 +215,11 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
         limits::triggerDelayMin, limits::triggerDelayMax);
     loadBool("hud", "hud", gSet.hud);
     loadBool("dark", "dark", gSet.dark);
+    loadInt("accent", "accent", gSet.accent, limits::accentMin, limits::accentMax);
 }
 
 bool saveSettings(const std::string& path)
-{
-    // Settings live beside offsets.json, not inside it: extracting a release
+{    // Settings live beside offsets.json, not inside it: extracting a release
     // over the folder must not take the user's keys and sliders with it. A
     // missing file is the first save, not an error.
     nlohmann::json j = nlohmann::json::object();
@@ -204,34 +245,57 @@ bool saveSettings(const std::string& path)
         std::filesystem::rename(path, path + ".invalid", ignored);
     }
 
-    j["settings"] = {
-        { "menu_key", gSet.menuKey.load() },
-        { "aim_key", gSet.aimKey.load() },
-        { "trigger_key", gSet.triggerKey.load() },
-        { "esp_enabled", gSet.esp.load() },
-        { "box", gSet.box.load() },
-        { "health_bar", gSet.healthBar.load() },
-        { "distance", gSet.distance.load() },
-        { "snaplines", gSet.snaplines.load() },
-        { "team_check", gSet.teamCheck.load() },
-        { "aimbot", gSet.aimbot.load() },
-        { "aimbot_method", gSet.aimMethod.load() },
-        { "aim_fov", gSet.aimFov.load() },
-        { "aim_smooth", gSet.aimSmooth.load() },
-        { "max_distance", gSet.maxDistance.load() },
-        { "triggerbot", gSet.triggerbot.load() },
-        { "trigger_radius", gSet.triggerRadius.load() },
-        { "radar", gSet.radar.load() },
-        { "radar_size", gSet.radarSize.load() },
-        { "radar_range", gSet.radarRange.load() },
-        { "radar_cone", gSet.radarCone.load() },
-        { "fov_circle", gSet.fovCircle.load() },
-        { "trigger_delay_ms", gSet.triggerDelay.load() },
-        { "hud", gSet.hud.load() },
-        { "dark", gSet.dark.load() }
-    };
+    j["settings"] = settingsMap();
 
     return writeFileAtomic(path, j.dump(2));
+}
+
+bool exportSettingsToFile(const std::string& path, std::string& status)
+{
+    nlohmann::json doc = nlohmann::json::object();
+    doc["app"] = "combat-wraith";
+    doc["settings"] = settingsMap();
+    if (!writeFileAtomic(path, doc.dump(2))) {
+        status = "export failed: cannot write file";
+        return false;
+    }
+    status = "exported config";
+    return true;
+}
+
+bool importSettingsFromFile(const std::string& path, std::string& status)
+{
+    std::ifstream in(path);
+    if (!in) {
+        status = "import failed: no settings file";
+        return false;
+    }
+    nlohmann::json doc;
+    try {
+        in >> doc;
+    } catch (const std::exception&) {
+        status = "import failed: not valid JSON";
+        return false;
+    }
+    if (!doc.is_object() || !doc.contains("settings") || !doc["settings"].is_object()) {
+        status = "import failed: no settings block";
+        return false;
+    }
+    std::string report;
+    std::string ignored;
+    loadSettings(doc, &report, &ignored);
+    const std::string unknown = unknownSettingKeys(doc);
+    const auto lines = [](const std::string& text) {
+        int count = 0;
+        for (char c : text) if (c == '\n') ++count;
+        return count;
+    };
+    const int clamped = lines(report);
+    const int skipped = lines(ignored) + lines(unknown);
+    status = "imported";
+    if (clamped > 0) status += ", " + std::to_string(clamped) + " clamped";
+    if (skipped > 0) status += ", " + std::to_string(skipped) + " skipped";
+    return true;
 }
 
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey)
@@ -314,6 +378,9 @@ void applyPreset(int preset)
         break;
     }
 
+    // Both axes share the preset's smoothing; the menu lets them diverge later.
+    gSet.aimSmoothY = gSet.aimSmooth.load();
+
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
     saveSettings(exeDir() + "settings.json");
@@ -351,6 +418,9 @@ int detectPreset()
     const float distance = gSet.maxDistance.load();
     const float radarRange = gSet.radarRange.load();
 
+    const float smoothY = gSet.aimSmoothY.load();
+    if (!closeTo(smoothY, smooth)) return -1;
+
     if (!trigger && closeTo(fov, 90.f) && closeTo(smooth, 14.f) && delay == 200 && closeTo(radius, 2.5f)
         && !health && !snaplines && gSet.distance.load() && closeTo(distance, 250.f)
         && closeTo(radarRange, 60.f) && gSet.teamCheck.load())
@@ -374,6 +444,8 @@ std::string presetCustomReason()
     if (detectPreset() >= 0) return {};
     if (!gSet.radar.load()) return "the radar is off";
     if (!gSet.radarCone.load()) return "the radar cone is off";
+    if (std::fabs(gSet.aimSmoothY.load() - gSet.aimSmooth.load()) > 0.01f)
+        return "the vertical smoothing is off the preset";
     return {};
 }
 

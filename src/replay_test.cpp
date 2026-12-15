@@ -757,6 +757,29 @@ int main(int argc, char** argv)
           "the trails and export labels stay lowercase");
     check(html.find("box-shadow") == std::string::npos && html.find("gradient") == std::string::npos,
           "trails and export add no shadow or gradient");
+    check(withEvents.find("id=\"scoreboard\"") != std::string::npos,
+          "the side scoreboard is present");
+    check(withEvents.find("<caption>side scoreboard</caption>") != std::string::npos,
+          "the scoreboard is titled in lowercase");
+    check(withEvents.find("<th scope=\"col\">hits taken</th><th scope=\"col\">damage dealt</th><th scope=\"col\">downs</th><th scope=\"col\">k/d</th>") != std::string::npos,
+          "the scoreboard names its columns");
+    check(withEvents.find("the trace has no player ids, so this table is by side") != std::string::npos,
+          "the scoreboard states the trace limit");
+    check(withEvents.find("data-blue-hits=\"1\" data-red-hits=\"0\"") != std::string::npos,
+          "the scoreboard counts hits taken per side");
+    check(withEvents.find("data-blue-downs=\"1\" data-red-downs=\"0\"") != std::string::npos,
+          "the scoreboard counts downs per side");
+    check(withEvents.find("data-blue-kd=\"0\" data-red-kd=\"-1\"") != std::string::npos,
+          "the scoreboard k/d is derived from enemy downs over own downs");
+    check(withEvents.find("data-blue-damage=\"0\" data-red-damage=\"110\"") != std::string::npos,
+          "a side that dealt no damage shows zero and the other shows the real damage");
+    check(withEvents.find("<tr class=\"blue\" data-side=\"blue\">") != std::string::npos
+              && withEvents.find("<tr class=\"red\" data-side=\"red\">") != std::string::npos,
+          "the scoreboard has one row per side");
+    check(html.find("section.scoreboard{margin-top:12px;border:1px solid #2b323a;background:#161b20;padding:8px}") != std::string::npos,
+          "the scoreboard uses the flat panel style");
+    check(html.find("box-shadow") == std::string::npos && html.find("linear-gradient") == std::string::npos,
+          "the scoreboard adds no shadow or gradient");
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";
     const std::string escaped = app::replayHtml(hostile);

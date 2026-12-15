@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "drawlist.h"
+#include "esp_shape.hpp"
 #include "menu.hpp"
 #include "menu_imgui.hpp"
 #include "targetinfo.hpp"
@@ -243,14 +244,26 @@ void drawEsp()
         const ImU32 color = locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team);
 
         if (gSet.box.load()) {
-            draw->AddRect(ImVec2(hx - width * 0.5f, hy), ImVec2(hx + width * 0.5f, hy + height),
-                color, 0.f, 0, locked ? 2.4f : 1.6f);
-            // Corner ticks keep the box readable against bright scenery.
-            const float tick = width * 0.28f;
-            const ImU32 edge = IM_COL32(0, 0, 0, 120);
-            draw->AddLine(ImVec2(hx - width * 0.5f, hy), ImVec2(hx - width * 0.5f + tick, hy), edge, 1.f);
-            draw->AddLine(ImVec2(hx + width * 0.5f - tick, hy + height),
-                ImVec2(hx + width * 0.5f, hy + height), edge, 1.f);
+            const float left = hx - width * 0.5f;
+            const float thick = locked ? 2.4f : 1.6f;
+            if (gSet.boxFilled.load()) {
+                const ImU32 fill = (color & 0x00FFFFFFu) | (28u << 24);
+                draw->AddRectFilled(ImVec2(left, hy), ImVec2(left + width, hy + height), fill, 0.f);
+            }
+            const int style = gSet.boxStyle.load();
+            const esp::BoxLines lines = esp::boxLines(style, left, hy, width, height);
+            for (int i = 0; i < lines.count; ++i) {
+                const esp::Seg& seg = lines.segs[i];
+                draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2), color, thick);
+            }
+            if (style == 0) {
+                // Dark corner ticks keep the full box readable against bright scenery.
+                const float tick = width * 0.28f;
+                const ImU32 edge = IM_COL32(0, 0, 0, 120);
+                draw->AddLine(ImVec2(left, hy), ImVec2(left + tick, hy), edge, 1.f);
+                draw->AddLine(ImVec2(left + width - tick, hy + height),
+                    ImVec2(left + width, hy + height), edge, 1.f);
+            }
         }
 
         if (gSet.healthBar.load() && p.health >= 0.f) {
@@ -446,6 +459,21 @@ struct WinHost : menu::Host {
     void startKeyCapture(int slot) override { capture().slot = slot; }
     int preset() const override { return app::detectPreset(); }
     void applyPreset(int preset) override { app::applyPreset(preset); }
+    float animationTime() const override { return theme::animationTime(); }
+    std::string exportConfig() override
+    {
+        std::string status;
+        app::exportSettingsToFile(app::exeDir() + "settings.export.json", status);
+        return status;
+    }
+    std::string importConfig() override
+    {
+        std::string status;
+        if (!app::importSettingsFromFile(app::exeDir() + "settings.export.json", status)) return status;
+        theme::usePalette(app::gSet.dark.load(), app::gSet.accent.load(), theme::animationTime());
+        const bool saved = app::saveSettings(configPath);
+        return saved ? status + " · saved" : status + " · save failed";
+    }
 
     wraith::update::Info updateInfo() const override { return wraith::update::snapshot(); }
     bool refreshUpdate() override

@@ -122,12 +122,13 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const float aspect = static_cast<float>(cam.width) / static_cast<float>(cam.height);
     const float tanHalfY = std::tan(cam.fovY * 0.5f * 3.14159265f / 180.f);
     const float tanHalfX = tanHalfY * aspect;
-    const float smooth = gSet.aimSmooth.load() < 1.f ? 1.f : gSet.aimSmooth.load();
+    const float smoothX = gSet.aimSmooth.load() < 1.f ? 1.f : gSet.aimSmooth.load();
+    const float smoothY = gSet.aimSmoothY.load() < 1.f ? 1.f : gSet.aimSmoothY.load();
 
     const float px = std::tan(wrapDegrees(desiredYaw - cam.yaw) * 3.14159265f / 180.f)
-        / tanHalfX * (static_cast<float>(cam.width) * 0.5f) / smooth;
+        / tanHalfX * (static_cast<float>(cam.width) * 0.5f) / smoothX;
     const float py = std::tan(wrapDegrees(desiredPitch - cam.pitch) * 3.14159265f / 180.f)
-        / tanHalfY * (static_cast<float>(cam.height) * 0.5f) / smooth;
+        / tanHalfY * (static_cast<float>(cam.height) * 0.5f) / smoothY;
 
     const int dx = static_cast<int>(std::lround(px));
     const int dy = static_cast<int>(std::lround(py));

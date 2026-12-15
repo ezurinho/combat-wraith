@@ -84,6 +84,11 @@ void loadSettings(const nlohmann::json& j, std::string* report = nullptr,
 // One line per key under `settings` that this build does not read.
 std::string unknownSettingKeys(const nlohmann::json& j);
 bool saveSettings(const std::string& path);
+// Export the current settings as a portable JSON document, and import one
+// back with the same validation and clamping the loader uses. Both return a
+// short status line the config page can show as-is.
+bool exportSettingsToFile(const std::string& path, std::string& status);
+bool importSettingsFromFile(const std::string& path, std::string& status);
 
 // Two actions on one key do both at once: opening the menu while aiming, or
 // aiming while the trigger fires. Return one line per pair, or an empty string.

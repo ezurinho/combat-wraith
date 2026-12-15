@@ -30,6 +30,10 @@ inline constexpr float radarSizeMin = 80.f;
 inline constexpr float radarSizeMax = 360.f;
 inline constexpr float radarRangeMin = 20.f;
 inline constexpr float radarRangeMax = 400.f;
+inline constexpr int accentMin = 0;
+inline constexpr int accentMax = 5;
+inline constexpr int boxStyleMin = 0;
+inline constexpr int boxStyleMax = 1;
 } // namespace limits
 
 namespace key {
@@ -57,6 +61,9 @@ struct Settings {
     std::atomic<int> aimMethod{ 0 };
     std::atomic<float> aimFov{ 140.f };
     std::atomic<float> aimSmooth{ 8.f };
+    std::atomic<float> aimSmoothY{ 8.f };
+    std::atomic<int> boxStyle{ 0 }; // 0 full box, 1 corner brackets
+    std::atomic<bool> boxFilled{ false };
     std::atomic<float> maxDistance{ 400.f };
     std::atomic<float> triggerRadius{ 3.f };
     std::atomic<bool> radar{ true };
@@ -67,6 +74,8 @@ struct Settings {
     std::atomic<bool> fovCircle{ true };
     // The menu opens dark; the one theme row in the config page writes this.
     std::atomic<bool> dark{ true };
+    // Accent palette index: 0 carbon, 1 amber, 2 lime, 3 sky, 4 rose, 5 rgb.
+    std::atomic<int> accent{ 0 };
     std::atomic<int> triggerDelay{ 120 };
 };
 

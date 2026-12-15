@@ -431,6 +431,15 @@ async function main() {
       assert.equal(await page.locator('#trails').getAttribute('aria-pressed'), 'true');
       await page.click('#trails');
       assert.equal(await page.locator('#trails').getAttribute('aria-pressed'), 'false');
+      // Side scoreboard: two side rows, lowercase columns, data attributes the page can read.
+      assert.equal(await page.locator('#scoreboard').isVisible(), true);
+      assert.equal(await page.locator('#scoreboard caption').textContent(), 'side scoreboard');
+      assert.deepEqual(await page.locator('#scoreboard thead th').allTextContents(), ['side', 'hits taken', 'damage dealt', 'downs', 'k/d']);
+      assert.equal(await page.locator('#scoreboard tbody tr').count(), 2);
+      assert.equal(await page.locator('#scoreboard tbody tr[data-side="blue"] th').textContent(), 'blue');
+      assert.equal(await page.locator('#scoreboard tbody tr[data-side="red"] th').textContent(), 'red');
+      assert.match(await page.locator('#scoreboard').getAttribute('data-blue-downs'), /^\d+$/);
+      assert.match(await page.locator('#scoreboard').getAttribute('data-red-damage'), /^\d+(\.\d+)?$/);
       // Export manifest: the button downloads a JSON file with app, version, frames, bookmarks and events; X does the same.
       await page.evaluate(() => { try { localStorage.removeItem('cw-bookmarks'); localStorage.setItem('cw-event-filter', 'all'); } catch {} });
       await page.goto(`file://${file}`);
@@ -640,6 +649,9 @@ async function main() {
       assert.equal(await page.locator('#longest-lead').isVisible(), true);
       assert.equal(await page.evaluate(() => document.querySelector('#longest-lead').getBoundingClientRect().right <= window.innerWidth + 1), true,
         'the longest lead card stays inside a 360 px screen');
+      assert.equal(await page.locator('#scoreboard').isVisible(), true);
+      assert.equal(await page.evaluate(() => document.querySelector('#scoreboard').getBoundingClientRect().right <= window.innerWidth + 1), true,
+        'the scoreboard stays inside a 360 px screen');
       assert.equal(await page.locator('#play').isVisible(), true);
       assert.equal(await page.locator('#doctor-open').isVisible(), true);
       if (process.env.REPLAY_360_SHOT) await page.screenshot({ path: process.env.REPLAY_360_SHOT, fullPage: true });

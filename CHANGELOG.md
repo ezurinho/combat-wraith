@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.2.49 - 2026-12-15
+
+- Add an **accent picker** to the config page: `carbon` (default flat slate), `amber`, `lime`, `sky`, `rose` and `rgb`; `rgb` cycles the hue from the clock and holds still when Windows animations are off. The old violet accent is gone from the overlay and the menu.
+- Add **per-axis aim smoothing**: the aim page now has `smooth x` and `smooth y` sliders (1 to 30), saved as `aim_smooth` and `aim_smooth_y`; presets set both axes and a mismatch marks the profile as custom.
+- Add **box style** and **box fill** on the visuals page: full boxes or corner brackets, and an optional faint fill, saved as `box_style` and `box_filled`. Geometry lives in `src/esp_shape.hpp`.
+- Add **export config** and **import config** on the config page: export writes `settings.export.json` beside the exe, import validates and clamps the file and reports `imported`, clamped or skipped values, and refuses missing, corrupt or blockless files.
+- Add a **side scoreboard** to the replay: hits taken, damage dealt, downs and k/d per side, built only from the recorded frames (the trace has no player ids, so rows are sides). Data attributes expose the same numbers.
+- Render the ESP box from `src/esp_shape.hpp`, add `src/accent.hpp`, and extend the pure tests with accent, geometry, new settings clamps and export/import checks. `test_theme_default.py` now guards the accent picker, the rgb clock and both config buttons.
+- Replay renders regenerated at 1920x1080 and 1366x768; `docs/ROUND60.md` records the sources and the trace limit.
 
 - Add **movement trails** to the replay stage: the `trails` button (or `T`) draws each player's path from the first frame to the current one, blue and red by side, and the stage reports the trail point count in `data-trails`; the active button takes the RGB accent hue and the trails stay flat with no shadow or gradient.
 - Add **manifest export** to the replay: the `export` button (or `X`) downloads `combat-wraith-replay-<frames>-frames.json` with the app name, version, frame count, duration, current frame and time, bookmarks and events; the bar shows `manifest saved · N bookmarks`, and the keys card and shortcuts line name `T` and `X`.

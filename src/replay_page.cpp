@@ -521,6 +521,46 @@ std::string replayHtml(const nlohmann::json& trace)
         dealtTotal > 0.0 ? static_cast<int>(std::round((dealt[0] / dealtTotal) * 100.0)) : 0,
         dealtTotal > 0.0 ? static_cast<int>(std::round((dealt[1] / dealtTotal) * 100.0)) : 0
     };
+    // Side scoreboard. The trace records health, teams and positions, not
+    // player ids or attacker ids, so each row names a side instead of a player
+    // and the numbers are counted from the recorded frames only.
+    int hitTaken[2] = { 0, 0 };
+    for (const auto& event : events) {
+        const int team = event.value("team", -1);
+        if (team < 0 || team > 1) continue;
+        if (event.value("type", "") == "hit") hitTaken[team] += 1;
+    }
+    const auto kdText = [](int kills, int deaths) {
+        if (deaths == 0) return kills > 0 ? std::string("no downs") : std::string("none");
+        return hpText(static_cast<double>(kills) / static_cast<double>(deaths));
+    };
+    const auto kdData = [](int kills, int deaths) {
+        if (deaths == 0) return std::string("-1");
+        return hpText(static_cast<double>(kills) / static_cast<double>(deaths));
+    };
+    std::string scoreRows;
+    for (int team = 0; team < 2; ++team) {
+        const std::string side = team == 0 ? "blue" : "red";
+        const int kills = downCount[1 - team];
+        const int deaths = downCount[team];
+        scoreRows += "<tr class=\"" + side + "\" data-side=\"" + side + "\">"
+            + "<th scope=\"row\">" + side + "</th>"
+            + "<td>" + std::to_string(hitTaken[team]) + "</td>"
+            + "<td>" + hpText(dealt[team]) + " hp</td>"
+            + "<td>" + std::to_string(deaths) + "</td>"
+            + "<td>" + kdText(kills, deaths) + "</td></tr>";
+    }
+    const std::string scoreBlock = "<section class=\"scoreboard\" id=\"scoreboard\" data-blue-hits=\""
+        + std::to_string(hitTaken[0]) + "\" data-red-hits=\"" + std::to_string(hitTaken[1])
+        + "\" data-blue-damage=\"" + hpText(dealt[0]) + "\" data-red-damage=\"" + hpText(dealt[1])
+        + "\" data-blue-downs=\"" + std::to_string(downCount[0]) + "\" data-red-downs=\""
+        + std::to_string(downCount[1]) + "\" data-blue-kd=\"" + kdData(downCount[1], downCount[0])
+        + "\" data-red-kd=\"" + kdData(downCount[0], downCount[1])
+        + "\" aria-label=\"Side scoreboard\">"
+        + "<table><caption>side scoreboard</caption><thead><tr><th scope=\"col\">side</th><th scope=\"col\">hits taken</th>"
+        + "<th scope=\"col\">damage dealt</th><th scope=\"col\">downs</th><th scope=\"col\">k/d</th></tr></thead><tbody>"
+        + scoreRows + "</tbody></table>"
+        + "<p class=\"score-note\">the trace has no player ids, so this table is by side</p></section>";
     std::string shareRows;
     if (dealtTotal > 0.0) {
         for (int team = 0; team < 2; ++team) {
@@ -1312,6 +1352,14 @@ std::string replayHtml(const nlohmann::json& trace)
          << "div.trade-track i.taken{background:#d8b25e}"
          << "div.trade-row b{text-align:right;font-weight:400;color:#f2f0e9}"
          << "p.trade-empty{margin:6px 0 0;color:#a6a39b;font-size:12px}"
+         << "section.scoreboard{margin-top:12px;border:1px solid #2b323a;background:#161b20;padding:8px}"
+         << "section.scoreboard table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}"
+         << "section.scoreboard caption{text-align:left;color:#a6a39b;font-size:12px;margin-bottom:5px}"
+         << "section.scoreboard th,section.scoreboard td{padding:5px 6px;border-top:1px solid #2b323a;text-align:right;font-weight:400}"
+         << "section.scoreboard thead th{color:#a6a39b;border-top:0}"
+         << "section.scoreboard tbody th{text-align:left;color:#f2f0e9}"
+         << "section.scoreboard tr.blue th{color:#79a7ff}section.scoreboard tr.red th{color:#e06c75}"
+         << "p.score-note{margin:6px 0 0;color:#a6a39b;font-size:12px}"
          << "div.spread{margin-top:12px;border:1px solid #2b323a;background:#161b20;padding:8px}"
          << "div.spread-head{display:flex;justify-content:space-between;color:#a6a39b;font-size:12px;margin-bottom:6px}"
          << "div.spread-head b{color:#f2f0e9;font-weight:400}"
@@ -1489,6 +1537,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"share-head\"><span>damage share</span><b>total " << hpText(dealtTotal)
          << " hp</b></div>" << shareRows << "</div>"
          << tradeBlock
+         << scoreBlock
          << "<div class=\"marks\" id=\"marks\" aria-label=\"Time marks\"></div>"
          << "<section class=\"keys-help\" id=\"keys-help\" hidden role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"keys-title\">"
          << "<div class=\"keys-card\"><h2 id=\"keys-title\">keyboard keys</h2><dl class=\"keys-grid\">"

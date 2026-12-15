@@ -3,8 +3,12 @@
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.2.48](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.48) carries `combat-wraith.exe`, `CombatWraith-1.2.48-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+Release [1.2.49](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.49) carries `combat-wraith.exe`, `CombatWraith-1.2.49-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
+- Overlay **accent picker**: `carbon` (default), `amber`, `lime`, `sky`, `rose` or `rgb`, applied to the ImGui overlay and the menu.
+- **Per-axis aim smoothing** (`smooth x`, `smooth y`), **box style** (`full` / `corners`) and **box fill** on the visuals page.
+- **Export config** and **import config** on the config page (`settings.export.json` beside the exe; corrupt or missing files are refused with a reason).
+- Replay **side scoreboard**: hits taken, damage dealt, downs and k/d per side from the recorded frames.
 - Replay **Share frame**: copies a link to the current second; pressing `S` does the same.
 - Replay **event stepping and speed**: Prev event / Next event (or `[` and `]`) jump between the recorded hits and downs, the speed select plays at 0.5x, 1x, 2x or 4x, and the RGB toggle (or `C`) animates the accent hue.
 - Replay **bookmarks and keys**: the `bookmark` button (or `B`) saves or removes the current frame, saved frames show as chips that jump or remove on click, and the list survives a reload. The `keys` button (or `?`) opens the full key list.
