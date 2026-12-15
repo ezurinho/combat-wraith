@@ -330,7 +330,7 @@ Info fetchFresh(const std::string& installed)
         return info;
     }
     return classify(installed, release.tag, release.releaseUrl, release.assetName,
-        release.assetUrl, release.sumsUrl);
+        release.assetUrl, release.sumsUrl, release.notes);
 }
 
 bool sha256File(const std::filesystem::path& path, std::string& hex, std::string& error)

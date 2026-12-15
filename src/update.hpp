@@ -43,6 +43,7 @@ struct Info {
     std::string downloadFile;  // local path after a verified download
     std::string downloadAsset; // asset file name that was downloaded
     std::string downloadError;
+    std::string notes;         // short changelog of the latest release, empty when none
 };
 
 inline std::string trimmed(const std::string& text)
@@ -121,12 +122,57 @@ struct ReleaseInfo {
     std::string assetName;
     std::string assetUrl;
     std::string sumsUrl;
+    std::string notes;   // first bullets of the release body, one short line
     std::string error;
 };
 
 inline bool urlStartsWith(const std::string& url, const char* prefix)
 {
     return url.rfind(prefix, 0) == 0 && url.find_first_of(" \t\r\n") == std::string::npos;
+}
+
+// First bullets of a release body as one short line: headings and prose are
+// skipped, markdown links keep their text, and the line stops at `limit`
+// bullets or `width` bytes. Empty when the body has no bullet.
+inline std::string releaseNotes(const std::string& body, size_t limit = 2, size_t width = 160)
+{
+    std::string out;
+    size_t taken = 0;
+    size_t start = 0;
+    while (start <= body.size() && taken < limit) {
+        const size_t end = body.find('\n', start);
+        std::string line = trimmed(body.substr(start, end == std::string::npos ? std::string::npos : end - start));
+        start = end == std::string::npos ? body.size() + 1 : end + 1;
+        if (line.size() < 2 || (line[0] != '-' && line[0] != '*')) continue;
+        if (line[1] != ' ' && line[1] != '\t') continue;
+        line = trimmed(line.substr(2));
+        if (line.empty()) continue;
+        // [text](url) -> text, then drop the emphasis markers.
+        for (size_t open = line.find('['); open != std::string::npos; open = line.find('[', open)) {
+            const size_t close = line.find(']', open);
+            if (close == std::string::npos) break;
+            const size_t paren = close + 1 < line.size() && line[close + 1] == '(' ? line.find(')', close) : std::string::npos;
+            const std::string label = line.substr(open + 1, close - open - 1);
+            line.replace(open, (paren == std::string::npos ? close : paren) - open + 1, label);
+            open += label.size();
+        }
+        std::string clean;
+        for (char c : line) {
+            if (c == '*' || c == '`') continue;
+            clean.push_back(c);
+        }
+        clean = trimmed(clean);
+        if (clean.empty()) continue;
+        if (!out.empty()) out += " · ";
+        out += clean;
+        ++taken;
+    }
+    if (out.size() > width) {
+        out.resize(width);
+        while (!out.empty() && (out.back() & 0xC0) == 0x80) out.pop_back();
+        out += "...";
+    }
+    return out;
 }
 
 // Reads the fields of GET /repos/<owner>/<repo>/releases/latest. Any missing or
@@ -163,6 +209,8 @@ inline ReleaseInfo parseRelease(const std::string& body)
         out.assetName = "CombatWraith-" + out.tag.substr(out.tag[0] == 'v' || out.tag[0] == 'V' ? 1 : 0)
             + "-windows-x64.zip";
         out.sumsUrl.clear();
+        const auto bodyIt = doc.find("body");
+        if (bodyIt != doc.end() && bodyIt->is_string()) out.notes = releaseNotes(bodyIt->get<std::string>());
 
         const auto assetsIt = doc.find("assets");
         if (assetsIt == doc.end() || !assetsIt->is_array()) {
@@ -191,7 +239,8 @@ inline ReleaseInfo parseRelease(const std::string& body)
 
 inline Info classify(const std::string& installed, const std::string& latestTag,
     const std::string& releaseUrl, const std::string& assetName = {},
-    const std::string& assetUrl = {}, const std::string& sumsUrl = {})
+    const std::string& assetUrl = {}, const std::string& sumsUrl = {},
+    const std::string& notes = {})
 {
     Info info;
     info.installed = installed;
@@ -200,6 +249,7 @@ inline Info classify(const std::string& installed, const std::string& latestTag,
     info.assetName = assetName;
     info.assetUrl = urlStartsWith(assetUrl, kDownloadPrefix) ? assetUrl : std::string();
     info.sumsUrl = urlStartsWith(sumsUrl, kDownloadPrefix) ? sumsUrl : std::string();
+    info.notes = notes;
 
     bool ok = false;
     compareVersions(installed, info.latest, ok);

@@ -51,6 +51,10 @@ std::string releaseBody(const std::string& tag, const std::string& asset, bool g
         : "https://evil.example/tag/";
     return std::string("{\"tag_name\":\"") + tag + "\","
         "\"html_url\":\"" + page + tag + "\","
+        "\"body\":\"## What's new\\n\\n"
+        "- **Replay deep link**: open at ?t=12.5\\n"
+        "- Hover presses with reduce-motion\\n"
+        "- A third bullet the panel never shows\\n\","
         "\"assets\":["
         "{\"name\":\"" + asset + "\",\"browser_download_url\":\"" + prefix + tag + "/" + asset + "\"},"
         "{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"" + prefix + tag + "/SHA256SUMS.txt\"}"
@@ -98,6 +102,13 @@ int main()
         "the zip link is kept");
     check(release.sumsUrl.find("SHA256SUMS.txt") != std::string::npos,
         "the checksum link is found");
+    check(release.notes == "Replay deep link: open at ?t=12.5 · Hover presses with reduce-motion",
+        "the release body keeps its first two bullets, markdown stripped");
+    check(releaseNotes("no bullets here").empty(), "a body without bullets has no notes");
+    check(releaseNotes("- one\n- two\n- three", 2) == "one · two", "the notes stop at two bullets");
+    const std::string cut = releaseNotes("- a very long bullet that will not fit in the line", 2, 20);
+    check(cut.size() <= 23 && cut.rfind("...", cut.size() - 3) == cut.size() - 3,
+        "a long note is cut with an ellipsis");
 
     const ReleaseInfo badTag = parseRelease("{\"tag_name\":\"nightly\"}");
     check(!badTag.ok, "a non-version tag fails the parse");
@@ -111,8 +122,9 @@ int main()
         "an off-site html_url falls back to the release page");
 
     const Info available = classify("1.2.42", "v1.2.43", release.releaseUrl,
-        release.assetName, release.assetUrl, release.sumsUrl);
+        release.assetName, release.assetUrl, release.sumsUrl, release.notes);
     check(available.status == Status::Available, "an older build reports update available");
+    check(available.notes == release.notes, "the update info carries the short changelog");
     check(hasVerifiedDownloadOffer(available), "zip plus checksum list enables the download");
     check(consoleLine(available).find("installed 1.2.42") == 0, "the console line names installed");
     check(consoleLine(available).find("update available") != std::string::npos,

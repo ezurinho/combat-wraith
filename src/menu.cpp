@@ -743,6 +743,12 @@ void pageUpdate(Canvas& c, Host& host, State& state)
     else if (info.status == wraith::update::Status::Available) note = "a newer tag exists; download below";
     else if (info.status == wraith::update::Status::Unknown)
         note = info.error.empty() ? "release check failed; the game still runs" : info.error;
+    // The release body carries the short changelog: show its first bullets
+    // under the status so the update page says what changed, not only that
+    // something changed. No body, no line.
+    if (!info.checking && info.status != wraith::update::Status::Unknown && !info.notes.empty()) {
+        note = "what's new · " + info.notes;
+    }
     cardNote(c, release, elide(note, 13.f, 348.f).c_str());
 
     const float rowY = release.y + release.h + 10.f;

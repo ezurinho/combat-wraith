@@ -26,7 +26,7 @@ cmake --build build --config Release
 ## Use
 
 Open the menu with `INSERT`. Aim and trigger only fire while the menu is closed. Settings save on exit and from the Config tab.
-The menu has an update page. It reads the public release feed once with a six-hour cache, verifies the download against the checksum list and never replaces the running exe. `--check-updates` prints the same answer and exits 0, 1 or 2.
+The menu has an update page. It reads the public release feed once with a six-hour cache, shows the first two bullets of the release body as a short changelog, verifies the download against the checksum list and never replaces the running exe. `--check-updates` prints the same answer and exits 0, 1 or 2.
 The replay reads a recorded trace and needs no game:
 
 ```bat
