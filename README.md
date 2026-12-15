@@ -5,6 +5,10 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 Release [1.2.48](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.48) carries `combat-wraith.exe`, `CombatWraith-1.2.48-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
+## Build
+
+`docs/BUILD.md` has the prerequisites, the CMake commands, the test gates and the docs renders.
+
 ## Install
 
 Unzip the release and double-click `combat-wraith.exe`. The first launch copies `offsets.default.json` to `offsets.json` next to the executable.
@@ -33,7 +37,7 @@ The replay reads a recorded trace and needs no game:
 combat-wraith.exe --replay trace.json --out replay.html
 ```
 
-The page draws a top-down map, health bars, a timeline, a scrubber and a comeback card. It fits 360 px.
+The page draws a top-down map, health bars, a timeline, a scrubber and a comeback card. It fits 360 px. Full-page renders at 1920x1080 and 1366x768 live in `docs/renders/` and come from `node tools/render_pages.js`.
 
 ## Features
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `docs/BUILD.md` with the build, test and release steps, and `tools/render_pages.js`: full-page replay renders at 1920x1080 and 1366x768 in `docs/renders/`, with a sideways-scroll and overflow check.
+
 - The update page now shows a short changelog under the status: the first two bullets of the release body, markdown stripped and cut to one line. A release without a body keeps the old note. `src/update_test.cpp` covers the bullets, the two-bullet cap and the cut.
 
 - Open the replay at a second with `replay.html?t=12.5`: the page starts at the nearest recorded frame, so a link can point at one lead change or one fight. The replay buttons now fade on hover and stop moving under `prefers-reduced-motion`. `tools/replay_browser_test.js` loads the `?t=` link and reads the clock.
