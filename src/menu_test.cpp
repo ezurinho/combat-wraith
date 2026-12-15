@@ -15,6 +15,8 @@ struct TestHost : menu::Host {
     int appliedPreset = -1;
     bool updateChecked = false;
     bool releaseOpened = false;
+    int exported = 0;
+    int imported = 0;
 
     bool live() const override { return false; }
     unsigned long pid() const override { return 0; }
@@ -43,6 +45,8 @@ struct TestHost : menu::Host {
         return true;
     }
     void openReleasePage() override { releaseOpened = true; }
+    std::string exportConfig() override { ++exported; return "exported config"; }
+    std::string importConfig() override { ++imported; return "imported, 1 clamped"; }
 };
 
 int failures = 0;
@@ -220,12 +224,42 @@ int main()
         menu::State state;
         draw::Input drag;
         drag.mouseX = 385.f * 1.5f;
-        drag.mouseY = 446.f * 1.5f;
+        // The limits card sits under eight element rows, so its slider moved
+        // down when box style and box fill were added.
+        drag.mouseY = 511.f * 1.5f;
         drag.down = true;
         menu::build(host, state, drag, list, 1.5f);
         const float value = app::gSet.maxDistance.load();
         check(value > 450.f && value < 550.f,
             "slider: a 150% drag lands at the same fraction as 100%");
+    }
+
+    // Box style segment on the visuals page: the second cell picks corners.
+    {
+        app::gSet.boxStyle = 0;
+        menu::State state;
+        menu::build(host, state, clickAt(draw::Rect{ 440.f, 229.f, 80.f, 28.f }), list);
+        check(app::gSet.boxStyle.load() == 1, "visuals: the corners cell sets box style 1");
+        menu::build(host, state, clickAt(draw::Rect{ 250.f, 229.f, 80.f, 28.f }), list);
+        check(app::gSet.boxStyle.load() == 0, "visuals: the full cell sets box style 0");
+    }
+
+    // Config page: accent segment and the export/import buttons call the host.
+    {
+        app::gSet.accent = 0;
+        menu::State state;
+        menu::build(host, state, clickAt(menu::layout::nav(4)), list);
+        const int savesBefore = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 250.f, 415.f, 50.f, 28.f }), list);
+        check(app::gSet.accent.load() == 1, "config: the amber cell sets accent 1");
+        menu::build(host, state, clickAt(draw::Rect{ 500.f, 415.f, 30.f, 28.f }), list);
+        check(app::gSet.accent.load() == 5, "config: the rgb cell sets accent 5");
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 485.f, 170.f, 28.f }), list);
+        check(host.exported == 1 && state.status == "exported config", "config: export config calls the host");
+        menu::build(host, state, clickAt(draw::Rect{ 369.f, 485.f, 170.f, 28.f }), list);
+        check(host.imported == 1 && state.status.find("imported") == 0, "config: import config calls the host");
+        app::gSet.accent = 0;
+        (void)savesBefore;
     }
 
     {
