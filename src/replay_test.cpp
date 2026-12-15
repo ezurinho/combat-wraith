@@ -717,6 +717,46 @@ int main(int argc, char** argv)
           "the event list counts the recorded events");
     check(withEvents.find("id=\"events-count\">2 of 2</b>") != std::string::npos,
           "the event list shows shown of total");
+    check(html.find("id=\"trails\" type=\"button\" aria-pressed=\"false\" title=\"Show movement trails (T)\">trails</button>") != std::string::npos,
+          "the trails button is present in lowercase and off by default");
+    check(html.find("id=\"export\" type=\"button\" title=\"Download a JSON manifest of this replay (X)\">export</button>") != std::string::npos,
+          "the export manifest button is present in lowercase");
+    check(html.find("id=\"export-status\" aria-live=\"polite\"") != std::string::npos,
+          "the export status line is announced");
+    check(html.find("showCells=false,showTrails=false") != std::string::npos,
+          "trails start off");
+    check(html.find("if(showTrails){let pts=0;for(let team=0;team<2;team++)") != std::string::npos,
+          "trails draw one path per side");
+    check(html.find("c.dataset.trails=String(pts);}else{c.dataset.trails='0';}") != std::string::npos,
+          "the stage reports how many trail points it drew");
+    check(html.find("if(trailsBtn)trailsBtn.onclick=()=>{showTrails=!showTrails;trailsBtn.setAttribute('aria-pressed',String(showTrails));draw();};") != std::string::npos,
+          "the trails button toggles and redraws");
+    check(html.find("html[data-rgb=\"1\"] #trails[aria-pressed=\"true\"]{border-color:hsl(var(--cw-hue) 85% 66%)") != std::string::npos,
+          "an active trails button takes the RGB accent hue");
+    check(html.find("function manifestText(){") != std::string::npos && html.find("function exportManifest(){") != std::string::npos,
+          "the manifest text and export function exist");
+    check(html.find("app:'combat-wraith',version:buildVersion,frames:frames.length,duration_s:") != std::string::npos,
+          "the manifest names the app, version, frame count and duration");
+    check(html.find("bookmarks:bookmarks.map((n)=>({frame:n+1,t:") != std::string::npos
+              && html.find("events:events.map((e)=>({t:") != std::string::npos,
+          "the manifest carries bookmarks and events");
+    check(html.find("a.download=name;a.style.display='none';document.body.appendChild(a);a.click();a.remove();") != std::string::npos,
+          "export downloads a named file through a temporary link");
+    check(html.find("exportStatus.textContent=ok?'manifest saved · '+(bookmarks.length===1?'1 bookmark':bookmarks.length+' bookmarks'):text;") != std::string::npos,
+          "the export status names what was saved");
+    check(html.find("else if(event.key==='t'||event.key==='T'){event.preventDefault();if(trailsBtn)trailsBtn.click();}") != std::string::npos,
+          "T toggles movement trails");
+    check(html.find("else if(event.key==='x'||event.key==='X'){event.preventDefault();exportManifest();}") != std::string::npos,
+          "X downloads the manifest");
+    check(html.find("<dt>t</dt><dd>show movement trails</dd><dt>x</dt><dd>download a replay manifest</dd>") != std::string::npos,
+          "the key list names the trails and export keys");
+    check(html.find("· T shows movement trails · X downloads a replay manifest · ? shows this key list.</p>") != std::string::npos,
+          "the shortcuts line names trails and export");
+    check(html.find(">trails</button>") != std::string::npos && html.find(">export</button>") != std::string::npos
+              && html.find(">Trails</button>") == std::string::npos && html.find(">Export</button>") == std::string::npos,
+          "the trails and export labels stay lowercase");
+    check(html.find("box-shadow") == std::string::npos && html.find("gradient") == std::string::npos,
+          "trails and export add no shadow or gradient");
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";
     const std::string escaped = app::replayHtml(hostile);

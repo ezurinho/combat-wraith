@@ -181,3 +181,14 @@ doctor row. The Chromium check covers the 360 px card.
 
 `build-replay-test.bat` builds the portable replay test alone on Windows. The browser test presses both new buttons, the `E` and `L` keys, reloads the page to prove the filter and speed survive, and waits for a real loop wrap while Play stays pressed.
 
+## Trails and manifest export (Unreleased)
+
+1. Open a replay with at least two frames and players on both sides.
+2. Press `trails` or `T` on the focused stage. The button stays pressed and the lines of both sides are drawn from the first frame to the current one. The stage reports the trail point count in `data-trails`; each step forward adds points.
+3. Press `T` again. Trails turn off and `data-trails` reads `0`. The active button takes the RGB accent hue while trails are on.
+4. Save a bookmark with `B`, then press `export` (or `X`). The browser downloads `combat-wraith-replay-<frames>-frames.json` and the bar reads `manifest saved · 1 bookmark`.
+5. Open the file: `app` is `combat-wraith`, `version` matches **Check my setup**, `frames` and `duration_s` match the facts row, `current` matches the frame and clock, and `bookmarks` and `events` match the chips and the event list.
+6. Open `keys` (`?`). The list names `t` (show movement trails) and `x` (download a replay manifest); the shortcuts line below the bar names `T` and `X`.
+
+`src/replay_test.cpp` holds 19 checks for the two features and the keys (259 total). `tools/replay_browser_test.js` presses both buttons and keys, reads the trail point count, and downloads the manifest twice (button and `X`), comparing every field.
+

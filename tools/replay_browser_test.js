@@ -260,10 +260,12 @@ async function main() {
       assert.equal(await page.locator('#keys-help').isVisible(), true);
       assert.equal(await page.locator('#keys-open').getAttribute('aria-expanded'), 'true');
       assert.equal(await page.locator('#keys-title').textContent(), 'keyboard keys');
-      assert.equal(await page.locator('#keys-help dt').count(), 12);
+      assert.equal(await page.locator('#keys-help dt').count(), 14);
       assert.match(await page.locator('#keys-help').textContent(), /save or remove a bookmark/);
       assert.match(await page.locator('#keys-help').textContent(), /loop playback on or off/);
       assert.match(await page.locator('#keys-help').textContent(), /cycle the event filter/);
+      assert.match(await page.locator('#keys-help').textContent(), /show movement trails/);
+      assert.match(await page.locator('#keys-help').textContent(), /download a replay manifest/);
       assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'keys-close');
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('#keys-help').isHidden(), true);
@@ -406,6 +408,63 @@ async function main() {
       await page.keyboard.press('Home');
       await page.locator('#stage').focus();
       await page.keyboard.press('ArrowRight');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
+      // Motion trails: off by default, the button or T draws the paths so far and reports the point count, active button takes the RGB hue.
+      await page.locator('#stage').focus();
+      await page.keyboard.press('Home');
+      assert.equal(await page.locator('#trails').getAttribute('aria-pressed'), 'false');
+      assert.equal(await page.locator('#stage').getAttribute('data-trails'), '0');
+      await page.click('#trails');
+      assert.equal(await page.locator('#trails').getAttribute('aria-pressed'), 'true');
+      const trailPoints = Number(await page.locator('#stage').getAttribute('data-trails'));
+      assert.ok(trailPoints >= 3, `trails draw the first frame players, got ${trailPoints}`);
+      await page.click('#next');
+      const trailMore = Number(await page.locator('#stage').getAttribute('data-trails'));
+      assert.ok(trailMore > trailPoints, `stepping forward lengthens the trails, got ${trailMore} <= ${trailPoints}`);
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
+      await page.locator('#stage').focus();
+      await page.keyboard.press('t');
+      assert.equal(await page.locator('#trails').getAttribute('aria-pressed'), 'false');
+      assert.equal(await page.locator('#stage').getAttribute('data-trails'), '0');
+      await page.locator('#stage').focus();
+      await page.keyboard.press('t');
+      assert.equal(await page.locator('#trails').getAttribute('aria-pressed'), 'true');
+      await page.click('#trails');
+      assert.equal(await page.locator('#trails').getAttribute('aria-pressed'), 'false');
+      // Export manifest: the button downloads a JSON file with app, version, frames, bookmarks and events; X does the same.
+      await page.evaluate(() => { try { localStorage.removeItem('cw-bookmarks'); localStorage.setItem('cw-event-filter', 'all'); } catch {} });
+      await page.goto(`file://${file}`);
+      assert.equal(await page.locator('#export-status').textContent(), '');
+      await page.click('#next');
+      await page.locator('#stage').focus();
+      await page.keyboard.press('b');
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.click('#export'),
+      ]);
+      assert.equal(download.suggestedFilename(), 'combat-wraith-replay-4-frames.json');
+      const dpath = await download.path();
+      const manifest = JSON.parse(fs.readFileSync(dpath, 'utf8'));
+      assert.equal(manifest.app, 'combat-wraith');
+      assert.equal(manifest.frames, 4);
+      assert.equal(manifest.duration_s, 3);
+      assert.equal(manifest.bookmarks.length, 1);
+      assert.equal(manifest.bookmarks[0].frame, 2);
+      assert.equal(manifest.bookmarks[0].t, 1);
+      assert.equal(manifest.events.length, 2);
+      assert.equal(manifest.events[1].text, 'blue down');
+      assert.equal(manifest.current.frame, 2);
+      assert.equal(await page.locator('#export').getAttribute('data-manifest'), 'combat-wraith-replay-4-frames.json');
+      assert.equal(await page.locator('#export-status').getAttribute('data-saved'), 'true');
+      assert.equal(await page.locator('#export-status').textContent(), 'manifest saved · 1 bookmark');
+      const [download2] = await Promise.all([
+        page.waitForEvent('download'),
+        (async () => { await page.locator('#stage').focus(); await page.keyboard.press('x'); })(),
+      ]);
+      assert.equal(download2.suggestedFilename(), 'combat-wraith-replay-4-frames.json');
+      await page.evaluate(() => { try { localStorage.removeItem('cw-bookmarks'); } catch {} });
+      await page.goto(`file://${file}`);
+      await page.click('#next');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
       if (process.env.REPLAY_SHOT) await page.screenshot({ path: process.env.REPLAY_SHOT, fullPage: true });
       assert.equal(await page.locator('#dps').getAttribute('data-peak'), '90');
