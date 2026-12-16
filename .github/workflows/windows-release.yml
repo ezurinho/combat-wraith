@@ -72,7 +72,8 @@ jobs:
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
             "$hash  $(Split-Path $file -Leaf)"
           }
-          $hashes | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          # LF only: sha256sum -c on Linux and macOS fails on CRLF file names.
+          [System.IO.File]::WriteAllText((Join-Path $PWD "dist/SHA256SUMS.txt"), (($hashes -join "`n") + "`n"), [System.Text.Encoding]::ASCII)
           $published = @(
             "CombatWraith-$version-windows-x64.zip",
             "combat-wraith.exe",
