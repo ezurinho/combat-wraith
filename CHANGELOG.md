@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.53 - 2026-12-15
+
+- Add a **closest fight** card to the replay space section: it scans every recorded frame for the smallest distance between a living blue player and a living red player, names the distance, the second and both players (`blue 2`, `red 1`), and offers a **Jump to** button for that frame. The section carries `data-distance`, `data-time`, `data-frame`, `data-blue-slot` and `data-red-slot`; a trace without an opposing living pair says `no shared fight`. **Check my setup** gains a `closest fight` row.
+- Add a **CSV export** to the replay: the `csv` button (or `V`) downloads `combat-wraith-replay-<frames>-frames.csv` with a header row and one row per recorded player per frame (`frame,time_s,player,team,slot,x,z,hp`), quoting any cell that needs it, and the bar reports `csv saved · N rows`. The keys card and the shortcuts line name `V`.
+- `src/replay_test.cpp` adds 16 checks for the closest-fight card, its jump button, its empty state, the doctor row, the CSV header, the export status and the `V` key (portable suite: 299 checks). `tools/replay_browser_test.js` reads the closest-fight values, presses its jump button, downloads the CSV with both the button and `V` and checks the header and rows, and counts the new key card row.
+- Regenerate the replay renders at 1920x1080 and 1366x768; `docs/ROUND63.md` records both features and the trace limit.
+
 ## 1.2.52 - 2026-12-15
 
 - Add a **player roster** card to the replay: a table under the controls lists the recorded players in the current frame, numbered per side in recorded order (`blue 1`, `blue 2`, `red 1` ...), with the recorded health and the distance to the nearest living enemy. The section carries `data-rows`, `data-blue` and `data-red`, each row carries `data-team`, `data-slot`, `data-hp` and `data-nearest`, and an empty frame says `no players in this frame`.

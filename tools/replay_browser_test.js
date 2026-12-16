@@ -169,8 +169,18 @@ async function main() {
       assert.match(await page.locator('#swing .swing-head b').textContent(), /red \+110 hp/);
       await page.click('#swing-jump');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
-      await page.click('#prev');
-      await page.click('#prev');
+      // Closest fight: the smallest recorded distance between a living blue and red player.
+      assert.equal(await page.locator('#closest').getAttribute('data-distance'), '4');
+      assert.equal(await page.locator('#closest').getAttribute('data-time'), '0');
+      assert.equal(await page.locator('#closest').getAttribute('data-frame'), '0');
+      assert.equal(await page.locator('#closest').getAttribute('data-blue-slot'), '2');
+      assert.equal(await page.locator('#closest').getAttribute('data-red-slot'), '1');
+      assert.match(await page.locator('#closest .closest-head b').textContent(), /4 units · 0 s/);
+      assert.match(await page.locator('#closest .closest-note').textContent(), /blue 2 and red 1 came within 4 units at 0 s\./);
+      assert.match(await page.locator('#doctor-closest').textContent(), /ready: 4 units at 0 s/);
+      await page.click('#closest-jump');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      await page.click('#next');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
       // Share link: the URL carries the current second and follows the frame.
       assert.match(await page.locator('#share').getAttribute('data-url'), /[?&]t=1(&|$)/);
@@ -264,7 +274,8 @@ async function main() {
       assert.equal(await page.locator('#keys-help').isVisible(), true);
       assert.equal(await page.locator('#keys-open').getAttribute('aria-expanded'), 'true');
       assert.equal(await page.locator('#keys-title').textContent(), 'keyboard keys');
-      assert.equal(await page.locator('#keys-help dt').count(), 14);
+      assert.equal(await page.locator('#keys-help dt').count(), 15);
+      assert.match(await page.locator('#keys-help').textContent(), /download the full roster as CSV/);
       assert.match(await page.locator('#keys-help').textContent(), /save or remove a bookmark/);
       assert.match(await page.locator('#keys-help').textContent(), /loop playback on or off/);
       assert.match(await page.locator('#keys-help').textContent(), /cycle the event filter/);
@@ -501,6 +512,27 @@ async function main() {
         (async () => { await page.locator('#stage').focus(); await page.keyboard.press('x'); })(),
       ]);
       assert.equal(download2.suggestedFilename(), 'combat-wraith-replay-4-frames.json');
+      // CSV export: the button and V download every frame's roster with a header row.
+      const [csvDownload] = await Promise.all([
+        page.waitForEvent('download'),
+        page.click('#csv'),
+      ]);
+      assert.equal(csvDownload.suggestedFilename(), 'combat-wraith-replay-4-frames.csv');
+      const csvPath = await csvDownload.path();
+      const csvText = fs.readFileSync(csvPath, 'utf8');
+      const csvLines = csvText.trim().split('\n');
+      assert.equal(csvLines[0], 'frame,time_s,player,team,slot,x,z,hp');
+      assert.equal(csvLines.length, 13, 'one header row and three players in all four frames');
+      assert.equal(csvLines[1], '1,0,blue 1,0,1,1,3,100');
+      assert.equal(csvLines[4], '2,1,blue 1,0,1,1,3,95');
+      assert.equal(await page.locator('#csv').getAttribute('data-csv'), 'combat-wraith-replay-4-frames.csv');
+      assert.equal(await page.locator('#csv-status').getAttribute('data-saved'), 'true');
+      assert.equal(await page.locator('#csv-status').textContent(), 'csv saved · 12 rows');
+      const [csvDownload2] = await Promise.all([
+        page.waitForEvent('download'),
+        (async () => { await page.locator('#stage').focus(); await page.keyboard.press('v'); })(),
+      ]);
+      assert.equal(csvDownload2.suggestedFilename(), 'combat-wraith-replay-4-frames.csv');
       await page.evaluate(() => { try { localStorage.removeItem('cw-bookmarks'); } catch {} });
       await page.goto(`file://${file}`);
       await page.click('#next');

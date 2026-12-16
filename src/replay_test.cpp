@@ -710,6 +710,40 @@ int main(int argc, char** argv)
     check(html.find("box-shadow") == std::string::npos && html.find("gradient") == std::string::npos,
           "the roster adds no shadow or gradient");
 
+    check(withEvents.find("id=\"closest\" data-distance=\"4\" data-time=\"0\" data-frame=\"0\" data-blue-slot=\"2\" data-red-slot=\"1\"") != std::string::npos,
+          "the closest fight names the smallest recorded distance and its pair");
+    check(withEvents.find("id=\"closest-jump\" type=\"button\" data-frame=\"0\"") != std::string::npos,
+          "the closest fight has a button that jumps to its frame");
+    check(withEvents.find("id=\"doctor-closest\">ready: 4 units at 0 s<") != std::string::npos,
+          "the setup check reads the closest fight");
+    check(html.find("id=\"closest\" data-distance=\"-1\" data-time=\"-1\" data-frame=\"-1\" data-blue-slot=\"-1\" data-red-slot=\"-1\"") != std::string::npos,
+          "a trace without two sides has no closest fight");
+    check(html.find("id=\"doctor-closest\">missing: no opposing living pair<") != std::string::npos,
+          "the setup check names the missing closest fight data");
+    check(emptyHtml.find("No opposing living pair in this trace.") != std::string::npos,
+          "an empty trace has a closest fight empty state");
+    check(html.find("const closestJump=document.getElementById('closest-jump');if(closestJump)closestJump.onclick=()=>stopAt(Number(closestJump.dataset.frame));") != std::string::npos,
+          "the closest fight jump button follows its recorded frame");
+    check(html.find(".closest-note{margin:7px 0 0;color:var(--muted);font-size:13px}") != std::string::npos,
+          "the closest fight uses the flat card style");
+
+    check(html.find("id=\"csv\" type=\"button\" title=\"Download the full roster as CSV (V)\">csv</button>") != std::string::npos,
+          "the csv export button is present in lowercase");
+    check(html.find("id=\"csv-status\" aria-live=\"polite\"") != std::string::npos,
+          "the csv status line is announced");
+    check(html.find("function csvText(){") != std::string::npos && html.find("function exportCsv(){") != std::string::npos,
+          "the csv text and export function exist");
+    check(html.find("const lines=['frame,time_s,player,team,slot,x,z,hp'];") != std::string::npos,
+          "the csv header names every roster column");
+    check(html.find("csvStatus.textContent=ok?'csv saved · '+rows+(rows===1?' row':' rows'):'csv export failed';") != std::string::npos,
+          "the csv status names how many rows were saved");
+    check(html.find("else if(event.key==='v'||event.key==='V'){event.preventDefault();exportCsv();}") != std::string::npos,
+          "V downloads the roster as CSV");
+    check(html.find("<dt>v</dt><dd>download the full roster as CSV</dd>") != std::string::npos,
+          "the key list names the csv export key");
+    check(html.find("· V downloads the roster as CSV · ? shows this key list.</p>") != std::string::npos,
+          "the shortcuts line names the csv export");
+
     check(html.find("id=\"loop\" type=\"button\" aria-pressed=\"false\" title=\"Loop playback (L)\">loop</button>") != std::string::npos,
           "the loop button is present with a lowercase label");
     check(html.find("id=\"event-list\" data-count=\"0\" data-shown=\"0\" data-filter=\"all\"") != std::string::npos,
@@ -777,7 +811,7 @@ int main(int argc, char** argv)
           "X downloads the manifest");
     check(html.find("<dt>t</dt><dd>show movement trails</dd><dt>x</dt><dd>download a replay manifest</dd>") != std::string::npos,
           "the key list names the trails and export keys");
-    check(html.find("· T shows movement trails · X downloads a replay manifest · ? shows this key list.</p>") != std::string::npos,
+    check(html.find("· T shows movement trails · X downloads a replay manifest · V downloads the roster as CSV · ? shows this key list.</p>") != std::string::npos,
           "the shortcuts line names trails and export");
     check(html.find(">trails</button>") != std::string::npos && html.find(">export</button>") != std::string::npos
               && html.find(">Trails</button>") == std::string::npos && html.find(">Export</button>") == std::string::npos,

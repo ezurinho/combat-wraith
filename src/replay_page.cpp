@@ -941,6 +941,77 @@ std::string replayHtml(const nlohmann::json& trace)
         : (dealtTotal <= 0.0 ? std::string("missing: no damage")
             : std::string("missing: no five-second window"));
 
+    // Closest approach: the smallest recorded distance between a living blue
+    // player and a living red player. The trace carries no player ids, so the
+    // pair is named by side and recorded order in that frame. Both loops are
+    // bounded by the frame player cap, so a corrupted trace cannot stall.
+    struct ClosestFight {
+        double distance = -1.0;
+        double t = 0.0;
+        size_t frame = 0;
+        int blueSlot = 0;
+        int redSlot = 0;
+    };
+    ClosestFight closest;
+    constexpr size_t closestPlayerCap = 64;
+    struct ClosestPoint { double x = 0.0, z = 0.0; int team = 0, slot = 0; };
+    for (size_t k = 0; k < frames.size(); ++k) {
+        const auto& players = frames[k]["players"];
+        const size_t limit = std::min(players.size(), closestPlayerCap);
+        int slotCount[2] = { 0, 0 };
+        std::vector<ClosestPoint> live;
+        live.reserve(limit);
+        for (size_t q = 0; q < limit; ++q) {
+            const auto& p = players[q];
+            const int team = p.value("team", -1);
+            if (team != 0 && team != 1) continue;
+            slotCount[team] += 1;
+            const double hp = p.value("hp", -1.0);
+            // Same living rule as the roster: unknown health stays live.
+            if (!(hp < 0.0 || hp > 0.01)) continue;
+            live.push_back({ p.value("x", 0.0), p.value("z", 0.0), team, slotCount[team] });
+        }
+        for (const auto& b : live) {
+            if (b.team != 0) continue;
+            for (const auto& r : live) {
+                if (r.team != 1) continue;
+                const double dx = b.x - r.x;
+                const double dz = b.z - r.z;
+                const double d = std::sqrt(dx * dx + dz * dz);
+                if (closest.distance >= 0.0 && !(d < closest.distance - 1e-9)) continue;
+                closest = { d, frames[k].value("t", 0.0), k, b.slot, r.slot };
+            }
+        }
+    }
+    const bool closestReady = closest.distance >= 0.0;
+    const std::string closestDistance = hpText(closest.distance);
+    const std::string closestBlue = "blue " + std::to_string(closest.blueSlot);
+    const std::string closestRed = "red " + std::to_string(closest.redSlot);
+    const std::string closestHead = closestReady
+        ? closestDistance + " units &middot; " + hpText(closest.t) + " s"
+        : std::string("no shared fight");
+    const std::string closestNote = closestReady
+        ? closestBlue + " and " + closestRed + " came within " + closestDistance
+            + " units at " + hpText(closest.t) + " s."
+        : std::string("No opposing living pair in this trace.");
+    const std::string closestBlock = "<div class=\"closest\" id=\"closest\" data-distance=\""
+        + (closestReady ? closestDistance : std::string("-1"))
+        + "\" data-time=\"" + (closestReady ? hpText(closest.t) : std::string("-1"))
+        + "\" data-frame=\"" + (closestReady ? std::to_string(closest.frame) : std::string("-1"))
+        + "\" data-blue-slot=\"" + (closestReady ? std::to_string(closest.blueSlot) : std::string("-1"))
+        + "\" data-red-slot=\"" + (closestReady ? std::to_string(closest.redSlot) : std::string("-1"))
+        + "\" aria-label=\"Closest fight: " + (closestReady ? closestHead : closestNote)
+        + "\"><div class=\"closest-head\"><span>closest fight</span><b>" + closestHead
+        + "</b></div><p class=\"closest-note\">" + closestNote + "</p>"
+        + (closestReady
+            ? "<button id=\"closest-jump\" type=\"button\" data-frame=\""
+                + std::to_string(closest.frame) + "\">Jump to " + hpText(closest.t) + " s</button>"
+            : std::string(""))
+        + "</div>";
+    const std::string doctorClosest = closestReady
+        ? "ready: " + closestDistance + " units at " + hpText(closest.t) + " s"
+        : std::string("missing: no opposing living pair");
+
     // Time in lead: how long each side held the cumulative damage lead. The
     // clock comes from the recorded sample times, so a pause adds no time to
     // either side. This is a damage signal, not an objective claim.
@@ -1439,6 +1510,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".control{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.control-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.control-head b{font-size:12px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:500}.control-strip{display:flex;gap:1px;height:20px;margin-top:8px;padding:2px;background:var(--bg);border:1px solid var(--line)}.control-strip i{display:block;flex:1 1 0;min-width:2px;height:100%}.control-strip i.blue{background:var(--blue)}.control-strip i.red{background:var(--red)}.control-strip i.even{background:#3f4853}.control-legend{display:flex;gap:12px;margin-top:7px;font-size:11px;color:var(--muted)}.control-legend i{display:inline-block;width:8px;height:8px;margin-right:4px}.control-legend i.blue{background:var(--blue)}.control-legend i.red{background:var(--red)}.control-legend i.even{background:#3f4853}.control-note{margin:8px 0 0;color:var(--muted);font-size:12px}"
          << ".dps,.health,.spread,.share,.trade,.first-down{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}"
          << ".swing{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.swing-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.swing-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.swing-note{margin:7px 0 0;color:var(--muted);font-size:13px}#swing-jump{margin-top:9px}"
+         << ".closest{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.closest-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.closest-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.closest-note{margin:7px 0 0;color:var(--muted);font-size:13px}#closest-jump{margin-top:9px}"
          << ".dps-head,.health-head,.spread-head,.share-head,.trade-head{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}.dps-head b,.health-head b,.spread-head b,.share-head b,.trade-head b{font-size:12px;letter-spacing:0;text-transform:none;font-weight:500}"
          << "button,select{background:#1d232a;color:var(--text);border:1px solid var(--line2);border-radius:4px;padding:8px 13px;min-height:40px;font:inherit;font-weight:500;cursor:pointer}button:hover,select:hover{background:#222b35}button[aria-pressed=true]{border-color:var(--blue);background:#1c2732}input[type=range]{accent-color:var(--blue)}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--text);outline-offset:2px}"
          << "button,summary{transition:background-color .16s ease,color .16s ease,transform .14s ease,opacity .14s ease}button:hover:not(:disabled){transform:translateY(-1px)}button:active:not(:disabled){transform:translateY(1px)}button:disabled{opacity:.45;cursor:default}"
@@ -1447,9 +1519,9 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".doctor-bar button{border-color:var(--blue)}section.doctor{border:1px solid var(--line2);border-radius:var(--radius);background:var(--panel);padding:12px;margin:0 0 12px}section.doctor[aria-busy=true]{border-color:var(--blue)}section.doctor h2{font-size:15px;margin:0 0 8px}.doctor-actions{display:flex;gap:8px;margin-top:10px}div.doctor-row{font-size:12px;padding:6px 0}div.doctor-row b{font-weight:500}"
          << "details.data-table table{font-size:12px}details.data-table summary{min-height:36px}footer{font-size:11px;letter-spacing:.02em}"
          << "@media(max-width:640px){main{padding:20px 16px 32px}h1{font-size:27px}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts div:nth-child(3){border-left:0;border-top:1px solid var(--line)}.facts div:nth-child(4){border-top:1px solid var(--line)}div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}div.doctor-row{display:block}div.doctor-row b{display:block;text-align:left;margin-top:2px}}"
-         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
+         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.closest-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.closest-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump,#closest-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
          << ".leadtime{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.leadtime-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.leadtime-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.leadtime-bar{display:flex;height:8px;margin-top:9px;background:#1d232a;overflow:hidden}.leadtime-bar span{display:block;height:100%}.leadtime-bar .lt-blue{background:var(--blue)}.leadtime-bar .lt-red{background:var(--red)}.leadtime-bar .lt-even{background:#3f4853}.leadtime-note{margin:7px 0 0;color:var(--muted);font-size:13px}"
-         << ".facts span,.kicker,.byline,.leadtime-head,footer,#export-status{font-size:12px}"
+         << ".facts span,.kicker,.byline,.leadtime-head,footer,#export-status{font-size:12px}#csv-status{font-size:12px}"
          << "button,select{min-height:40px}button.mark{min-height:32px}"
          << "button,select,.event-row,.bookmark button{transition:background-color .16s ease,color .16s ease,border-color .16s ease,transform .14s ease,opacity .14s ease}"
          << "button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}"
@@ -1483,6 +1555,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>alive chart</span><b id=\"doctor-alive\">" << doctorAlive << "</b></div>"
          << "<div class=\"doctor-row\"><span>health control</span><b id=\"doctor-control\">" << doctorControl << "</b></div>"
          << "<div class=\"doctor-row\"><span>5 s swing</span><b id=\"doctor-swing\">" << doctorSwing << "</b></div>"
+         << "<div class=\"doctor-row\"><span>closest fight</span><b id=\"doctor-closest\">" << doctorClosest << "</b></div>"
          << "<div class=\"doctor-row\"><span>time in lead</span><b id=\"doctor-lead-time\">" << doctorLeadTime << "</b></div>"
          << "<div class=\"doctor-row\"><span>longest lead</span><b id=\"doctor-longest\">" << doctorLongest << "</b></div>"
          << "<div class=\"doctor-row\"><span>comebacks</span><b id=\"doctor-comebacks\">" << doctorComeback << "</b></div>"
@@ -1511,8 +1584,10 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<span id=\"clock\">0.0 s</span>"
          << "<span id=\"cells-count\" aria-live=\"polite\">map cells off</span>"
          << "<span id=\"share-status\" aria-live=\"polite\"></span>"
-         << "<span id=\"export-status\" aria-live=\"polite\"></span></div>"
-         << "<p class=\"shortcuts\" id=\"shortcuts\">Keys: Left and Right step · Home and End jump · [ and ] jump between events · Space plays or pauses · L toggles loop · E cycles the event filter · M shows map cells · C toggles RGB · S copies a link to this frame · B saves or removes a bookmark · T shows movement trails · X downloads a replay manifest · ? shows this key list.</p>"
+         << "<button id=\"csv\" type=\"button\" title=\"Download the full roster as CSV (V)\">csv</button>"
+         << "<span id=\"export-status\" aria-live=\"polite\"></span>"
+         << "<span id=\"csv-status\" aria-live=\"polite\"></span></div>"
+         << "<p class=\"shortcuts\" id=\"shortcuts\">Keys: Left and Right step · Home and End jump · [ and ] jump between events · Space plays or pauses · L toggles loop · E cycles the event filter · M shows map cells · C toggles RGB · S copies a link to this frame · B saves or removes a bookmark · T shows movement trails · X downloads a replay manifest · V downloads the roster as CSV · ? shows this key list.</p>"
          << "<div class=\"bookmarks\" id=\"bookmarks\" data-count=\"0\" aria-label=\"Bookmarks\"><span class=\"bookmarks-empty\" id=\"bookmarks-empty\">no bookmarks yet · press B to save this frame</span></div>"
          << "<section class=\"roster\" id=\"roster\" data-rows=\"0\" data-blue=\"0\" data-red=\"0\" aria-label=\"Players at this frame\">"
          << "<div class=\"roster-head\"><span>players at this frame</span><b id=\"roster-count\">no players</b></div>"
@@ -1542,6 +1617,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << spreadBlock
          << pressureBlock
          << mapBlock
+         << closestBlock
          << "<h2 class=\"section-title\"><span>03</span> damage</h2>"
          << leadBlock
          << swingBlock
@@ -1570,7 +1646,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<dt>m</dt><dd>show map cells</dd><dt>c</dt><dd>toggle the RGB accent</dd>"
          << "<dt>s</dt><dd>copy a link to this frame</dd><dt>b</dt><dd>save or remove a bookmark on this frame</dd>"
          << "<dt>l</dt><dd>loop playback on or off</dd><dt>e</dt><dd>cycle the event filter: all, hits, downs</dd>"
-         << "<dt>t</dt><dd>show movement trails</dd><dt>x</dt><dd>download a replay manifest</dd>"
+         << "<dt>t</dt><dd>show movement trails</dd><dt>x</dt><dd>download a replay manifest</dd><dt>v</dt><dd>download the full roster as CSV</dd>"
          << "<dt>?</dt><dd>show or hide this key list</dd><dt>esc</dt><dd>close this key list</dd></dl>"
          << "<button id=\"keys-close\" type=\"button\">close</button></div></section>"
          << "<footer>Positions are the recorded head or body points. Team 0 is blue, team 1 is red. Health bars show the recorded value. made by ezur</footer>"
@@ -1593,6 +1669,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "function tick(now){if(playing&&frames.length){if(now-last>80/speed){if(i>=frames.length-1){if(loop){i=0;last=now;}else{setPlaying(false);}}else{i+=1;last=now;}}requestAnimationFrame(tick);}draw();}"
          << "function stopAt(at){setPlaying(false);i=Math.max(0,Math.min(frames.length-1,at));draw();}"
          << "const swingJump=document.getElementById('swing-jump');if(swingJump)swingJump.onclick=()=>stopAt(Number(swingJump.dataset.frame));"
+         << "const closestJump=document.getElementById('closest-jump');if(closestJump)closestJump.onclick=()=>stopAt(Number(closestJump.dataset.frame));"
          << "play.onclick=()=>{if(!playing&&frames.length&&i>=frames.length-1)i=0;setPlaying(!playing);if(playing){last=performance.now();requestAnimationFrame(tick);}};"
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);if(prevEvent)prevEvent.onclick=()=>stepEvent(-1);if(nextEvent)nextEvent.onclick=()=>stepEvent(1);if(speedSel)speedSel.onchange=()=>{speed=Number(speedSel.value)||1;document.documentElement.dataset.speed=String(speed);try{localStorage.setItem(speedKey,String(speed));}catch{}};if(rgbBtn)rgbBtn.onclick=()=>{const on=rgbBtn.getAttribute('aria-pressed')!=='true';rgbBtn.setAttribute('aria-pressed',String(on));if(on)document.documentElement.dataset.rgb='1';else delete document.documentElement.dataset.rgb;};"
          << "const loopBtn=document.getElementById('loop'),loopKey='cw-loop',speedKey='cw-speed';"
@@ -1602,6 +1679,11 @@ std::string replayHtml(const nlohmann::json& trace)
          << "if(loopBtn)loopBtn.onclick=()=>setLoop(!loop);"
          << "const trailsBtn=document.getElementById('trails');if(trailsBtn)trailsBtn.onclick=()=>{showTrails=!showTrails;trailsBtn.setAttribute('aria-pressed',String(showTrails));draw();};"
          << "const exportBtn=document.getElementById('export'),exportStatus=document.getElementById('export-status');"
+         << "const csvBtn=document.getElementById('csv'),csvStatus=document.getElementById('csv-status');"
+         << "function csvCell(v){let s=String(v);if(s.indexOf(',')>=0||s.indexOf('\"')>=0||s.indexOf('\\n')>=0)return '\"'+s.replace(/\"/g,'\"\"')+'\"';return s;}"
+         << "function csvText(){const lines=['frame,time_s,player,team,slot,x,z,hp'];for(let k=0;k<frames.length;k++){const f=frames[k]||{t:0,players:[]};const slots={};for(const p of (f.players||[])){const team=Number(p.team);const key=String(team);slots[key]=(slots[key]||0)+1;const side=team===1?'red':team===0?'blue':'other';lines.push([k+1,Number((f.t||0).toFixed(2)),side+' '+slots[key],team,slots[key],Number((p.x||0).toFixed(2)),Number((p.z||0).toFixed(2)),typeof p.hp==='number'?p.hp:-1].map(csvCell).join(','));}}return lines.join('\\n')+'\\n';}"
+         << "function exportCsv(){const text=csvText();const name='combat-wraith-replay-'+frames.length+'-frames.csv';const rows=Math.max(0,text.split('\\n').length-2);let ok=false;try{const blob=new Blob([text],{type:'text/csv'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);ok=true;}catch{ok=false;}if(csvBtn)csvBtn.dataset.csv=name;if(csvStatus){csvStatus.dataset.saved=String(ok);csvStatus.textContent=ok?'csv saved · '+rows+(rows===1?' row':' rows'):'csv export failed';}return ok;}"
+         << "if(csvBtn)csvBtn.onclick=exportCsv;"
          << "function manifestText(){const cur=frames[i]||{t:0};const doc={app:'combat-wraith',version:buildVersion,frames:frames.length,duration_s:frames.length?Number(frames[frames.length-1].t.toFixed(2)):0,current:{frame:frames.length?i+1:0,t:Number((cur.t||0).toFixed(2))},bookmarks:bookmarks.map((n)=>({frame:n+1,t:Number(((frames[n]&&frames[n].t)||0).toFixed(2))})),events:events.map((e)=>({t:Number(e.t.toFixed(2)),team:e.team,type:e.type,text:e.text}))};return JSON.stringify(doc,null,2);}"
          << "function exportManifest(){const text=manifestText();const name='combat-wraith-replay-'+frames.length+'-frames.json';let ok=false;try{const blob=new Blob([text],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);ok=true;}catch{ok=false;}if(exportBtn)exportBtn.dataset.manifest=name;if(exportStatus){exportStatus.dataset.saved=String(ok);exportStatus.textContent=ok?'manifest saved · '+(bookmarks.length===1?'1 bookmark':bookmarks.length+' bookmarks'):text;}return ok;}"
          << "if(exportBtn)exportBtn.onclick=exportManifest;"
@@ -1635,7 +1717,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "function toggleKeys(){if(!keysHelp)return;if(keysHelp.hidden)openKeys();else closeKeys();}"
          << "if(keysOpen)keysOpen.onclick=openKeys;if(keysClose)keysClose.onclick=closeKeys;if(keysHelp)keysHelp.addEventListener('click',(event)=>{if(event.target===keysHelp)closeKeys();});"
          << "document.addEventListener('keydown',(event)=>{if(event.key==='Escape'){if(keysHelp&&!keysHelp.hidden){event.preventDefault();closeKeys();}return;}const tag=(event.target.tagName||'').toLowerCase();if(['input','select','textarea'].includes(tag))return;if(event.key==='?'){event.preventDefault();toggleKeys();}else if((event.key==='b'||event.key==='B')&&(!keysHelp||keysHelp.hidden)){event.preventDefault();toggleBookmark();}else if((event.key==='l'||event.key==='L')&&(!keysHelp||keysHelp.hidden)){event.preventDefault();setLoop(!loop);}});"
-         << "document.addEventListener('keydown',(event)=>{const tag=(event.target.tagName||'').toLowerCase();if(['button','input','select','textarea','summary'].includes(tag))return;if(event.key==='m'||event.key==='M'){event.preventDefault();cells.click();}else if(event.key==='ArrowLeft'){event.preventDefault();stopAt(i-1);}else if(event.key==='ArrowRight'){event.preventDefault();stopAt(i+1);}else if(event.key==='Home'){event.preventDefault();stopAt(0);}else if(event.key==='End'){event.preventDefault();stopAt(frames.length-1);}else if(event.key==='['){event.preventDefault();stepEvent(-1);}else if(event.key===']'){event.preventDefault();stepEvent(1);}else if(event.key==='c'||event.key==='C'){event.preventDefault();if(rgbBtn)rgbBtn.click();}else if(event.key==='s'||event.key==='S'){event.preventDefault();if(share)share.click();}else if(event.key==='e'||event.key==='E'){event.preventDefault();cycleEventFilter();}else if(event.key==='t'||event.key==='T'){event.preventDefault();if(trailsBtn)trailsBtn.click();}else if(event.key==='x'||event.key==='X'){event.preventDefault();exportManifest();}else if(event.key===' '){event.preventDefault();play.click();}});"
+         << "document.addEventListener('keydown',(event)=>{const tag=(event.target.tagName||'').toLowerCase();if(['button','input','select','textarea','summary'].includes(tag))return;if(event.key==='m'||event.key==='M'){event.preventDefault();cells.click();}else if(event.key==='ArrowLeft'){event.preventDefault();stopAt(i-1);}else if(event.key==='ArrowRight'){event.preventDefault();stopAt(i+1);}else if(event.key==='Home'){event.preventDefault();stopAt(0);}else if(event.key==='End'){event.preventDefault();stopAt(frames.length-1);}else if(event.key==='['){event.preventDefault();stepEvent(-1);}else if(event.key===']'){event.preventDefault();stepEvent(1);}else if(event.key==='c'||event.key==='C'){event.preventDefault();if(rgbBtn)rgbBtn.click();}else if(event.key==='s'||event.key==='S'){event.preventDefault();if(share)share.click();}else if(event.key==='e'||event.key==='E'){event.preventDefault();cycleEventFilter();}else if(event.key==='t'||event.key==='T'){event.preventDefault();if(trailsBtn)trailsBtn.click();}else if(event.key==='x'||event.key==='X'){event.preventDefault();exportManifest();}else if(event.key==='v'||event.key==='V'){event.preventDefault();exportCsv();}else if(event.key===' '){event.preventDefault();play.click();}});"
          << "const timeline=document.getElementById('timeline'),span=Math.max(0.001,frames.length?frames[frames.length-1].t:0);for(const e of events){const b=document.createElement('button');b.type='button';b.className='event '+e.type;b.dataset.event=e.type;b.dataset.frame=e.frame;b.style.left='clamp(6px,'+Math.max(0,Math.min(100,e.t/span*100))+'%,calc(100% - 6px))';b.title=e.text+' at '+e.t.toFixed(1)+' s';b.setAttribute('aria-label',e.text+' at '+e.t.toFixed(1)+' seconds');b.onclick=()=>stopAt(e.frame);timeline.appendChild(b);}"
          << "const marks=document.getElementById('marks');for(let n=0;n<frames.length;n++){if(frames.length>12&&n%Math.ceil(frames.length/12)!==0)continue;const m=document.createElement('button');m.type='button';m.className='mark';m.dataset.frame=n;m.textContent=frames[n].t.toFixed(1)+' s';m.setAttribute('aria-label','Jump to '+frames[n].t.toFixed(1)+' seconds');m.onclick=()=>stopAt(n);marks.appendChild(m);}"
          << "const doctor=document.getElementById('doctor'),doctorLatest=document.getElementById('doctor-latest'),doctorError=document.getElementById('doctor-error'),doctorCause=document.getElementById('doctor-cause'),doctorRetry=document.getElementById('doctor-retry');"
