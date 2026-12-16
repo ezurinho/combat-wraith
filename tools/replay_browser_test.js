@@ -274,12 +274,13 @@ async function main() {
       assert.equal(await page.locator('#keys-help').isVisible(), true);
       assert.equal(await page.locator('#keys-open').getAttribute('aria-expanded'), 'true');
       assert.equal(await page.locator('#keys-title').textContent(), 'keyboard keys');
-      assert.equal(await page.locator('#keys-help dt').count(), 15);
+      assert.equal(await page.locator('#keys-help dt').count(), 16);
       assert.match(await page.locator('#keys-help').textContent(), /download the full roster as CSV/);
       assert.match(await page.locator('#keys-help').textContent(), /save or remove a bookmark/);
       assert.match(await page.locator('#keys-help').textContent(), /loop playback on or off/);
       assert.match(await page.locator('#keys-help').textContent(), /cycle the event filter/);
       assert.match(await page.locator('#keys-help').textContent(), /show movement trails/);
+      assert.match(await page.locator('#keys-help').textContent(), /show the damage heatmap/);
       assert.match(await page.locator('#keys-help').textContent(), /download a replay manifest/);
       assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'keys-close');
       await page.keyboard.press('Escape');
@@ -446,6 +447,31 @@ async function main() {
       assert.equal(await page.locator('#trails').getAttribute('aria-pressed'), 'true');
       await page.click('#trails');
       assert.equal(await page.locator('#trails').getAttribute('aria-pressed'), 'false');
+      // Damage heatmap: off by default, the button or H fills flat cells from recorded health drops and reports counts.
+      await page.locator('#stage').focus();
+      await page.keyboard.press('Home');
+      assert.equal(await page.locator('#heat').getAttribute('aria-pressed'), 'false');
+      assert.equal(await page.locator('#heat-status').textContent(), 'heatmap off');
+      assert.equal(await page.locator('#stage').getAttribute('data-heat'), '0');
+      const baseCanvas = await page.locator('#stage').evaluate((node) => node.toDataURL());
+      await page.click('#heat');
+      assert.equal(await page.locator('#heat').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#stage').getAttribute('data-heat'), '5');
+      assert.equal(await page.locator('#stage').getAttribute('data-heat-downs'), '1');
+      assert.equal(await page.locator('#stage').getAttribute('data-heat-cells'), '2');
+      assert.equal(await page.locator('#heat-status').textContent(), 'heatmap · 5 hits on 2 cells · 1 down');
+      const heatCanvas = await page.locator('#stage').evaluate((node) => node.toDataURL());
+      assert.notEqual(heatCanvas, baseCanvas, 'the heatmap draws cells on the stage');
+      await page.locator('#stage').focus();
+      await page.keyboard.press('h');
+      assert.equal(await page.locator('#heat').getAttribute('aria-pressed'), 'false');
+      assert.equal(await page.locator('#heat-status').textContent(), 'heatmap off');
+      assert.equal(await page.locator('#stage').getAttribute('data-heat'), '0');
+      await page.locator('#stage').focus();
+      await page.keyboard.press('h');
+      assert.equal(await page.locator('#heat').getAttribute('aria-pressed'), 'true');
+      await page.click('#heat');
+      assert.equal(await page.locator('#heat').getAttribute('aria-pressed'), 'false');
       // Side scoreboard: two side rows, lowercase columns, data attributes the page can read.
       assert.equal(await page.locator('#scoreboard').isVisible(), true);
       assert.equal(await page.locator('#scoreboard caption').textContent(), 'side scoreboard');

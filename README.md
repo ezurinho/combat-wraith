@@ -3,7 +3,7 @@
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.2.53](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.53) carries `combat-wraith.exe`, `CombatWraith-1.2.53-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+Release [1.2.54](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.54) carries `combat-wraith.exe`, `CombatWraith-1.2.54-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
 - Overlay **accent picker**: `carbon` (default), `amber`, `lime`, `sky`, `rose` or `rgb`, applied to the ImGui overlay and the menu.
 - **Per-axis aim smoothing** (`smooth x`, `smooth y`), **box style** (`full` / `corners`) and **box fill** on the visuals page.
@@ -16,6 +16,7 @@ Release [1.2.53](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.53)
 - Replay **movement trails**: the `trails` button (or `T`) draws each player's path from the first frame to the current one, one colour per side, and the stage reports how many trail points it drew. The button takes the RGB accent hue while trails are on.
 - Replay **manifest export**: the `export` button (or `X`) downloads `combat-wraith-replay-<frames>-frames.json` with the app version, frame count, duration, current frame, bookmarks and events, and the bar reports `manifest saved · N bookmarks`.
 - Replay **loop and remembered speed**: the `loop` button (or `L`) wraps playback from the last frame back to the first instead of stopping, the speed select (0.5x, 1x, 2x, 4x) and the loop switch are remembered across reloads, and both buttons take the RGB accent hue when active.
+- Replay **damage heatmap**: the `heatmap` button (or `H`) overlays a flat 16x16 grid weighted by recorded health drops and downs, with `data-heat`, `data-heat-cells` and `data-heat-downs` and a status line; no player ids are invented.
 - Replay **closest fight**: a card in the space section names the smallest recorded distance between a living blue and a living red player, the second it happened and the two players (`blue 2`, `red 1`), with a **Jump to** button for that frame and a `closest fight` row in **Check my setup**.
 - Replay **CSV export**: the `csv` button (or `V`) downloads `combat-wraith-replay-<frames>-frames.csv` with one row per recorded player per frame (`frame,time_s,player,team,slot,x,z,hp`), and the bar reports `csv saved · N rows`.
 - Replay **player roster**: a table under the controls lists the recorded players in the current frame (`blue 1`, `blue 2`, `red 1` ...) with their recorded health and the distance to the nearest living enemy, follows the scrubber and playback, and **Check my setup** reports the row count for the current frame.

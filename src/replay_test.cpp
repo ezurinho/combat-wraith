@@ -744,6 +744,27 @@ int main(int argc, char** argv)
     check(html.find("· V downloads the roster as CSV · ? shows this key list.</p>") != std::string::npos,
           "the shortcuts line names the csv export");
 
+    check(html.find("id=\"heat\" type=\"button\" aria-pressed=\"false\" title=\"Show where recorded health dropped (H)\">heatmap</button>") != std::string::npos,
+          "the heatmap button is present in lowercase");
+    check(html.find("id=\"heat-status\" aria-live=\"polite\">heatmap off</span>") != std::string::npos,
+          "the heatmap status line is announced");
+    check(html.find("heatStatus.textContent=heatMax>0?'heatmap · '+heatHits+' hits on '+heatOccupied+' cells · '+heatDowns+' down'+(heatDowns===1?'':'s'):'heatmap · no damage recorded';") != std::string::npos,
+          "the heatmap status names hits, cells and downs");
+    check(html.find("if(heatBtn)heatBtn.onclick=()=>{showHeat=!showHeat;heatBtn.setAttribute('aria-pressed',String(showHeat));draw();};") != std::string::npos,
+          "the heatmap button toggles the overlay");
+    check(html.find("else if(event.key==='h'||event.key==='H'){event.preventDefault();if(heatBtn)heatBtn.click();}") != std::string::npos,
+          "H toggles the damage heatmap");
+    check(html.find("<dt>h</dt><dd>show the damage heatmap</dd>") != std::string::npos,
+          "the key list names the heatmap key");
+    check(html.find("· H shows the damage heatmap · C toggles RGB ·") != std::string::npos,
+          "the shortcuts line names the heatmap");
+    check(html.find("html[data-rgb=\"1\"] #heat[aria-pressed=\"true\"]{border-color:hsl(var(--cw-hue) 85% 66%)") != std::string::npos,
+          "an active heatmap button takes the RGB accent hue");
+    check(html.find("g.fillStyle=cell.red>cell.blue?'rgba(224,108,117,'+alpha+')':'rgba(121,167,255,'+alpha+')';") != std::string::npos,
+          "heatmap cells use flat team-coloured fills");
+    check(html.find("box-shadow") == std::string::npos && html.find("gradient") == std::string::npos,
+          "the heatmap adds no shadow or gradient");
+
     check(html.find("id=\"loop\" type=\"button\" aria-pressed=\"false\" title=\"Loop playback (L)\">loop</button>") != std::string::npos,
           "the loop button is present with a lowercase label");
     check(html.find("id=\"event-list\" data-count=\"0\" data-shown=\"0\" data-filter=\"all\"") != std::string::npos,
@@ -784,7 +805,7 @@ int main(int argc, char** argv)
           "the export manifest button is present in lowercase");
     check(html.find("id=\"export-status\" aria-live=\"polite\"") != std::string::npos,
           "the export status line is announced");
-    check(html.find("showCells=false,showTrails=false") != std::string::npos,
+    check(html.find("showCells=false,showHeat=false,showTrails=false") != std::string::npos,
           "trails start off");
     check(html.find("if(showTrails){let pts=0;for(let team=0;team<2;team++)") != std::string::npos,
           "trails draw one path per side");

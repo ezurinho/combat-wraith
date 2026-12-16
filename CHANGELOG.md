@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.54 - 2026-12-16
+
+- Add a **damage heatmap** to the replay stage: the `heatmap` button (or `H`) overlays a flat 16x16 grid weighted by recorded health drops and downs, blue or red by the side that took the damage, and the bar reports `heatmap · N hits on M cells · K downs`. `#heat` keeps `aria-pressed`, the stage exposes `data-heat`, `data-heat-cells` and `data-heat-downs`, and the toggle stays off by default. No player ids are invented: samples are matched by side plus recorded order, the same rule the roster uses.
+- The keyboard key list and shortcuts line name `H`; the active heatmap button takes the RGB accent like the other toggles. Cells are flat translucent fills with no gradient or shadow.
+- `src/replay_test.cpp` adds 10 checks (portable suite: 309 checks). `tools/replay_browser_test.js` presses the button and `H`, checks the counts (`5 hits on 2 cells · 1 down` on the fixture), confirms the canvas changes, and checks the keys card count (16).
+- Regenerate the replay renders at 1920x1080 and 1366x768; `docs/ROUND64.md` records the feature, sources and limit. `docs/BUILD.md` is unchanged: the portable Linux/macOS build and the Ubuntu `portable build` workflow were already present and stay green.
+
 ## 1.2.53 - 2026-12-15
 
 - Add a **closest fight** card to the replay space section: it scans every recorded frame for the smallest distance between a living blue player and a living red player, names the distance, the second and both players (`blue 2`, `red 1`), and offers a **Jump to** button for that frame. The section carries `data-distance`, `data-time`, `data-frame`, `data-blue-slot` and `data-red-slot`; a trace without an opposing living pair says `no shared fight`. **Check my setup** gains a `closest fight` row.
