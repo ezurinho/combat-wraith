@@ -268,6 +268,23 @@ async function main() {
       assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
       await page.keyboard.press('[');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 3 / 4');
+      // Down navigation: next/prev down skip hits, disabled at the ends, and comma/period do the same.
+      await page.locator('#stage').focus();
+      await page.keyboard.press('Home');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      assert.equal(await page.locator('#prev-down').isDisabled(), true);
+      assert.equal(await page.locator('#next-down').isDisabled(), false);
+      await page.click('#next-down');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
+      assert.equal(await page.locator('#prev-down').isDisabled(), true);
+      assert.equal(await page.locator('#next-down').isDisabled(), true);
+      await page.locator('#stage').focus();
+      await page.keyboard.press('Home');
+      await page.keyboard.press('.');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
+      await page.keyboard.press('Home');
+      await page.keyboard.press(',');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
       assert.equal(await page.evaluate(() => window.__replaySpeedMs()), 80);
       await page.selectOption('#speed', '4');
       assert.equal(await page.locator('html').getAttribute('data-speed'), '4');
@@ -326,7 +343,7 @@ async function main() {
       assert.equal(await page.locator('#keys-help').isVisible(), true);
       assert.equal(await page.locator('#keys-open').getAttribute('aria-expanded'), 'true');
       assert.equal(await page.locator('#keys-title').textContent(), 'keyboard keys');
-      assert.equal(await page.locator('#keys-help dt').count(), 19);
+      assert.equal(await page.locator('#keys-help dt').count(), 20);
       assert.match(await page.locator('#keys-help').textContent(), /download the full roster as CSV/);
       assert.match(await page.locator('#keys-help').textContent(), /save or remove a bookmark/);
       assert.match(await page.locator('#keys-help').textContent(), /loop playback on or off/);
@@ -368,6 +385,28 @@ async function main() {
       assert.equal(await page.locator('#bookmark').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#bookmarks .bookmark-jump').textContent(), '2.0 s');
       assert.equal(await page.locator('#doctor-bookmarks').textContent(), '1 saved');
+      // Bookmark labels: edit inline, Escape cancels, Enter saves and shows on the chip, event row and reload; empty clears.
+      await page.click('#bookmarks .bookmark-edit');
+      assert.equal(await page.locator('.bookmark-label-input').isVisible(), true);
+      await page.fill('.bookmark-label-input', 'ace');
+      await page.locator('.bookmark-label-input').press('Escape');
+      assert.equal(await page.locator('#bookmarks .bookmark-jump').textContent(), '2.0 s');
+      await page.click('#bookmarks .bookmark-edit');
+      await page.fill('.bookmark-label-input', 'clutch');
+      await page.locator('.bookmark-label-input').press('Enter');
+      assert.equal(await page.locator('#bookmarks .bookmark-jump').textContent(), '2.0 s · clutch');
+      assert.equal(await page.locator('#bookmarks .bookmark-jump').getAttribute('data-label'), 'clutch');
+      assert.equal(await page.locator('#bookmarks .bookmark-edit').textContent(), 'edit');
+      assert.match(await page.locator('#event-rows .event-row.bookmark').textContent(), /bookmark · clutch/);
+      await page.reload();
+      assert.equal(await page.locator('#bookmarks .bookmark-jump').textContent(), '2.0 s · clutch');
+      await page.click('#bookmarks .bookmark-edit');
+      await page.fill('.bookmark-label-input', 'x'.repeat(60));
+      assert.equal(await page.locator('.bookmark-label-input').inputValue().then((v) => v.length <= 40), true);
+      await page.fill('.bookmark-label-input', '');
+      await page.locator('.bookmark-label-input').press('Enter');
+      assert.equal(await page.locator('#bookmarks .bookmark-jump').textContent(), '2.0 s');
+      assert.equal(await page.locator('#bookmarks .bookmark-edit').textContent(), 'label');
       await page.keyboard.press('Home');
       assert.equal(await page.locator('#bookmark').getAttribute('aria-pressed'), 'false');
       await page.click('#bookmark');
@@ -697,6 +736,9 @@ async function main() {
       await page.click('#next');
       await page.locator('#stage').focus();
       await page.keyboard.press('b');
+      await page.click('#bookmarks .bookmark-edit');
+      await page.fill('.bookmark-label-input', 'clutch');
+      await page.locator('.bookmark-label-input').press('Enter');
       const [download] = await Promise.all([
         page.waitForEvent('download'),
         page.click('#export'),
@@ -710,6 +752,7 @@ async function main() {
       assert.equal(manifest.bookmarks.length, 1);
       assert.equal(manifest.bookmarks[0].frame, 2);
       assert.equal(manifest.bookmarks[0].t, 1);
+      assert.equal(manifest.bookmarks[0].label, 'clutch');
       assert.equal(manifest.events.length, 2);
       assert.equal(manifest.events[1].text, 'blue down');
       assert.equal(manifest.current.frame, 2);

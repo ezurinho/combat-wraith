@@ -20,6 +20,8 @@ const SIZES = [
   { width: 1366, height: 768, file: 'replay-1366x768.png' },
   { width: 1280, height: 800, file: 'replay-1280x800.png' },
   { width: 1024, height: 768, file: 'replay-1024x768.png' },
+  { width: 1440, height: 900, file: 'replay-1440x900.png' },
+  { width: 390, height: 844, file: 'replay-390x844.png' },
 ];
 
 function replayBinary() {

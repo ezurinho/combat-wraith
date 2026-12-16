@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.2.61`. These steps use a saved trace, so they need no
+The current version is `1.2.62`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Open
@@ -240,3 +240,11 @@ The movement sum counts a step only when both frames hold the same number of pla
 4. Press `snapshot` (or `P`). The browser downloads `combat-wraith-replay-<frames>-frames-frame-<n>.png`, the bar reads `snapshot saved · frame N`, and the file opens as a PNG of the stage.
 5. Open the menu aim page. The aim card has a sixth row `aim toggle`; turning it on makes the aim key latch on and off on each press instead of being held. The switch saves as `aim_toggle` and `--settings-check` accepts it as a known key.
 6. Set the window to 360 px. The quiet gap card stays inside the page and the page does not scroll sideways.
+
+## Bookmark labels and down navigation (1.2.62)
+
+1. Open a replay and press `B` on frame 3. Press `label` on the bookmark chip, type `clutch`, press Enter. The chip reads `2.0 s · clutch`, the button reads `edit`, and the bookmark row in the event list reads `bookmark · clutch`.
+2. Reload the page: the chip still reads `2.0 s · clutch`. Press `label`, type a 60-character string: the field stops at 40. Press Escape: the old label stays. Press `label`, clear the field and press Enter: the chip returns to `2.0 s`.
+3. Press `export`: the manifest's bookmark object has `"label"` with the saved text. Press `report`: the bookmarks table has a `label` column.
+4. From frame 1 press `Next down` (or `.`): playback jumps to the recorded down frame, skipping hits. `Prev down` and `Next down` are disabled at the ends; `,` jumps back; `Home` and `End` still work.
+5. Open `keys` (`?`): the list names `, / .` as previous or next recorded down.

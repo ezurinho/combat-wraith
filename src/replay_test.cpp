@@ -623,7 +623,7 @@ int main(int argc, char** argv)
     check(html.find("id=\"next-event\"") != std::string::npos, "the next event button is present");
     check(html.find("function eventFrame(dir)") != std::string::npos, "event jumps find the next event frame");
     check(html.find("function stepEvent(dir)") != std::string::npos, "the event stepper stops on an event frame");
-    check(html.find("paintEventButtons();paintBookmarkButton();paintEventList();}") != std::string::npos, "the event and bookmark buttons follow the frame");
+    check(html.find("paintEventButtons();paintDownButtons();paintBookmarkButton();paintEventList();}") != std::string::npos, "the event, down and bookmark buttons follow the frame");
     check(html.find("id=\"speed\"") != std::string::npos, "the playback speed select is present");
     check(html.find("<option value=\"0.5\">") != std::string::npos && html.find("<option value=\"4\">") != std::string::npos, "the speed select offers half and four times");
     check(html.find("window.__replaySpeedMs=()=>80/speed;") != std::string::npos, "the frame interval reads the speed");
@@ -670,7 +670,7 @@ int main(int argc, char** argv)
           "bookmarks survive a reload through localStorage");
     check(html.find("bookmarkBtn.setAttribute('aria-pressed',String(on))") != std::string::npos,
           "the bookmark button shows whether this frame is saved");
-    check(html.find("paintShare(f);paintEventButtons();paintBookmarkButton();paintEventList();}") != std::string::npos,
+    check(html.find("paintShare(f);paintEventButtons();paintDownButtons();paintBookmarkButton();paintEventList();}") != std::string::npos,
           "the bookmark button follows the drawn frame");
     check(html.find("function openKeys()") != std::string::npos && html.find("function closeKeys()") != std::string::npos,
           "the key list opens and closes in the page");
@@ -697,7 +697,7 @@ int main(int argc, char** argv)
           "the roster names its columns in lowercase");
     check(html.find("function paintRoster(f)") != std::string::npos && html.find("function rosterNearest(") != std::string::npos,
           "the roster is painted from the current frame");
-    check(html.find("paintRoster(f);paintShare(f);paintEventButtons();paintBookmarkButton();paintEventList();}") != std::string::npos,
+    check(html.find("paintRoster(f);paintShare(f);paintEventButtons();paintDownButtons();paintBookmarkButton();paintEventList();}") != std::string::npos,
           "the roster follows the drawn frame");
     check(html.find("id=\"doctor-roster\"") != std::string::npos,
           "the setup check carries the roster row");
@@ -1081,7 +1081,7 @@ int main(int argc, char** argv)
               && html.find("bookmarks:(e)=>e.type==='bookmark'") != std::string::npos
               && html.find("other:(e)=>!['hit','down','wipe','bookmark'].includes(e.type)") != std::string::npos,
           "the event filter groups cover bookmarks and other events");
-    check(html.find("for(const n of bookmarks){const f=frames[n]||{t:0};addRow(n,'bookmark','bookmark',f.t,-1);}") != std::string::npos,
+    check(html.find("for(const n of bookmarks){const f=frames[n]||{t:0};const lbl=bookmarkLabel(n);addRow(n,'bookmark',lbl?'bookmark · '+lbl:'bookmark',f.t,-1);}") != std::string::npos,
           "saved bookmarks join the event list as bookmark rows");
     check(html.find("eventFilter==='bookmarks'?'no bookmarks yet · press B to save this frame':(eventFilter==='other'?'no other events in this trace':'no matching events')") != std::string::npos,
           "the event list explains an empty filter result");
@@ -1154,7 +1154,7 @@ int main(int argc, char** argv)
           "the manifest text and export function exist");
     check(html.find("app:'combat-wraith',version:buildVersion,frames:frames.length,duration_s:") != std::string::npos,
           "the manifest names the app, version, frame count and duration");
-    check(html.find("bookmarks:bookmarks.map((n)=>({frame:n+1,t:") != std::string::npos
+    check(html.find("bookmarks:bookmarks.map((n)=>({frame:n+1,t:Number(((frames[n]&&frames[n].t)||0).toFixed(2)),label:bookmarkLabel(n)}))") != std::string::npos
               && html.find("events:events.map((e)=>({t:") != std::string::npos,
           "the manifest carries bookmarks and events");
     check(html.find("a.download=name;a.style.display='none';document.body.appendChild(a);a.click();a.remove();") != std::string::npos,
@@ -1218,6 +1218,28 @@ int main(int argc, char** argv)
           "the scoreboard uses the flat panel style");
     check(html.find("box-shadow") == std::string::npos && html.find("linear-gradient") == std::string::npos,
           "the scoreboard adds no shadow or gradient");
+    check(html.find("id=\"prev-down\" type=\"button\"") != std::string::npos
+              && html.find("id=\"next-down\" type=\"button\"") != std::string::npos,
+          "the replay has previous and next down buttons");
+    check(html.find("const downFrames=[...new Set(events.filter((e)=>e.type==='down'||e.type==='wipe')") != std::string::npos,
+          "down navigation only uses recorded down and wipe frames");
+    check(html.find("function stepDown(dir){const at=downFrame(dir);if(at>=0)stopAt(at);}") != std::string::npos
+              && html.find("if(prevDown)prevDown.onclick=()=>stepDown(-1);if(nextDown)nextDown.onclick=()=>stepDown(1);") != std::string::npos,
+          "down buttons jump to the nearest recorded down");
+    check(html.find("stepDown(-1);}else if(event.key==='.'){event.preventDefault();stepDown(1);}") != std::string::npos,
+          "comma and period jump between recorded downs");
+    check(html.find("<dt>, / .</dt><dd>previous or next recorded down</dd>") != std::string::npos,
+          "the key list names the down keys");
+    check(html.find("const labelKey='cw-bookmark-labels';let bookmarkLabels={};") != std::string::npos
+              && html.find("function bookmarkLabel(n){return bookmarkLabels[n]||'';}") != std::string::npos,
+          "bookmark labels are stored apart from the frame list");
+    check(html.find("function editBookmarkLabel(n){") != std::string::npos
+              && html.find("input.maxLength=40") != std::string::npos,
+          "a bookmark label editor caps text at 40 characters");
+    check(html.find("label:bookmarkLabel(n)") != std::string::npos,
+          "the manifest carries each bookmark label");
+    check(html.find("<th>frame</th><th>time</th><th>label</th>") != std::string::npos,
+          "the HTML report adds a bookmark label column");
     nlohmann::json hostile = trace;
     hostile["captured"] = "</p><script>alert(1)</script> \"quoted\" & <b>";
     const std::string escaped = app::replayHtml(hostile);

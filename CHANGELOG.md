@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.62 - 2026-12-16
+
+- Add **bookmark labels** to the replay: each saved bookmark chip has a `label` button that opens a 40-character inline field; Enter or blur saves, Escape cancels, an empty value clears. The label shows on the chip (`2.0 s · clutch`), on the bookmark's event-list row (`bookmark · clutch`), in the JSON manifest (`label` field) and as a third column in the HTML report. Labels persist apart from the frame list under `cw-bookmark-labels`, and removing a bookmark drops its label.
+- Add **down navigation** to the replay: `Prev down` and `Next down` buttons (`#prev-down`, `#next-down`) jump between the frames of recorded down and wipe events, skipping hits; both disable at the ends. `,` and `.` do the same from the focused stage, the key list and shortcuts line name them, and the buttons follow every frame draw.
+- `src/replay_test.cpp` adds 10 checks (portable suite: 431); `tools/replay_browser_test.js` drives inline label edit/cancel/clear, label persistence across reload, labeled event rows, manifest label, down buttons, disabled ends and `,`/`.` keys. `tools/render_pages.js` adds 1440x900 and 390x844 renders; `docs/ROUND72.md` records sources and limits.
+
 ## 1.2.61 - 2026-12-16
 
 - Add a **movement** card to the replay space section: total recorded path length per side (`data-blue`, `data-red`, `data-blue-speed`, `data-red-speed`), the fastest single step (`data-distance`, `data-side`, `data-slot`, `data-time`, `data-frame`) with a **Jump to** button (`#move-jump`) for its frame, average speed while counted in the note, and a `movement` row in **Check my setup**. Players are matched by side and recorded order, and a step counts only when both frames hold the same number of players on that side and the matched slot is alive in both, so a join, death or reorder never reads as a teleport. A static trace says `No player moved between recorded frames.`; a trace with one side per frame explains itself.

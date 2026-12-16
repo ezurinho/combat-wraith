@@ -3,10 +3,12 @@
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.2.61](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.61) carries `combat-wraith.exe`, `CombatWraith-1.2.61-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+Release [1.2.62](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.62) carries `combat-wraith.exe`, `CombatWraith-1.2.62-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
 - Replay **movement** card: total recorded path length per side, average speed while counted and the fastest single step (`blue 1 moved 5 units in 0.5 s (10 units/s) at 0.5 s`) with a **Jump to** button for that frame; a step counts only when both frames hold the same number of players on that side and the matched slot is alive in both, and **Check my setup** reports the totals.
 - Replay **top zone** card: the 16 by 16 grid over the recorded play area, weighted by the recorded time each living player spent in a cell, naming one cell per side with its seconds (`blue I1 1 s · red P16 1 s`; columns A to P, rows 1 to 16) and a `top zone` row in **Check my setup**.
+- Replay **bookmark labels**: every bookmark chip has a `label` button with a 40-character inline editor (Enter/blur saves, Escape cancels, empty clears); the label shows on the chip, on the bookmark's event row, in the manifest and in the report's label column, and persists across reloads.
+- Replay **down navigation**: `Prev down` and `Next down` buttons (or `,` and `.`) jump between recorded down and wipe frames, skipping hits, and disable at the ends.
 - Replay **event search**: the `search` box filters the event list by text on top of the type filters (time, kind, label), `/` focuses it, `Escape` or `clear` empties it, the count reads `shown of total` and an empty result explains `no events match "<query>"`.
 - Replay **copy shown**: the `copy shown` button copies only the visible event rows (time, kind, label) to the clipboard with a textarea fallback, stays disabled when no row shows and reports `events copied · N event(s)`.
 - Overlay **aim toggle**: the `aim toggle` row on the aim page makes the aim key an on/off switch instead of hold-to-aim; saved as `aim_toggle`, carried by export/import and known to `--settings-check`.
