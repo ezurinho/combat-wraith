@@ -233,6 +233,74 @@ std::string replayHtml(const nlohmann::json& trace)
         + "\" aria-label=\"First down: blue " + downText(firstDown[0]) + ", red "
         + downText(firstDown[1]) + "\"><span>first down</span><b>blue " + downText(firstDown[0])
         + " &middot; red " + downText(firstDown[1]) + "</b></div>";
+    // Death recap: each recorded down with the health both sides lost in the
+    // five seconds before it. The trace carries no attacker id, so a row names
+    // the side that went down and the two health losses only, never a killer.
+    struct RecapRow { double t; size_t frame; std::string side; std::string type; double lost[2]; };
+    std::vector<RecapRow> recaps;
+    constexpr size_t recapLimit = 64;
+    constexpr double recapWindow = 5.0;
+    for (const auto& event : events) {
+        const std::string type = event.value("type", "");
+        if (type != "down" && type != "wipe") continue;
+        const int atFrame = event.value("frame", 0);
+        if (atFrame < 0 || static_cast<size_t>(atFrame) >= frames.size()) continue;
+        const size_t frame = static_cast<size_t>(atFrame);
+        const double at = frames[frame].value("t", 0.0);
+        const double from = at - recapWindow;
+        double lost[2] = { 0.0, 0.0 };
+        for (size_t k = frame; k > 0; --k) {
+            if (frames[k].value("t", 0.0) < from) break;
+            for (int team = 0; team < 2; ++team) {
+                const TeamStats now = stats[k].teams[team];
+                const TeamStats prev = stats[k - 1].teams[team];
+                if (now.present == 0 || prev.present == 0) continue;
+                if (prev.total > now.total) lost[team] += prev.total - now.total;
+            }
+        }
+        RecapRow row;
+        row.t = at;
+        row.frame = frame;
+        row.type = type;
+        row.side = event.value("team", 0) == 1 ? "red" : "blue";
+        row.lost[0] = lost[0];
+        row.lost[1] = lost[1];
+        recaps.push_back(std::move(row));
+    }
+    const size_t recapShown = std::min(recaps.size(), recapLimit);
+    std::string recapRows;
+    for (size_t n = 0; n < recapShown; ++n) {
+        const RecapRow& row = recaps[n];
+        const std::string side = row.side;
+        recapRows += "<tr class=\"" + side + "\" data-team=\"" + (side == "red" ? "1" : "0")
+            + "\" data-frame=\"" + std::to_string(row.frame) + "\" data-time=\"" + hpText(row.t)
+            + "\" data-blue-lost=\"" + hpText(row.lost[0]) + "\" data-red-lost=\"" + hpText(row.lost[1])
+            + "\"><td>" + hpText(row.t) + " s</td><th scope=\"row\">" + side + " " + row.type
+            + "</th><td>" + hpText(row.lost[0]) + " hp</td><td>" + hpText(row.lost[1])
+            + " hp</td><td><button type=\"button\" class=\"recap-jump\" data-frame=\""
+            + std::to_string(row.frame) + "\" aria-label=\"Jump to the " + side + " " + row.type
+            + " at " + hpText(row.t) + " seconds\">jump</button></td></tr>";
+    }
+    const std::string recapNote = std::string("Health each side lost in the five seconds before the down. The trace has no attacker id, so the card names sides only.")
+        + (recapShown < recaps.size()
+            ? " Showing " + std::to_string(recapShown) + " of " + std::to_string(recaps.size()) + " downs."
+            : std::string(""));
+    const std::string recapHead = recaps.empty()
+        ? std::string("no downs")
+        : (recaps.size() == 1 ? std::string("1 down") : std::to_string(recaps.size()) + " downs");
+    const std::string recapBlock = recaps.empty()
+        ? "<section class=\"recap\" id=\"death-recap\" data-downs=\"0\" data-shown=\"0\" aria-label=\"Death recap\"><div class=\"recap-head\"><span>death recap</span><b>no downs</b></div><p class=\"recap-empty\">No downs in this trace.</p></section>"
+        : "<section class=\"recap\" id=\"death-recap\" data-downs=\"" + std::to_string(recaps.size())
+            + "\" data-shown=\"" + std::to_string(recapShown) + "\" aria-label=\"Death recap\">"
+            + "<div class=\"recap-head\"><span>death recap</span><b>" + recapHead + "</b></div>"
+            + "<table><caption>Health each side lost in the 5 s before each down</caption>"
+            + "<thead><tr><th scope=\"col\">time</th><th scope=\"col\">down</th><th scope=\"col\">blue lost</th><th scope=\"col\">red lost</th><th scope=\"col\">frame</th></tr></thead>"
+            + "<tbody>" + recapRows + "</tbody></table><p class=\"recap-note\">" + recapNote + "</p></section>";
+    const std::string doctorRecap = recaps.empty()
+        ? std::string("missing: no downs in this trace")
+        : "ready: " + std::to_string(recaps.size()) + (recaps.size() == 1 ? " down" : " downs")
+            + " &middot; last window blue " + hpText(recaps.back().lost[0]) + " hp &middot; red "
+            + hpText(recaps.back().lost[1]) + " hp";
     // Damage per second: each pair of frames adds the health both teams lost
     // in that second. The strip is a plain histogram, not a moving average.
     std::vector<double> dpsBins;
@@ -1354,7 +1422,7 @@ std::string replayHtml(const nlohmann::json& trace)
         ? std::string("Open a saved trace with at least one frame.")
         : std::string("none");
     std::ostringstream html;
-    html << "<!doctype html>\n<html lang=\"en\" data-rgb=\"1\" data-speed=\"1\"><head><meta charset=\"utf-8\">"
+    html << "<!doctype html>\n<html lang=\"en\" data-rgb=\"1\" data-accent=\"rgb\" data-speed=\"1\"><head><meta charset=\"utf-8\">"
          << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
          << "<meta name=\"color-scheme\" content=\"dark\">"
          << "<title>Combat Wraith fight replay</title><style>"
@@ -1454,6 +1522,17 @@ std::string replayHtml(const nlohmann::json& trace)
          << "footer{margin-top:16px;color:#8b99ae;font-size:12px}"
          << "</style><style>"
          << ":root{--bg:#0d1115;--panel:#161b20;--line:#2b323a;--line2:#3a434e;--text:#f2f0e9;--muted:#a6a39b;--blue:#79a7ff;--red:#e06c75;--amber:#d8b25e;--green:#77c7a8;--radius:6px}"
+         << "html[data-accent=\"carbon\"]{--cw-edge:#cbd5e1;--cw-ink:#e2e8f0}"
+         << "html[data-accent=\"amber\"]{--cw-edge:#d8b25e;--cw-ink:#d8b25e}"
+         << "html[data-accent=\"lime\"]{--cw-edge:#a3e635;--cw-ink:#bef264}"
+         << "html[data-accent=\"sky\"]{--cw-edge:#38bdf8;--cw-ink:#7dd3fc}"
+         << "html[data-accent=\"rose\"]{--cw-edge:#fb7185;--cw-ink:#fda4af}"
+         << "html[data-accent=\"rgb\"]{--cw-edge:#d8b25e;--cw-ink:#d8b25e}"
+         << "html[data-accent] body{border-top-color:var(--cw-edge)}"
+         << "html[data-accent] .kicker,html[data-accent] .section-title span{color:var(--cw-ink)}"
+         << "html[data-accent] #bookmark[aria-pressed=\"true\"],html[data-accent] #loop[aria-pressed=\"true\"],html[data-accent] #trails[aria-pressed=\"true\"],html[data-accent] #heat[aria-pressed=\"true\"]{border-color:var(--cw-edge);color:var(--cw-ink)}"
+         << "html[data-accent] .event-row[aria-current=\"true\"]{border-color:var(--cw-edge)}"
+         << "html[data-accent] #themes-open[aria-expanded=\"true\"],html[data-accent] .accent-option[aria-pressed=\"true\"]{border-color:var(--cw-edge);color:var(--cw-ink)}"
          << "@property --cw-hue{syntax:'<angle>';inherits:true;initial-value:210deg}"
          << "@keyframes cw-hue{to{--cw-hue:570deg}}"
          << "html[data-rgb=\"1\"]{animation:cw-hue 10s linear infinite}"
@@ -1496,6 +1575,27 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".roster tr[data-team=\"1\"] td:first-child{color:var(--red)}"
          << ".roster td.roster-empty{text-align:left;color:var(--muted)}"
          << ".roster-note{margin:7px 0 0;color:var(--muted);font-size:12px}"
+         << ".recap{margin-top:10px;border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:8px 10px}"
+         << ".recap-head{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:12px;margin-bottom:6px}"
+         << ".recap-head b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}"
+         << ".recap table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}"
+         << ".recap caption{text-align:left;color:var(--muted);padding:2px 0 6px}"
+         << ".recap th,.recap td{text-align:right;border-top:1px solid var(--line);padding:5px 6px;font-weight:400}"
+         << ".recap th:first-child,.recap td:first-child{text-align:left}"
+         << ".recap thead th{color:var(--muted);border-top:0}"
+         << ".recap tbody th{text-align:left;font-weight:400}"
+         << ".recap tr[data-team=\"0\"] th{color:var(--blue)}.recap tr[data-team=\"1\"] th{color:var(--red)}"
+         << ".recap-jump{min-height:28px;padding:3px 9px;font-size:12px}"
+         << ".recap-note,.recap-empty{margin:7px 0 0;color:var(--muted);font-size:12px}"
+         << ".themes-help{position:fixed;inset:0;z-index:11;display:grid;place-items:center;background:rgba(13,17,21,.82);padding:16px}"
+         << ".themes-help[hidden]{display:none}"
+         << ".themes-card{width:min(420px,100%);max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--line2);background:var(--panel);border-radius:var(--radius);padding:18px 20px}"
+         << ".themes-card h2{font-size:18px;margin:0 0 8px}"
+         << ".themes-note{margin:0 0 12px;color:var(--muted);font-size:12px}"
+         << ".themes-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}"
+         << ".accent-option::before{content:\"\";display:inline-block;width:10px;height:10px;margin-right:7px;vertical-align:-1px;background:var(--swatch,#8b99ae)}"
+         << "#accent-carbon{--swatch:#cbd5e1}#accent-amber{--swatch:#d8b25e}#accent-lime{--swatch:#a3e635}#accent-sky{--swatch:#38bdf8}#accent-rose{--swatch:#fb7185}#accent-rgb{--swatch:hsl(var(--cw-hue) 85% 66%)}"
+         << "@media(max-width:400px){.recap th,.recap td{padding:4px 3px}.recap-jump{padding:3px 6px}}"
          << ".keys-help{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:rgba(13,17,21,.82);padding:16px}"
          << ".keys-help[hidden]{display:none}"
          << ".keys-card{width:min(460px,100%);max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--line2);background:var(--panel);border-radius:var(--radius);padding:18px 20px}"
@@ -1561,6 +1661,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>longest lead</span><b id=\"doctor-longest\">" << doctorLongest << "</b></div>"
          << "<div class=\"doctor-row\"><span>comebacks</span><b id=\"doctor-comebacks\">" << doctorComeback << "</b></div>"
          << "<div class=\"doctor-row\"><span>half health</span><b id=\"doctor-half\">" << doctorHalf << "</b></div>"
+         << "<div class=\"doctor-row\"><span>death recap</span><b id=\"doctor-recap\">" << doctorRecap << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
@@ -1580,6 +1681,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<button id=\"bookmark\" type=\"button\" aria-pressed=\"false\" title=\"Save this frame as a bookmark (B)\">bookmark</button>"
          << "<button id=\"trails\" type=\"button\" aria-pressed=\"false\" title=\"Show movement trails (T)\">trails</button>"
          << "<button id=\"export\" type=\"button\" title=\"Download a JSON manifest of this replay (X)\">export</button>"
+         << "<button id=\"themes-open\" type=\"button\" aria-expanded=\"false\" aria-controls=\"themes-help\" title=\"Pick an accent theme\">themes</button>"
          << "<button id=\"keys-open\" type=\"button\" aria-expanded=\"false\" aria-controls=\"keys-help\" title=\"Show the keyboard keys (?)\">keys</button>"
          << "<input id=\"scrub\" type=\"range\" min=\"0\" max=\"" << (count ? count - 1 : 0) << "\" value=\"0\" aria-label=\"Replay frame\" aria-valuetext=\"Frame 1 of " << count << "\">"
          << "<span id=\"frame\">Frame 0 / " << count << "</span>"
@@ -1631,6 +1733,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << firstHitBlock
          << lowBlock
          << firstDownBlock
+         << recapBlock
          << downCountBlock
          << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
@@ -1642,6 +1745,17 @@ std::string replayHtml(const nlohmann::json& trace)
          << tradeBlock
          << scoreBlock
          << "<div class=\"marks\" id=\"marks\" aria-label=\"Time marks\"></div>"
+         << "<section class=\"themes-help\" id=\"themes-help\" hidden role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"themes-title\">"
+         << "<div class=\"themes-card\"><h2 id=\"themes-title\">themes</h2>"
+         << "<p class=\"themes-note\">Pick an accent for the replay. RGB cycles the hue; reduce-motion holds it still.</p>"
+         << "<div class=\"themes-grid\" role=\"group\" aria-label=\"Accent themes\">"
+         << "<button id=\"accent-carbon\" type=\"button\" class=\"accent-option\" data-accent=\"carbon\" aria-pressed=\"false\">carbon</button>"
+         << "<button id=\"accent-amber\" type=\"button\" class=\"accent-option\" data-accent=\"amber\" aria-pressed=\"false\">amber</button>"
+         << "<button id=\"accent-lime\" type=\"button\" class=\"accent-option\" data-accent=\"lime\" aria-pressed=\"false\">lime</button>"
+         << "<button id=\"accent-sky\" type=\"button\" class=\"accent-option\" data-accent=\"sky\" aria-pressed=\"false\">sky</button>"
+         << "<button id=\"accent-rose\" type=\"button\" class=\"accent-option\" data-accent=\"rose\" aria-pressed=\"false\">rose</button>"
+         << "<button id=\"accent-rgb\" type=\"button\" class=\"accent-option\" data-accent=\"rgb\" aria-pressed=\"true\">rgb</button>"
+         << "</div><button id=\"themes-close\" type=\"button\">close</button></div></section>"
          << "<section class=\"keys-help\" id=\"keys-help\" hidden role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"keys-title\">"
          << "<div class=\"keys-card\"><h2 id=\"keys-title\">keyboard keys</h2><dl class=\"keys-grid\">"
          << "<dt>left / right</dt><dd>step one frame</dd><dt>home / end</dt><dd>first or last frame</dd>"
@@ -1675,8 +1789,9 @@ std::string replayHtml(const nlohmann::json& trace)
          << "function stopAt(at){setPlaying(false);i=Math.max(0,Math.min(frames.length-1,at));draw();}"
          << "const swingJump=document.getElementById('swing-jump');if(swingJump)swingJump.onclick=()=>stopAt(Number(swingJump.dataset.frame));"
          << "const closestJump=document.getElementById('closest-jump');if(closestJump)closestJump.onclick=()=>stopAt(Number(closestJump.dataset.frame));"
+         << "document.querySelectorAll('.recap-jump').forEach((b)=>{b.onclick=()=>stopAt(Number(b.dataset.frame));});"
          << "play.onclick=()=>{if(!playing&&frames.length&&i>=frames.length-1)i=0;setPlaying(!playing);if(playing){last=performance.now();requestAnimationFrame(tick);}};"
-         << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);if(prevEvent)prevEvent.onclick=()=>stepEvent(-1);if(nextEvent)nextEvent.onclick=()=>stepEvent(1);if(speedSel)speedSel.onchange=()=>{speed=Number(speedSel.value)||1;document.documentElement.dataset.speed=String(speed);try{localStorage.setItem(speedKey,String(speed));}catch{}};if(rgbBtn)rgbBtn.onclick=()=>{const on=rgbBtn.getAttribute('aria-pressed')!=='true';rgbBtn.setAttribute('aria-pressed',String(on));if(on)document.documentElement.dataset.rgb='1';else delete document.documentElement.dataset.rgb;};"
+         << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);if(prevEvent)prevEvent.onclick=()=>stepEvent(-1);if(nextEvent)nextEvent.onclick=()=>stepEvent(1);if(speedSel)speedSel.onchange=()=>{speed=Number(speedSel.value)||1;document.documentElement.dataset.speed=String(speed);try{localStorage.setItem(speedKey,String(speed));}catch{}};if(rgbBtn)rgbBtn.onclick=()=>setAccent(accent==='rgb'?'amber':'rgb');"
          << "const loopBtn=document.getElementById('loop'),loopKey='cw-loop',speedKey='cw-speed';"
          << "function setLoop(next){loop=!!next;if(loopBtn)loopBtn.setAttribute('aria-pressed',String(loop));try{localStorage.setItem(loopKey,loop?'1':'0');}catch{}}"
          << "try{loop=localStorage.getItem(loopKey)==='1';}catch{loop=false;}if(loopBtn)loopBtn.setAttribute('aria-pressed',String(loop));"
@@ -1717,12 +1832,22 @@ std::string replayHtml(const nlohmann::json& trace)
          << "function setEventFilter(k){if(!filterMatch[k])return;eventFilter=k;try{localStorage.setItem(eventFilterKey,eventFilter);}catch{}paintEventList();}"
          << "function cycleEventFilter(){setEventFilter(filterOrder[(filterOrder.indexOf(eventFilter)+1)%filterOrder.length]);}"
          << "for(const k of filterOrder){if(filterBtns[k])filterBtns[k].onclick=()=>setEventFilter(k);}buildEventList();"
+         << "const themesHelp=document.getElementById('themes-help'),themesOpen=document.getElementById('themes-open'),themesClose=document.getElementById('themes-close');"
+         << "const accentKey='cw-accent',accentNames=['carbon','amber','lime','sky','rose','rgb'];let accent='rgb';"
+         << "const accentBtns={};for(const n of accentNames){accentBtns[n]=document.getElementById('accent-'+n);}"
+         << "function paintAccent(){const root=document.documentElement;root.dataset.accent=accent;if(accent==='rgb')root.dataset.rgb='1';else delete root.dataset.rgb;if(rgbBtn)rgbBtn.setAttribute('aria-pressed',String(accent==='rgb'));for(const n of accentNames){if(accentBtns[n])accentBtns[n].setAttribute('aria-pressed',String(n===accent));}try{localStorage.setItem(accentKey,accent);}catch{}}"
+         << "function setAccent(name){if(!accentNames.includes(name))return;accent=name;paintAccent();}"
+         << "try{const savedAccent=localStorage.getItem(accentKey);if(accentNames.includes(savedAccent))accent=savedAccent;}catch{}paintAccent();"
+         << "for(const n of accentNames){if(accentBtns[n])accentBtns[n].onclick=()=>setAccent(n);}"
+         << "function openThemes(){if(!themesHelp)return;themesHelp.hidden=false;if(themesOpen)themesOpen.setAttribute('aria-expanded','true');if(themesClose)themesClose.focus();}"
+         << "function closeThemes(){if(!themesHelp||themesHelp.hidden)return;themesHelp.hidden=true;if(themesOpen){themesOpen.setAttribute('aria-expanded','false');themesOpen.focus();}}"
+         << "if(themesOpen)themesOpen.onclick=openThemes;if(themesClose)themesClose.onclick=closeThemes;if(themesHelp)themesHelp.addEventListener('click',(event)=>{if(event.target===themesHelp)closeThemes();});"
          << "const keysHelp=document.getElementById('keys-help'),keysOpen=document.getElementById('keys-open'),keysClose=document.getElementById('keys-close');"
          << "function openKeys(){if(!keysHelp)return;keysHelp.hidden=false;if(keysOpen)keysOpen.setAttribute('aria-expanded','true');if(keysClose)keysClose.focus();}"
          << "function closeKeys(){if(!keysHelp||keysHelp.hidden)return;keysHelp.hidden=true;if(keysOpen){keysOpen.setAttribute('aria-expanded','false');keysOpen.focus();}}"
          << "function toggleKeys(){if(!keysHelp)return;if(keysHelp.hidden)openKeys();else closeKeys();}"
          << "if(keysOpen)keysOpen.onclick=openKeys;if(keysClose)keysClose.onclick=closeKeys;if(keysHelp)keysHelp.addEventListener('click',(event)=>{if(event.target===keysHelp)closeKeys();});"
-         << "document.addEventListener('keydown',(event)=>{if(event.key==='Escape'){if(keysHelp&&!keysHelp.hidden){event.preventDefault();closeKeys();}return;}const tag=(event.target.tagName||'').toLowerCase();if(['input','select','textarea'].includes(tag))return;if(event.key==='?'){event.preventDefault();toggleKeys();}else if((event.key==='b'||event.key==='B')&&(!keysHelp||keysHelp.hidden)){event.preventDefault();toggleBookmark();}else if((event.key==='l'||event.key==='L')&&(!keysHelp||keysHelp.hidden)){event.preventDefault();setLoop(!loop);}});"
+         << "document.addEventListener('keydown',(event)=>{if(event.key==='Escape'){if(keysHelp&&!keysHelp.hidden){event.preventDefault();closeKeys();return;}if(themesHelp&&!themesHelp.hidden){event.preventDefault();closeThemes();}return;}const tag=(event.target.tagName||'').toLowerCase();if(['input','select','textarea'].includes(tag))return;if(event.key==='?'){event.preventDefault();toggleKeys();}else if((event.key==='b'||event.key==='B')&&(!keysHelp||keysHelp.hidden)){event.preventDefault();toggleBookmark();}else if((event.key==='l'||event.key==='L')&&(!keysHelp||keysHelp.hidden)){event.preventDefault();setLoop(!loop);}});"
          << "document.addEventListener('keydown',(event)=>{const tag=(event.target.tagName||'').toLowerCase();if(['button','input','select','textarea','summary'].includes(tag))return;if(event.key==='m'||event.key==='M'){event.preventDefault();cells.click();}else if(event.key==='h'||event.key==='H'){event.preventDefault();if(heatBtn)heatBtn.click();}else if(event.key==='ArrowLeft'){event.preventDefault();stopAt(i-1);}else if(event.key==='ArrowRight'){event.preventDefault();stopAt(i+1);}else if(event.key==='Home'){event.preventDefault();stopAt(0);}else if(event.key==='End'){event.preventDefault();stopAt(frames.length-1);}else if(event.key==='['){event.preventDefault();stepEvent(-1);}else if(event.key===']'){event.preventDefault();stepEvent(1);}else if(event.key==='c'||event.key==='C'){event.preventDefault();if(rgbBtn)rgbBtn.click();}else if(event.key==='s'||event.key==='S'){event.preventDefault();if(share)share.click();}else if(event.key==='e'||event.key==='E'){event.preventDefault();cycleEventFilter();}else if(event.key==='t'||event.key==='T'){event.preventDefault();if(trailsBtn)trailsBtn.click();}else if(event.key==='x'||event.key==='X'){event.preventDefault();exportManifest();}else if(event.key==='v'||event.key==='V'){event.preventDefault();exportCsv();}else if(event.key===' '){event.preventDefault();play.click();}});"
          << "const timeline=document.getElementById('timeline'),span=Math.max(0.001,frames.length?frames[frames.length-1].t:0);for(const e of events){const b=document.createElement('button');b.type='button';b.className='event '+e.type;b.dataset.event=e.type;b.dataset.frame=e.frame;b.style.left='clamp(6px,'+Math.max(0,Math.min(100,e.t/span*100))+'%,calc(100% - 6px))';b.title=e.text+' at '+e.t.toFixed(1)+' s';b.setAttribute('aria-label',e.text+' at '+e.t.toFixed(1)+' seconds');b.onclick=()=>stopAt(e.frame);timeline.appendChild(b);}"
          << "const marks=document.getElementById('marks');for(let n=0;n<frames.length;n++){if(frames.length>12&&n%Math.ceil(frames.length/12)!==0)continue;const m=document.createElement('button');m.type='button';m.className='mark';m.dataset.frame=n;m.textContent=frames[n].t.toFixed(1)+' s';m.setAttribute('aria-label','Jump to '+frames[n].t.toFixed(1)+' seconds');m.onclick=()=>stopAt(n);marks.appendChild(m);}"

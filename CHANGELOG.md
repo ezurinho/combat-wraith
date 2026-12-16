@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.55 - 2026-12-16
+
+- Add a **death recap** card to the replay: every recorded down or wipe is a row under the damage section with its time, the side that went down, the health each side lost in the five seconds before it and a **jump** button for that frame. Rows carry `data-team`, `data-frame`, `data-time`, `data-blue-lost` and `data-red-lost`, the list caps at 64 rows and the note says how many downs were left out, and a trace without downs says `No downs in this trace.`. **Check my setup** gains a `death recap` row with the last window losses.
+- Add a **themes panel** to the replay: the `themes` button opens a dialog with `carbon`, `amber`, `lime`, `sky`, `rose` and `rgb` accents. A named accent sets a static edge and ink colour, `rgb` keeps the animated hue (paused under reduced motion), the choice survives a reload through `localStorage` (`cw-accent`), and the RGB toggle returns to amber when switched off. Escape, the close button and the backdrop close the panel.
+- `src/replay_test.cpp` adds 37 checks for the death recap, the sample cap and the themes panel (portable suite: 346 checks). `tools/replay_browser_test.js` reads the recap row and jumps with it, opens the themes panel, picks lime, reloads to prove the persistence, returns to rgb and proves the hue moves.
+- `tools/render_pages.js` now renders the replay at 1280x800 too (`docs/renders/replay-1280x800.png`); the 1920x1080 and 1366x768 renders are regenerated. `docs/ROUND65.md` records the features, sources and limits.
+
 ## 1.2.54 - 2026-12-16
 
 - Add a **damage heatmap** to the replay stage: the `heatmap` button (or `H`) overlays a flat 16x16 grid weighted by recorded health drops and downs, blue or red by the side that took the damage, and the bar reports `heatmap · N hits on M cells · K downs`. `#heat` keeps `aria-pressed`, the stage exposes `data-heat`, `data-heat-cells` and `data-heat-downs`, and the toggle stays off by default. No player ids are invented: samples are matched by side plus recorded order, the same rule the roster uses.

@@ -674,8 +674,8 @@ int main(int argc, char** argv)
           "the bookmark button follows the drawn frame");
     check(html.find("function openKeys()") != std::string::npos && html.find("function closeKeys()") != std::string::npos,
           "the key list opens and closes in the page");
-    check(html.find("if(event.key==='Escape'){if(keysHelp&&!keysHelp.hidden){event.preventDefault();closeKeys();}return;}") != std::string::npos,
-          "escape closes the key list before the button guard");
+    check(html.find("if(event.key==='Escape'){if(keysHelp&&!keysHelp.hidden){event.preventDefault();closeKeys();return;}if(themesHelp&&!themesHelp.hidden){event.preventDefault();closeThemes();}return;}") != std::string::npos,
+          "escape closes the key list or the themes panel before the button guard");
     check(html.find("if(event.key==='?'){event.preventDefault();toggleKeys();}") != std::string::npos,
           "the question mark opens and closes the key list");
     check(html.find("else if((event.key==='b'||event.key==='B')&&(!keysHelp||keysHelp.hidden))") != std::string::npos,
@@ -764,6 +764,87 @@ int main(int argc, char** argv)
           "heatmap cells use flat team-coloured fills");
     check(html.find("box-shadow") == std::string::npos && html.find("gradient") == std::string::npos,
           "the heatmap adds no shadow or gradient");
+
+    check(withEvents.find("<section class=\"recap\" id=\"death-recap\" data-downs=\"1\" data-shown=\"1\"") != std::string::npos,
+          "the death recap counts the recorded downs");
+    check(withEvents.find("death recap</span><b>1 down</b>") != std::string::npos,
+          "the death recap names how many downs it lists");
+    check(withEvents.find("<caption>Health each side lost in the 5 s before each down</caption>") != std::string::npos,
+          "the death recap explains its five second window");
+    check(withEvents.find("<th scope=\"col\">time</th><th scope=\"col\">down</th><th scope=\"col\">blue lost</th><th scope=\"col\">red lost</th><th scope=\"col\">frame</th>") != std::string::npos,
+          "the death recap names its columns in lowercase");
+    check(withEvents.find("<tr class=\"blue\" data-team=\"0\" data-frame=\"3\" data-time=\"3\" data-blue-lost=\"110\" data-red-lost=\"0\">") != std::string::npos,
+          "a down row carries the side, the frame and the health both sides lost");
+    check(withEvents.find("<th scope=\"row\">blue down</th><td>110 hp</td><td>0 hp</td>") != std::string::npos,
+          "the recap row shows the real health loss per side");
+    check(withEvents.find("class=\"recap-jump\" data-frame=\"3\" aria-label=\"Jump to the blue down at 3 seconds\">jump</button>") != std::string::npos,
+          "each recap row has a jump button for its frame");
+    check(withEvents.find("document.querySelectorAll('.recap-jump').forEach((b)=>{b.onclick=()=>stopAt(Number(b.dataset.frame));});") != std::string::npos,
+          "the recap jump buttons follow their recorded frame");
+    check(withEvents.find("The trace has no attacker id, so the card names sides only.") != std::string::npos,
+          "the death recap states the trace limit");
+    check(withEvents.find("id=\"doctor-recap\">ready: 1 down &middot; last window blue 110 hp &middot; red 0 hp<") != std::string::npos,
+          "the setup check reports the recap window");
+    check(html.find("<section class=\"recap\" id=\"death-recap\" data-downs=\"0\" data-shown=\"0\"") != std::string::npos,
+          "a trace without downs has an empty recap");
+    check(html.find("No downs in this trace.") != std::string::npos,
+          "the empty recap says there are no downs");
+    check(html.find("id=\"doctor-recap\">missing: no downs in this trace<") != std::string::npos,
+          "the setup check names the missing downs");
+    check(html.find(".recap{margin-top:10px;border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:8px 10px}") != std::string::npos,
+          "the death recap uses the flat panel style");
+    nlohmann::json manyDowns = { { "captured", "2026-12-16T10:00:00" }, { "frames", nlohmann::json::array() } };
+    for (int k = 0; k < 140; ++k) {
+        manyDowns["frames"].push_back({ { "t", static_cast<double>(k) }, { "players",
+            nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 },
+                    { "health", k % 2 == 0 ? 100.0 : 0.0 } },
+                nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } });
+    }
+    const std::string manyDownsHtml = app::replayHtml(manyDowns);
+    check(manyDownsHtml.find("id=\"death-recap\" data-downs=\"70\" data-shown=\"64\"") != std::string::npos,
+          "the death recap caps its rows at 64");
+    check(manyDownsHtml.find("Showing 64 of 70 downs.") != std::string::npos,
+          "the recap note says how many downs it left out");
+    check(html.find("box-shadow") == std::string::npos && html.find("gradient") == std::string::npos,
+          "the death recap adds no shadow or gradient");
+
+    check(html.find("<html lang=\"en\" data-rgb=\"1\" data-accent=\"rgb\" data-speed=\"1\">") != std::string::npos,
+          "the page opens on the rgb accent");
+    check(html.find("id=\"themes-open\" type=\"button\" aria-expanded=\"false\" aria-controls=\"themes-help\" title=\"Pick an accent theme\">themes</button>") != std::string::npos,
+          "the themes button is present in lowercase");
+    check(html.find("id=\"themes-help\" hidden role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"themes-title\"") != std::string::npos
+              && html.find("<h2 id=\"themes-title\">themes</h2>") != std::string::npos,
+          "the themes panel opens as a dialog");
+    for (const char* accent : { "carbon", "amber", "lime", "sky", "rose", "rgb" }) {
+        const std::string button = std::string("id=\"accent-") + accent + "\" type=\"button\" class=\"accent-option\" data-accent=\"" + accent + "\"";
+        check(html.find(button) != std::string::npos,
+              (std::string("the themes panel offers ") + accent).c_str());
+    }
+    check(html.find("id=\"accent-rgb\" type=\"button\" class=\"accent-option\" data-accent=\"rgb\" aria-pressed=\"true\">rgb</button>") != std::string::npos,
+          "the rgb theme starts pressed");
+    check(html.find("html[data-accent=\"lime\"]{--cw-edge:#a3e635;--cw-ink:#bef264}") != std::string::npos,
+          "each theme sets its own edge and ink colours");
+    check(html.find("html[data-accent] .kicker,html[data-accent] .section-title span{color:var(--cw-ink)}") != std::string::npos,
+          "the picked accent applies to the kicker and the section numbers");
+    check(html.find("html[data-accent] #themes-open[aria-expanded=\"true\"],html[data-accent] .accent-option[aria-pressed=\"true\"]{border-color:var(--cw-edge);color:var(--cw-ink)}") != std::string::npos,
+          "the active theme option takes the accent");
+    check(html.find("function paintAccent(){const root=document.documentElement;root.dataset.accent=accent;if(accent==='rgb')root.dataset.rgb='1';else delete root.dataset.rgb;") != std::string::npos,
+          "the accent switch keeps rgb as the animated option");
+    check(html.find("function setAccent(name){if(!accentNames.includes(name))return;accent=name;paintAccent();}") != std::string::npos,
+          "setAccent only accepts a named theme");
+    check(html.find("if(rgbBtn)rgbBtn.onclick=()=>setAccent(accent==='rgb'?'amber':'rgb');") != std::string::npos,
+          "the rgb toggle returns to amber when switched off");
+    check(html.find("const accentKey='cw-accent',accentNames=['carbon','amber','lime','sky','rose','rgb'];let accent='rgb';") != std::string::npos
+              && html.find("localStorage.setItem(accentKey,accent);") != std::string::npos,
+          "the chosen theme survives a reload through localStorage");
+    check(html.find("if(themesHelp&&!themesHelp.hidden){event.preventDefault();closeThemes();}") != std::string::npos,
+          "escape closes the themes panel");
+    check(html.find("Pick an accent for the replay. RGB cycles the hue; reduce-motion holds it still.") != std::string::npos,
+          "the themes panel states the reduce-motion rule");
+    check(html.find("box-shadow") == std::string::npos && html.find("gradient") == std::string::npos,
+          "the themes panel adds no shadow or gradient");
 
     check(html.find("id=\"loop\" type=\"button\" aria-pressed=\"false\" title=\"Loop playback (L)\">loop</button>") != std::string::npos,
           "the loop button is present with a lowercase label");

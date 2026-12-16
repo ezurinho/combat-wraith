@@ -3,11 +3,13 @@
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.2.54](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.54) carries `combat-wraith.exe`, `CombatWraith-1.2.54-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+Release [1.2.55](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.55) carries `combat-wraith.exe`, `CombatWraith-1.2.55-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
 - Overlay **accent picker**: `carbon` (default), `amber`, `lime`, `sky`, `rose` or `rgb`, applied to the ImGui overlay and the menu.
 - **Per-axis aim smoothing** (`smooth x`, `smooth y`), **box style** (`full` / `corners`) and **box fill** on the visuals page.
 - **Export config** and **import config** on the config page (`settings.export.json` beside the exe; corrupt or missing files are refused with a reason).
+- Replay **death recap**: every recorded down or wipe is a row under the damage section with its time, the side that went down, the health each side lost in the five seconds before it and a **jump** button for that frame; the card caps at 64 rows and **Check my setup** reports the last window.
+- Replay **themes panel**: the `themes` button opens accents `carbon`, `amber`, `lime`, `sky`, `rose` and `rgb`; a named accent sets a static edge and ink colour, `rgb` keeps the animated hue, the choice survives a reload and Escape, the close button or the backdrop closes the panel.
 - Replay **side scoreboard**: hits taken, damage dealt, downs and k/d per side from the recorded frames.
 - Replay **Share frame**: copies a link to the current second; pressing `S` does the same.
 - Replay **event stepping and speed**: Prev event / Next event (or `[` and `]`) jump between the recorded hits and downs, the speed select plays at 0.5x, 1x, 2x or 4x, and the RGB toggle (or `C`) animates the accent hue.
@@ -53,14 +55,14 @@ The replay reads a recorded trace and needs no game:
 combat-wraith.exe --replay trace.json --out replay.html
 ```
 
-The page draws a top-down map, health bars, a timeline, an event list, a per-frame player roster, a scrubber and a comeback card. Keys: Left and Right step one frame, Home and End jump to the ends, `[` and `]` jump between events, Space plays or pauses, L toggles loop playback, E cycles the event filter (all, hits, downs), M shows map cells, C toggles the RGB accent, S copies a link to this frame, B saves or removes a bookmark, T shows movement trails, X downloads a replay manifest, `V` downloads the roster as CSV, `?` opens the key list and Escape closes it. The dark theme opens with the RGB accent on and the hue animation pauses under reduced motion. It fits 360 px. Full-page renders at 1920x1080 and 1366x768 live in `docs/renders/` and come from `node tools/render_pages.js`.
+The page draws a top-down map, health bars, a timeline, an event list, a per-frame player roster, a scrubber, a death recap and a comeback card. Keys: Left and Right step one frame, Home and End jump to the ends, `[` and `]` jump between events, Space plays or pauses, L toggles loop playback, E cycles the event filter (all, hits, downs), M shows map cells, C toggles the RGB accent, S copies a link to this frame, B saves or removes a bookmark, T shows movement trails, X downloads a replay manifest, `V` downloads the roster as CSV, `?` opens the key list and Escape closes it. The themes button opens the accent panel and its choice is remembered. The dark theme opens with the RGB accent on and the hue animation pauses under reduced motion. It fits 360 px. Full-page renders at 1920x1080, 1366x768 and 1280x800 live in `docs/renders/` and come from `node tools/render_pages.js`.
 
 ## Features
 
 - ESP boxes with health, distance, a team filter and a radar.
 - Aim and trigger with presets, bindable keys and a saved config.
 - A closest-enemy HUD line.
-- A replay page with cards for damage, lead, half health, time in lead, longest lead and comebacks, event stepping, playback speed, a filtered event list, a per-frame player roster, loop playback, bookmarks, movement trails, a JSON manifest export, a CSV roster export, a closest-fight card, a key list and an animated RGB accent.
+- A replay page with cards for damage, lead, half health, time in lead, longest lead, comebacks, death recap, event stepping, playback speed, a filtered event list, a per-frame player roster, loop playback, bookmarks, movement trails, a JSON manifest export, a CSV roster export, a closest-fight card, a themes panel, a key list and an animated RGB accent.
 - A setup check that names the trace, the release and the last error.
 - A portable headless CLI (`combat-wraith-cli`) that builds on Windows, Linux and macOS and turns a saved trace into the replay page with no overlay or GPU.
 
