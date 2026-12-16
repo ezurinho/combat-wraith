@@ -178,6 +178,17 @@ async function main() {
       assert.match(await page.locator('#closest .closest-head b').textContent(), /4 units · 0 s/);
       assert.match(await page.locator('#closest .closest-note').textContent(), /blue 2 and red 1 came within 4 units at 0 s\./);
       assert.match(await page.locator('#doctor-closest').textContent(), /ready: 4 units at 0 s/);
+      // Biggest drop: the largest health loss of one recorded player between frames.
+      assert.equal(await page.locator('#biggest-drop').getAttribute('data-hp'), '90');
+      assert.equal(await page.locator('#biggest-drop').getAttribute('data-side'), 'blue');
+      assert.equal(await page.locator('#biggest-drop').getAttribute('data-slot'), '2');
+      assert.equal(await page.locator('#biggest-drop').getAttribute('data-time'), '3');
+      assert.equal(await page.locator('#biggest-drop').getAttribute('data-frame'), '3');
+      assert.match(await page.locator('#biggest-drop .closest-head b').textContent(), /blue 2 -90 hp/);
+      assert.match(await page.locator('#biggest-drop .closest-note').textContent(), /Blue 2 lost 90 hp between 2 s and 3 s\./);
+      assert.match(await page.locator('#doctor-drop').textContent(), /ready: blue 2 -90 hp at 3 s/);
+      await page.click('#drop-jump');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
       await page.click('#closest-jump');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
       await page.click('#next');
@@ -837,6 +848,10 @@ async function main() {
       assert.equal(await page.locator('#scoreboard').isVisible(), true);
       assert.equal(await page.evaluate(() => document.querySelector('#scoreboard').getBoundingClientRect().right <= window.innerWidth + 1), true,
         'the scoreboard stays inside a 360 px screen');
+      assert.equal(await page.locator('#biggest-drop').isVisible(), true);
+      assert.equal(await page.evaluate(() => document.querySelector('#biggest-drop').getBoundingClientRect().right <= window.innerWidth + 1), true,
+        'the biggest drop card stays inside a 360 px screen');
+      assert.equal(await page.locator('#drop-jump').isVisible(), true);
       assert.equal(await page.locator('#play').isVisible(), true);
       assert.equal(await page.locator('#doctor-open').isVisible(), true);
       if (process.env.REPLAY_360_SHOT) await page.screenshot({ path: process.env.REPLAY_360_SHOT, fullPage: true });

@@ -37,7 +37,7 @@ constexpr int kVkCount = 256;
 const char* kMethods[] = { "mouse", "angle write" };
 
 struct KeyCapture {
-    int slot = -1; // 0 menu, 1 aim, 2 trigger
+    int slot = -1; // 0 menu, 1 aim, 2 trigger, 3 overlay toggle
     bool previous[kVkCount]{};
 };
 
@@ -123,6 +123,7 @@ void pollKeyCapture()
                 if (state.slot == 0) gSet.menuKey = vk;
                 else if (state.slot == 1) gSet.aimKey = vk;
                 else if (state.slot == 2) gSet.triggerKey = vk;
+                else if (state.slot == 3) gSet.overlayKey = vk;
             }
             state.slot = -1;
         }

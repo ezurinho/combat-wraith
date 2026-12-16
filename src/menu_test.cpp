@@ -250,13 +250,13 @@ int main()
         menu::State state;
         menu::build(host, state, clickAt(menu::layout::nav(4)), list);
         const int savesBefore = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 250.f, 415.f, 50.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 250.f, 449.f, 50.f, 28.f }), list);
         check(app::gSet.accent.load() == 1, "config: the amber cell sets accent 1");
-        menu::build(host, state, clickAt(draw::Rect{ 500.f, 415.f, 30.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 500.f, 449.f, 30.f, 28.f }), list);
         check(app::gSet.accent.load() == 5, "config: the rgb cell sets accent 5");
-        menu::build(host, state, clickAt(draw::Rect{ 191.f, 485.f, 170.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 519.f, 170.f, 28.f }), list);
         check(host.exported == 1 && state.status == "exported config", "config: export config calls the host");
-        menu::build(host, state, clickAt(draw::Rect{ 369.f, 485.f, 170.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 369.f, 519.f, 170.f, 28.f }), list);
         check(host.imported == 1 && state.status.find("imported") == 0, "config: import config calls the host");
         app::gSet.accent = 0;
         (void)savesBefore;
@@ -283,6 +283,11 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 401.f, 161.f, 132.f, 24.f }), list);
         check(host.startedCapture == 0, "the config page starts key capture");
         check(state.status.find("press a key") != std::string::npos, "key capture explains the next step");
+        host.startedCapture = -1;
+        menu::build(host, state, clickAt(draw::Rect{ 401.f, 263.f, 132.f, 24.f }), list);
+        check(host.startedCapture == 3, "the overlay key chip starts the fourth capture slot");
+        check(state.status.find("overlay toggle") != std::string::npos,
+            "the overlay key chip names the overlay toggle");
     }
 
     {

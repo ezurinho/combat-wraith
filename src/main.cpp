@@ -167,6 +167,11 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
     bool menuOpen = startWithMenu;
     bool quit = false;
     bool menuWasDown = false;
+    // The overlay toggle key hides the boxes, the radar and the HUD without
+    // closing the window, so one key press gets the screen clear while the
+    // menu key still brings the panel back.
+    bool overlayHidden = false;
+    bool overlayWasDown = false;
     overlay.setInteractive(menuOpen);
 
     while (!quit && !app::gStop.load() && overlay.running()) {
@@ -178,6 +183,10 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
             overlay.setInteractive(menuOpen);
         }
         menuWasDown = menuDown;
+
+        const bool overlayDown = app::keyDown(app::gSet.overlayKey.load());
+        if (overlayDown && !overlayWasDown) overlayHidden = !overlayHidden;
+        overlayWasDown = overlayDown;
 
         // The game hides its cursor, so the menu draws its own and input stops
         // reaching the aim and trigger paths while it is open.
@@ -200,13 +209,13 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         }
         for (const auto& patch : app::gPatches) if (patch.state == 1) ++patchesApplied;
 
-        if (!idle) {
+        if (!idle && !overlayHidden) {
             app::drawHud(playerCount, rootCount, cameraValid || app::gCameraMatrix.load(),
                 patchesApplied, app::gPatches.size());
             app::drawEsp();
             app::drawRadar();
         }
-        if (testTarget) drawTestTargets();
+        if (testTarget && !overlayHidden) drawTestTargets();
         app::drawMenu(process, game, settingsPath, menuOpen, quit);
 
         overlay.endFrame();
@@ -287,8 +296,9 @@ int main(int argc, char** argv)
             std::printf("[settings] %d value(s) ignored for the wrong type:\n%s",
                 fields, ignored.c_str());
         }
-        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X\n",
-            app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load());
+        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X · overlay 0x%02X\n",
+            app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load(),
+            app::gSet.overlayKey.load());
         const std::string why = app::presetCustomReason();
         std::printf("[settings] preset: %s%s\n", app::presetName(app::detectPreset()),
             why.empty() ? "" : (" (" + why + ")").c_str());
@@ -299,12 +309,14 @@ int main(int argc, char** argv)
                 fields, unknown.c_str());
         }
         const std::string conflicts = app::keyConflictReport(
-            app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load());
+            app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load(),
+            app::gSet.overlayKey.load());
         if (!conflicts.empty()) {
             std::printf("[settings] keys that do two things:\n%s", conflicts.c_str());
             return 6;
         }
-        if (!unknown.empty()) return 7;
+        if (unknown.empty()) return 0;
+        return 7;
     }
 
     if (flags.checkUpdates) {

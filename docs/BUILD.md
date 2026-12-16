@@ -33,7 +33,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 On Windows `ctest` runs the config and settings tests, the flags parser, the
 pattern matcher, the draw list, the replay builder, the update parser, the CLI
-replay check and the README help check. The menu preview tests do not exist on
+replay check and the settings-check script. The menu preview tests do not exist on
 Windows because the preview uses the software rasterizer built for non-Windows
 hosts.
 

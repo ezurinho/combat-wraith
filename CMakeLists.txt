@@ -141,6 +141,16 @@ if(WIN32)
 endif()
 
 find_program(WRAITH_PYTHON3 NAMES python3 python)
+if(WRAITH_PYTHON3 AND WIN32)
+    # --settings-check reads a file and prints the keys, so a clean file must
+    # exit 0 without opening the overlay, and the overlay toggle key must show
+    # up in the key line and in the shared-key report.
+    add_test(NAME settings-check
+        COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=
+            ${WRAITH_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_settings_check.py
+            --exe $<TARGET_FILE:combat-wraith>)
+endif()
+
 if(WRAITH_PYTHON3)
     add_test(NAME cli-replay
         COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=

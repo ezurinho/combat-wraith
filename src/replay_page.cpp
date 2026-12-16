@@ -1080,6 +1080,74 @@ std::string replayHtml(const nlohmann::json& trace)
         ? "ready: " + closestDistance + " units at " + hpText(closest.t) + " s"
         : std::string("missing: no opposing living pair");
 
+    // Biggest drop: the largest health loss of one recorded player between
+    // two consecutive frames. Players are matched per side by recorded order,
+    // the same rule the roster and the heatmap use; the trace has no ids.
+    struct BiggestDrop {
+        double hp = 0.0;
+        double from = 0.0;
+        double to = 0.0;
+        size_t frame = 0;
+        int side = 0;
+        int slot = 0;
+    };
+    BiggestDrop drop;
+    constexpr size_t dropPlayerCap = 64;
+    for (size_t k = 1; k < frames.size(); ++k) {
+        const auto& before = frames[k - 1]["players"];
+        const size_t beforeLimit = std::min(before.size(), dropPlayerCap);
+        std::vector<double> prevHp[2];
+        for (size_t q = 0; q < beforeLimit; ++q) {
+            const int team = before[q].value("team", -1);
+            if (team != 0 && team != 1) continue;
+            prevHp[team].push_back(before[q].value("hp", -1.0));
+        }
+        const auto& cur = frames[k]["players"];
+        const size_t curLimit = std::min(cur.size(), dropPlayerCap);
+        int seen[2] = { 0, 0 };
+        for (size_t q = 0; q < curLimit; ++q) {
+            const int team = cur[q].value("team", -1);
+            if (team != 0 && team != 1) continue;
+            const int slot = ++seen[team];
+            if (static_cast<size_t>(slot) > prevHp[team].size()) continue;
+            const double beforeHp = prevHp[team][slot - 1];
+            const double afterHp = cur[q].value("hp", -1.0);
+            if (beforeHp <= 0.0 || afterHp < 0.0) continue;
+            const double lost = beforeHp - afterHp;
+            if (lost <= drop.hp + 1e-9) continue;
+            drop = { lost, frames[k - 1].value("t", 0.0), frames[k].value("t", 0.0),
+                k, team, slot };
+        }
+    }
+    const bool dropReady = drop.hp > 0.0;
+    const std::string dropSide = drop.side == 0 ? "blue" : "red";
+    const std::string dropSideCap = drop.side == 0 ? "Blue" : "Red";
+    const std::string dropPlayer = dropSide + " " + std::to_string(drop.slot);
+    const std::string dropHead = dropReady
+        ? dropPlayer + " -" + hpText(drop.hp) + " hp"
+        : std::string("no drop");
+    const std::string dropNote = dropReady
+        ? dropSideCap + " " + std::to_string(drop.slot) + " lost " + hpText(drop.hp)
+            + " hp between " + hpText(drop.from) + " s and " + hpText(drop.to) + " s."
+        : std::string("No health drop in this trace.");
+    const std::string dropBlock = "<div class=\"closest\" id=\"biggest-drop\" data-hp=\""
+        + (dropReady ? hpText(drop.hp) : std::string("0"))
+        + "\" data-side=\"" + (dropReady ? dropSide : std::string("none"))
+        + "\" data-slot=\"" + (dropReady ? std::to_string(drop.slot) : std::string("-1"))
+        + "\" data-time=\"" + (dropReady ? hpText(drop.to) : std::string("-1"))
+        + "\" data-frame=\"" + (dropReady ? std::to_string(drop.frame) : std::string("-1"))
+        + "\" aria-label=\"Biggest single drop: " + dropHead
+        + "\"><div class=\"closest-head\"><span>biggest drop</span><b>" + dropHead
+        + "</b></div><p class=\"closest-note\">" + dropNote + "</p>"
+        + (dropReady
+            ? "<button id=\"drop-jump\" type=\"button\" data-frame=\""
+                + std::to_string(drop.frame) + "\">Jump to " + hpText(drop.to) + " s</button>"
+            : std::string(""))
+        + "</div>";
+    const std::string doctorDrop = dropReady
+        ? "ready: " + dropPlayer + " -" + hpText(drop.hp) + " hp at " + hpText(drop.to) + " s"
+        : std::string("missing: no health drop");
+
     // Time in lead: how long each side held the cumulative damage lead. The
     // clock comes from the recorded sample times, so a pause adds no time to
     // either side. This is a damage signal, not an objective claim.
@@ -1611,7 +1679,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".control{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.control-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.control-head b{font-size:12px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:500}.control-strip{display:flex;gap:1px;height:20px;margin-top:8px;padding:2px;background:var(--bg);border:1px solid var(--line)}.control-strip i{display:block;flex:1 1 0;min-width:2px;height:100%}.control-strip i.blue{background:var(--blue)}.control-strip i.red{background:var(--red)}.control-strip i.even{background:#3f4853}.control-legend{display:flex;gap:12px;margin-top:7px;font-size:11px;color:var(--muted)}.control-legend i{display:inline-block;width:8px;height:8px;margin-right:4px}.control-legend i.blue{background:var(--blue)}.control-legend i.red{background:var(--red)}.control-legend i.even{background:#3f4853}.control-note{margin:8px 0 0;color:var(--muted);font-size:12px}"
          << ".dps,.health,.spread,.share,.trade,.first-down{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}"
          << ".swing{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.swing-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.swing-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.swing-note{margin:7px 0 0;color:var(--muted);font-size:13px}#swing-jump{margin-top:9px}"
-         << ".closest{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.closest-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.closest-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.closest-note{margin:7px 0 0;color:var(--muted);font-size:13px}#closest-jump{margin-top:9px}"
+         << ".closest{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.closest-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.closest-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.closest-note{margin:7px 0 0;color:var(--muted);font-size:13px}#closest-jump,#drop-jump{margin-top:9px}"
          << ".dps-head,.health-head,.spread-head,.share-head,.trade-head{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}.dps-head b,.health-head b,.spread-head b,.share-head b,.trade-head b{font-size:12px;letter-spacing:0;text-transform:none;font-weight:500}"
          << "button,select{background:#1d232a;color:var(--text);border:1px solid var(--line2);border-radius:4px;padding:8px 13px;min-height:40px;font:inherit;font-weight:500;cursor:pointer}button:hover,select:hover{background:#222b35}button[aria-pressed=true]{border-color:var(--blue);background:#1c2732}input[type=range]{accent-color:var(--blue)}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--text);outline-offset:2px}"
          << "button,summary{transition:background-color .16s ease,color .16s ease,transform .14s ease,opacity .14s ease}button:hover:not(:disabled){transform:translateY(-1px)}button:active:not(:disabled){transform:translateY(1px)}button:disabled{opacity:.45;cursor:default}"
@@ -1620,7 +1688,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".doctor-bar button{border-color:var(--blue)}section.doctor{border:1px solid var(--line2);border-radius:var(--radius);background:var(--panel);padding:12px;margin:0 0 12px}section.doctor[aria-busy=true]{border-color:var(--blue)}section.doctor h2{font-size:15px;margin:0 0 8px}.doctor-actions{display:flex;gap:8px;margin-top:10px}div.doctor-row{font-size:12px;padding:6px 0}div.doctor-row b{font-weight:500}"
          << "details.data-table table{font-size:12px}details.data-table summary{min-height:36px}footer{font-size:11px;letter-spacing:.02em}"
          << "@media(max-width:640px){main{padding:20px 16px 32px}h1{font-size:27px}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts div:nth-child(3){border-left:0;border-top:1px solid var(--line)}.facts div:nth-child(4){border-top:1px solid var(--line)}div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}div.doctor-row{display:block}div.doctor-row b{display:block;text-align:left;margin-top:2px}}"
-         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.closest-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.closest-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump,#closest-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
+         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.closest-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.closest-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump,#closest-jump,#drop-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
          << ".leadtime{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.leadtime-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.leadtime-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.leadtime-bar{display:flex;height:8px;margin-top:9px;background:#1d232a;overflow:hidden}.leadtime-bar span{display:block;height:100%}.leadtime-bar .lt-blue{background:var(--blue)}.leadtime-bar .lt-red{background:var(--red)}.leadtime-bar .lt-even{background:#3f4853}.leadtime-note{margin:7px 0 0;color:var(--muted);font-size:13px}"
          << ".facts span,.kicker,.byline,.leadtime-head,footer,#export-status{font-size:12px}#csv-status{font-size:12px}"
          << "button,select{min-height:40px}button.mark{min-height:32px}"
@@ -1662,6 +1730,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>comebacks</span><b id=\"doctor-comebacks\">" << doctorComeback << "</b></div>"
          << "<div class=\"doctor-row\"><span>half health</span><b id=\"doctor-half\">" << doctorHalf << "</b></div>"
          << "<div class=\"doctor-row\"><span>death recap</span><b id=\"doctor-recap\">" << doctorRecap << "</b></div>"
+         << "<div class=\"doctor-row\"><span>biggest drop</span><b id=\"doctor-drop\">" << doctorDrop << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
@@ -1736,6 +1805,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << lowBlock
          << firstDownBlock
          << recapBlock
+         << dropBlock
          << downCountBlock
          << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
@@ -1791,6 +1861,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "function stopAt(at){setPlaying(false);i=Math.max(0,Math.min(frames.length-1,at));draw();}"
          << "const swingJump=document.getElementById('swing-jump');if(swingJump)swingJump.onclick=()=>stopAt(Number(swingJump.dataset.frame));"
          << "const closestJump=document.getElementById('closest-jump');if(closestJump)closestJump.onclick=()=>stopAt(Number(closestJump.dataset.frame));"
+         << "const dropJump=document.getElementById('drop-jump');if(dropJump)dropJump.onclick=()=>stopAt(Number(dropJump.dataset.frame));"
          << "document.querySelectorAll('.recap-jump').forEach((b)=>{b.onclick=()=>stopAt(Number(b.dataset.frame));});"
          << "play.onclick=()=>{if(!playing&&frames.length&&i>=frames.length-1)i=0;setPlaying(!playing);if(playing){last=performance.now();requestAnimationFrame(tick);}};"
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);if(prevEvent)prevEvent.onclick=()=>stepEvent(-1);if(nextEvent)nextEvent.onclick=()=>stepEvent(1);if(speedSel)speedSel.onchange=()=>{speed=Number(speedSel.value)||1;document.documentElement.dataset.speed=String(speed);try{localStorage.setItem(speedKey,String(speed));}catch{}};if(rgbBtn)rgbBtn.onclick=()=>setAccent(accent==='rgb'?'amber':'rgb');"

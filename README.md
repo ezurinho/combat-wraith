@@ -3,8 +3,10 @@
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.2.56](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.56) carries `combat-wraith.exe`, `CombatWraith-1.2.56-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+Release [1.2.57](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.57) carries `combat-wraith.exe`, `CombatWraith-1.2.57-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
+- Overlay **toggle key** (`overlay key` on the config page, default `F8`): hides the ESP boxes, the radar, the HUD and the test targets without closing the overlay; press it again to bring them back. It is bindable, clamped to 1..255, saved as `overlay_key`, carried by export/import and named in the shared-key report of `--settings-check`.
+- Replay **biggest drop** card: the largest recorded health loss of one player between two consecutive frames, named by side and recorded slot (`blue 2 -90 hp`) with the window in the note and a **Jump to** button for that frame; **Check my setup** reports the same row.
 - Overlay **accent picker**: `carbon` (default), `amber`, `lime`, `sky`, `rose` or `rgb`, applied to the ImGui overlay and the menu.
 - **Per-axis aim smoothing** (`smooth x`, `smooth y`), **box style** (`full` / `corners`) and **box fill** on the visuals page.
 - **Export config** and **import config** on the config page (`settings.export.json` beside the exe; corrupt or missing files are refused with a reason).
@@ -48,22 +50,22 @@ cmake --build build --config Release
 
 ## Use
 
-Open the menu with `INSERT`. Aim and trigger only fire while the menu is closed. Settings save on exit and from the Config tab.
-The menu has an update page. It reads the public release feed once with a six-hour cache, shows the first two bullets of the release body as a short changelog, verifies the download against the checksum list and never replaces the running exe. `--check-updates` prints the same answer and exits 0, 1 or 2.
+Open the menu with `INSERT`. Aim and trigger only fire while the menu is closed. Press the overlay key (default `F8`) to hide or show the whole overlay draw while it stays attached. Settings save on exit and from the Config tab.
+The menu has an update page. It reads the public release feed once with a six-hour cache, shows the first two bullets of the release body as a short changelog, verifies the download against the checksum list and never replaces the running exe. `--check-updates` prints the same answer and exits 0, 1 or 2. `--settings-check` prints the saved values, the four keys and every clamped field, and exits 0 on a clean file (6 for a shared key, 7 for an unknown key).
 The replay reads a recorded trace and needs no game:
 
 ```bat
 combat-wraith.exe --replay trace.json --out replay.html
 ```
 
-The page draws a top-down map, health bars, a timeline, an event list, a per-frame player roster, a scrubber, a death recap and a comeback card. Keys: Left and Right step one frame, Home and End jump to the ends, `[` and `]` jump between events, Space plays or pauses, L toggles loop playback, E cycles the event filter (all, hits, downs), M shows map cells, C toggles the RGB accent, S copies a link to this frame, B saves or removes a bookmark, T shows movement trails, X downloads a replay manifest, `V` downloads the roster as CSV, `?` opens the key list and Escape closes it. The themes button opens the accent panel and its choice is remembered. The dark theme opens with the RGB accent on and the hue animation pauses under reduced motion. It fits 360 px. Full-page renders at 1920x1080, 1366x768 and 1280x800 live in `docs/renders/` and come from `node tools/render_pages.js`.
+The page draws a top-down map, health bars, a timeline, an event list, a per-frame player roster, a scrubber, a death recap, a biggest drop card and a comeback card. Keys: Left and Right step one frame, Home and End jump to the ends, `[` and `]` jump between events, Space plays or pauses, L toggles loop playback, E cycles the event filter (all, hits, downs), M shows map cells, C toggles the RGB accent, S copies a link to this frame, B saves or removes a bookmark, T shows movement trails, X downloads a replay manifest, `V` downloads the roster as CSV, `?` opens the key list and Escape closes it. The themes button opens the accent panel and its choice is remembered. The dark theme opens with the RGB accent on and the hue animation pauses under reduced motion. It fits 360 px. Full-page renders at 1920x1080, 1366x768 and 1280x800 live in `docs/renders/` and come from `node tools/render_pages.js`.
 
 ## Features
 
 - ESP boxes with health, distance, a team filter and a radar.
-- Aim and trigger with presets, bindable keys and a saved config.
+- Aim and trigger with presets, bindable keys, a menu key, an overlay toggle key and a saved config.
 - A closest-enemy HUD line.
-- A replay page with cards for damage, lead, half health, time in lead, longest lead, comebacks, death recap, event stepping, playback speed, a filtered event list, a per-frame player roster, loop playback, bookmarks, movement trails, a JSON manifest export, a CSV roster export, a closest-fight card, a themes panel, a key list and an animated RGB accent.
+- A replay page with cards for damage, lead, half health, time in lead, longest lead, comebacks, death recap, biggest drop, event stepping, playback speed, a filtered event list, a per-frame player roster, loop playback, bookmarks, movement trails, a JSON manifest export, a CSV roster export, a closest-fight card, a themes panel, a key list and an animated RGB accent.
 - A setup check that names the trace, the release and the last error.
 - A portable headless CLI (`combat-wraith-cli`) that builds on Windows, Linux and macOS and turns a saved trace into the replay page with no overlay or GPU.
 

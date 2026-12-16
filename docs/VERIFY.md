@@ -145,6 +145,15 @@ card does not predict a winner and does not read the game.
 
 `combat-wraith-tests` covers the accent palettes, rgb clock and hold, the box geometry, clamps for the new keys and export/import for good, missing, corrupt, blockless and out-of-range files. `combat-wraith-replay-test` adds 11 scoreboard checks (270 total). `tools/replay_browser_test.js` checks the scoreboard at desktop and 360 px. `tools/test_theme_default.py` guards the accent picker, the rgb clock and both buttons. The real game and a live trace were not run on this host.
 
+## Overlay toggle key and biggest drop (1.2.57)
+
+1. Open the config page. The keys card has four chips: `menu key`, `aim key`, `trigger key` and `overlay key`; the last one starts as `F8`.
+2. Click `overlay key`, press a key, and the chip shows that key. Press `save settings`; `settings.json` carries `overlay_key`.
+3. Press the overlay key in the overlay: the ESP boxes, the radar, the HUD and the test targets disappear and the overlay stays attached; press it again to bring them back. `INSERT` still opens the menu while hidden.
+4. Run `combat-wraith.exe --settings-check`. A clean file exits 0 and the key line ends with `overlay 0x77`. Set `overlay_key` to `menu_key` and the check exits 6 with `menu_key and overlay_key share 0x2D`.
+5. In the replay, find the **biggest drop** card under the death recap. It names the side and slot, the hp and the window (`Blue 2 lost 90 hp between 2 s and 3 s.` on the fixture), and **Jump to** moves the frame and the clock to the drop.
+6. **Check my setup** shows `biggest drop` with `ready: blue 2 -90 hp at 3 s`, or `missing: no health drop` on a trace without a same-side pair. The card stays inside 360 px.
+
 ## What this round tested
 
 - The replay test built with g++ 13.3.0 and passed 171 checks. CMake and ctest are not installed on this host, so the portable replay test and the help CLI were compiled directly.

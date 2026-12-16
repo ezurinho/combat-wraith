@@ -727,6 +727,43 @@ int main(int argc, char** argv)
     check(html.find(".closest-note{margin:7px 0 0;color:var(--muted);font-size:13px}") != std::string::npos,
           "the closest fight uses the flat card style");
 
+    check(withEvents.find("id=\"biggest-drop\" data-hp=\"90\" data-side=\"blue\" data-slot=\"2\" data-time=\"3\" data-frame=\"3\"") != std::string::npos,
+          "the biggest drop names the largest single-player health loss");
+    check(withEvents.find("id=\"drop-jump\" type=\"button\" data-frame=\"3\"") != std::string::npos,
+          "the biggest drop has a button that jumps to its frame");
+    check(withEvents.find("id=\"doctor-drop\">ready: blue 2 -90 hp at 3 s<") != std::string::npos,
+          "the setup check reads the biggest drop");
+    check(withEvents.find("Blue 2 lost 90 hp between 2 s and 3 s.") != std::string::npos,
+          "the biggest drop note names the window");
+    check(withEvents.find("const dropJump=document.getElementById('drop-jump');if(dropJump)dropJump.onclick=()=>stopAt(Number(dropJump.dataset.frame));") != std::string::npos,
+          "the biggest drop jump button follows its recorded frame");
+    check(html.find("id=\"biggest-drop\" data-hp=\"0\" data-side=\"none\" data-slot=\"-1\" data-time=\"-1\" data-frame=\"-1\"") != std::string::npos,
+          "a trace without a same-side pair has no biggest drop");
+    check(html.find("id=\"doctor-drop\">missing: no health drop<") != std::string::npos,
+          "the setup check names the missing biggest drop");
+    check(html.find("No health drop in this trace.") != std::string::npos,
+          "a trace without a drop has an empty state");
+    {
+        const nlohmann::json dropTrace = {
+            { "captured", "2026-12-16T12:00:00" },
+            { "frames", nlohmann::json::array({
+                nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 80.0 } }
+                }) } },
+                nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 60.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 70.0 } }
+                }) } }
+            }) }
+        };
+        const std::string dropHtml = app::replayHtml(dropTrace);
+        check(dropHtml.find("id=\"biggest-drop\" data-hp=\"40\" data-side=\"red\" data-slot=\"1\" data-time=\"1\" data-frame=\"1\"") != std::string::npos,
+              "a non-lethal hit can be the biggest drop");
+        check(dropHtml.find("id=\"doctor-drop\">ready: red 1 -40 hp at 1 s<") != std::string::npos,
+              "the setup check reads a non-lethal biggest drop");
+    }
+
     check(html.find("id=\"csv\" type=\"button\" title=\"Download the full roster as CSV (V)\">csv</button>") != std::string::npos,
           "the csv export button is present in lowercase");
     check(html.find("id=\"csv-status\" aria-live=\"polite\"") != std::string::npos,

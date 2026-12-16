@@ -673,7 +673,7 @@ void pagePatches(Canvas& c, Host& host, State& state)
 
 void pageConfig(Canvas& c, Host& host, State& state)
 {
-    Card keys = card(c, 178.f, 122.f, 374.f, 3.f, "keys", 4, nullptr, true);
+    Card keys = card(c, 178.f, 122.f, 374.f, 4.f, "keys", 4, nullptr, true);
     bool pressed = false;
     keyChip(c, keys, 0.f, "menu key", keys::label(app::gSet.menuKey.load()),
         host.captureSlot() == 0, pressed);
@@ -684,6 +684,9 @@ void pageConfig(Canvas& c, Host& host, State& state)
     keyChip(c, keys, 2.f, "trigger key", keys::label(app::gSet.triggerKey.load()),
         host.captureSlot() == 2, pressed);
     if (pressed) { host.startKeyCapture(2); state.status = "press a key for trigger"; }
+    keyChip(c, keys, 3.f, "overlay key", keys::label(app::gSet.overlayKey.load()),
+        host.captureSlot() == 3, pressed);
+    if (pressed) { host.startKeyCapture(3); state.status = "press a key for the overlay toggle"; }
     cardNote(c, keys, "click a chip, then press the key you want");
 
     Card save = card(c, 178.f, keys.y + keys.h + 12.f, 374.f, 5.f, "appearance", 5, nullptr, true);

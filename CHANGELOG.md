@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.57 - 2026-12-16
+
+- Add an **overlay toggle key** to the config page: the fourth key chip (`overlay key`, default `F8`, saved as `overlay_key`) hides the ESP boxes, the radar, the HUD and the test targets while the overlay stays attached and running; the menu key still opens the panel. The loader clamps it to 1..255, export/import carries it, `--settings-check` prints it in the key line and names it in the shared-key report, and the conflict check covers all three pairs.
+- Add a **biggest drop** card to the replay: the largest recorded health loss of one player between two consecutive frames, named by side and recorded slot (`blue 2 -90 hp`) with `data-hp`, `data-side`, `data-slot`, `data-time`, `data-frame` and a `drop-jump` button for that frame. A trace without a same-side pair says `No health drop in this trace.`, and **Check my setup** gains a `biggest drop` row. The card reuses the flat closest-fight surface and fits 360 px.
+- Fix **`--settings-check`**: a clean file printed the keys and then fell through into the overlay start path and exited 1. It now exits 0; 6 and 7 still mean a shared key and unknown keys.
+- `src/replay_test.cpp` adds 10 checks (portable suite: 365). `tests.cpp` covers the F8 default, the overlay shared-key pairs and the clamp; `src/menu_test.cpp` clicks the overlay key chip; `tools/check_settings_check.py` runs the built exe through the clean, clamped, shared-key and unknown-key cases and is registered in `ctest` on Windows. `tools/replay_browser_test.js` reads the card, presses `drop-jump` and checks the 360 px fit. Renders regenerated at 1920x1080, 1366x768 and 1280x800; `docs/ROUND67.md` records the feature, sources and limits.
+
 ## 1.2.56 - 2026-12-16
 
 - Add an **HTML report export** to the replay: the `report` button (or `R`) downloads `combat-wraith-replay-<frames>-frames-report.html`, a standalone dark page with the recorded frames, duration, events and bookmarks, blue and red health lost and downs, the event table, the saved bookmark table and a note explaining that health lost is summed between recorded frames and that the trace has no attacker ids. The status line (`#report-status`) confirms `report saved` or reports a refused save, the key list and shortcuts line name `R`, and the report fits 360 px with no shadow or gradient.

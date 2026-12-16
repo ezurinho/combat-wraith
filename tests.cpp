@@ -405,9 +405,26 @@ void testPresetDetection()
 
 void testKeyConflicts()
 {
+    check(app::gSet.overlayKey.load() == app::key::f8,
+        "keys: the overlay toggle defaults to F8");
     check(app::keyConflictReport(app::key::insert, app::key::mouseRight,
-            app::key::mouse5).empty(),
+            app::key::mouse5, app::key::f8).empty(),
         "keys: the defaults do not share a key");
+    const std::string overlayMenu = app::keyConflictReport(
+        app::key::insert, app::key::mouseRight, app::key::mouse5, app::key::insert);
+    check(overlayMenu.find("menu_key and overlay_key share 0x2D") != std::string::npos,
+        "keys: the overlay toggle names a shared menu key");
+    const std::string overlayTrigger = app::keyConflictReport(
+        app::key::insert, app::key::mouseRight, app::key::mouse5, app::key::mouse5);
+    check(overlayTrigger.find("trigger_key and overlay_key share 0x06") != std::string::npos,
+        "keys: the overlay toggle names a shared trigger key");
+    const std::string overlayAim = app::keyConflictReport(
+        app::key::insert, app::key::mouseRight, app::key::mouse5, app::key::mouseRight);
+    check(overlayAim.find("aim_key and overlay_key share 0x02") != std::string::npos,
+        "keys: the overlay toggle names a shared aim key");
+    check(app::keyConflictReport(app::key::insert, app::key::mouseRight,
+            app::key::mouse5, 0).empty(),
+        "keys: an unset overlay toggle is not a conflict");
     const std::string aimMenu = app::keyConflictReport(
         app::key::mouseRight, app::key::mouseRight, app::key::mouse5);
     check(aimMenu.find("menu_key and aim_key share 0x02") != std::string::npos,
@@ -525,6 +542,7 @@ void testSettingsClamp()
         { "radar_range", 10.0 },
         { "trigger_delay_ms", -50 },
         { "aimbot_method", 7 },
+        { "overlay_key", 0 },
     } } };
     std::string report;
     app::loadSettings(j, &report);
@@ -537,6 +555,9 @@ void testSettingsClamp()
     check(app::gSet.radarRange.load() == 20.f, "settings: a short radar range is clamped");
     check(app::gSet.triggerDelay.load() == 0, "settings: a negative delay is clamped");
     check(app::gSet.aimMethod.load() == 1, "settings: an unknown aim method is clamped");
+    check(app::gSet.overlayKey.load() == 1, "settings: an overlay key below 1 is clamped");
+    check(report.find("overlay_key: 0 -> 1") != std::string::npos,
+        "settings: the report names the clamped overlay key");
     check(app::gSet.triggerRadius.load() == 4.f, "settings: an in-range value is kept");
     check(report.find("radar_size: -100 -> 80") != std::string::npos,
         "settings: the report names the clamped field");
@@ -553,6 +574,7 @@ void testSettingsClamp()
     app::gSet.radarRange = 120.f;
     app::gSet.triggerDelay = 120;
     app::gSet.aimMethod = 0;
+    app::gSet.overlayKey = app::key::f8;
 }
 
 void testSettingsTypes()

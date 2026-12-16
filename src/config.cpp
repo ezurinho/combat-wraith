@@ -73,6 +73,7 @@ nlohmann::json settingsMap()
         { "menu_key", gSet.menuKey.load() },
         { "aim_key", gSet.aimKey.load() },
         { "trigger_key", gSet.triggerKey.load() },
+        { "overlay_key", gSet.overlayKey.load() },
         { "esp_enabled", gSet.esp.load() },
         { "box", gSet.box.load() },
         { "box_style", gSet.boxStyle.load() },
@@ -107,7 +108,7 @@ nlohmann::json settingsMap()
 std::string unknownSettingKeys(const nlohmann::json& j)
 {
     static constexpr const char* known[] = {
-        "menu_key", "aim_key", "trigger_key", "esp_enabled", "box", "health_bar",
+        "menu_key", "aim_key", "trigger_key", "overlay_key", "esp_enabled", "box", "health_bar",
         "distance", "snaplines", "team_check", "aimbot", "aimbot_method", "aim_fov",
         "aim_smooth", "aim_smooth_y", "max_distance", "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "fov_circle", "trigger_delay_ms",
@@ -182,6 +183,7 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadInt("menu_key", "menu_key", gSet.menuKey, limits::keyMin, limits::keyMax);
     loadInt("aim_key", "aim_key", gSet.aimKey, limits::keyMin, limits::keyMax);
     loadInt("trigger_key", "trigger_key", gSet.triggerKey, limits::keyMin, limits::keyMax);
+    loadInt("overlay_key", "overlay_key", gSet.overlayKey, limits::keyMin, limits::keyMax);
     loadBool("esp_enabled", "esp_enabled", gSet.esp);
     loadBool("box", "box", gSet.box);
     loadBool("health_bar", "health_bar", gSet.healthBar);
@@ -298,7 +300,7 @@ bool importSettingsFromFile(const std::string& path, std::string& status)
     return true;
 }
 
-std::string keyConflictReport(int menuKey, int aimKey, int triggerKey)
+std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overlayKey)
 {
     std::string out;
     char line[128]{};
@@ -311,6 +313,9 @@ std::string keyConflictReport(int menuKey, int aimKey, int triggerKey)
     note("menu_key", menuKey, "aim_key", aimKey);
     note("menu_key", menuKey, "trigger_key", triggerKey);
     note("aim_key", aimKey, "trigger_key", triggerKey);
+    note("menu_key", menuKey, "overlay_key", overlayKey);
+    note("aim_key", aimKey, "overlay_key", overlayKey);
+    note("trigger_key", triggerKey, "overlay_key", overlayKey);
     return out;
 }
 

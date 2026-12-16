@@ -44,12 +44,16 @@ inline constexpr int mouse4 = 0x05;
 inline constexpr int mouse5 = 0x06;
 inline constexpr int escape = 0x1B;
 inline constexpr int insert = 0x2D;
+inline constexpr int f8 = 0x77;
 } // namespace key
 
 struct Settings {
     std::atomic<int> menuKey{ key::insert };
     std::atomic<int> aimKey{ key::mouseRight };
     std::atomic<int> triggerKey{ key::mouse5 };
+    // Toggles the whole overlay draw (boxes, radar, HUD) without closing it.
+    // The default sits away from the other three so a fresh file never clashes.
+    std::atomic<int> overlayKey{ key::f8 };
     std::atomic<bool> esp{ true };
     std::atomic<bool> box{ true };
     std::atomic<bool> healthBar{ true };
