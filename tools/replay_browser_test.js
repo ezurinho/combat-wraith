@@ -444,6 +444,32 @@ async function main() {
       assert.equal(await page.locator('#scoreboard tbody tr[data-side="red"] th').textContent(), 'red');
       assert.match(await page.locator('#scoreboard').getAttribute('data-blue-downs'), /^\d+$/);
       assert.match(await page.locator('#scoreboard').getAttribute('data-red-damage'), /^\d+(\.\d+)?$/);
+      // Roster: the frame's recorded players, numbered per side, with health and nearest enemy, following the frame.
+      await page.goto(`file://${file}`);
+      assert.equal(await page.locator('#roster').getAttribute('data-rows'), '3');
+      assert.equal(await page.locator('#roster').getAttribute('data-blue'), '2');
+      assert.equal(await page.locator('#roster').getAttribute('data-red'), '1');
+      assert.equal(await page.locator('#roster-count').textContent(), '3 players');
+      assert.equal(await page.locator('#roster-rows tr').count(), 3);
+      assert.deepEqual(await page.locator('#roster thead th').allTextContents(), ['player', 'health', 'nearest enemy']);
+      assert.equal(await page.locator('#roster-rows tr').first().locator('td').first().textContent(), 'blue 1');
+      assert.equal(await page.locator('#roster-rows tr[data-team="0"]').nth(1).locator('td').first().textContent(), 'blue 2');
+      assert.equal(await page.locator('#roster-rows tr[data-team="1"] td').first().textContent(), 'red 1');
+      assert.equal(await page.locator('#roster-rows tr').first().getAttribute('data-hp'), '100');
+      assert.equal(await page.locator('#roster-rows tr').first().getAttribute('data-nearest'), '7.0');
+      assert.match(await page.locator('#roster-rows tr').first().textContent(), /7\.0 units/);
+      assert.match(await page.locator('#doctor-roster').textContent(), /3 rows at frame 1/);
+      await page.click('#next');
+      assert.equal(await page.locator('#roster-rows tr').first().getAttribute('data-hp'), '95');
+      assert.match(await page.locator('#doctor-roster').textContent(), /3 rows at frame 2/);
+      await page.locator('#stage').focus();
+      await page.keyboard.press('End');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
+      assert.equal(await page.locator('#roster-rows tr[data-team="0"]').nth(1).getAttribute('data-hp'), '0');
+      assert.equal(await page.locator('#roster-rows tr[data-team="0"]').nth(1).getAttribute('data-nearest'), '-1');
+      assert.match(await page.locator('#roster-rows tr[data-team="0"]').nth(1).textContent(), /none/);
+      assert.equal(await page.evaluate(() => document.querySelector('#roster').getBoundingClientRect().right <= window.innerWidth + 1), true,
+        'the roster stays inside the page');
       // Export manifest: the button downloads a JSON file with app, version, frames, bookmarks and events; X does the same.
       await page.evaluate(() => { try { localStorage.removeItem('cw-bookmarks'); localStorage.setItem('cw-event-filter', 'all'); } catch {} });
       await page.goto(`file://${file}`);

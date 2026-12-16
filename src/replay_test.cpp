@@ -689,6 +689,27 @@ int main(int argc, char** argv)
     check(html.find("box-shadow") == std::string::npos && html.find("radial-gradient") == std::string::npos,
           "the bookmark row and key list add no shadow or gradient");
 
+    check(html.find("id=\"roster\" data-rows=\"0\" data-blue=\"0\" data-red=\"0\"") != std::string::npos,
+          "the roster card starts empty and counts each side");
+    check(html.find("id=\"roster-rows\"") != std::string::npos && html.find("id=\"roster-count\"") != std::string::npos,
+          "the roster table and its count are present");
+    check(html.find("<th scope=\"col\">player</th><th scope=\"col\">health</th><th scope=\"col\">nearest enemy</th>") != std::string::npos,
+          "the roster names its columns in lowercase");
+    check(html.find("function paintRoster(f)") != std::string::npos && html.find("function rosterNearest(") != std::string::npos,
+          "the roster is painted from the current frame");
+    check(html.find("paintRoster(f);paintShare(f);paintEventButtons();paintBookmarkButton();paintEventList();}") != std::string::npos,
+          "the roster follows the drawn frame");
+    check(html.find("id=\"doctor-roster\"") != std::string::npos,
+          "the setup check carries the roster row");
+    check(html.find("no players in this frame") != std::string::npos,
+          "an empty frame gets an empty roster row");
+    check(html.find("The trace has no player ids, so rows are numbered per side in recorded order") != std::string::npos,
+          "the roster states the trace limit");
+    check(html.find("tr.dataset.nearest=enemy<0?'-1':enemy.toFixed(1)") != std::string::npos,
+          "each roster row exposes the nearest enemy distance");
+    check(html.find("box-shadow") == std::string::npos && html.find("gradient") == std::string::npos,
+          "the roster adds no shadow or gradient");
+
     check(html.find("id=\"loop\" type=\"button\" aria-pressed=\"false\" title=\"Loop playback (L)\">loop</button>") != std::string::npos,
           "the loop button is present with a lowercase label");
     check(html.find("id=\"event-list\" data-count=\"0\" data-shown=\"0\" data-filter=\"all\"") != std::string::npos,

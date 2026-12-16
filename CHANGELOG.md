@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.52 - 2026-12-15
+
+- Add a **player roster** card to the replay: a table under the controls lists the recorded players in the current frame, numbered per side in recorded order (`blue 1`, `blue 2`, `red 1` ...), with the recorded health and the distance to the nearest living enemy. The section carries `data-rows`, `data-blue` and `data-red`, each row carries `data-team`, `data-slot`, `data-hp` and `data-nearest`, and an empty frame says `no players in this frame`.
+- Add a `roster` row to **Check my setup** naming how many rows the current frame has. The card follows the scrubber and playback through the same draw path as the bookmark and event buttons, and its note states that the trace has no player ids.
+- `src/replay_test.cpp` adds 10 checks for the roster markup, the counters, the nearest-enemy rule, the doctor row and the flat style (portable suite: 283 checks). `tools/replay_browser_test.js` reads the roster at frame 1, steps to frame 2, jumps to the last frame where a player is down and checks the card stays inside the page.
+- Regenerate the replay renders at 1920x1080 and 1366x768; `docs/ROUND62.md` records the feature and the limit.
+
 ## 1.2.51 - 2026-12-15
 
 - Add the portable headless CLI `combat-wraith-cli` (`src/cli_main.cpp`): `--replay`, `--replay-summary`, `--out`, `--version` and `--help` build on Windows, Linux and macOS, turn a saved trace into the same replay page and exit 5 on a missing or invalid trace without writing a file.
