@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.59 - 2026-12-16
+
+- Add a **longest quiet gap** card to the replay: the longest span between the trace's first frame, the recorded hits and downs and its last frame that holds no hit or down, in seconds with the start and end names and a **Jump to** button for the first quiet frame. The card carries `data-seconds`, `data-start`, `data-end`, `data-start-frame` and `data-end-frame`, a trace with no events calls the whole trace quiet and a trace with fewer than two frames says `Fewer than two frames in this trace.`. **Check my setup** gains a `quiet gap` row with the same value.
+- Add a **PNG snapshot export** to the replay: the `snapshot` button (or `P`) downloads `combat-wraith-replay-<frames>-frames-frame-<n>.png`, the current stage drawn to the canvas, and the status line `#snapshot-status` confirms `snapshot saved · frame N` or reports a refused export. The keys card and the shortcuts line name `P`.
+- Add an **aim toggle** option to the overlay: the `aim toggle` row on the aim page turns the aim key into an on/off switch instead of hold-to-aim. It is saved as `aim_toggle`, known to the settings loader, printed by export and carried by import.
+- `src/replay_test.cpp` adds 22 checks (portable suite: 400), including a late-gap fixture; `tests.cpp` adds the aim toggle checks and now runs the accent/box and config I/O suites that were defined but never called; `src/menu_test.cpp` clicks the aim toggle row; `tools/replay_browser_test.js` reads the quiet gap, presses its jump button, downloads the snapshot with the button and `P` and checks the PNG signature.
+- Regenerate the replay renders at 1920x1080, 1366x768 and 1280x800; `docs/ROUND69.md` records the features, sources and limits.
+
 ## 1.2.58 - 2026-12-16
 
 - Expand the replay **event list** filter to five groups with live counts: `all`, `hits`, `downs`, `bookmarks` and `other` (the last is an honest empty state for unknown event types). Saved bookmarks join the list as real `bookmark` rows and update when a bookmark is added or removed; every button carries `aria-pressed`, the counts update in `#ev-count-*`, `E` cycles the five filters, and an empty result explains itself (`no bookmarks yet · press B to save this frame`, `no other events in this trace`, `no matching events`). **Check my setup** reports the total rows including bookmarks.

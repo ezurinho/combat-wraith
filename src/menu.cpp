@@ -532,9 +532,10 @@ void pageAim(Canvas& c, Host& host, State& state)
     if (host.preset() < 0) c.text(178.f, 156.f, 13.f,
         "custom: the sliders match no preset", kDim);
 
-    Card aim = card(c, 178.f, 180.f, 374.f, 5.f, "aim", 1);
+    Card aim = card(c, 178.f, 180.f, 374.f, 6.f, "aim", 1);
     bool aimbot = app::gSet.aimbot.load();
     int method = app::gSet.aimMethod.load();
+    bool aimToggle = app::gSet.aimToggle.load();
     float fov = app::gSet.aimFov.load();
     float smooth = app::gSet.aimSmooth.load();
     float smoothY = app::gSet.aimSmoothY.load();
@@ -554,8 +555,10 @@ void pageAim(Canvas& c, Host& host, State& state)
     sliderRow(c, aim, 2.f, "fov", fov, 10.f, 600.f, " px", 0);
     sliderRow(c, aim, 3.f, "smooth x", smooth, 1.f, 30.f, "", 0);
     sliderRow(c, aim, 4.f, "smooth y", smoothY, 1.f, 30.f, "", 0);
+    toggleRow(c, aim, 5.f, "aim toggle", aimToggle);
     app::gSet.aimbot = aimbot;
     app::gSet.aimMethod = method;
+    app::gSet.aimToggle = aimToggle;
     app::gSet.aimFov = fov;
     app::gSet.aimSmooth = smooth;
     app::gSet.aimSmoothY = smoothY;

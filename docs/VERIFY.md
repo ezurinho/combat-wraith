@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.2.51`. These steps use a saved trace, so they need no
+The current version is `1.2.59`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Open
@@ -212,3 +212,11 @@ doctor row. The Chromium check covers the 360 px card.
 
 `src/replay_test.cpp` holds 19 checks for the two features and the keys (259 total). `tools/replay_browser_test.js` presses both buttons and keys, reads the trail point count, and downloads the manifest twice (button and `X`), comparing every field.
 
+## Longest quiet gap, PNG snapshot and aim toggle (1.2.59)
+
+1. Open a replay with events. Find the **longest quiet gap** card under the worst streak card. The head reads `N s quiet` and the note names the window (`No recorded hits or downs between 0 s and 2 s.` on the fixture).
+2. Click **Jump to**: the frame and the clock move to the first quiet frame. A trace with no events says `No recorded hits or downs in this trace; the whole trace from 0 s to 4 s is quiet.`; a trace with fewer than two frames says `Fewer than two frames in this trace.`.
+3. Open **Check my setup**. The `quiet gap` row shows `ready: N s from A s to B s`, or `missing: no gap` on an empty trace.
+4. Press `snapshot` (or `P`). The browser downloads `combat-wraith-replay-<frames>-frames-frame-<n>.png`, the bar reads `snapshot saved · frame N`, and the file opens as a PNG of the stage.
+5. Open the menu aim page. The aim card has a sixth row `aim toggle`; turning it on makes the aim key latch on and off on each press instead of being held. The switch saves as `aim_toggle` and `--settings-check` accepts it as a known key.
+6. Set the window to 360 px. The quiet gap card stays inside the page and the page does not scroll sideways.

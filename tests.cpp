@@ -644,6 +644,22 @@ void testSettingsBlock()
         "settings: a missing block has no unknown keys");
 }
 
+void testAimToggle()
+{
+    check(!app::gSet.aimToggle.load(), "aim toggle: off by default");
+    const nlohmann::json j = { { "settings", { { "aim_toggle", true } } } };
+    std::string report;
+    app::loadSettings(j, &report);
+    check(app::gSet.aimToggle.load(), "aim toggle: a saved switch loads");
+    check(app::unknownSettingKeys(j).empty(), "aim toggle: aim_toggle is a known key");
+    std::string ignored;
+    app::loadSettings(nlohmann::json{ { "settings", { { "aim_toggle", 1 } } } }, nullptr, &ignored);
+    check(ignored.find("aim_toggle: ignored (number)") != std::string::npos,
+        "aim toggle: a number is not a switch");
+    check(app::gSet.aimToggle.load(), "aim toggle: a wrong type keeps the current value");
+    app::gSet.aimToggle = false;
+}
+
 void testAccentAndBox()
 {
     const accent::Set carbon = accent::palette(accent::carbon, true, 0.f);
@@ -701,6 +717,7 @@ void testNewSettingsAndConfigIO()
     check(app::unknownSettingKeys(j).empty(), "settings: the new keys are known");
 
     app::gSet.aimSmoothY = 13.f; app::gSet.boxStyle = 1; app::gSet.boxFilled = true; app::gSet.accent = 3;
+    app::gSet.aimToggle = true;
     const std::string exportPath = (dir / "settings.export.json").string();
     std::string status;
     check(app::exportSettingsToFile(exportPath, status), "export: writes the export file");
@@ -708,9 +725,10 @@ void testNewSettingsAndConfigIO()
     check(fs::exists(dir / "settings.export.json"), "export: file exists on disk");
 
     app::gSet.aimSmoothY = 8.f; app::gSet.boxStyle = 0; app::gSet.boxFilled = false; app::gSet.accent = 0;
+    app::gSet.aimToggle = false;
     check(app::importSettingsFromFile(exportPath, status), "import: reads the exported file");
     check(app::gSet.aimSmoothY.load() == 13.f && app::gSet.boxStyle.load() == 1
-        && app::gSet.boxFilled.load() && app::gSet.accent.load() == 3,
+        && app::gSet.boxFilled.load() && app::gSet.accent.load() == 3 && app::gSet.aimToggle.load(),
         "import: values come back from the export");
     check(status.find("imported") == 0, "import: status starts with imported");
 
@@ -736,6 +754,7 @@ void testNewSettingsAndConfigIO()
     // Leave globals at defaults.
     app::gSet.aimSmooth = 8.f; app::gSet.aimSmoothY = 8.f;
     app::gSet.boxStyle = 0; app::gSet.boxFilled = false; app::gSet.accent = 0;
+    app::gSet.aimToggle = false;
     fs::remove_all(dir, ec);
 }
 
@@ -782,6 +801,12 @@ int main(int argc, char** argv)
     testSettingsTypes();
     std::printf("[settings block]\n");
     testSettingsBlock();
+    std::printf("[aim toggle]\n");
+    testAimToggle();
+    std::printf("[accent and box]\n");
+    testAccentAndBox();
+    std::printf("[settings and config io]\n");
+    testNewSettingsAndConfigIO();
     std::printf("[settings repair]\n");
     testSettingsRepair();
 

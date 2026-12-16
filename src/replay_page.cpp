@@ -1221,6 +1221,75 @@ std::string replayHtml(const nlohmann::json& trace)
             + (streak.count == 1 ? " down" : " downs") + " from " + hpText(streak.start) + " s"
         : std::string("missing: no downs");
 
+    // Longest quiet gap: the longest span between the trace's first frame, the
+    // recorded events and its last frame that holds no hit or down. The trace
+    // has no wall clock beyond the recorded times, so those marks are the
+    // whole boundary set and a corrupted time cannot stall the scan.
+    struct QuietGap {
+        double seconds = 0.0;
+        double start = 0.0;
+        double end = 0.0;
+        size_t startFrame = 0;
+        size_t endFrame = 0;
+    };
+    QuietGap gap;
+    bool gapReady = false;
+    if (frames.size() >= 2) {
+        std::vector<std::pair<double, size_t>> marks;
+        marks.reserve(events.size() + 2);
+        marks.push_back({ frames.front().value("t", 0.0), 0 });
+        marks.push_back({ frames.back().value("t", 0.0), frames.size() - 1 });
+        for (const auto& event : events) {
+            const size_t raw = static_cast<size_t>(std::max(0, event.value("frame", 0)));
+            const size_t at = std::min(raw, frames.size() - 1);
+            marks.push_back({ event.value("t", frames[at].value("t", 0.0)), at });
+        }
+        std::stable_sort(marks.begin(), marks.end(), [](const auto& a, const auto& b) {
+            if (a.second != b.second) return a.second < b.second;
+            return a.first < b.first;
+        });
+        for (size_t k = 1; k < marks.size(); ++k) {
+            const double span = marks[k].first - marks[k - 1].first;
+            if (span > gap.seconds + 1e-9) {
+                gap = { span, marks[k - 1].first, marks[k].first,
+                    marks[k - 1].second, marks[k].second };
+                gapReady = true;
+            }
+        }
+        // Multiple frames at the same recorded time have no positive gap.
+        if (gapReady && gap.seconds <= 0.0) gapReady = false;
+    }
+    const std::string gapHead = gapReady
+        ? hpText(gap.seconds) + " s quiet"
+        : std::string("no gap");
+    const std::string gapNote = gapReady
+        ? (events.empty()
+            ? std::string("No recorded hits or downs in this trace; the whole trace from ")
+                + hpText(gap.start) + " s to " + hpText(gap.end) + " s is quiet."
+            : std::string("No recorded hits or downs between ") + hpText(gap.start)
+                + " s and " + hpText(gap.end) + " s.")
+        : (frames.size() < 2
+            ? std::string("Fewer than two frames in this trace.")
+            : std::string("The trace has no time between its frames."));
+    const std::string gapBlock = "<div class=\"closest\" id=\"quiet-gap\" data-seconds=\""
+        + (gapReady ? hpText(gap.seconds) : std::string("0"))
+        + "\" data-start=\"" + (gapReady ? hpText(gap.start) : std::string("-1"))
+        + "\" data-end=\"" + (gapReady ? hpText(gap.end) : std::string("-1"))
+        + "\" data-start-frame=\"" + (gapReady ? std::to_string(gap.startFrame) : std::string("-1"))
+        + "\" data-end-frame=\"" + (gapReady ? std::to_string(gap.endFrame) : std::string("-1"))
+        + "\" aria-label=\"Longest quiet gap: " + (gapReady ? gapHead : gapNote)
+        + "\"><div class=\"closest-head\"><span>longest quiet gap</span><b>" + gapHead
+        + "</b></div><p class=\"closest-note\">" + gapNote + "</p>"
+        + (gapReady
+            ? "<button id=\"gap-jump\" type=\"button\" data-frame=\""
+                + std::to_string(gap.startFrame) + "\">Jump to " + hpText(gap.start) + " s</button>"
+            : std::string(""))
+        + "</div>";
+    const std::string doctorGap = gapReady
+        ? "ready: " + hpText(gap.seconds) + " s from " + hpText(gap.start)
+            + " s to " + hpText(gap.end) + " s"
+        : std::string("missing: no gap");
+
     // Time in lead: how long each side held the cumulative damage lead. The
     // clock comes from the recorded sample times, so a pause adds no time to
     // either side. This is a damage signal, not an objective claim.
@@ -1684,7 +1753,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "html[data-rgb=\"1\"] #loop[aria-pressed=\"true\"]{border-color:hsl(var(--cw-hue) 85% 66%);color:hsl(var(--cw-hue) 85% 72%)}"
          << "html[data-rgb=\"1\"] #trails[aria-pressed=\"true\"]{border-color:hsl(var(--cw-hue) 85% 66%);color:hsl(var(--cw-hue) 85% 72%)}"
          << "html[data-rgb=\"1\"] #heat[aria-pressed=\"true\"]{border-color:hsl(var(--cw-hue) 85% 66%);color:hsl(var(--cw-hue) 85% 72%)}"
-         << "#export-status{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.02em}"
+         << "#export-status,#snapshot-status{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.02em}"
          << "html[data-rgb=\"1\"] .event-row[aria-current=\"true\"]{border-color:hsl(var(--cw-hue) 85% 66%)}"
          << ".event-list{margin-top:10px;border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:8px 10px}"
          << ".events-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;color:var(--muted);font-size:12px;margin-bottom:6px}"
@@ -1762,9 +1831,9 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".doctor-bar button{border-color:var(--blue)}section.doctor{border:1px solid var(--line2);border-radius:var(--radius);background:var(--panel);padding:12px;margin:0 0 12px}section.doctor[aria-busy=true]{border-color:var(--blue)}section.doctor h2{font-size:15px;margin:0 0 8px}.doctor-actions{display:flex;gap:8px;margin-top:10px}div.doctor-row{font-size:12px;padding:6px 0}div.doctor-row b{font-weight:500}"
          << "details.data-table table{font-size:12px}details.data-table summary{min-height:36px}footer{font-size:11px;letter-spacing:.02em}"
          << "@media(max-width:640px){main{padding:20px 16px 32px}h1{font-size:27px}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts div:nth-child(3){border-left:0;border-top:1px solid var(--line)}.facts div:nth-child(4){border-top:1px solid var(--line)}div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}div.doctor-row{display:block}div.doctor-row b{display:block;text-align:left;margin-top:2px}}"
-         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.closest-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.closest-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump,#closest-jump,#drop-jump,#streak-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
+         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.closest-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.closest-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump,#closest-jump,#drop-jump,#streak-jump,#gap-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
          << ".leadtime{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.leadtime-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.leadtime-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.leadtime-bar{display:flex;height:8px;margin-top:9px;background:#1d232a;overflow:hidden}.leadtime-bar span{display:block;height:100%}.leadtime-bar .lt-blue{background:var(--blue)}.leadtime-bar .lt-red{background:var(--red)}.leadtime-bar .lt-even{background:#3f4853}.leadtime-note{margin:7px 0 0;color:var(--muted);font-size:13px}"
-         << ".facts span,.kicker,.byline,.leadtime-head,footer,#export-status{font-size:12px}#csv-status{font-size:12px}"
+         << ".facts span,.kicker,.byline,.leadtime-head,footer,#export-status,#snapshot-status{font-size:12px}#csv-status{font-size:12px}"
          << "button,select{min-height:40px}button.mark{min-height:32px}"
          << "button,select,.event-row,.bookmark button{transition:background-color .16s ease,color .16s ease,border-color .16s ease,transform .14s ease,opacity .14s ease}"
          << "button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}"
@@ -1806,6 +1875,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>death recap</span><b id=\"doctor-recap\">" << doctorRecap << "</b></div>"
          << "<div class=\"doctor-row\"><span>biggest drop</span><b id=\"doctor-drop\">" << doctorDrop << "</b></div>"
          << "<div class=\"doctor-row\"><span>worst streak</span><b id=\"doctor-streak\">" << doctorStreak << "</b></div>"
+         << "<div class=\"doctor-row\"><span>quiet gap</span><b id=\"doctor-gap\">" << doctorGap << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
@@ -1835,10 +1905,12 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<span id=\"share-status\" aria-live=\"polite\"></span>"
          << "<button id=\"csv\" type=\"button\" title=\"Download the full roster as CSV (V)\">csv</button>"
          << "<button id=\"report\" type=\"button\" title=\"Download a readable HTML report (R)\">report</button>"
+         << "<button id=\"snapshot\" type=\"button\" title=\"Download a PNG of this frame (P)\">snapshot</button>"
          << "<span id=\"export-status\" aria-live=\"polite\"></span>"
          << "<span id=\"csv-status\" aria-live=\"polite\"></span>"
-         << "<span id=\"report-status\" aria-live=\"polite\"></span></div>"
-         << "<p class=\"shortcuts\" id=\"shortcuts\">Keys: Left and Right step · Home and End jump · [ and ] jump between events · Space plays or pauses · L toggles loop · E cycles the event filter · M shows map cells · H shows the damage heatmap · C toggles RGB · S copies a link to this frame · B saves or removes a bookmark · T shows movement trails · X downloads a replay manifest · V downloads the roster as CSV · R downloads an HTML report · ? shows this key list.</p>"
+         << "<span id=\"report-status\" aria-live=\"polite\"></span>"
+         << "<span id=\"snapshot-status\" aria-live=\"polite\"></span></div>"
+         << "<p class=\"shortcuts\" id=\"shortcuts\">Keys: Left and Right step · Home and End jump · [ and ] jump between events · Space plays or pauses · L toggles loop · E cycles the event filter · M shows map cells · H shows the damage heatmap · C toggles RGB · S copies a link to this frame · B saves or removes a bookmark · T shows movement trails · X downloads a replay manifest · V downloads the roster as CSV · R downloads an HTML report · P downloads this frame as a PNG · ? shows this key list.</p>"
          << "<div class=\"bookmarks\" id=\"bookmarks\" data-count=\"0\" aria-label=\"Bookmarks\"><span class=\"bookmarks-empty\" id=\"bookmarks-empty\">no bookmarks yet · press B to save this frame</span></div>"
          << "<section class=\"roster\" id=\"roster\" data-rows=\"0\" data-blue=\"0\" data-red=\"0\" aria-label=\"Players at this frame\">"
          << "<div class=\"roster-head\"><span>players at this frame</span><b id=\"roster-count\">no players</b></div>"
@@ -1884,6 +1956,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << recapBlock
          << dropBlock
          << streakBlock
+         << gapBlock
          << downCountBlock
          << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
@@ -1913,7 +1986,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<dt>m</dt><dd>show map cells</dd><dt>h</dt><dd>show the damage heatmap</dd><dt>c</dt><dd>toggle the RGB accent</dd>"
          << "<dt>s</dt><dd>copy a link to this frame</dd><dt>b</dt><dd>save or remove a bookmark on this frame</dd>"
          << "<dt>l</dt><dd>loop playback on or off</dd><dt>e</dt><dd>cycle the event filter: all, hits, downs, bookmarks, other</dd>"
-         << "<dt>t</dt><dd>show movement trails</dd><dt>x</dt><dd>download a replay manifest</dd><dt>v</dt><dd>download the full roster as CSV</dd><dt>r</dt><dd>download a readable HTML report</dd>"
+         << "<dt>t</dt><dd>show movement trails</dd><dt>x</dt><dd>download a replay manifest</dd><dt>v</dt><dd>download the full roster as CSV</dd><dt>r</dt><dd>download a readable HTML report</dd><dt>p</dt><dd>download a PNG of this frame</dd>"
          << "<dt>?</dt><dd>show or hide this key list</dd><dt>esc</dt><dd>close this key list</dd></dl>"
          << "<button id=\"keys-close\" type=\"button\">close</button></div></section>"
          << "<footer>Positions are the recorded head or body points. Team 0 is blue, team 1 is red. Health bars show the recorded value. made by ezur</footer>"
@@ -1941,6 +2014,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "const closestJump=document.getElementById('closest-jump');if(closestJump)closestJump.onclick=()=>stopAt(Number(closestJump.dataset.frame));"
          << "const dropJump=document.getElementById('drop-jump');if(dropJump)dropJump.onclick=()=>stopAt(Number(dropJump.dataset.frame));"
          << "const streakJump=document.getElementById('streak-jump');if(streakJump)streakJump.onclick=()=>stopAt(Number(streakJump.dataset.frame));"
+         << "const gapJump=document.getElementById('gap-jump');if(gapJump)gapJump.onclick=()=>stopAt(Number(gapJump.dataset.frame));"
          << "document.querySelectorAll('.recap-jump').forEach((b)=>{b.onclick=()=>stopAt(Number(b.dataset.frame));});"
          << "play.onclick=()=>{if(!playing&&frames.length&&i>=frames.length-1)i=0;setPlaying(!playing);if(playing){last=performance.now();requestAnimationFrame(tick);}};"
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);if(prevEvent)prevEvent.onclick=()=>stepEvent(-1);if(nextEvent)nextEvent.onclick=()=>stepEvent(1);if(speedSel)speedSel.onchange=()=>{speed=Number(speedSel.value)||1;document.documentElement.dataset.speed=String(speed);try{localStorage.setItem(speedKey,String(speed));}catch{}};if(rgbBtn)rgbBtn.onclick=()=>setAccent(accent==='rgb'?'amber':'rgb');"
@@ -1966,6 +2040,9 @@ std::string replayHtml(const nlohmann::json& trace)
          << "function reportText(){const r=reportSummary();const rows=[['frames',r.frames],['duration',r.duration+' s'],['events',r.events],['bookmarks',r.bookmarks],['blue health lost',r.blueLost],['red health lost',r.redLost],['blue downs',r.blueDowns],['red downs',r.redDowns]];const ev=events.length?events.map(function(e){return '<tr><td>'+escHtml(Number(e.t).toFixed(2))+' s</td><td>'+escHtml(e.type)+'</td><td>'+escHtml(e.text)+'</td></tr>';}).join(''):'<tr><td colspan=3>no events recorded</td></tr>';const bm=bookmarks.length?bookmarks.map(function(n){return '<tr><td>'+escHtml(n+1)+'</td><td>'+escHtml((((frames[n]&&frames[n].t)||0)).toFixed(2))+' s</td></tr>';}).join(''):'<tr><td colspan=2>no bookmarks saved</td></tr>';return `<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>combat-wraith replay report</title><style>body{margin:0;background:#0f1317;color:#e6edf3;font:14px/1.5 system-ui,sans-serif}main{max-width:820px;margin:0 auto;padding:28px 20px}h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:24px 0 8px}.meta{color:#93a1ad;margin:0 0 18px}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #26303a;overflow-wrap:anywhere}th{color:#93a1ad;font-weight:500}td:first-child{width:38%}.note{color:#93a1ad;font-size:12px}</style></head><body><main><h1>combat-wraith replay report</h1><p class=meta>v${escHtml(buildVersion)} · generated from the loaded trace</p><h2>summary</h2><table><tbody>${rows.map(function(x){return '<tr><td>'+escHtml(x[0])+'</td><td>'+escHtml(x[1])+'</td></tr>';}).join('')}</tbody></table><h2>events</h2><table><thead><tr><th>time</th><th>type</th><th>event</th></tr></thead><tbody>${ev}</tbody></table><h2>bookmarks</h2><table><thead><tr><th>frame</th><th>time</th></tr></thead><tbody>${bm}</tbody></table><p class=note>Team 0 is blue and team 1 is red. Health lost is the sum of drops between recorded frames; downs count living players that disappear on the next frame. The trace has no player ids.</p></main></body></html>`;}"
          << "function exportReport(){const text=reportText();const name='combat-wraith-replay-'+frames.length+'-frames-report.html';let ok=false;try{const blob=new Blob([text],{type:'text/html'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},1000);ok=true;}catch{ok=false;}if(reportBtn)reportBtn.dataset.report=name;if(reportStatus){reportStatus.dataset.saved=String(ok);reportStatus.textContent=ok?'report saved · '+frames.length+' frames':'report export failed';}return ok;}"
          << "if(reportBtn)reportBtn.onclick=exportReport;"
+         << "const snapshotBtn=document.getElementById('snapshot'),snapshotStatus=document.getElementById('snapshot-status');"
+         << "function exportSnapshot(){const frameNo=frames.length?i+1:0;const name='combat-wraith-replay-'+frames.length+'-frames-frame-'+frameNo+'.png';const finish=(ok)=>{if(snapshotBtn)snapshotBtn.dataset.snapshot=name;if(snapshotStatus){snapshotStatus.dataset.saved=String(ok);snapshotStatus.textContent=ok?'snapshot saved · frame '+frameNo:'snapshot export failed';}};try{draw();c.toBlob(function(blob){if(!blob){finish(false);return;}try{const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},1000);finish(true);}catch{finish(false);}},'image/png');}catch{finish(false);}}"
+         << "if(snapshotBtn)snapshotBtn.onclick=exportSnapshot;"
          << "cells.onclick=()=>{showCells=!showCells;cells.setAttribute('aria-pressed',String(showCells));draw();};"
          << "scrub.oninput=()=>{setPlaying(false);i=+scrub.value;draw();};"
          << "if(share){share.onclick=async()=>{const f=frames[i]||{t:0,players:[]};const url=frameUrl(f);share.dataset.copied='true';let ok=false;try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(url);ok=true;}}catch{ok=false;}if(!ok){try{const ta=document.createElement('textarea');ta.value=url;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();ok=document.execCommand('copy');ta.remove();}catch{ok=false;}}share.dataset.copied='true';shareStatus.dataset.url=url;shareStatus.dataset.keep='1';shareStatus.dataset.ok=String(ok);shareStatus.textContent=(ok?'link copied · ':'link: ')+(ok?f.t.toFixed(1)+' s':url);};}"
@@ -2007,7 +2084,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "function toggleKeys(){if(!keysHelp)return;if(keysHelp.hidden)openKeys();else closeKeys();}"
          << "if(keysOpen)keysOpen.onclick=openKeys;if(keysClose)keysClose.onclick=closeKeys;if(keysHelp)keysHelp.addEventListener('click',(event)=>{if(event.target===keysHelp)closeKeys();});"
          << "document.addEventListener('keydown',(event)=>{if(event.key==='Escape'){if(keysHelp&&!keysHelp.hidden){event.preventDefault();closeKeys();return;}if(themesHelp&&!themesHelp.hidden){event.preventDefault();closeThemes();}return;}const tag=(event.target.tagName||'').toLowerCase();if(['input','select','textarea'].includes(tag))return;if(event.key==='?'){event.preventDefault();toggleKeys();}else if((event.key==='b'||event.key==='B')&&(!keysHelp||keysHelp.hidden)){event.preventDefault();toggleBookmark();}else if((event.key==='l'||event.key==='L')&&(!keysHelp||keysHelp.hidden)){event.preventDefault();setLoop(!loop);}});"
-         << "document.addEventListener('keydown',(event)=>{const tag=(event.target.tagName||'').toLowerCase();if(['button','input','select','textarea','summary'].includes(tag))return;if(event.key==='m'||event.key==='M'){event.preventDefault();cells.click();}else if(event.key==='h'||event.key==='H'){event.preventDefault();if(heatBtn)heatBtn.click();}else if(event.key==='ArrowLeft'){event.preventDefault();stopAt(i-1);}else if(event.key==='ArrowRight'){event.preventDefault();stopAt(i+1);}else if(event.key==='Home'){event.preventDefault();stopAt(0);}else if(event.key==='End'){event.preventDefault();stopAt(frames.length-1);}else if(event.key==='['){event.preventDefault();stepEvent(-1);}else if(event.key===']'){event.preventDefault();stepEvent(1);}else if(event.key==='c'||event.key==='C'){event.preventDefault();if(rgbBtn)rgbBtn.click();}else if(event.key==='s'||event.key==='S'){event.preventDefault();if(share)share.click();}else if(event.key==='e'||event.key==='E'){event.preventDefault();cycleEventFilter();}else if(event.key==='t'||event.key==='T'){event.preventDefault();if(trailsBtn)trailsBtn.click();}else if(event.key==='x'||event.key==='X'){event.preventDefault();exportManifest();}else if(event.key==='v'||event.key==='V'){event.preventDefault();exportCsv();}else if(event.key==='r'||event.key==='R'){event.preventDefault();exportReport();}else if(event.key===' '){event.preventDefault();play.click();}});"
+         << "document.addEventListener('keydown',(event)=>{const tag=(event.target.tagName||'').toLowerCase();if(['button','input','select','textarea','summary'].includes(tag))return;if(event.key==='m'||event.key==='M'){event.preventDefault();cells.click();}else if(event.key==='h'||event.key==='H'){event.preventDefault();if(heatBtn)heatBtn.click();}else if(event.key==='ArrowLeft'){event.preventDefault();stopAt(i-1);}else if(event.key==='ArrowRight'){event.preventDefault();stopAt(i+1);}else if(event.key==='Home'){event.preventDefault();stopAt(0);}else if(event.key==='End'){event.preventDefault();stopAt(frames.length-1);}else if(event.key==='['){event.preventDefault();stepEvent(-1);}else if(event.key===']'){event.preventDefault();stepEvent(1);}else if(event.key==='c'||event.key==='C'){event.preventDefault();if(rgbBtn)rgbBtn.click();}else if(event.key==='s'||event.key==='S'){event.preventDefault();if(share)share.click();}else if(event.key==='e'||event.key==='E'){event.preventDefault();cycleEventFilter();}else if(event.key==='t'||event.key==='T'){event.preventDefault();if(trailsBtn)trailsBtn.click();}else if(event.key==='x'||event.key==='X'){event.preventDefault();exportManifest();}else if(event.key==='v'||event.key==='V'){event.preventDefault();exportCsv();}else if(event.key==='r'||event.key==='R'){event.preventDefault();exportReport();}else if(event.key==='p'||event.key==='P'){event.preventDefault();exportSnapshot();}else if(event.key===' '){ event.preventDefault();play.click();}});"
          << "const timeline=document.getElementById('timeline'),span=Math.max(0.001,frames.length?frames[frames.length-1].t:0);for(const e of events){const b=document.createElement('button');b.type='button';b.className='event '+e.type;b.dataset.event=e.type;b.dataset.frame=e.frame;b.style.left='clamp(6px,'+Math.max(0,Math.min(100,e.t/span*100))+'%,calc(100% - 6px))';b.title=e.text+' at '+e.t.toFixed(1)+' s';b.setAttribute('aria-label',e.text+' at '+e.t.toFixed(1)+' seconds');b.onclick=()=>stopAt(e.frame);timeline.appendChild(b);}"
          << "const marks=document.getElementById('marks');for(let n=0;n<frames.length;n++){if(frames.length>12&&n%Math.ceil(frames.length/12)!==0)continue;const m=document.createElement('button');m.type='button';m.className='mark';m.dataset.frame=n;m.textContent=frames[n].t.toFixed(1)+' s';m.setAttribute('aria-label','Jump to '+frames[n].t.toFixed(1)+' seconds');m.onclick=()=>stopAt(n);marks.appendChild(m);}"
          << "const doctor=document.getElementById('doctor'),doctorLatest=document.getElementById('doctor-latest'),doctorError=document.getElementById('doctor-error'),doctorCause=document.getElementById('doctor-cause'),doctorRetry=document.getElementById('doctor-retry');"

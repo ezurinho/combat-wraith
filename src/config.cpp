@@ -84,6 +84,7 @@ nlohmann::json settingsMap()
         { "team_check", gSet.teamCheck.load() },
         { "aimbot", gSet.aimbot.load() },
         { "aimbot_method", gSet.aimMethod.load() },
+        { "aim_toggle", gSet.aimToggle.load() },
         { "aim_fov", gSet.aimFov.load() },
         { "aim_smooth", gSet.aimSmooth.load() },
         { "aim_smooth_y", gSet.aimSmoothY.load() },
@@ -109,7 +110,7 @@ std::string unknownSettingKeys(const nlohmann::json& j)
 {
     static constexpr const char* known[] = {
         "menu_key", "aim_key", "trigger_key", "overlay_key", "esp_enabled", "box", "health_bar",
-        "distance", "snaplines", "team_check", "aimbot", "aimbot_method", "aim_fov",
+        "distance", "snaplines", "team_check", "aimbot", "aimbot_method", "aim_toggle", "aim_fov",
         "aim_smooth", "aim_smooth_y", "max_distance", "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "fov_circle", "trigger_delay_ms",
         "hud", "dark", "accent", "box_style", "box_filled"
@@ -191,6 +192,7 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("snaplines", "snaplines", gSet.snaplines);
     loadBool("team_check", "team_check", gSet.teamCheck);
     loadBool("aimbot", "aimbot", gSet.aimbot);
+    loadBool("aim_toggle", "aim_toggle", gSet.aimToggle);
     loadInt("aimbot_method", "aimbot_method", gSet.aimMethod,
         limits::aimMethodMin, limits::aimMethodMax);
     loadFloat("aim_fov", "aim_fov", gSet.aimFov, limits::aimFovMin, limits::aimFovMax);

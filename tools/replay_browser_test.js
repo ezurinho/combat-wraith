@@ -199,6 +199,24 @@ async function main() {
       assert.match(await page.locator('#worst-streak .closest-head b').textContent(), /blue 1 down/);
       assert.match(await page.locator('#worst-streak .closest-note').textContent(), /Blue went down at 3 s\./);
       assert.equal(await page.locator('#doctor-streak').textContent(), 'ready: blue 1 down from 3 s');
+      // Longest quiet gap: the longest span between the trace edges and events.
+      assert.equal(await page.locator('#quiet-gap').getAttribute('data-seconds'), '2');
+      assert.equal(await page.locator('#quiet-gap').getAttribute('data-start'), '0');
+      assert.equal(await page.locator('#quiet-gap').getAttribute('data-end'), '2');
+      assert.equal(await page.locator('#quiet-gap').getAttribute('data-start-frame'), '0');
+      assert.equal(await page.locator('#quiet-gap').getAttribute('data-end-frame'), '2');
+      assert.match(await page.locator('#quiet-gap .closest-head b').textContent(), /2 s quiet/);
+      assert.match(await page.locator('#quiet-gap .closest-note').textContent(), /No recorded hits or downs between 0 s and 2 s\./);
+      assert.equal(await page.locator('#doctor-gap').textContent(), 'ready: 2 s from 0 s to 2 s');
+      assert.equal(await page.evaluate(() => {
+        const card = document.getElementById('quiet-gap');
+        return card.getBoundingClientRect().right <= window.innerWidth + 1;
+      }), true, 'the quiet gap card fits 360 px');
+      await page.locator('#stage').focus();
+      await page.keyboard.press('End');
+      await page.click('#gap-jump');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      assert.equal(await page.locator('#clock').textContent(), '0.0 s');
       await page.setViewportSize({ width: 360, height: 800 });
       assert.equal(await page.evaluate(() => {
         const card = document.getElementById('worst-streak');
@@ -306,7 +324,7 @@ async function main() {
       assert.equal(await page.locator('#keys-help').isVisible(), true);
       assert.equal(await page.locator('#keys-open').getAttribute('aria-expanded'), 'true');
       assert.equal(await page.locator('#keys-title').textContent(), 'keyboard keys');
-      assert.equal(await page.locator('#keys-help dt').count(), 17);
+      assert.equal(await page.locator('#keys-help dt').count(), 18);
       assert.match(await page.locator('#keys-help').textContent(), /download the full roster as CSV/);
       assert.match(await page.locator('#keys-help').textContent(), /save or remove a bookmark/);
       assert.match(await page.locator('#keys-help').textContent(), /loop playback on or off/);
@@ -315,6 +333,7 @@ async function main() {
       assert.match(await page.locator('#keys-help').textContent(), /show the damage heatmap/);
       assert.match(await page.locator('#keys-help').textContent(), /download a replay manifest/);
       assert.match(await page.locator('#keys-help').textContent(), /download a readable HTML report/);
+      assert.match(await page.locator('#keys-help').textContent(), /download a PNG of this frame/);
       assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'keys-close');
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('#keys-help').isHidden(), true);
@@ -710,6 +729,28 @@ async function main() {
         (async () => { await page.locator('#stage').focus(); await page.keyboard.press('r'); })(),
       ]);
       assert.equal(reportDownload2.suggestedFilename(), 'combat-wraith-replay-4-frames-report.html');
+      // Snapshot export: the button and P download the current stage as a PNG.
+      await page.locator('#stage').focus();
+      await page.keyboard.press('Home');
+      const [shotDownload] = await Promise.all([
+        page.waitForEvent('download'),
+        page.click('#snapshot'),
+      ]);
+      assert.equal(shotDownload.suggestedFilename(), 'combat-wraith-replay-4-frames-frame-1.png');
+      const shotPath = await shotDownload.path();
+      const shotBytes = fs.readFileSync(shotPath);
+      assert.equal(shotBytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'the snapshot is a real PNG');
+      assert.ok(shotBytes.length > 2000, `the snapshot has content (${shotBytes.length} bytes)`);
+      assert.equal(await page.locator('#snapshot').getAttribute('data-snapshot'), 'combat-wraith-replay-4-frames-frame-1.png');
+      await page.waitForFunction(() => document.querySelector('#snapshot-status').textContent === 'snapshot saved · frame 1');
+      assert.equal(await page.locator('#snapshot-status').getAttribute('data-saved'), 'true');
+      await page.click('#next');
+      const [shotDownload2] = await Promise.all([
+        page.waitForEvent('download'),
+        (async () => { await page.locator('#stage').focus(); await page.keyboard.press('p'); })(),
+      ]);
+      assert.equal(shotDownload2.suggestedFilename(), 'combat-wraith-replay-4-frames-frame-2.png');
+      await page.waitForFunction(() => document.querySelector('#snapshot-status').textContent === 'snapshot saved · frame 2');
       const reportPage = await browser.newPage();
       await reportPage.setViewportSize({ width: 360, height: 800 });
       const reportPreview = path.join(dir, 'report-preview.html');

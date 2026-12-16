@@ -217,6 +217,17 @@ int main()
             "aim: the combo flips the method once, not twice");
     }
 
+    // Aim page: the aim toggle row flips the saved aim key mode once.
+    {
+        app::gSet.aimToggle = false;
+        menu::State state;
+        menu::build(host, state, clickAt(menu::layout::nav(1)), list);
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 389.f, 120.f, 34.f }), list);
+        check(app::gSet.aimToggle.load(), "aim: the aim toggle row turns the toggle mode on");
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 389.f, 120.f, 34.f }), list);
+        check(!app::gSet.aimToggle.load(), "aim: a second click turns the toggle mode off");
+    }
+
     // A slider drag at 150% must use the same converted point as the hit
     // test. The old code treated window pixels as design pixels and jumped
     // straight to the far end.

@@ -96,7 +96,19 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
 {
     gAimTarget = 0;
     if (gMenuOpen.load()) return;
-    if (!gSet.aimbot.load() || !keyDown(gSet.aimKey.load())) return;
+    if (!gSet.aimbot.load()) return;
+    const bool aimKeyDown = keyDown(gSet.aimKey.load());
+    if (gSet.aimToggle.load()) {
+        // Toggle mode: each press flips the aim latch, the key does not need
+        // to stay down while the mouse moves.
+        static bool aimLatched = false;
+        static bool aimKeyWasDown = false;
+        if (aimKeyDown && !aimKeyWasDown) aimLatched = !aimLatched;
+        aimKeyWasDown = aimKeyDown;
+        if (!aimLatched) return;
+    } else {
+        if (!aimKeyDown) return;
+    }
 
     cam.width = gScreenWidth.load();
     cam.height = gScreenHeight.load();

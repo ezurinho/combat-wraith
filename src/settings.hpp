@@ -63,6 +63,9 @@ struct Settings {
     std::atomic<bool> aimbot{ false };
     std::atomic<bool> triggerbot{ false };
     std::atomic<int> aimMethod{ 0 };
+    // Aim key mode: false holds the aim while the key is down, true toggles
+    // the aim on and off on each key press.
+    std::atomic<bool> aimToggle{ false };
     std::atomic<float> aimFov{ 140.f };
     std::atomic<float> aimSmooth{ 8.f };
     std::atomic<float> aimSmoothY{ 8.f };

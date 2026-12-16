@@ -640,7 +640,7 @@ int main(int argc, char** argv)
     check(html.find("@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}html[data-rgb=\"1\"]{animation:none!important}") != std::string::npos, "reduce-motion stops the RGB hue and the transitions");
     check(html.find("button,select{min-height:40px}button.mark{min-height:32px}") != std::string::npos,
           "primary replay controls keep a 40 px touch target");
-    check(html.find(".facts span,.kicker,.byline,.leadtime-head,footer,#export-status{font-size:12px}") != std::string::npos,
+    check(html.find(".facts span,.kicker,.byline,.leadtime-head,footer,#export-status,#snapshot-status{font-size:12px}") != std::string::npos,
           "small labels stay at 12 px or more");
     check(html.find("::selection{background:var(--blue);color:#0d1115}") != std::string::npos,
           "text selection uses the blue ink");
@@ -779,6 +779,76 @@ int main(int argc, char** argv)
         check(streakHtml.find("id=\"doctor-streak\">ready: blue 2 downs from 1 s<") != std::string::npos,
               "the setup check reads a multi-down worst streak");
     }
+    check(withEvents.find("id=\"quiet-gap\" data-seconds=\"2\" data-start=\"0\" data-end=\"2\" data-start-frame=\"0\" data-end-frame=\"2\"") != std::string::npos,
+          "the quiet gap names the longest span without a recorded event");
+    check(withEvents.find("longest quiet gap</span><b>2 s quiet</b>") != std::string::npos,
+          "the quiet gap head reads the quiet time");
+    check(withEvents.find("No recorded hits or downs between 0 s and 2 s.") != std::string::npos,
+          "the quiet gap note names its window");
+    check(withEvents.find("id=\"doctor-gap\">ready: 2 s from 0 s to 2 s<") != std::string::npos,
+          "the setup check reads the quiet gap");
+    check(withEvents.find("id=\"gap-jump\" type=\"button\" data-frame=\"0\">Jump to 0 s<") != std::string::npos,
+          "the quiet gap has a jump button to its start frame");
+    check(html.find("const gapJump=document.getElementById('gap-jump');if(gapJump)gapJump.onclick=()=>stopAt(Number(gapJump.dataset.frame));") != std::string::npos,
+          "the quiet gap jump button follows its recorded frame");
+    check(html.find("id=\"quiet-gap\" data-seconds=\"0.5\" data-start=\"0\" data-end=\"0.5\" data-start-frame=\"0\" data-end-frame=\"1\"") != std::string::npos,
+          "a trace without events is quiet from its first to its last frame");
+    check(html.find("No recorded hits or downs in this trace; the whole trace from 0 s to 0.5 s is quiet.") != std::string::npos,
+          "a trace without events explains the whole-trace quiet gap");
+    check(html.find("id=\"doctor-gap\">ready: 0.5 s from 0 s to 0.5 s<") != std::string::npos,
+          "the setup check reads a whole-trace quiet gap");
+    check(emptyHtml.find("id=\"quiet-gap\" data-seconds=\"0\" data-start=\"-1\" data-end=\"-1\" data-start-frame=\"-1\" data-end-frame=\"-1\"") != std::string::npos,
+          "an empty trace has no quiet gap");
+    check(emptyHtml.find("Fewer than two frames in this trace.") != std::string::npos
+              && emptyHtml.find("id=\"doctor-gap\">missing: no gap<") != std::string::npos,
+          "an empty trace explains the missing quiet gap");
+    {
+        // One down at 1 s and the last frame at 5 s: the quiet span after the
+        // event is longer than the span before it and ends at the trace end.
+        const nlohmann::json gapTrace = {
+            { "captured", "2026-12-16T12:30:00" },
+            { "frames", nlohmann::json::array({
+                nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 5.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } }
+            }) }
+        };
+        const std::string gapHtml = app::replayHtml(gapTrace);
+        check(gapHtml.find("id=\"quiet-gap\" data-seconds=\"4\" data-start=\"1\" data-end=\"5\" data-start-frame=\"1\" data-end-frame=\"2\"") != std::string::npos,
+              "the quiet gap counts the span after the last event up to the last frame");
+        check(gapHtml.find("No recorded hits or downs between 1 s and 5 s.") != std::string::npos,
+              "the quiet gap note names the late window");
+        check(gapHtml.find("id=\"gap-jump\" type=\"button\" data-frame=\"1\">Jump to 1 s<") != std::string::npos,
+              "the quiet gap jump starts at the frame after the last event");
+        check(gapHtml.find("id=\"doctor-gap\">ready: 4 s from 1 s to 5 s<") != std::string::npos,
+              "the setup check reads the late quiet gap");
+    }
+    check(html.find("id=\"snapshot\" type=\"button\" title=\"Download a PNG of this frame (P)\">snapshot</button>") != std::string::npos,
+          "the snapshot button is present");
+    check(html.find("id=\"snapshot-status\"") != std::string::npos,
+          "the snapshot status line is present");
+    check(html.find("function exportSnapshot()") != std::string::npos,
+          "the snapshot export function is present");
+    check(html.find("'-frames-frame-'+frameNo+'.png'") != std::string::npos,
+          "the snapshot file name names the frame");
+    check(html.find("event.key==='p'||event.key==='P'") != std::string::npos,
+          "P triggers the snapshot export");
+    check(html.find("<dt>p</dt><dd>download a PNG of this frame</dd>") != std::string::npos,
+          "the key list names P");
+    check(html.find("P downloads this frame as a PNG") != std::string::npos,
+          "the shortcuts line names P");
     check(withEvents.find("Blue 2 lost 90 hp between 2 s and 3 s.") != std::string::npos,
           "the biggest drop note names the window");
     check(withEvents.find("const dropJump=document.getElementById('drop-jump');if(dropJump)dropJump.onclick=()=>stopAt(Number(dropJump.dataset.frame));") != std::string::npos,
@@ -824,7 +894,7 @@ int main(int argc, char** argv)
           "V downloads the roster as CSV");
     check(html.find("<dt>v</dt><dd>download the full roster as CSV</dd>") != std::string::npos,
           "the key list names the csv export key");
-    check(html.find("· V downloads the roster as CSV · R downloads an HTML report · ? shows this key list.</p>") != std::string::npos,
+    check(html.find("· V downloads the roster as CSV · R downloads an HTML report · P downloads this frame as a PNG · ? shows this key list.</p>") != std::string::npos,
           "the shortcuts line names the csv export");
 
     check(html.find("id=\"heat\" type=\"button\" aria-pressed=\"false\" title=\"Show where recorded health dropped (H)\">heatmap</button>") != std::string::npos,
@@ -1011,7 +1081,7 @@ int main(int argc, char** argv)
           "X downloads the manifest");
     check(html.find("<dt>t</dt><dd>show movement trails</dd><dt>x</dt><dd>download a replay manifest</dd>") != std::string::npos,
           "the key list names the trails and export keys");
-    check(html.find("· T shows movement trails · X downloads a replay manifest · V downloads the roster as CSV · R downloads an HTML report · ? shows this key list.</p>") != std::string::npos,
+    check(html.find("· T shows movement trails · X downloads a replay manifest · V downloads the roster as CSV · R downloads an HTML report · P downloads this frame as a PNG · ? shows this key list.</p>") != std::string::npos,
           "the shortcuts line names trails and export");
     check(html.find(">trails</button>") != std::string::npos && html.find(">export</button>") != std::string::npos
               && html.find(">Trails</button>") == std::string::npos && html.find(">Export</button>") == std::string::npos,
@@ -1033,7 +1103,7 @@ int main(int argc, char** argv)
           "R downloads the HTML report");
     check(html.find("<dt>r</dt><dd>download a readable HTML report</dd>") != std::string::npos,
           "the key list names the report key");
-    check(html.find("· R downloads an HTML report · ? shows this key list.</p>") != std::string::npos,
+    check(html.find("· R downloads an HTML report · P downloads this frame as a PNG · ? shows this key list.</p>") != std::string::npos,
           "the shortcuts line names the report export");
     check(html.find(">report</button>") != std::string::npos && html.find(">Report</button>") == std::string::npos,
           "the report label stays lowercase");
