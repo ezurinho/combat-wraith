@@ -727,6 +727,74 @@ int main(int argc, char** argv)
     check(html.find(".closest-note{margin:7px 0 0;color:var(--muted);font-size:13px}") != std::string::npos,
           "the closest fight uses the flat card style");
 
+    // Movement and top zone: a fixture where blue walks 5 units along x and
+    // red steps 2 units along z, then both hold still. The grid bounds are
+    // x 0..10 and z 0..2, so blue holds cell I1 (x 5) and red holds P16 (z 2).
+    const nlohmann::json moveTrace = {
+        { "captured", "2026-12-13T09:00:00" },
+        { "frames", nlohmann::json::array({
+            nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 10.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 0.5 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 5.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 10.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 5.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 10.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } },
+            nlohmann::json{ { "t", 1.5 }, { "players", nlohmann::json::array({
+                nlohmann::json{ { "head", { 5.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                nlohmann::json{ { "head", { 10.0, 0.0, 2.0 } }, { "team", 1 }, { "health", 100.0 } }
+            }) } }
+        }) }
+    };
+    const std::string moveHtml = app::replayHtml(moveTrace);
+    if (argc == 3 && std::string(argv[1]) == "--write-move-html") {
+        std::ofstream out(argv[2], std::ios::binary);
+        out << moveHtml;
+        return out ? 0 : 1;
+    }
+    check(moveHtml.find("id=\"movement\" data-blue=\"5\" data-red=\"2\" data-blue-speed=\"3.3\" data-red-speed=\"1.3\" data-distance=\"5\" data-side=\"blue\" data-slot=\"1\" data-time=\"0.5\" data-frame=\"1\"") != std::string::npos,
+          "movement sums the recorded path per side and names the fastest step");
+    check(moveHtml.find("<span>movement</span><b>blue 5 · red 2 units</b>") != std::string::npos,
+          "the movement card names both distances");
+    check(moveHtml.find("Fastest step: blue 1 moved 5 units in 0.5 s (10 units/s) at 0.5 s.") != std::string::npos,
+          "the movement note writes the fastest step and its speed");
+    check(moveHtml.find("id=\"move-jump\" type=\"button\" data-frame=\"1\">Jump to 0.5 s<") != std::string::npos,
+          "the movement card has a button that jumps to the fastest step");
+    check(moveHtml.find("const moveJump=document.getElementById('move-jump');if(moveJump)moveJump.onclick=()=>stopAt(Number(moveJump.dataset.frame));") != std::string::npos,
+          "the movement jump button follows its recorded frame");
+    check(moveHtml.find("id=\"doctor-move\">ready: blue 5 units · red 2 units<") != std::string::npos,
+          "the setup check reads the movement totals");
+    check(moveHtml.find("id=\"hot-zone\" data-blue-zone=\"I1\" data-blue-seconds=\"1\" data-red-zone=\"P16\" data-red-seconds=\"1\" data-grid=\"16\"") != std::string::npos,
+          "the top zone names one grid cell per side and its seconds");
+    check(moveHtml.find("<span>top zone</span><b>blue I1 1 s · red P16 1 s</b>") != std::string::npos,
+          "the top zone card reads the cell names and seconds");
+    check(moveHtml.find("id=\"doctor-zone\">ready: blue I1 1 s · red P16 1 s<") != std::string::npos,
+          "the setup check reads the top zone");
+    check(moveHtml.find("box-shadow") == std::string::npos && moveHtml.find("gradient") == std::string::npos,
+          "the movement and zone cards add no shadow or gradient");
+    check(html.find("No side kept the same living players across two frames.") != std::string::npos,
+          "a trace with one side per frame explains the missing movement");
+    check(html.find("id=\"doctor-move\">missing: no movement between frames<") != std::string::npos,
+          "the setup check names the missing movement data");
+    check(withEvents.find("<span>movement</span><b>no movement</b>") != std::string::npos
+              && withEvents.find("No player moved between recorded frames.") != std::string::npos,
+          "a static trace says no player moved");
+    check(withEvents.find("id=\"doctor-move\">missing: no movement between frames<") != std::string::npos,
+          "a static trace has no movement in the setup check");
+    check(emptyHtml.find("id=\"hot-zone\" data-blue-zone=\"none\" data-blue-seconds=\"0\" data-red-zone=\"none\" data-red-seconds=\"0\" data-grid=\"16\"") != std::string::npos
+              && emptyHtml.find("<span>top zone</span><b>no zones</b>") != std::string::npos,
+          "an empty trace has a zone empty state");
+    check(emptyHtml.find("id=\"doctor-zone\">missing: no zones<") != std::string::npos,
+          "the setup check names the missing zones");
+    check(emptyHtml.find("id=\"movement\" data-blue=\"0\" data-red=\"0\"") != std::string::npos
+              && emptyHtml.find("Fewer than two frames in this trace.") != std::string::npos,
+          "an empty trace has a movement empty state");
+
     check(withEvents.find("id=\"biggest-drop\" data-hp=\"90\" data-side=\"blue\" data-slot=\"2\" data-time=\"3\" data-frame=\"3\"") != std::string::npos,
           "the biggest drop names the largest single-player health loss");
     check(withEvents.find("id=\"drop-jump\" type=\"button\" data-frame=\"3\"") != std::string::npos,

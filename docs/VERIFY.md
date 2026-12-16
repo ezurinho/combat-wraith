@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.2.60`. These steps use a saved trace, so they need no
+The current version is `1.2.61`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Open
@@ -222,6 +222,15 @@ doctor row. The Chromium check covers the 360 px card.
 6. Set the window to 360 px: the toolbar wraps inside the events card and the page does not scroll sideways.
 
 The portable C++ suite checks the search/copy controls and the shortcuts line naming `/`. The Chromium test drives the search, clear, `/`, Escape, empty state, copy and every filter combination, and checks the 390 and 360 px layouts.
+
+## Movement and top zone (1.2.61)
+
+1. Open a replay where players move. In the space section, find the **movement** card under **closest fight**. The head names both sides (`blue 5 · red 2 units` on the walking fixture), the note names the fastest step and the averages, and **Jump to** moves the frame and clock to that step.
+2. A trace where no player moves says `No player moved between recorded frames.`; a trace with one side per frame says `No side kept the same living players across two frames.`. Both show the `movement` row in **Check my setup** as `missing: no movement between frames`.
+3. Find the **top zone** card under **movement**. The head names one cell per side with seconds (`blue I1 1 s · red P16 1 s`), columns A to P and rows 1 to 16. **Check my setup** shows the same `top zone` row. A trace with no player time says `no zones` and `missing: no zones`.
+4. At 360 px both cards and the **Jump to** button stay inside the screen.
+
+The movement sum counts a step only when both frames hold the same number of players on that side and the matched slot is alive in both; the trace has no player ids, so the total is a lower bound. The zone grid uses the same 16 by 16 bounds as the map cells and counts time only from living recorded positions, not objectives.
 
 ## Longest quiet gap, PNG snapshot and aim toggle (1.2.59)
 

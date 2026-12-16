@@ -51,6 +51,8 @@ async function main() {
     execFileSync(exe, ['--write-spread-html', spreadFile], { windowsHide: true });
     const comebackFile = path.join(dir, 'comebacks.html');
     execFileSync(exe, ['--write-comeback-html', comebackFile], { windowsHide: true });
+    const moveFile = path.join(dir, 'movement.html');
+    execFileSync(exe, ['--write-move-html', moveFile], { windowsHide: true });
     // Headless is explicit: this test never puts a window on the screen.
     const browser = await chromium.launch({
       headless: true,
@@ -908,6 +910,47 @@ async function main() {
       assert.match(await page.locator('#comebacks .leadtime-head b').textContent(), /^none$/);
       assert.match(await page.locator('#comebacks').textContent(), /No damage in this trace/);
       if (process.env.REPLAY_NO_DAMAGE_SHOT) await page.screenshot({ path: process.env.REPLAY_NO_DAMAGE_SHOT, fullPage: true });
+
+      // Movement and top zone cards: a trace where blue walks 5 units, red
+      // steps 2 units, then both hold still.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`file://${moveFile}`);
+      assert.equal(await page.locator('#movement').getAttribute('data-blue'), '5');
+      assert.equal(await page.locator('#movement').getAttribute('data-red'), '2');
+      assert.equal(await page.locator('#movement').getAttribute('data-blue-speed'), '3.3');
+      assert.equal(await page.locator('#movement').getAttribute('data-red-speed'), '1.3');
+      assert.equal(await page.locator('#movement').getAttribute('data-distance'), '5');
+      assert.equal(await page.locator('#movement').getAttribute('data-side'), 'blue');
+      assert.equal(await page.locator('#movement').getAttribute('data-slot'), '1');
+      assert.equal(await page.locator('#movement').getAttribute('data-time'), '0.5');
+      assert.equal(await page.locator('#movement').getAttribute('data-frame'), '1');
+      assert.match(await page.locator('#movement .closest-head b').textContent(), /blue 5 · red 2 units/);
+      assert.match(await page.locator('#movement .closest-note').textContent(),
+        /Fastest step: blue 1 moved 5 units in 0\.5 s \(10 units\/s\) at 0\.5 s\./);
+      assert.equal(await page.locator('#hot-zone').getAttribute('data-blue-zone'), 'I1');
+      assert.equal(await page.locator('#hot-zone').getAttribute('data-blue-seconds'), '1');
+      assert.equal(await page.locator('#hot-zone').getAttribute('data-red-zone'), 'P16');
+      assert.equal(await page.locator('#hot-zone').getAttribute('data-red-seconds'), '1');
+      assert.match(await page.locator('#hot-zone .closest-head b').textContent(), /blue I1 1 s · red P16 1 s/);
+      await page.click('#move-jump');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
+      assert.equal(await page.locator('#clock').textContent(), '0.5 s');
+      await page.click('#doctor-open');
+      assert.match(await page.locator('#doctor-move').textContent(), /ready: blue 5 units · red 2 units/);
+      assert.match(await page.locator('#doctor-zone').textContent(), /ready: blue I1 1 s · red P16 1 s/);
+      await page.click('#doctor-close');
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.goto(`file://${moveFile}`);
+      assert.equal(await page.locator('#movement').isVisible(), true);
+      assert.equal(await page.evaluate(() => document.querySelector('#movement').getBoundingClientRect().right <= window.innerWidth + 1), true,
+        'the movement card stays inside a 360 px screen');
+      assert.equal(await page.locator('#hot-zone').isVisible(), true);
+      assert.equal(await page.evaluate(() => document.querySelector('#hot-zone').getBoundingClientRect().right <= window.innerWidth + 1), true,
+        'the top zone card stays inside a 360 px screen');
+      assert.equal(await page.locator('#move-jump').isVisible(), true);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
+        'the movement page fits a 360 px screen');
+      await page.setViewportSize({ width: 1440, height: 900 });
 
       // A fight where the damage lead changes hands twice for blue and once
       // for red. This is the page the README captures use.

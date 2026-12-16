@@ -1290,6 +1290,179 @@ std::string replayHtml(const nlohmann::json& trace)
             + " s to " + hpText(gap.end) + " s"
         : std::string("missing: no gap");
 
+    // Movement: recorded path length per side and the fastest single step.
+    // Players are matched by side and recorded order, the same rule the
+    // roster uses. A step counts only when both frames hold the same number
+    // of players on that side and the matched slot is alive in both, so a
+    // join, a death or a reorder cannot read as a teleport. The trace has no
+    // player ids, so the sum is a lower bound on the real path.
+    struct MoveSide { double distance = 0.0; double seconds = 0.0; int steps = 0; };
+    struct MoveStep {
+        double distance = 0.0;
+        double speed = 0.0;
+        double from = 0.0;
+        double to = 0.0;
+        size_t frame = 0;
+        int team = 0;
+        int slot = 0;
+    };
+    MoveSide moveSide[2];
+    MoveStep fastest;
+    constexpr size_t movePlayerCap = 64;
+    auto moveAlive = [](const nlohmann::json& player) {
+        const double hp = player.value("hp", -1.0);
+        return hp < 0.0 || hp > 0.01;
+    };
+    for (size_t k = 1; k < frames.size(); ++k) {
+        const double from = frames[k - 1].value("t", 0.0);
+        const double to = frames[k].value("t", 0.0);
+        const double dt = to - from;
+        if (dt <= 0.0) continue;
+        for (int team = 0; team < 2; ++team) {
+            std::vector<const nlohmann::json*> prev;
+            std::vector<const nlohmann::json*> cur;
+            for (const auto& player : frames[k - 1]["players"]) {
+                if (player.value("team", -1) != team || prev.size() >= movePlayerCap) continue;
+                prev.push_back(&player);
+            }
+            for (const auto& player : frames[k]["players"]) {
+                if (player.value("team", -1) != team || cur.size() >= movePlayerCap) continue;
+                cur.push_back(&player);
+            }
+            if (prev.empty() || prev.size() != cur.size()) continue;
+            bool counted = false;
+            for (size_t slot = 0; slot < prev.size(); ++slot) {
+                if (!moveAlive(*prev[slot]) || !moveAlive(*cur[slot])) continue;
+                const double dx = cur[slot]->value("x", 0.0) - prev[slot]->value("x", 0.0);
+                const double dz = cur[slot]->value("z", 0.0) - prev[slot]->value("z", 0.0);
+                const double distance = std::sqrt(dx * dx + dz * dz);
+                moveSide[team].distance += distance;
+                counted = true;
+                const double speed = distance / dt;
+                if (distance > 0.0 && speed > fastest.speed + 1e-9) {
+                    fastest = { distance, speed, from, to, k, team,
+                        static_cast<int>(slot) + 1 };
+                }
+            }
+            if (counted) {
+                moveSide[team].seconds += dt;
+                moveSide[team].steps += 1;
+            }
+        }
+    }
+    const bool moveRecorded = moveSide[0].steps + moveSide[1].steps > 0;
+    const bool moveReady = moveRecorded
+        && moveSide[0].distance + moveSide[1].distance > 0.0;
+    const double moveSpeed[2] = {
+        moveSide[0].seconds > 0.0 ? moveSide[0].distance / moveSide[0].seconds : 0.0,
+        moveSide[1].seconds > 0.0 ? moveSide[1].distance / moveSide[1].seconds : 0.0 };
+    const std::string moveSideName = fastest.team == 0 ? "blue" : "red";
+    const std::string moveHead = moveReady
+        ? "blue " + hpText(moveSide[0].distance) + " · red "
+            + hpText(moveSide[1].distance) + " units"
+        : std::string("no movement");
+    const std::string moveNote = moveReady
+        ? "Fastest step: " + moveSideName + " " + std::to_string(fastest.slot)
+            + " moved " + hpText(fastest.distance) + " units in "
+            + hpText(fastest.to - fastest.from) + " s (" + hpText(fastest.speed)
+            + " units/s) at " + hpText(fastest.to)
+            + " s. Average while counted: blue " + hpText(moveSpeed[0]) + ", red "
+            + hpText(moveSpeed[1]) + " units/s. Players are matched by side and recorded order."
+        : (frames.size() < 2
+            ? std::string("Fewer than two frames in this trace.")
+            : (moveRecorded
+                ? std::string("No player moved between recorded frames.")
+                : std::string("No side kept the same living players across two frames.")));
+    const std::string moveBlock = "<div class=\"closest\" id=\"movement\" data-blue=\""
+        + hpText(moveSide[0].distance) + "\" data-red=\"" + hpText(moveSide[1].distance)
+        + "\" data-blue-speed=\"" + hpText(moveSpeed[0]) + "\" data-red-speed=\""
+        + hpText(moveSpeed[1])
+        + "\" data-distance=\"" + (moveReady ? hpText(fastest.distance) : std::string("0"))
+        + "\" data-side=\"" + (moveReady ? moveSideName : std::string("none"))
+        + "\" data-slot=\"" + (moveReady ? std::to_string(fastest.slot) : std::string("-1"))
+        + "\" data-time=\"" + (moveReady ? hpText(fastest.to) : std::string("-1"))
+        + "\" data-frame=\"" + (moveReady ? std::to_string(fastest.frame) : std::string("-1"))
+        + "\" aria-label=\"Movement: " + moveHead
+        + "\"><div class=\"closest-head\"><span>movement</span><b>" + moveHead
+        + "</b></div><p class=\"closest-note\">" + moveNote + "</p>"
+        + (moveReady
+            ? "<button id=\"move-jump\" type=\"button\" data-frame=\""
+                + std::to_string(fastest.frame) + "\">Jump to " + hpText(fastest.to) + " s</button>"
+            : std::string(""))
+        + "</div>";
+    const std::string doctorMove = moveReady
+        ? "ready: blue " + hpText(moveSide[0].distance) + " units · red "
+            + hpText(moveSide[1].distance) + " units"
+        : std::string("missing: no movement between frames");
+
+    // Top zone: the same 16 by 16 grid and bounds the map cells use, weighted
+    // by the recorded time each living player spent inside a cell. The cell
+    // is named by column letter and row number, so the card can be read out
+    // loud. The trace has no player ids and the grid is position data only.
+    struct ZonePick { double seconds = 0.0; int row = -1; int col = -1; };
+    ZonePick zone[2];
+    constexpr int zoneGrid = 16;
+    if (mapHasPoint && frames.size() >= 2) {
+        const double spanX = mapMaxX - mapMinX;
+        const double spanZ = mapMaxZ - mapMinZ;
+        std::vector<double> cellSeconds[2];
+        cellSeconds[0].assign(static_cast<size_t>(zoneGrid) * zoneGrid, 0.0);
+        cellSeconds[1].assign(static_cast<size_t>(zoneGrid) * zoneGrid, 0.0);
+        for (size_t k = 0; k + 1 < frames.size(); ++k) {
+            const double dt = frames[k + 1].value("t", 0.0) - frames[k].value("t", 0.0);
+            if (dt <= 0.0) continue;
+            for (const auto& player : frames[k]["players"]) {
+                if (!moveAlive(player)) continue;
+                const int team = player.value("team", -1);
+                if (team != 0 && team != 1) continue;
+                const int col = spanX > 0.0 ? std::max(0, std::min(zoneGrid - 1,
+                    static_cast<int>(std::floor((player.value("x", 0.0) - mapMinX)
+                        / spanX * zoneGrid)))) : 0;
+                const int row = spanZ > 0.0 ? std::max(0, std::min(zoneGrid - 1,
+                    static_cast<int>(std::floor((player.value("z", 0.0) - mapMinZ)
+                        / spanZ * zoneGrid)))) : 0;
+                cellSeconds[team][static_cast<size_t>(row) * zoneGrid + col] += dt;
+            }
+        }
+        for (int team = 0; team < 2; ++team) {
+            for (int idx = 0; idx < zoneGrid * zoneGrid; ++idx) {
+                const double seconds = cellSeconds[team][static_cast<size_t>(idx)];
+                if (seconds <= zone[team].seconds + 1e-9) continue;
+                zone[team] = { seconds, idx / zoneGrid, idx % zoneGrid };
+            }
+        }
+    }
+    auto zoneName = [](const ZonePick& pick) {
+        if (pick.seconds <= 0.0) return std::string("none");
+        const char letter = static_cast<char>('A' + pick.col);
+        return std::string(1, letter) + std::to_string(pick.row + 1);
+    };
+    const std::string zoneBlueName = zoneName(zone[0]);
+    const std::string zoneRedName = zoneName(zone[1]);
+    const bool zoneReady = zone[0].seconds > 0.0 || zone[1].seconds > 0.0;
+    auto zoneSideText = [&](int team) {
+        const std::string side = team == 0 ? "blue" : "red";
+        if (zone[team].seconds <= 0.0) return side + " none";
+        return side + " " + zoneName(zone[team]) + " " + hpText(zone[team].seconds) + " s";
+    };
+    const std::string zoneHead = zoneReady
+        ? zoneSideText(0) + " · " + zoneSideText(1)
+        : std::string("no zones");
+    const std::string zoneNote = zoneReady
+        ? "The cell each side's living players spent the most recorded time in. The grid is 16 by 16 over the recorded play area, columns A to P and rows 1 to 16."
+        : (frames.size() < 2
+            ? std::string("Fewer than two frames in this trace.")
+            : std::string("No recorded player time in the grid."));
+    const std::string zoneBlock = "<div class=\"closest\" id=\"hot-zone\" data-blue-zone=\""
+        + zoneBlueName + "\" data-blue-seconds=\"" + hpText(zone[0].seconds)
+        + "\" data-red-zone=\"" + zoneRedName + "\" data-red-seconds=\""
+        + hpText(zone[1].seconds) + "\" data-grid=\"16\" aria-label=\"Top zone: "
+        + zoneHead + "\"><div class=\"closest-head\"><span>top zone</span><b>" + zoneHead
+        + "</b></div><p class=\"closest-note\">" + zoneNote + "</p></div>";
+    const std::string doctorZone = zoneReady
+        ? "ready: " + zoneHead
+        : std::string("missing: no zones");
+
     // Time in lead: how long each side held the cumulative damage lead. The
     // clock comes from the recorded sample times, so a pause adds no time to
     // either side. This is a damage signal, not an objective claim.
@@ -1826,7 +1999,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".control{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.control-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.control-head b{font-size:12px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:500}.control-strip{display:flex;gap:1px;height:20px;margin-top:8px;padding:2px;background:var(--bg);border:1px solid var(--line)}.control-strip i{display:block;flex:1 1 0;min-width:2px;height:100%}.control-strip i.blue{background:var(--blue)}.control-strip i.red{background:var(--red)}.control-strip i.even{background:#3f4853}.control-legend{display:flex;gap:12px;margin-top:7px;font-size:11px;color:var(--muted)}.control-legend i{display:inline-block;width:8px;height:8px;margin-right:4px}.control-legend i.blue{background:var(--blue)}.control-legend i.red{background:var(--red)}.control-legend i.even{background:#3f4853}.control-note{margin:8px 0 0;color:var(--muted);font-size:12px}"
          << ".dps,.health,.spread,.share,.trade,.first-down{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}"
          << ".swing{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.swing-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.swing-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.swing-note{margin:7px 0 0;color:var(--muted);font-size:13px}#swing-jump{margin-top:9px}"
-         << ".closest{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.closest-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.closest-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.closest-note{margin:7px 0 0;color:var(--muted);font-size:13px}#closest-jump,#drop-jump{margin-top:9px}"
+         << ".closest{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.closest-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.closest-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.closest-note{margin:7px 0 0;color:var(--muted);font-size:13px}#closest-jump,#drop-jump,#move-jump{margin-top:9px}"
          << ".dps-head,.health-head,.spread-head,.share-head,.trade-head{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}.dps-head b,.health-head b,.spread-head b,.share-head b,.trade-head b{font-size:12px;letter-spacing:0;text-transform:none;font-weight:500}"
          << "button,select{background:#1d232a;color:var(--text);border:1px solid var(--line2);border-radius:4px;padding:8px 13px;min-height:40px;font:inherit;font-weight:500;cursor:pointer}button:hover,select:hover{background:#222b35}button[aria-pressed=true]{border-color:var(--blue);background:#1c2732}input[type=range]{accent-color:var(--blue)}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--text);outline-offset:2px}"
          << "button,summary{transition:background-color .16s ease,color .16s ease,transform .14s ease,opacity .14s ease}button:hover:not(:disabled){transform:translateY(-1px)}button:active:not(:disabled){transform:translateY(1px)}button:disabled{opacity:.45;cursor:default}"
@@ -1835,7 +2008,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".doctor-bar button{border-color:var(--blue)}section.doctor{border:1px solid var(--line2);border-radius:var(--radius);background:var(--panel);padding:12px;margin:0 0 12px}section.doctor[aria-busy=true]{border-color:var(--blue)}section.doctor h2{font-size:15px;margin:0 0 8px}.doctor-actions{display:flex;gap:8px;margin-top:10px}div.doctor-row{font-size:12px;padding:6px 0}div.doctor-row b{font-weight:500}"
          << "details.data-table table{font-size:12px}details.data-table summary{min-height:36px}footer{font-size:11px;letter-spacing:.02em}"
          << "@media(max-width:640px){main{padding:20px 16px 32px}h1{font-size:27px}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts div:nth-child(3){border-left:0;border-top:1px solid var(--line)}.facts div:nth-child(4){border-top:1px solid var(--line)}div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}div.doctor-row{display:block}div.doctor-row b{display:block;text-align:left;margin-top:2px}}"
-         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.closest-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.closest-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump,#closest-jump,#drop-jump,#streak-jump,#gap-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
+         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.closest-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.closest-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump,#closest-jump,#drop-jump,#streak-jump,#gap-jump,#move-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
          << ".leadtime{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.leadtime-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.leadtime-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.leadtime-bar{display:flex;height:8px;margin-top:9px;background:#1d232a;overflow:hidden}.leadtime-bar span{display:block;height:100%}.leadtime-bar .lt-blue{background:var(--blue)}.leadtime-bar .lt-red{background:var(--red)}.leadtime-bar .lt-even{background:#3f4853}.leadtime-note{margin:7px 0 0;color:var(--muted);font-size:13px}"
          << ".facts span,.kicker,.byline,.leadtime-head,footer,#export-status,#snapshot-status{font-size:12px}#csv-status{font-size:12px}"
          << "button,select{min-height:40px}button.mark{min-height:32px}"
@@ -1872,6 +2045,8 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>health control</span><b id=\"doctor-control\">" << doctorControl << "</b></div>"
          << "<div class=\"doctor-row\"><span>5 s swing</span><b id=\"doctor-swing\">" << doctorSwing << "</b></div>"
          << "<div class=\"doctor-row\"><span>closest fight</span><b id=\"doctor-closest\">" << doctorClosest << "</b></div>"
+         << "<div class=\"doctor-row\"><span>movement</span><b id=\"doctor-move\">" << doctorMove << "</b></div>"
+         << "<div class=\"doctor-row\"><span>top zone</span><b id=\"doctor-zone\">" << doctorZone << "</b></div>"
          << "<div class=\"doctor-row\"><span>time in lead</span><b id=\"doctor-lead-time\">" << doctorLeadTime << "</b></div>"
          << "<div class=\"doctor-row\"><span>longest lead</span><b id=\"doctor-longest\">" << doctorLongest << "</b></div>"
          << "<div class=\"doctor-row\"><span>comebacks</span><b id=\"doctor-comebacks\">" << doctorComeback << "</b></div>"
@@ -1953,6 +2128,8 @@ std::string replayHtml(const nlohmann::json& trace)
          << pressureBlock
          << mapBlock
          << closestBlock
+         << moveBlock
+         << zoneBlock
          << "<h2 class=\"section-title\"><span>03</span> damage</h2>"
          << leadBlock
          << swingBlock
@@ -2022,6 +2199,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "function stopAt(at){setPlaying(false);i=Math.max(0,Math.min(frames.length-1,at));draw();}"
          << "const swingJump=document.getElementById('swing-jump');if(swingJump)swingJump.onclick=()=>stopAt(Number(swingJump.dataset.frame));"
          << "const closestJump=document.getElementById('closest-jump');if(closestJump)closestJump.onclick=()=>stopAt(Number(closestJump.dataset.frame));"
+         << "const moveJump=document.getElementById('move-jump');if(moveJump)moveJump.onclick=()=>stopAt(Number(moveJump.dataset.frame));"
          << "const dropJump=document.getElementById('drop-jump');if(dropJump)dropJump.onclick=()=>stopAt(Number(dropJump.dataset.frame));"
          << "const streakJump=document.getElementById('streak-jump');if(streakJump)streakJump.onclick=()=>stopAt(Number(streakJump.dataset.frame));"
          << "const gapJump=document.getElementById('gap-jump');if(gapJump)gapJump.onclick=()=>stopAt(Number(gapJump.dataset.frame));"

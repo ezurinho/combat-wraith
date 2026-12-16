@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.61 - 2026-12-16
+
+- Add a **movement** card to the replay space section: total recorded path length per side (`data-blue`, `data-red`, `data-blue-speed`, `data-red-speed`), the fastest single step (`data-distance`, `data-side`, `data-slot`, `data-time`, `data-frame`) with a **Jump to** button (`#move-jump`) for its frame, average speed while counted in the note, and a `movement` row in **Check my setup**. Players are matched by side and recorded order, and a step counts only when both frames hold the same number of players on that side and the matched slot is alive in both, so a join, death or reorder never reads as a teleport. A static trace says `No player moved between recorded frames.`; a trace with one side per frame explains itself.
+- Add a **top zone** card to the same section: the 16 by 16 grid and bounds the map cells already use, weighted by the recorded time each living player spent in a cell, naming one cell per side with its seconds (`data-blue-zone`, `data-blue-seconds`, `data-red-zone`, `data-red-seconds`, `data-grid="16"`; columns A to P, rows 1 to 16) and a `top zone` row in **Check my setup**. A trace with no player time shows `no zones` and `missing: no zones`.
+- `src/replay_test.cpp` adds 17 checks (portable suite: 422) with a walking fixture and the static and empty states; `tools/replay_browser_test.js` drives the new `--write-move-html` fixture, checks both cards, the jump button, the setup rows and the 360 px fit. `tools/render_pages.js` now renders 1024x768 too (`docs/renders/replay-1024x768.png`); `docs/ROUND71.md` records the features, sources and limits.
+
 ## 1.2.60 - 2026-12-16
 
 - Add **event search** to the replay event list: `#event-search` filters rows by text on top of the five type filters, reports `data-query` and `shown of total`, explains `no events match "<query>"` when nothing fits, and combines with hits/downs/bookmarks/other. `/` focuses the search on the focused stage and `Escape` inside the field clears it; `#event-search-clear` clears it with a click and stays disabled while empty.
