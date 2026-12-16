@@ -733,6 +733,52 @@ int main(int argc, char** argv)
           "the biggest drop has a button that jumps to its frame");
     check(withEvents.find("id=\"doctor-drop\">ready: blue 2 -90 hp at 3 s<") != std::string::npos,
           "the setup check reads the biggest drop");
+    check(withEvents.find("id=\"worst-streak\" data-count=\"1\" data-side=\"blue\" data-start=\"3\" data-end=\"3\" data-start-frame=\"3\" data-end-frame=\"3\"") != std::string::npos,
+          "the worst streak names one blue down at the recorded frame");
+    check(withEvents.find("id=\"streak-jump\" type=\"button\" data-frame=\"3\"") != std::string::npos,
+          "the worst streak has a jump button to its first frame");
+    check(withEvents.find("id=\"doctor-streak\">ready: blue 1 down from 3 s<") != std::string::npos,
+          "the setup check reads the worst streak");
+    check(html.find("id=\"worst-streak\" data-count=\"0\" data-side=\"none\" data-start=\"-1\" data-end=\"-1\" data-start-frame=\"-1\" data-end-frame=\"-1\"") != std::string::npos,
+          "a trace without downs has no worst streak");
+    check(html.find("No downs in this trace.") != std::string::npos && html.find("id=\"doctor-streak\">missing: no downs<") != std::string::npos,
+          "a trace without downs explains the empty worst streak");
+    {
+        const nlohmann::json streakTrace = {
+            { "captured", "2026-12-16T12:10:00" },
+            { "frames", nlohmann::json::array({
+                nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 2.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 3.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 0.0 } }
+                }) } }
+            }) }
+        };
+        const std::string streakHtml = app::replayHtml(streakTrace);
+        check(streakHtml.find("id=\"worst-streak\" data-count=\"2\" data-side=\"blue\" data-start=\"1\" data-end=\"2\" data-start-frame=\"1\" data-end-frame=\"2\"") != std::string::npos,
+              "two blue downs in a row make the worst streak");
+        check(streakHtml.find("worst streak</span><b>blue 2 downs in a row</b>") != std::string::npos,
+              "the worst streak names the side and count");
+        check(streakHtml.find("Blue went down 2 times in a row between 1 s and 2 s without a down by the other side in between.") != std::string::npos,
+              "the worst streak note names its window and the other side");
+        check(streakHtml.find("id=\"doctor-streak\">ready: blue 2 downs from 1 s<") != std::string::npos,
+              "the setup check reads a multi-down worst streak");
+    }
     check(withEvents.find("Blue 2 lost 90 hp between 2 s and 3 s.") != std::string::npos,
           "the biggest drop note names the window");
     check(withEvents.find("const dropJump=document.getElementById('drop-jump');if(dropJump)dropJump.onclick=()=>stopAt(Number(dropJump.dataset.frame));") != std::string::npos,
@@ -887,10 +933,20 @@ int main(int argc, char** argv)
           "the loop button is present with a lowercase label");
     check(html.find("id=\"event-list\" data-count=\"0\" data-shown=\"0\" data-filter=\"all\"") != std::string::npos,
           "the event list starts empty and counts its entries");
-    check(html.find("id=\"ev-filter-all\" type=\"button\" aria-pressed=\"true\">all</button>") != std::string::npos
-              && html.find("id=\"ev-filter-hits\" type=\"button\" aria-pressed=\"false\">hits</button>") != std::string::npos
-              && html.find("id=\"ev-filter-downs\" type=\"button\" aria-pressed=\"false\">downs</button>") != std::string::npos,
-          "the event filter buttons are present in lowercase");
+    check(html.find("id=\"ev-filter-all\" type=\"button\" aria-pressed=\"true\">all <span class=\"ev-count\" id=\"ev-count-all\">0</span></button>") != std::string::npos
+              && html.find("id=\"ev-filter-hits\" type=\"button\" aria-pressed=\"false\">hits <span class=\"ev-count\" id=\"ev-count-hits\">0</span></button>") != std::string::npos
+              && html.find("id=\"ev-filter-downs\" type=\"button\" aria-pressed=\"false\">downs <span class=\"ev-count\" id=\"ev-count-downs\">0</span></button>") != std::string::npos
+              && html.find("id=\"ev-filter-bookmarks\" type=\"button\" aria-pressed=\"false\">bookmarks <span class=\"ev-count\" id=\"ev-count-bookmarks\">0</span></button>") != std::string::npos
+              && html.find("id=\"ev-filter-other\" type=\"button\" aria-pressed=\"false\">other <span class=\"ev-count\" id=\"ev-count-other\">0</span></button>") != std::string::npos,
+          "the five event filter buttons show counts in lowercase");
+    check(html.find("const eventFilterKey='cw-event-filter',filterOrder=['all','hits','downs','bookmarks','other'];let eventFilter='all';") != std::string::npos
+              && html.find("bookmarks:(e)=>e.type==='bookmark'") != std::string::npos
+              && html.find("other:(e)=>!['hit','down','wipe','bookmark'].includes(e.type)") != std::string::npos,
+          "the event filter groups cover bookmarks and other events");
+    check(html.find("for(const n of bookmarks){const f=frames[n]||{t:0};addRow(n,'bookmark','bookmark',f.t,-1);}") != std::string::npos,
+          "saved bookmarks join the event list as bookmark rows");
+    check(html.find("eventFilter==='bookmarks'?'no bookmarks yet · press B to save this frame':(eventFilter==='other'?'no other events in this trace':'no matching events')") != std::string::npos,
+          "the event list explains an empty filter result");
     check(html.find("id=\"doctor-events\"") != std::string::npos, "the setup check carries the event list count");
     check(html.find("function paintEventList()") != std::string::npos && html.find("function buildEventList()") != std::string::npos,
           "the event list is built and painted in the page");
@@ -906,13 +962,18 @@ int main(int argc, char** argv)
           "L toggles loop playback");
     check(html.find("else if(event.key==='e'||event.key==='E')") != std::string::npos,
           "E cycles the event filter");
-    check(html.find("<dt>l</dt><dd>loop playback on or off</dd><dt>e</dt><dd>cycle the event filter: all, hits, downs</dd>") != std::string::npos,
+    check(html.find("<dt>l</dt><dd>loop playback on or off</dd><dt>e</dt><dd>cycle the event filter: all, hits, downs, bookmarks, other</dd>") != std::string::npos,
           "the key list names the loop and event filter keys");
     check(html.find("html[data-rgb=\"1\"] #loop[aria-pressed=\"true\"]{border-color:hsl(var(--cw-hue) 85% 66%)") != std::string::npos,
           "an active loop button takes the RGB accent hue");
-    check(html.find(">loop</button>") != std::string::npos && html.find(">all</button>") != std::string::npos
-              && html.find("Loop</button>") == std::string::npos && html.find(">All</button>") == std::string::npos,
+    check(html.find(">loop</button>") != std::string::npos && html.find(">all <span class=\"ev-count\"") != std::string::npos
+              && html.find("Loop</button>") == std::string::npos && html.find(">All <span") == std::string::npos,
           "the loop and filter labels stay lowercase");
+    check(withEvents.find("id=\"ev-count-all\">2</span>") != std::string::npos
+              && withEvents.find("id=\"ev-count-hits\">1</span>") != std::string::npos
+              && withEvents.find("id=\"ev-count-downs\">1</span>") != std::string::npos
+              && withEvents.find("id=\"ev-count-other\">0</span>") != std::string::npos,
+          "the event filter counts match the recorded events");
     check(withEvents.find("id=\"event-list\" data-count=\"2\" data-shown=\"2\" data-filter=\"all\"") != std::string::npos,
           "the event list counts the recorded events");
     check(withEvents.find("id=\"events-count\">2 of 2</b>") != std::string::npos,

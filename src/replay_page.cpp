@@ -129,6 +129,45 @@ std::string replayHtml(const nlohmann::json& trace)
         + std::to_string(downCount[0]) + "\" data-red=\"" + std::to_string(downCount[1])
         + "\"><span>downs</span><b>blue " + std::to_string(downCount[0])
         + " &middot; red " + std::to_string(downCount[1]) + "</b></div>";
+
+    // Event counts per filter group and the longest run of downs for one side
+    // without a down by the other side in between. Only recorded events count:
+    // a trace without downs has no streak and says so.
+    int eventHits = 0;
+    int eventDowns = 0;
+    int eventOther = 0;
+    for (const auto& event : events) {
+        const std::string type = event.value("type", "");
+        if (type == "hit") eventHits += 1;
+        else if (type == "down" || type == "wipe") eventDowns += 1;
+        else eventOther += 1;
+    }
+    struct DownStreak {
+        int team = -1;
+        int count = 0;
+        double start = 0.0;
+        double end = 0.0;
+        size_t startFrame = 0;
+        size_t endFrame = 0;
+    };
+    DownStreak streak;
+    DownStreak current;
+    for (const auto& event : events) {
+        const std::string type = event.value("type", "");
+        if (type != "down" && type != "wipe") continue;
+        const int team = event.value("team", -1);
+        if (team < 0 || team > 1) continue;
+        const double at = event.value("t", 0.0);
+        const size_t frame = event.value("frame", 0);
+        if (current.team == team) {
+            current.count += 1;
+            current.end = at;
+            current.endFrame = frame;
+        } else {
+            current = { team, 1, at, at, frame, frame };
+        }
+        if (current.count > streak.count) streak = current;
+    }
     // Time with a man advantage: while both teams are present, count the
     // seconds where one side has more players alive. The trace has no kills or
     // economy, so this is the honest space-control signal it can support.
@@ -1148,6 +1187,40 @@ std::string replayHtml(const nlohmann::json& trace)
         ? "ready: " + dropPlayer + " -" + hpText(drop.hp) + " hp at " + hpText(drop.to) + " s"
         : std::string("missing: no health drop");
 
+    const bool streakReady = streak.count > 0;
+    const std::string streakSide = streak.team == 0 ? "blue" : "red";
+    const std::string streakSideCap = streak.team == 0 ? "Blue" : "Red";
+    const std::string streakHead = streakReady
+        ? streakSide + " " + std::to_string(streak.count) + (streak.count == 1 ? " down" : " downs")
+            + (streak.count > 1 ? " in a row" : "")
+        : std::string("no downs");
+    const std::string streakNote = streakReady
+        ? (streak.count == 1
+            ? streakSideCap + " went down at " + hpText(streak.start) + " s."
+            : streakSideCap + " went down " + std::to_string(streak.count)
+                + " times in a row between " + hpText(streak.start) + " s and "
+                + hpText(streak.end) + " s without a down by the other side in between.")
+        : std::string("No downs in this trace.");
+    const std::string streakBlock = "<div class=\"closest\" id=\"worst-streak\" data-count=\""
+        + std::to_string(streakReady ? streak.count : 0)
+        + "\" data-side=\"" + (streakReady ? streakSide : std::string("none"))
+        + "\" data-start=\"" + (streakReady ? hpText(streak.start) : std::string("-1"))
+        + "\" data-end=\"" + (streakReady ? hpText(streak.end) : std::string("-1"))
+        + "\" data-start-frame=\"" + (streakReady ? std::to_string(streak.startFrame) : std::string("-1"))
+        + "\" data-end-frame=\"" + (streakReady ? std::to_string(streak.endFrame) : std::string("-1"))
+        + "\" aria-label=\"Worst streak: " + streakHead + "\">"
+        + "<div class=\"closest-head\"><span>worst streak</span><b>" + streakHead
+        + "</b></div><p class=\"closest-note\">" + streakNote + "</p>"
+        + (streakReady
+            ? "<button id=\"streak-jump\" type=\"button\" data-frame=\""
+                + std::to_string(streak.startFrame) + "\">Jump to " + hpText(streak.start) + " s</button>"
+            : std::string(""))
+        + "</div>";
+    const std::string doctorStreak = streakReady
+        ? "ready: " + streakSide + " " + std::to_string(streak.count)
+            + (streak.count == 1 ? " down" : " downs") + " from " + hpText(streak.start) + " s"
+        : std::string("missing: no downs");
+
     // Time in lead: how long each side held the cumulative damage lead. The
     // clock comes from the recorded sample times, so a pause adds no time to
     // either side. This is a damage signal, not an objective claim.
@@ -1616,7 +1689,8 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".event-list{margin-top:10px;border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:8px 10px}"
          << ".events-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;color:var(--muted);font-size:12px;margin-bottom:6px}"
          << ".events-head b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}"
-         << ".events-filters{display:flex;gap:6px}"
+         << ".events-filters{display:flex;gap:6px;flex-wrap:wrap}"
+         << ".ev-count{color:var(--muted);font-variant-numeric:tabular-nums;margin-left:2px}"
          << ".events-filters button{min-height:28px;padding:3px 9px;font-size:12px}"
          << ".event-rows{display:flex;flex-direction:column;gap:4px}"
          << ".event-row{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:30px;padding:4px 9px;font-size:12px;text-align:left;font-variant-numeric:tabular-nums}"
@@ -1688,7 +1762,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".doctor-bar button{border-color:var(--blue)}section.doctor{border:1px solid var(--line2);border-radius:var(--radius);background:var(--panel);padding:12px;margin:0 0 12px}section.doctor[aria-busy=true]{border-color:var(--blue)}section.doctor h2{font-size:15px;margin:0 0 8px}.doctor-actions{display:flex;gap:8px;margin-top:10px}div.doctor-row{font-size:12px;padding:6px 0}div.doctor-row b{font-weight:500}"
          << "details.data-table table{font-size:12px}details.data-table summary{min-height:36px}footer{font-size:11px;letter-spacing:.02em}"
          << "@media(max-width:640px){main{padding:20px 16px 32px}h1{font-size:27px}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts div:nth-child(3){border-left:0;border-top:1px solid var(--line)}.facts div:nth-child(4){border-top:1px solid var(--line)}div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}div.doctor-row{display:block}div.doctor-row b{display:block;text-align:left;margin-top:2px}}"
-         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.closest-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.closest-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump,#closest-jump,#drop-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
+         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.closest-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.closest-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump,#closest-jump,#drop-jump,#streak-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
          << ".leadtime{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.leadtime-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.leadtime-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.leadtime-bar{display:flex;height:8px;margin-top:9px;background:#1d232a;overflow:hidden}.leadtime-bar span{display:block;height:100%}.leadtime-bar .lt-blue{background:var(--blue)}.leadtime-bar .lt-red{background:var(--red)}.leadtime-bar .lt-even{background:#3f4853}.leadtime-note{margin:7px 0 0;color:var(--muted);font-size:13px}"
          << ".facts span,.kicker,.byline,.leadtime-head,footer,#export-status{font-size:12px}#csv-status{font-size:12px}"
          << "button,select{min-height:40px}button.mark{min-height:32px}"
@@ -1731,6 +1805,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>half health</span><b id=\"doctor-half\">" << doctorHalf << "</b></div>"
          << "<div class=\"doctor-row\"><span>death recap</span><b id=\"doctor-recap\">" << doctorRecap << "</b></div>"
          << "<div class=\"doctor-row\"><span>biggest drop</span><b id=\"doctor-drop\">" << doctorDrop << "</b></div>"
+         << "<div class=\"doctor-row\"><span>worst streak</span><b id=\"doctor-streak\">" << doctorStreak << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
@@ -1774,9 +1849,11 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<section class=\"event-list\" id=\"event-list\" data-count=\"" << events.size() << "\" data-shown=\"" << events.size() << "\" data-filter=\"all\" aria-label=\"Event list\">"
          << "<div class=\"events-head\"><span>events <b id=\"events-count\">" << events.size() << " of " << events.size() << "</b></span>"
          << "<div class=\"events-filters\" role=\"group\" aria-label=\"Filter events\">"
-         << "<button id=\"ev-filter-all\" type=\"button\" aria-pressed=\"true\">all</button>"
-         << "<button id=\"ev-filter-hits\" type=\"button\" aria-pressed=\"false\">hits</button>"
-         << "<button id=\"ev-filter-downs\" type=\"button\" aria-pressed=\"false\">downs</button>"
+         << "<button id=\"ev-filter-all\" type=\"button\" aria-pressed=\"true\">all <span class=\"ev-count\" id=\"ev-count-all\">" << events.size() << "</span></button>"
+         << "<button id=\"ev-filter-hits\" type=\"button\" aria-pressed=\"false\">hits <span class=\"ev-count\" id=\"ev-count-hits\">" << eventHits << "</span></button>"
+         << "<button id=\"ev-filter-downs\" type=\"button\" aria-pressed=\"false\">downs <span class=\"ev-count\" id=\"ev-count-downs\">" << eventDowns << "</span></button>"
+         << "<button id=\"ev-filter-bookmarks\" type=\"button\" aria-pressed=\"false\">bookmarks <span class=\"ev-count\" id=\"ev-count-bookmarks\">0</span></button>"
+         << "<button id=\"ev-filter-other\" type=\"button\" aria-pressed=\"false\">other <span class=\"ev-count\" id=\"ev-count-other\">" << eventOther << "</span></button>"
          << "</div></div><div class=\"event-rows\" id=\"event-rows\"></div></section>"
          << "<div class=\"timeline\" id=\"timeline\" data-events=\"" << events.size() << "\" aria-label=\"Event timeline\"></div>"
          << "<div class=\"legend\"><span><i class=\"hit\"></i>health drop</span><span><i class=\"down\"></i>player down</span><span>click a mark to jump</span></div>"
@@ -1806,6 +1883,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << firstDownBlock
          << recapBlock
          << dropBlock
+         << streakBlock
          << downCountBlock
          << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
@@ -1834,7 +1912,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<dt>[ / ]</dt><dd>previous or next event</dd><dt>space</dt><dd>play or pause</dd>"
          << "<dt>m</dt><dd>show map cells</dd><dt>h</dt><dd>show the damage heatmap</dd><dt>c</dt><dd>toggle the RGB accent</dd>"
          << "<dt>s</dt><dd>copy a link to this frame</dd><dt>b</dt><dd>save or remove a bookmark on this frame</dd>"
-         << "<dt>l</dt><dd>loop playback on or off</dd><dt>e</dt><dd>cycle the event filter: all, hits, downs</dd>"
+         << "<dt>l</dt><dd>loop playback on or off</dd><dt>e</dt><dd>cycle the event filter: all, hits, downs, bookmarks, other</dd>"
          << "<dt>t</dt><dd>show movement trails</dd><dt>x</dt><dd>download a replay manifest</dd><dt>v</dt><dd>download the full roster as CSV</dd><dt>r</dt><dd>download a readable HTML report</dd>"
          << "<dt>?</dt><dd>show or hide this key list</dd><dt>esc</dt><dd>close this key list</dd></dl>"
          << "<button id=\"keys-close\" type=\"button\">close</button></div></section>"
@@ -1862,6 +1940,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "const swingJump=document.getElementById('swing-jump');if(swingJump)swingJump.onclick=()=>stopAt(Number(swingJump.dataset.frame));"
          << "const closestJump=document.getElementById('closest-jump');if(closestJump)closestJump.onclick=()=>stopAt(Number(closestJump.dataset.frame));"
          << "const dropJump=document.getElementById('drop-jump');if(dropJump)dropJump.onclick=()=>stopAt(Number(dropJump.dataset.frame));"
+         << "const streakJump=document.getElementById('streak-jump');if(streakJump)streakJump.onclick=()=>stopAt(Number(streakJump.dataset.frame));"
          << "document.querySelectorAll('.recap-jump').forEach((b)=>{b.onclick=()=>stopAt(Number(b.dataset.frame));});"
          << "play.onclick=()=>{if(!playing&&frames.length&&i>=frames.length-1)i=0;setPlaying(!playing);if(playing){last=performance.now();requestAnimationFrame(tick);}};"
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);if(prevEvent)prevEvent.onclick=()=>stepEvent(-1);if(nextEvent)nextEvent.onclick=()=>stepEvent(1);if(speedSel)speedSel.onchange=()=>{speed=Number(speedSel.value)||1;document.documentElement.dataset.speed=String(speed);try{localStorage.setItem(speedKey,String(speed));}catch{}};if(rgbBtn)rgbBtn.onclick=()=>setAccent(accent==='rgb'?'amber':'rgb');"
@@ -1894,20 +1973,21 @@ std::string replayHtml(const nlohmann::json& trace)
          << "const bookmarkKey='cw-bookmarks';let bookmarks=[];"
          << "try{const raw=localStorage.getItem(bookmarkKey);const list=raw?JSON.parse(raw):[];if(Array.isArray(list))bookmarks=list.filter((n)=>Number.isInteger(n)&&n>=0&&n<frames.length);}catch{bookmarks=[];}"
          << "function saveBookmarks(){try{localStorage.setItem(bookmarkKey,JSON.stringify(bookmarks));}catch{}}"
-         << "function paintBookmarks(){if(!bookmarksRow)return;bookmarksRow.textContent='';bookmarksRow.dataset.count=String(bookmarks.length);if(!bookmarks.length){const p=document.createElement('span');p.className='bookmarks-empty';p.textContent='no bookmarks yet · press B to save this frame';bookmarksRow.appendChild(p);}else{for(const n of bookmarks){const f=frames[n]||{t:0};const wrap=document.createElement('span');wrap.className='bookmark';const jump=document.createElement('button');jump.type='button';jump.className='bookmark-jump';jump.dataset.frame=String(n);jump.textContent=f.t.toFixed(1)+' s';jump.title='Jump to the bookmark at '+f.t.toFixed(1)+' s';jump.setAttribute('aria-label','Jump to bookmark at '+f.t.toFixed(1)+' seconds');jump.onclick=()=>stopAt(n);const rm=document.createElement('button');rm.type='button';rm.className='bookmark-remove';rm.dataset.frame=String(n);rm.textContent='×';rm.title='Remove the bookmark at '+f.t.toFixed(1)+' s';rm.setAttribute('aria-label','Remove bookmark at '+f.t.toFixed(1)+' seconds');rm.onclick=()=>{bookmarks=bookmarks.filter((m)=>m!==n);saveBookmarks();paintBookmarks();paintBookmarkButton();};wrap.appendChild(jump);wrap.appendChild(rm);bookmarksRow.appendChild(wrap);}}if(doctorBookmarks)doctorBookmarks.textContent=bookmarks.length+' saved';}"
+         << "function paintBookmarks(){if(!bookmarksRow)return;bookmarksRow.textContent='';bookmarksRow.dataset.count=String(bookmarks.length);if(!bookmarks.length){const p=document.createElement('span');p.className='bookmarks-empty';p.textContent='no bookmarks yet · press B to save this frame';bookmarksRow.appendChild(p);}else{for(const n of bookmarks){const f=frames[n]||{t:0};const wrap=document.createElement('span');wrap.className='bookmark';const jump=document.createElement('button');jump.type='button';jump.className='bookmark-jump';jump.dataset.frame=String(n);jump.textContent=f.t.toFixed(1)+' s';jump.title='Jump to the bookmark at '+f.t.toFixed(1)+' s';jump.setAttribute('aria-label','Jump to bookmark at '+f.t.toFixed(1)+' seconds');jump.onclick=()=>stopAt(n);const rm=document.createElement('button');rm.type='button';rm.className='bookmark-remove';rm.dataset.frame=String(n);rm.textContent='×';rm.title='Remove the bookmark at '+f.t.toFixed(1)+' s';rm.setAttribute('aria-label','Remove bookmark at '+f.t.toFixed(1)+' seconds');rm.onclick=()=>{bookmarks=bookmarks.filter((m)=>m!==n);saveBookmarks();paintBookmarks();paintBookmarkButton();if(typeof buildEventList==='function')buildEventList();};wrap.appendChild(jump);wrap.appendChild(rm);bookmarksRow.appendChild(wrap);}}if(doctorBookmarks)doctorBookmarks.textContent=bookmarks.length+' saved';}"
          << "function paintBookmarkButton(){if(!bookmarkBtn)return;const on=bookmarks.includes(i);bookmarkBtn.setAttribute('aria-pressed',String(on));bookmarkBtn.disabled=!frames.length;}"
-         << "function toggleBookmark(){if(!frames.length)return;if(bookmarks.includes(i))bookmarks=bookmarks.filter((n)=>n!==i);else bookmarks.push(i);bookmarks.sort((a,b)=>a-b);saveBookmarks();paintBookmarks();paintBookmarkButton();}"
+         << "function toggleBookmark(){if(!frames.length)return;if(bookmarks.includes(i))bookmarks=bookmarks.filter((n)=>n!==i);else bookmarks.push(i);bookmarks.sort((a,b)=>a-b);saveBookmarks();paintBookmarks();paintBookmarkButton();if(typeof buildEventList==='function')buildEventList();}"
          << "if(bookmarkBtn)bookmarkBtn.onclick=toggleBookmark;paintBookmarks();"
          << "const roster=document.getElementById('roster'),rosterRows=document.getElementById('roster-rows'),rosterCount=document.getElementById('roster-count'),doctorRoster=document.getElementById('doctor-roster');"
          << "function rosterNearest(players,self,live){let best=-1;for(const q of players){if(q===self||q.team===self.team||!live(q))continue;const dx=self.x-q.x,dz=self.z-q.z,d=Math.sqrt(dx*dx+dz*dz);if(best<0||d<best)best=d;}return best;}"
          << "function paintRoster(f){if(!rosterRows)return;rosterRows.textContent='';const players=(f&&f.players)||[];const live=(p)=>p.hp<0||p.hp>0.01;const slots={};let blue=0,red=0,rows=0;if(!players.length){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=3;td.className='roster-empty';td.textContent='no players in this frame';tr.appendChild(td);rosterRows.appendChild(tr);}else{for(const p of players){const team=Number(p.team);const side=team===1?'red':team===0?'blue':'other';if(team===0)blue++;else if(team===1)red++;const key=String(team);slots[key]=(slots[key]||0)+1;const slot=slots[key];const alive=live(p);const enemy=alive?rosterNearest(players,p,live):-1;const hp=typeof p.hp==='number'?p.hp:-1;const tr=document.createElement('tr');tr.dataset.team=String(team);tr.dataset.slot=String(slot);tr.dataset.hp=hp<0?'-1':String(Math.round(hp*10)/10);tr.dataset.nearest=enemy<0?'-1':enemy.toFixed(1);const name=document.createElement('td');name.textContent=side+' '+slot;const health=document.createElement('td');health.textContent=hp<0?'unknown':String(Math.round(hp*10)/10);const near=document.createElement('td');near.textContent=enemy<0?'none':enemy.toFixed(1)+' units';tr.appendChild(name);tr.appendChild(health);tr.appendChild(near);rosterRows.appendChild(tr);rows++;}}if(roster){roster.dataset.rows=String(rows);roster.dataset.blue=String(blue);roster.dataset.red=String(red);}if(rosterCount)rosterCount.textContent=rows?(rows===1?'1 player':rows+' players'):'no players';if(doctorRoster)doctorRoster.textContent=rows+' rows at frame '+(frames.length?i+1:0);}"
          << "const eventList=document.getElementById('event-list'),eventRows=document.getElementById('event-rows'),eventsCount=document.getElementById('events-count'),doctorEvents=document.getElementById('doctor-events');"
-         << "const eventFilterKey='cw-event-filter',filterOrder=['all','hits','downs'];let eventFilter='all';"
-         << "const filterMatch={all:()=>true,hits:(e)=>e.type==='hit',downs:(e)=>e.type==='down'||e.type==='wipe'};"
-         << "const filterBtns={all:document.getElementById('ev-filter-all'),hits:document.getElementById('ev-filter-hits'),downs:document.getElementById('ev-filter-downs')};"
+         << "const eventFilterKey='cw-event-filter',filterOrder=['all','hits','downs','bookmarks','other'];let eventFilter='all';"
+         << "const filterMatch={all:()=>true,hits:(e)=>e.type==='hit',downs:(e)=>e.type==='down'||e.type==='wipe',bookmarks:(e)=>e.type==='bookmark',other:(e)=>!['hit','down','wipe','bookmark'].includes(e.type)};"
+         << "const filterBtns={all:document.getElementById('ev-filter-all'),hits:document.getElementById('ev-filter-hits'),downs:document.getElementById('ev-filter-downs'),bookmarks:document.getElementById('ev-filter-bookmarks'),other:document.getElementById('ev-filter-other')};"
+         << "const filterCounts={all:document.getElementById('ev-count-all'),hits:document.getElementById('ev-count-hits'),downs:document.getElementById('ev-count-downs'),bookmarks:document.getElementById('ev-count-bookmarks'),other:document.getElementById('ev-count-other')};"
          << "try{const saved=localStorage.getItem(eventFilterKey);if(filterOrder.includes(saved))eventFilter=saved;}catch{}"
-         << "function paintEventList(){if(!eventRows)return;let shown=0;for(const row of eventRows.querySelectorAll('.event-row')){const on=filterMatch[eventFilter]({type:row.dataset.event});row.hidden=!on;if(on)shown++;row.setAttribute('aria-current',String(Number(row.dataset.frame)===i));}if(eventList){eventList.dataset.filter=eventFilter;eventList.dataset.shown=String(shown);}if(eventsCount)eventsCount.textContent=shown+' of '+events.length;if(doctorEvents)doctorEvents.textContent=events.length+' listed · '+shown+' shown';for(const k of filterOrder){if(filterBtns[k])filterBtns[k].setAttribute('aria-pressed',String(k===eventFilter));}const empty=document.getElementById('events-empty');if(empty)empty.hidden=shown>0;}"
-         << "function buildEventList(){if(!eventRows)return;eventRows.textContent='';if(!events.length){const p=document.createElement('p');p.className='events-empty';p.id='events-empty';p.textContent='no events in this trace';eventRows.appendChild(p);}for(const e of events){const b=document.createElement('button');b.type='button';b.className='event-row '+e.type;b.dataset.event=e.type;b.dataset.frame=String(e.frame);b.dataset.team=String(e.team);const when=document.createElement('span');when.className='ev-when';when.textContent=e.t.toFixed(1)+' s';const kind=document.createElement('span');kind.className='ev-type';kind.textContent=e.text;b.appendChild(when);b.appendChild(kind);b.title='Jump to '+e.text+' at '+e.t.toFixed(1)+' s';b.setAttribute('aria-label','Jump to '+e.text+' at '+e.t.toFixed(1)+' seconds');b.onclick=()=>stopAt(e.frame);eventRows.appendChild(b);}paintEventList();}"
+         << "function paintEventList(){if(!eventRows)return;let shown=0;const rows=[...eventRows.querySelectorAll('.event-row')];const counts={all:0,hits:0,downs:0,bookmarks:0,other:0};for(const row of rows){const meta={type:row.dataset.event};for(const k of filterOrder){if(filterMatch[k](meta))counts[k]++;}const on=filterMatch[eventFilter](meta);row.hidden=!on;if(on)shown++;row.setAttribute('aria-current',String(Number(row.dataset.frame)===i));}if(eventList){eventList.dataset.filter=eventFilter;eventList.dataset.shown=String(shown);eventList.dataset.bookmarks=String(counts.bookmarks);}if(eventsCount)eventsCount.textContent=shown+' of '+rows.length;if(doctorEvents)doctorEvents.textContent=rows.length+' listed · '+shown+' shown';for(const k of filterOrder){if(filterBtns[k])filterBtns[k].setAttribute('aria-pressed',String(k===eventFilter));if(filterCounts[k])filterCounts[k].textContent=String(counts[k]);}const empty=document.getElementById('events-empty');if(empty){empty.hidden=shown>0;if(shown===0)empty.textContent=rows.length===0?'no events in this trace':(eventFilter==='bookmarks'?'no bookmarks yet · press B to save this frame':(eventFilter==='other'?'no other events in this trace':'no matching events'));}}"
+         << "function buildEventList(){if(!eventRows)return;eventRows.textContent='';const addRow=(frame,type,label,time,team)=>{const b=document.createElement('button');b.type='button';b.className='event-row '+type;b.dataset.event=type;b.dataset.frame=String(frame);if(type==='bookmark')b.dataset.bookmark='1';else b.dataset.team=String(team);const when=document.createElement('span');when.className='ev-when';when.textContent=time.toFixed(1)+' s';const kind=document.createElement('span');kind.className='ev-type';kind.textContent=label;b.appendChild(when);b.appendChild(kind);b.title='Jump to '+label+' at '+time.toFixed(1)+' s';b.setAttribute('aria-label','Jump to '+label+' at '+time.toFixed(1)+' seconds');b.onclick=()=>stopAt(frame);eventRows.appendChild(b);};for(const e of events)addRow(e.frame,e.type,e.text,e.t,e.team);for(const n of bookmarks){const f=frames[n]||{t:0};addRow(n,'bookmark','bookmark',f.t,-1);}const p=document.createElement('p');p.className='events-empty';p.id='events-empty';p.hidden=true;eventRows.appendChild(p);paintEventList();}"
          << "function setEventFilter(k){if(!filterMatch[k])return;eventFilter=k;try{localStorage.setItem(eventFilterKey,eventFilter);}catch{}paintEventList();}"
          << "function cycleEventFilter(){setEventFilter(filterOrder[(filterOrder.indexOf(eventFilter)+1)%filterOrder.length]);}"
          << "for(const k of filterOrder){if(filterBtns[k])filterBtns[k].onclick=()=>setEventFilter(k);}buildEventList();"

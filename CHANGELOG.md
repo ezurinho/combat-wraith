@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.58 - 2026-12-16
+
+- Expand the replay **event list** filter to five groups with live counts: `all`, `hits`, `downs`, `bookmarks` and `other` (the last is an honest empty state for unknown event types). Saved bookmarks join the list as real `bookmark` rows and update when a bookmark is added or removed; every button carries `aria-pressed`, the counts update in `#ev-count-*`, `E` cycles the five filters, and an empty result explains itself (`no bookmarks yet · press B to save this frame`, `no other events in this trace`, `no matching events`). **Check my setup** reports the total rows including bookmarks.
+- Add a **worst streak** card to the replay: the longest run of consecutive recorded downs or wipes by one side without a down by the other side in between, with `data-count`, `data-side`, `data-start`, `data-end`, `data-start-frame`, `data-end-frame` and a `streak-jump` button for the first frame. A single down reads `blue 1 down`; a trace without downs says `No downs in this trace.` and **Check my setup** gains a `worst streak` row.
+- `src/replay_test.cpp` adds 11 checks (portable suite: 378), including a two-down streak fixture; `tools/replay_browser_test.js` covers bookmark rows, the five filters, the empty states, the filter cycle, worst streak data and its jump. Renders regenerated at 1920x1080, 1366x768 and 1280x800; `docs/ROUND68.md` records the features and limits.
+
 ## 1.2.57 - 2026-12-16
 
 - Add an **overlay toggle key** to the config page: the fourth key chip (`overlay key`, default `F8`, saved as `overlay_key`) hides the ESP boxes, the radar, the HUD and the test targets while the overlay stays attached and running; the menu key still opens the panel. The loader clamps it to 1..255, export/import carries it, `--settings-check` prints it in the key line and names it in the shared-key report, and the conflict check covers all three pairs.

@@ -189,6 +189,27 @@ async function main() {
       assert.match(await page.locator('#doctor-drop').textContent(), /ready: blue 2 -90 hp at 3 s/);
       await page.click('#drop-jump');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
+      // Worst streak: consecutive recorded downs by one side without a down by the other side.
+      assert.equal(await page.locator('#worst-streak').getAttribute('data-count'), '1');
+      assert.equal(await page.locator('#worst-streak').getAttribute('data-side'), 'blue');
+      assert.equal(await page.locator('#worst-streak').getAttribute('data-start'), '3');
+      assert.equal(await page.locator('#worst-streak').getAttribute('data-end'), '3');
+      assert.equal(await page.locator('#worst-streak').getAttribute('data-start-frame'), '3');
+      assert.equal(await page.locator('#worst-streak').getAttribute('data-end-frame'), '3');
+      assert.match(await page.locator('#worst-streak .closest-head b').textContent(), /blue 1 down/);
+      assert.match(await page.locator('#worst-streak .closest-note').textContent(), /Blue went down at 3 s\./);
+      assert.equal(await page.locator('#doctor-streak').textContent(), 'ready: blue 1 down from 3 s');
+      await page.setViewportSize({ width: 360, height: 800 });
+      assert.equal(await page.evaluate(() => {
+        const card = document.getElementById('worst-streak');
+        const list = document.getElementById('event-list');
+        return card.getBoundingClientRect().right <= window.innerWidth + 1 && list.getBoundingClientRect().right <= window.innerWidth + 1;
+      }), true, 'worst streak and event filters fit 360 px');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.locator('#stage').focus();
+      await page.keyboard.press('Home');
+      await page.click('#streak-jump');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
       await page.click('#closest-jump');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
       await page.click('#next');
@@ -391,10 +412,42 @@ async function main() {
       assert.equal(await page.locator('#event-list').getAttribute('data-filter'), 'downs');
       assert.equal(await page.locator('#ev-filter-downs').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#events-count').textContent(), '1 of 2');
+      // Bookmarks join the event list and the filter cycle covers bookmarks and other.
+      await page.locator('#stage').focus();
+      await page.keyboard.press('Home');
+      await page.keyboard.press('b');
+      assert.equal(await page.locator('#ev-count-bookmarks').textContent(), '1');
+      assert.equal(await page.locator('#event-list').getAttribute('data-count'), '2');
+      assert.equal(await page.locator('#event-rows .event-row.bookmark').count(), 1);
+      await page.click('#ev-filter-bookmarks');
+      assert.equal(await page.locator('#event-list').getAttribute('data-filter'), 'bookmarks');
+      assert.equal(await page.locator('#event-list').getAttribute('data-shown'), '1');
+      assert.equal(await page.locator('#events-count').textContent(), '1 of 3');
+      assert.equal(await page.locator('#ev-filter-bookmarks').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#event-rows .event-row.bookmark').isVisible(), true);
+      assert.equal(await page.locator('#event-rows .event-row.hit').isVisible(), false);
+      assert.match(await page.locator('#event-rows .event-row.bookmark').textContent(), /bookmark/);
+      await page.locator('#stage').focus();
+      await page.keyboard.press('e');
+      assert.equal(await page.locator('#event-list').getAttribute('data-filter'), 'other');
+      assert.equal(await page.locator('#event-list').getAttribute('data-shown'), '0');
+      assert.equal(await page.locator('#events-count').textContent(), '0 of 3');
+      assert.equal(await page.locator('#events-empty').isVisible(), true);
+      assert.match(await page.locator('#events-empty').textContent(), /no other events/);
       await page.locator('#stage').focus();
       await page.keyboard.press('e');
       assert.equal(await page.locator('#event-list').getAttribute('data-filter'), 'all');
+      assert.equal(await page.locator('#event-rows .event-row:visible').count(), 3);
+      await page.click('#event-rows .event-row.bookmark');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      await page.click('#bookmark');
+      assert.equal(await page.locator('#ev-count-bookmarks').textContent(), '0');
+      assert.equal(await page.locator('#event-rows .event-row.bookmark').count(), 0);
       assert.equal(await page.locator('#event-rows .event-row:visible').count(), 2);
+      await page.locator('#stage').focus();
+      await page.keyboard.press('e');
+      assert.equal(await page.locator('#event-list').getAttribute('data-filter'), 'hits');
+      await page.click('#ev-filter-all');
       assert.equal(await page.evaluate(() => document.querySelector('#event-list').getBoundingClientRect().right <= window.innerWidth + 1), true,
         'the event list stays inside the page');
       // Loop playback and remembered speed: speed survives a reload, loop wraps the last frame to the first and keeps playing, L toggles it.
