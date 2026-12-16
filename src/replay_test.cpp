@@ -741,7 +741,7 @@ int main(int argc, char** argv)
           "V downloads the roster as CSV");
     check(html.find("<dt>v</dt><dd>download the full roster as CSV</dd>") != std::string::npos,
           "the key list names the csv export key");
-    check(html.find("· V downloads the roster as CSV · ? shows this key list.</p>") != std::string::npos,
+    check(html.find("· V downloads the roster as CSV · R downloads an HTML report · ? shows this key list.</p>") != std::string::npos,
           "the shortcuts line names the csv export");
 
     check(html.find("id=\"heat\" type=\"button\" aria-pressed=\"false\" title=\"Show where recorded health dropped (H)\">heatmap</button>") != std::string::npos,
@@ -913,11 +913,32 @@ int main(int argc, char** argv)
           "X downloads the manifest");
     check(html.find("<dt>t</dt><dd>show movement trails</dd><dt>x</dt><dd>download a replay manifest</dd>") != std::string::npos,
           "the key list names the trails and export keys");
-    check(html.find("· T shows movement trails · X downloads a replay manifest · V downloads the roster as CSV · ? shows this key list.</p>") != std::string::npos,
+    check(html.find("· T shows movement trails · X downloads a replay manifest · V downloads the roster as CSV · R downloads an HTML report · ? shows this key list.</p>") != std::string::npos,
           "the shortcuts line names trails and export");
     check(html.find(">trails</button>") != std::string::npos && html.find(">export</button>") != std::string::npos
               && html.find(">Trails</button>") == std::string::npos && html.find(">Export</button>") == std::string::npos,
           "the trails and export labels stay lowercase");
+    check(html.find("id=\"report\" type=\"button\" title=\"Download a readable HTML report (R)\">report</button>") != std::string::npos,
+          "the report button is present in lowercase");
+    check(html.find("id=\"report-status\" aria-live=\"polite\"") != std::string::npos,
+          "the report status line is announced");
+    check(html.find("function reportText(){") != std::string::npos && html.find("function exportReport(){") != std::string::npos
+              && html.find("function reportSummary(){") != std::string::npos,
+          "the report summary, text and export functions exist");
+    check(html.find("'blue health lost'") != std::string::npos && html.find("'red downs'") != std::string::npos
+              && html.find("Health lost is the sum of drops between recorded frames") != std::string::npos,
+          "the report explains the health and down limits");
+    check(html.find("<!doctype html><html lang=en>") != std::string::npos && html.find("<title>combat-wraith replay report</title>") != std::string::npos
+              && html.find("type:'text/html'") != std::string::npos,
+          "the report is a standalone readable HTML file");
+    check(html.find("else if(event.key==='r'||event.key==='R'){event.preventDefault();exportReport();}") != std::string::npos,
+          "R downloads the HTML report");
+    check(html.find("<dt>r</dt><dd>download a readable HTML report</dd>") != std::string::npos,
+          "the key list names the report key");
+    check(html.find("· R downloads an HTML report · ? shows this key list.</p>") != std::string::npos,
+          "the shortcuts line names the report export");
+    check(html.find(">report</button>") != std::string::npos && html.find(">Report</button>") == std::string::npos,
+          "the report label stays lowercase");
     check(html.find("box-shadow") == std::string::npos && html.find("gradient") == std::string::npos,
           "trails and export add no shadow or gradient");
     check(withEvents.find("id=\"scoreboard\"") != std::string::npos,

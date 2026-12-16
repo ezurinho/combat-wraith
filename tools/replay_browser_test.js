@@ -274,7 +274,7 @@ async function main() {
       assert.equal(await page.locator('#keys-help').isVisible(), true);
       assert.equal(await page.locator('#keys-open').getAttribute('aria-expanded'), 'true');
       assert.equal(await page.locator('#keys-title').textContent(), 'keyboard keys');
-      assert.equal(await page.locator('#keys-help dt').count(), 16);
+      assert.equal(await page.locator('#keys-help dt').count(), 17);
       assert.match(await page.locator('#keys-help').textContent(), /download the full roster as CSV/);
       assert.match(await page.locator('#keys-help').textContent(), /save or remove a bookmark/);
       assert.match(await page.locator('#keys-help').textContent(), /loop playback on or off/);
@@ -282,6 +282,7 @@ async function main() {
       assert.match(await page.locator('#keys-help').textContent(), /show movement trails/);
       assert.match(await page.locator('#keys-help').textContent(), /show the damage heatmap/);
       assert.match(await page.locator('#keys-help').textContent(), /download a replay manifest/);
+      assert.match(await page.locator('#keys-help').textContent(), /download a readable HTML report/);
       assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'keys-close');
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('#keys-help').isHidden(), true);
@@ -620,6 +621,41 @@ async function main() {
         (async () => { await page.locator('#stage').focus(); await page.keyboard.press('v'); })(),
       ]);
       assert.equal(csvDownload2.suggestedFilename(), 'combat-wraith-replay-4-frames.csv');
+      // HTML report: the button and R download one readable file with the real trace summary, events and bookmarks.
+      const [reportDownload] = await Promise.all([
+        page.waitForEvent('download'),
+        page.click('#report'),
+      ]);
+      assert.equal(reportDownload.suggestedFilename(), 'combat-wraith-replay-4-frames-report.html');
+      const reportPath = await reportDownload.path();
+      const reportHtml = fs.readFileSync(reportPath, 'utf8');
+      assert.match(reportHtml, /^<!doctype html>/);
+      assert.match(reportHtml, /<h1>combat-wraith replay report<\/h1>/);
+      assert.match(reportHtml, /<td>frames<\/td><td>4<\/td>/);
+      assert.match(reportHtml, /<td>duration<\/td><td>3 s<\/td>/);
+      assert.match(reportHtml, /<td>events<\/td><td>2<\/td>/);
+      assert.match(reportHtml, /<td>bookmarks<\/td><td>1<\/td>/);
+      assert.match(reportHtml, /blue down/);
+      assert.match(reportHtml, /<td>2<\/td><td>1\.00 s<\/td>/);
+      assert.match(reportHtml, /Health lost is the sum of drops/);
+      assert.equal(await page.locator('#report').getAttribute('data-report'), 'combat-wraith-replay-4-frames-report.html');
+      assert.equal(await page.locator('#report-status').getAttribute('data-saved'), 'true');
+      assert.equal(await page.locator('#report-status').textContent(), 'report saved · 4 frames');
+      const [reportDownload2] = await Promise.all([
+        page.waitForEvent('download'),
+        (async () => { await page.locator('#stage').focus(); await page.keyboard.press('r'); })(),
+      ]);
+      assert.equal(reportDownload2.suggestedFilename(), 'combat-wraith-replay-4-frames-report.html');
+      const reportPage = await browser.newPage();
+      await reportPage.setViewportSize({ width: 360, height: 800 });
+      const reportPreview = path.join(dir, 'report-preview.html');
+      fs.copyFileSync(reportPath, reportPreview);
+      await reportPage.goto(`file://${reportPreview}`);
+      assert.equal(await reportPage.locator('h1').textContent(), 'combat-wraith replay report');
+      assert.equal(await reportPage.locator('table').count(), 3);
+      assert.equal(await reportPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
+        'the exported report fits a 360 px screen');
+      await reportPage.close();
       await page.evaluate(() => { try { localStorage.removeItem('cw-bookmarks'); } catch {} });
       await page.goto(`file://${file}`);
       await page.click('#next');

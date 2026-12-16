@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.56 - 2026-12-16
+
+- Add an **HTML report export** to the replay: the `report` button (or `R`) downloads `combat-wraith-replay-<frames>-frames-report.html`, a standalone dark page with the recorded frames, duration, events and bookmarks, blue and red health lost and downs, the event table, the saved bookmark table and a note explaining that health lost is summed between recorded frames and that the trace has no attacker ids. The status line (`#report-status`) confirms `report saved` or reports a refused save, the key list and shortcuts line name `R`, and the report fits 360 px with no shadow or gradient.
+- `src/replay_test.cpp` adds 9 checks (portable suite: 355) for the report button, status line, summary/text/export functions, standalone document, `R` key, key-list row, shortcuts line and lowercase label. `tools/replay_browser_test.js` opens the page, triggers the download from the button and from `R`, reads the saved HTML and checks the summary rows and 360 px fit.
+- Regenerate the replay renders at 1920x1080, 1366x768 and 1280x800; `docs/ROUND66.md` records the feature, sources and limits.
+
 ## 1.2.55 - 2026-12-16
 
 - Add a **death recap** card to the replay: every recorded down or wipe is a row under the damage section with its time, the side that went down, the health each side lost in the five seconds before it and a **jump** button for that frame. Rows carry `data-team`, `data-frame`, `data-time`, `data-blue-lost` and `data-red-lost`, the list caps at 64 rows and the note says how many downs were left out, and a trace without downs says `No downs in this trace.`. **Check my setup** gains a `death recap` row with the last window losses.

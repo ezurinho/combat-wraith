@@ -3,11 +3,12 @@
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.2.55](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.55) carries `combat-wraith.exe`, `CombatWraith-1.2.55-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+Release [1.2.56](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.56) carries `combat-wraith.exe`, `CombatWraith-1.2.56-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
 - Overlay **accent picker**: `carbon` (default), `amber`, `lime`, `sky`, `rose` or `rgb`, applied to the ImGui overlay and the menu.
 - **Per-axis aim smoothing** (`smooth x`, `smooth y`), **box style** (`full` / `corners`) and **box fill** on the visuals page.
 - **Export config** and **import config** on the config page (`settings.export.json` beside the exe; corrupt or missing files are refused with a reason).
+- Replay **HTML report**: the `report` button (or `R`) downloads `combat-wraith-replay-<frames>-frames-report.html`, a standalone dark report with frames, duration, event and bookmark counts, health lost and downs per side, the event list, saved bookmarks and the trace limits; a flat layout that fits 360 px.
 - Replay **death recap**: every recorded down or wipe is a row under the damage section with its time, the side that went down, the health each side lost in the five seconds before it and a **jump** button for that frame; the card caps at 64 rows and **Check my setup** reports the last window.
 - Replay **themes panel**: the `themes` button opens accents `carbon`, `amber`, `lime`, `sky`, `rose` and `rgb`; a named accent sets a static edge and ink colour, `rgb` keeps the animated hue, the choice survives a reload and Escape, the close button or the backdrop closes the panel.
 - Replay **side scoreboard**: hits taken, damage dealt, downs and k/d per side from the recorded frames.
