@@ -3,8 +3,10 @@
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.2.59](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.59) carries `combat-wraith.exe`, `CombatWraith-1.2.59-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+Release [1.2.60](https://github.com/ezurinho/combat-wraith/releases/tag/v1.2.60) carries `combat-wraith.exe`, `CombatWraith-1.2.60-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
+- Replay **event search**: the `search` box filters the event list by text on top of the type filters (time, kind, label), `/` focuses it, `Escape` or `clear` empties it, the count reads `shown of total` and an empty result explains `no events match "<query>"`.
+- Replay **copy shown**: the `copy shown` button copies only the visible event rows (time, kind, label) to the clipboard with a textarea fallback, stays disabled when no row shows and reports `events copied · N event(s)`.
 - Overlay **aim toggle**: the `aim toggle` row on the aim page makes the aim key an on/off switch instead of hold-to-aim; saved as `aim_toggle`, carried by export/import and known to `--settings-check`.
 - Replay **longest quiet gap** card: the longest span between the trace's first frame, the recorded hits and downs and its last frame that holds no hit or down, with the window in the note and a **Jump to** button; a trace without events calls the whole trace quiet and **Check my setup** reports the row.
 - Replay **snapshot export**: the `snapshot` button (or `P`) downloads `combat-wraith-replay-<frames>-frames-frame-<n>.png`, the current stage as a PNG, and `#snapshot-status` confirms the save.

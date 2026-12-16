@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.60 - 2026-12-16
+
+- Add **event search** to the replay event list: `#event-search` filters rows by text on top of the five type filters, reports `data-query` and `shown of total`, explains `no events match "<query>"` when nothing fits, and combines with hits/downs/bookmarks/other. `/` focuses the search on the focused stage and `Escape` inside the field clears it; `#event-search-clear` clears it with a click and stays disabled while empty.
+- Add **copy shown** to the same toolbar: `#events-copy` copies only the rows passing the type filter and search (time, kind, label, one per line) with a clipboard fallback to a hidden textarea, disables itself when no rows show, and reports `events copied · N event(s)` or `copy failed` in `#events-copy-status`.
+- `src/replay_test.cpp` adds 5 checks (portable suite: 405); `tools/replay_browser_test.js` drives search, clear, `/` focus, Escape, empty state, copy with one and zero rows, and filter+search combinations, and checks the page fits 360 px. Renders regenerated at 1920x1080, 1366x768 and 1280x800; `docs/ROUND70.md` records the features and limits.
+
 ## 1.2.59 - 2026-12-16
 
 - Add a **longest quiet gap** card to the replay: the longest span between the trace's first frame, the recorded hits and downs and its last frame that holds no hit or down, in seconds with the start and end names and a **Jump to** button for the first quiet frame. The card carries `data-seconds`, `data-start`, `data-end`, `data-start-frame` and `data-end-frame`, a trace with no events calls the whole trace quiet and a trace with fewer than two frames says `Fewer than two frames in this trace.`. **Check my setup** gains a `quiet gap` row with the same value.

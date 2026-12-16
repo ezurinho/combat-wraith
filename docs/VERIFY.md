@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.2.59`. These steps use a saved trace, so they need no
+The current version is `1.2.60`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Open
@@ -211,6 +211,17 @@ doctor row. The Chromium check covers the 360 px card.
 6. Open `keys` (`?`). The list names `t` (show movement trails) and `x` (download a replay manifest); the shortcuts line below the bar names `T` and `X`.
 
 `src/replay_test.cpp` holds 19 checks for the two features and the keys (259 total). `tools/replay_browser_test.js` presses both buttons and keys, reads the trail point count, and downloads the manifest twice (button and `X`), comparing every field.
+
+## Event search and copy shown (1.2.60)
+
+1. Open a replay with at least one hit and one down.
+2. Type `down` in the `search` box of the events card. Only down rows stay visible, the card reads `1 of 2` with `data-query="down"`, and the hit row is hidden.
+3. Press `copy shown`. The status reads `events copied · 1 event`, and the button carries `data-copied="true"` and `data-rows="1"`.
+4. Press `clear`. The box empties and both rows show again. Focus the stage and press `/`: the search box takes focus. Type text with no match (`zzz`): the empty line says `no events match "zzz"` and `copy shown` is disabled. Press `Escape` inside the box to clear it.
+5. Press `hits`, then type `blue hit`: one hit shows. Press `downs`: `0` shows, the empty line says `no events match "blue hit"`, and `copy shown` is disabled. Press `all` and `clear`.
+6. Set the window to 360 px: the toolbar wraps inside the events card and the page does not scroll sideways.
+
+The portable C++ suite checks the search/copy controls and the shortcuts line naming `/`. The Chromium test drives the search, clear, `/`, Escape, empty state, copy and every filter combination, and checks the 390 and 360 px layouts.
 
 ## Longest quiet gap, PNG snapshot and aim toggle (1.2.59)
 

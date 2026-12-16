@@ -324,7 +324,7 @@ async function main() {
       assert.equal(await page.locator('#keys-help').isVisible(), true);
       assert.equal(await page.locator('#keys-open').getAttribute('aria-expanded'), 'true');
       assert.equal(await page.locator('#keys-title').textContent(), 'keyboard keys');
-      assert.equal(await page.locator('#keys-help dt').count(), 18);
+      assert.equal(await page.locator('#keys-help dt').count(), 19);
       assert.match(await page.locator('#keys-help').textContent(), /download the full roster as CSV/);
       assert.match(await page.locator('#keys-help').textContent(), /save or remove a bookmark/);
       assert.match(await page.locator('#keys-help').textContent(), /loop playback on or off/);
@@ -334,6 +334,7 @@ async function main() {
       assert.match(await page.locator('#keys-help').textContent(), /download a replay manifest/);
       assert.match(await page.locator('#keys-help').textContent(), /download a readable HTML report/);
       assert.match(await page.locator('#keys-help').textContent(), /download a PNG of this frame/);
+      assert.match(await page.locator('#keys-help').textContent(), /search the event list/);
       assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'keys-close');
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('#keys-help').isHidden(), true);
@@ -469,6 +470,41 @@ async function main() {
       await page.click('#ev-filter-all');
       assert.equal(await page.evaluate(() => document.querySelector('#event-list').getBoundingClientRect().right <= window.innerWidth + 1), true,
         'the event list stays inside the page');
+      // Event search combines with the type filter and copy shown copies only the visible rows.
+      await page.fill('#event-search', 'down');
+      assert.equal(await page.locator('#event-list').getAttribute('data-query'), 'down');
+      assert.equal(await page.locator('#event-list').getAttribute('data-shown'), '1');
+      assert.equal(await page.locator('#events-count').textContent(), '1 of 2');
+      assert.equal(await page.locator('#event-rows .event-row.down').isVisible(), true);
+      assert.equal(await page.locator('#event-rows .event-row.hit').isVisible(), false);
+      await page.click('#events-copy');
+      await page.waitForFunction(() => (document.getElementById('events-copy-status').textContent || '').length > 0, null, { timeout: 5000 });
+      assert.equal(await page.locator('#events-copy').getAttribute('data-copied'), 'true');
+      assert.equal(await page.locator('#events-copy').getAttribute('data-rows'), '1');
+      assert.match(await page.locator('#events-copy-status').textContent(), /^events copied · 1 event$/);
+      await page.click('#event-search-clear');
+      assert.equal(await page.inputValue('#event-search'), '');
+      assert.equal(await page.locator('#event-list').getAttribute('data-shown'), '2');
+      await page.locator('#stage').focus();
+      await page.keyboard.press('/');
+      assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'event-search');
+      await page.fill('#event-search', 'zzz');
+      assert.equal(await page.locator('#event-list').getAttribute('data-shown'), '0');
+      assert.equal(await page.locator('#events-empty').isVisible(), true);
+      assert.match(await page.locator('#events-empty').textContent(), /no events match "zzz"/);
+      assert.equal(await page.locator('#events-copy').isDisabled(), true);
+      await page.locator('#event-search').press('Escape');
+      assert.equal(await page.inputValue('#event-search'), '');
+      assert.equal(await page.locator('#event-list').getAttribute('data-shown'), '2');
+      await page.click('#ev-filter-hits');
+      await page.fill('#event-search', 'blue hit');
+      assert.equal(await page.locator('#event-list').getAttribute('data-shown'), '1');
+      await page.click('#ev-filter-downs');
+      assert.equal(await page.locator('#event-list').getAttribute('data-shown'), '0');
+      assert.match(await page.locator('#events-empty').textContent(), /no events match "blue hit"/);
+      await page.click('#ev-filter-all');
+      await page.click('#event-search-clear');
+      assert.equal(await page.locator('#event-rows .event-row:visible').count(), 2);
       // Loop playback and remembered speed: speed survives a reload, loop wraps the last frame to the first and keeps playing, L toggles it.
       await page.evaluate(() => { try { localStorage.removeItem('cw-loop'); localStorage.removeItem('cw-speed'); } catch {} });
       await page.goto(`file://${file}`);

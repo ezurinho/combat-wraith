@@ -894,7 +894,7 @@ int main(int argc, char** argv)
           "V downloads the roster as CSV");
     check(html.find("<dt>v</dt><dd>download the full roster as CSV</dd>") != std::string::npos,
           "the key list names the csv export key");
-    check(html.find("· V downloads the roster as CSV · R downloads an HTML report · P downloads this frame as a PNG · ? shows this key list.</p>") != std::string::npos,
+    check(html.find("· V downloads the roster as CSV · R downloads an HTML report · P downloads this frame as a PNG · / searches the event list · ? shows this key list.</p>") != std::string::npos,
           "the shortcuts line names the csv export");
 
     check(html.find("id=\"heat\" type=\"button\" aria-pressed=\"false\" title=\"Show where recorded health dropped (H)\">heatmap</button>") != std::string::npos,
@@ -1018,6 +1018,24 @@ int main(int argc, char** argv)
     check(html.find("eventFilter==='bookmarks'?'no bookmarks yet · press B to save this frame':(eventFilter==='other'?'no other events in this trace':'no matching events')") != std::string::npos,
           "the event list explains an empty filter result");
     check(html.find("id=\"doctor-events\"") != std::string::npos, "the setup check carries the event list count");
+    check(html.find("id=\"event-search\" class=\"ev-search\" type=\"search\"") != std::string::npos
+              && html.find("id=\"event-search-clear\" type=\"button\"") != std::string::npos
+              && html.find("id=\"events-copy\" type=\"button\"") != std::string::npos
+              && html.find("id=\"events-copy-status\"") != std::string::npos,
+          "the event search, clear and copy shown controls are present");
+    check(html.find("data-filter=\"all\" data-query=\"\"") != std::string::npos,
+          "the event list starts with an empty search query");
+    check(html.find("function eventMatchesQuery(row,query)") != std::string::npos
+              && html.find("async function copyShownEvents()") != std::string::npos
+              && html.find("eventsCopy.disabled=shown===0") != std::string::npos,
+          "the event search matches row text and copy shown follows the visible rows");
+    check(html.find("<dt>/</dt><dd>search the event list</dd>") != std::string::npos
+              && html.find("/ searches the event list") != std::string::npos
+              && html.find("else if(event.key==='/')") != std::string::npos,
+          "the slash key focuses the event search and is documented");
+    check(html.find("events copied · '") != std::string::npos
+              && html.find("eventsCopy.dataset.copied=String(ok)") != std::string::npos,
+          "copy shown reports the copied event count");
     check(html.find("function paintEventList()") != std::string::npos && html.find("function buildEventList()") != std::string::npos,
           "the event list is built and painted in the page");
     check(html.find("if(loop){i=0;last=now;}else{setPlaying(false);}") != std::string::npos,
@@ -1081,7 +1099,7 @@ int main(int argc, char** argv)
           "X downloads the manifest");
     check(html.find("<dt>t</dt><dd>show movement trails</dd><dt>x</dt><dd>download a replay manifest</dd>") != std::string::npos,
           "the key list names the trails and export keys");
-    check(html.find("· T shows movement trails · X downloads a replay manifest · V downloads the roster as CSV · R downloads an HTML report · P downloads this frame as a PNG · ? shows this key list.</p>") != std::string::npos,
+    check(html.find("· T shows movement trails · X downloads a replay manifest · V downloads the roster as CSV · R downloads an HTML report · P downloads this frame as a PNG · / searches the event list · ? shows this key list.</p>") != std::string::npos,
           "the shortcuts line names trails and export");
     check(html.find(">trails</button>") != std::string::npos && html.find(">export</button>") != std::string::npos
               && html.find(">Trails</button>") == std::string::npos && html.find(">Export</button>") == std::string::npos,
@@ -1103,7 +1121,7 @@ int main(int argc, char** argv)
           "R downloads the HTML report");
     check(html.find("<dt>r</dt><dd>download a readable HTML report</dd>") != std::string::npos,
           "the key list names the report key");
-    check(html.find("· R downloads an HTML report · P downloads this frame as a PNG · ? shows this key list.</p>") != std::string::npos,
+    check(html.find("· R downloads an HTML report · P downloads this frame as a PNG · / searches the event list · ? shows this key list.</p>") != std::string::npos,
           "the shortcuts line names the report export");
     check(html.find(">report</button>") != std::string::npos && html.find(">Report</button>") == std::string::npos,
           "the report label stays lowercase");
