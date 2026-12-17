@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 - 2026-12-17
+
+- Add a **visible update button** to the header of every page: it reads `check update`, `checking`, `up to date`, `update X.Y.Z` or `retry update` from the release state and opens the update page on click (never hidden inside the rail or a submenu).
+- `menu::layout::updateButton(label)` keeps the button left of the status pill and inside the header; the update page keeps the short changelog line (`what's new`), `Check now`, `Open release page` and the verified zip download.
+- `src/menu_test.cpp` adds 3 checks for the header button position and click; the update, drawlist and replay suites stay green.
+
 ## 1.3.0 - 2026-12-16
 
 - Add a **drill plan** to the replay space section: up to four drills compiled from the recorded metrics (largest health drop, closest fight, worst streak and longest quiet gap), each with its duration, reason and a **Jump to** button to the source frame (`#drill-plan`, `.drill-item`, `.drill-jump`). A trace with no supporting metric shows `No drill plan yet` instead of an invented drill.

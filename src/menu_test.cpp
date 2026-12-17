@@ -121,6 +121,19 @@ int main()
         check(state.page == 6, "the previous arrow wraps to release");
     }
 
+    // 1.4.0: the update button is visible in the header on every page, names the
+    // release state and opens the update page without going through the rail.
+    {
+        const draw::Rect btn = menu::layout::updateButton("update 1.4.0");
+        const draw::Rect pill = menu::layout::statusPill(false);
+        check(btn.x + btn.w <= pill.x, "the update button stays left of the status pill");
+        check(btn.y >= 0.f && btn.y + btn.h <= menu::kHeader, "the update button lives in the header");
+        menu::State state;
+        state.page = 0;
+        menu::build(host, state, clickAt(menu::layout::updateButton("update 1.4.0")), list);
+        check(state.page == 6, "the header update button opens the update page");
+    }
+
     // The update page reads GitHub only on demand and never installs behind
     // the user's back; the open button hands the page to the browser.
     {

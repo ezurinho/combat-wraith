@@ -452,6 +452,28 @@ void header(Canvas& c, const Host& host, State& state)
     c.text(pill.x + 18.f, pill.y + 4.f, 15.f, stateText, tint);
     if (c.clicked(pill)) state.page = 5;
 
+    // Visible update button: always in the header, never inside the rail. It names
+    // the state of the latest release and opens the update page on click.
+    {
+        const wraith::update::Info info = host.updateInfo();
+        std::string label = "check update";
+        draw::Color btnTint = kMuted;
+        if (info.checking) { label = "checking"; btnTint = kMuted; }
+        else if (info.status == wraith::update::Status::Available) {
+            label = "update " + (info.latest.empty() ? std::string("available") : info.latest);
+            btnTint = kWarning;
+        } else if (info.status == wraith::update::Status::Current) { label = "up to date"; btnTint = kSuccess; }
+        else if (!info.error.empty()) { label = "retry update"; btnTint = kDanger; }
+        const draw::Rect btn = layout::updateButton(label);
+        const bool btnHot = c.hot(btn);
+        c.rect(btn.x, btn.y, btn.w, btn.h, 5.f,
+            draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 46 : 22),
+            draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 120 : 70), 1.f);
+        c.circle(btn.x + 11.f, btn.y + 13.f, 3.0f, btnTint);
+        c.text(btn.x + 18.f, btn.y + 4.f, 15.f, label.c_str(), btnTint);
+        if (c.clicked(btn)) state.page = 6;
+    }
+
     const draw::Rect close = layout::close();
     if (c.hot(close)) c.rect(close.x, close.y, close.w, close.h, 8.f, draw::rgba(248, 113, 113, 41));
     iconClose(c, close.x + close.w * 0.5f, close.y + close.h * 0.5f, 12.f,
@@ -852,6 +874,13 @@ draw::Rect layout::releaseCheck()
 draw::Rect layout::releaseOpen()
 {
     return draw::Rect{ 370.f, 340.f, 182.f, 30.f };
+}
+
+draw::Rect layout::updateButton(const std::string& label)
+{
+    const float w = textWidth(label.c_str(), 15.f) + 30.f;
+    const draw::Rect pill = statusPill(false);
+    return draw::Rect{ pill.x - 8.f - w, 14.f, w, 20.f };
 }
 
 draw::Rect layout::statusPill(bool live)

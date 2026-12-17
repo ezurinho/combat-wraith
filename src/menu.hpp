@@ -86,6 +86,9 @@ draw::Rect quit();
 draw::Rect statusPill(bool live);
 // One header arrow: -1 is previous, +1 is next. The pair wraps the rail.
 draw::Rect pageStep(int delta);
+// Visible update button in the header (outside the rail): shows the newest release
+// state from any page and opens the update page.
+draw::Rect updateButton(const std::string& label);
 // Release page controls: check GitHub and open the release page.
 draw::Rect releaseCheck();
 draw::Rect releaseOpen();

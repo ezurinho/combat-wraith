@@ -3,7 +3,7 @@
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.3.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.3.0) carries `combat-wraith.exe`, `CombatWraith-1.3.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+Release [1.4.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.4.0) carries `combat-wraith.exe`, `CombatWraith-1.4.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
 - Replay **drill plan**: compiles the recorded replay metrics into up to four drills (`pre-aim first contact`, `close tracking`, `reset after a down`, `entry timing`), each with its duration, reason and **Jump to** button to the frame that produced it. It saves sensitivity (1-100) and FOV (60-120) locally under `cw-aim-profile`, shows the profile in the card head and **Check my setup**, and **copy plan** copies the plan (`plan copied · N drills`). A trace with no metric shows an empty state.
 - Replay **movement** card: total recorded path length per side, average speed while counted and the fastest single step (`blue 1 moved 5 units in 0.5 s (10 units/s) at 0.5 s`) with a **Jump to** button for that frame; a step counts only when both frames hold the same number of players on that side and the matched slot is alive in both, and **Check my setup** reports the totals.
