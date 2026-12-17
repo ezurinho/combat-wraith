@@ -110,6 +110,12 @@ int main()
     }
 
     {
+        const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
+        const draw::Rect next = menu::layout::pageStep(1);
+        check(btn.x >= next.x + next.w, "the update button never overlaps the page arrows");
+    }
+
+    {
         menu::State state;
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 1, "the next arrow opens aimbot");
