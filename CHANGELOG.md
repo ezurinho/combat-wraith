@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0 - 2026-12-17
+
+- Add a **shown event summary** strip to the replay event list (`#events-summary`): pill chips count the events the filter and search leave visible (`shown`, `hits`, `downs`), split them by side (`blue`, `red`) and name their time span (`span 1.5-3.0 s`); it follows every filter, search and bookmark change and reads `no shown events` when nothing matches.
+- The chips rise in 180 ms with `transform` and `opacity` only (`cw-sum-in`), and the existing `prefers-reduced-motion` rule turns the animation off.
+- `src/replay_test.cpp` adds 3 checks; `tools/replay_browser_test.js` checks the strip under a filter, a search and an empty result.
+
 ## 1.5.0 - 2026-12-17
 
 - Add a **download shown** button to the replay event list (`#events-csv`, `#events-csv-status`): it exports the visible events as `combat-wraith-replay-N-frames-events.csv` with a `time_s,type,label,frame,team` header, the same rows the type filter and search show, and disables itself when nothing matches.

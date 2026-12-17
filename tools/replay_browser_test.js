@@ -571,6 +571,16 @@ async function main() {
       await page.click('#event-search-clear');
       assert.equal(await page.inputValue('#event-search'), '');
       assert.equal(await page.locator('#event-list').getAttribute('data-shown'), '2');
+      // The shown event summary counts only the visible rows and the filter updates it.
+      assert.equal(await page.locator('#events-summary').getAttribute('data-shown'), '2');
+      assert.equal(await page.locator('#events-summary li[data-k="hits"] b').textContent(), '1');
+      assert.equal(await page.locator('#events-summary li[data-k="downs"] b').textContent(), '1');
+      assert.match(await page.locator('#events-summary li[data-k="span"] b').textContent(), /^2\.0–3\.0 s$/);
+      await page.click('#ev-filter-hits');
+      assert.equal(await page.locator('#events-summary').getAttribute('data-shown'), '1');
+      assert.equal(await page.locator('#events-summary').getAttribute('data-downs'), '0');
+      assert.equal(await page.locator('#events-summary li[data-k="downs"] b').textContent(), '0');
+      await page.click('#ev-filter-all');
       await page.locator('#stage').focus();
       await page.keyboard.press('/');
       assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'event-search');
@@ -578,6 +588,8 @@ async function main() {
       assert.equal(await page.locator('#event-list').getAttribute('data-shown'), '0');
       assert.equal(await page.locator('#events-empty').isVisible(), true);
       assert.match(await page.locator('#events-empty').textContent(), /no events match "zzz"/);
+      assert.equal(await page.locator('#events-summary').getAttribute('data-shown'), '0');
+      assert.match(await page.locator('#events-summary').textContent(), /no shown events/);
       assert.equal(await page.locator('#events-copy').isDisabled(), true);
       assert.equal(await page.locator('#events-csv').isDisabled(), true);
       await page.locator('#event-search').press('Escape');

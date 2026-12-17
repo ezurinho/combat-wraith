@@ -1153,6 +1153,16 @@ int main(int argc, char** argv)
               && html.find("events csv saved · ") != std::string::npos
               && html.find("frames-events.csv") != std::string::npos,
           "the shown-event csv has a header row and reports the saved count");
+    check(html.find("id=\"events-summary\"") != std::string::npos
+              && html.find("aria-label=\"Shown event summary\"") != std::string::npos,
+          "the event list carries a shown event summary strip");
+    check(html.find("function paintEventsSummary(rows)") != std::string::npos
+              && html.find("paintEventsSummary(rows);}") != std::string::npos
+              && html.find("chip('span',first.toFixed(1)+'–'+last.toFixed(1)+' s')") != std::string::npos,
+          "the summary counts the shown events only and names their time span");
+    check(html.find("events-summary li{animation:cw-sum-in 180ms ease both}") != std::string::npos
+              && html.find("@keyframes cw-sum-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}") != std::string::npos,
+          "the summary chips rise in 180 ms on opacity and transform");
     check(html.find("events copied · '") != std::string::npos
               && html.find("eventsCopy.dataset.copied=String(ok)") != std::string::npos,
           "copy shown reports the copied event count");
