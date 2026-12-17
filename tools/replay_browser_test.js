@@ -557,6 +557,17 @@ async function main() {
       assert.equal(await page.locator('#events-copy').getAttribute('data-copied'), 'true');
       assert.equal(await page.locator('#events-copy').getAttribute('data-rows'), '1');
       assert.match(await page.locator('#events-copy-status').textContent(), /^events copied · 1 event$/);
+
+      // Download shown exports the same visible rows as a CSV file with a header.
+      const eventsCsvDownload = await Promise.all([page.waitForEvent('download'), page.click('#events-csv')]);
+      assert.equal(eventsCsvDownload[0].suggestedFilename(), 'combat-wraith-replay-4-frames-events.csv');
+      assert.equal(await page.locator('#events-csv').getAttribute('data-saved'), 'true');
+      assert.equal(await page.locator('#events-csv').getAttribute('data-rows'), '1');
+      assert.match(await page.locator('#events-csv-status').textContent(), /^events csv saved · 1 event$/);
+      const csvBody = fs.readFileSync(await eventsCsvDownload[0].path(), 'utf8');
+      assert.equal(csvBody.split('\n')[0], 'time_s,type,label,frame,team');
+      assert.equal(csvBody.trim().split('\n').length, 2);
+      assert.match(csvBody, /down/);
       await page.click('#event-search-clear');
       assert.equal(await page.inputValue('#event-search'), '');
       assert.equal(await page.locator('#event-list').getAttribute('data-shown'), '2');
@@ -568,6 +579,7 @@ async function main() {
       assert.equal(await page.locator('#events-empty').isVisible(), true);
       assert.match(await page.locator('#events-empty').textContent(), /no events match "zzz"/);
       assert.equal(await page.locator('#events-copy').isDisabled(), true);
+      assert.equal(await page.locator('#events-csv').isDisabled(), true);
       await page.locator('#event-search').press('Escape');
       assert.equal(await page.inputValue('#event-search'), '');
       assert.equal(await page.locator('#event-list').getAttribute('data-shown'), '2');

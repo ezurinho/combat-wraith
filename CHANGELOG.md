@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 - 2026-12-17
+
+- Add a **download shown** button to the replay event list (`#events-csv`, `#events-csv-status`): it exports the visible events as `combat-wraith-replay-N-frames-events.csv` with a `time_s,type,label,frame,team` header, the same rows the type filter and search show, and disables itself when nothing matches.
+- `eventsCsvText()` / `downloadShownEvents()` in the replay script quote with `eventsCsvCell` and report `events csv saved · N events`.
+- `src/replay_test.cpp` adds 3 checks; `tools/replay_browser_test.js` downloads the CSV in Chromium and checks the name, header, rows and the disabled state.
+
 ## 1.4.0 - 2026-12-17
 
 - Add a **visible update button** to the header of every page: it reads `check update`, `checking`, `up to date`, `update X.Y.Z` or `retry update` from the release state and opens the update page on click (never hidden inside the rail or a submenu).

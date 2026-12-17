@@ -1140,6 +1140,19 @@ int main(int argc, char** argv)
               && html.find("/ searches the event list") != std::string::npos
               && html.find("else if(event.key==='/')") != std::string::npos,
           "the slash key focuses the event search and is documented");
+    check(html.find("id=\"events-csv\" type=\"button\"") != std::string::npos
+              && html.find("id=\"events-csv-status\"") != std::string::npos
+              && html.find(">download shown</button>") != std::string::npos,
+          "the event list carries a download shown csv button next to copy shown");
+    check(html.find("function eventsCsvText()") != std::string::npos
+              && html.find("function downloadShownEvents()") != std::string::npos
+              && html.find("if(eventsCsv)eventsCsv.onclick=downloadShownEvents;") != std::string::npos
+              && html.find("if(eventsCsv)eventsCsv.disabled=shown===0;") != std::string::npos,
+          "download shown exports only the visible events and follows the filter");
+    check(html.find("const lines=['time_s,type,label,frame,team'];") != std::string::npos
+              && html.find("events csv saved · ") != std::string::npos
+              && html.find("frames-events.csv") != std::string::npos,
+          "the shown-event csv has a header row and reports the saved count");
     check(html.find("events copied · '") != std::string::npos
               && html.find("eventsCopy.dataset.copied=String(ok)") != std::string::npos,
           "copy shown reports the copied event count");
