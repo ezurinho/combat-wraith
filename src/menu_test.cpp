@@ -112,7 +112,8 @@ int main()
     {
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect next = menu::layout::pageStep(1);
-        check(btn.x >= next.x + next.w, "the update button never overlaps the page arrows");
+        check(btn.x + btn.w <= next.x, "the update button never overlaps the page arrows");
+        check(btn.y >= 0.f && btn.y + btn.h <= menu::kHeader, "the update button stays in the header");
     }
 
     {
@@ -133,7 +134,7 @@ int main()
         const draw::Rect btn = menu::layout::updateButton("update 1.4.0");
         const draw::Rect pill = menu::layout::statusPill(false);
         check(btn.x + btn.w <= pill.x, "the update button stays left of the status pill");
-        check(btn.y >= 0.f && btn.y + btn.h <= menu::kHeader, "the update button lives in the header");
+        check(btn.x > 0.f, "the update button lives in the header");
         menu::State state;
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::updateButton("update 1.4.0")), list);

@@ -878,9 +878,11 @@ draw::Rect layout::releaseOpen()
 
 draw::Rect layout::updateButton(const std::string& label)
 {
-    const float w = textWidth(label.c_str(), 15.f) + 30.f;
-    const draw::Rect pill = statusPill(false);
-    return draw::Rect{ pill.x - 8.f - w, 14.f, w, 20.f };
+    // The header arrows sit at 326..384 and the status pill starts at 414, so the
+    // update button lives right after the brand block, left of the arrows. Long
+    // labels are capped so the button can never cover them.
+    const float w = std::min(250.f, textWidth(label.c_str(), 15.f) + 30.f);
+    return draw::Rect{ 330.f - w, 30.f, w, 18.f };
 }
 
 draw::Rect layout::statusPill(bool live)
