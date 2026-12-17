@@ -795,6 +795,45 @@ int main(int argc, char** argv)
               && emptyHtml.find("Fewer than two frames in this trace.") != std::string::npos,
           "an empty trace has a movement empty state");
 
+    // Drill plan: four recorded mistakes become four drills, each pointing
+    // back to the frame that produced it. The profile inputs persist under
+    // cw-aim-profile and the copy action reports its result.
+    check(withEvents.find("id=\"drill-plan\" data-drills=\"4\" data-sens=\"30\" data-fov=\"90\"") != std::string::npos,
+          "the drill plan counts the four compiled drills and carries the default profile");
+    check(withEvents.find("<span>drill plan</span><b id=\"drill-head\">4 drills · sens 30 · fov 90</b>") != std::string::npos,
+          "the drill plan head names the count and the default profile");
+    check(withEvents.find("<li class=\"drill-item\" data-drill=\"0\" data-frame=\"3\"><div class=\"drill-top\"><b>pre-aim first contact</b><span>4 min</span>") != std::string::npos,
+          "the biggest drop compiles into the pre-aim drill at its frame");
+    check(withEvents.find("biggest drop: blue 2 lost 90 hp at 3 s.") != std::string::npos
+              && withEvents.find("id=\"drill-jump-0\" type=\"button\" data-frame=\"3\">Jump to 3 s<") != std::string::npos,
+          "the first drill keeps its reason and jump button");
+    check(withEvents.find("<b>close tracking</b><span>3 min</span>") != std::string::npos
+              && withEvents.find("id=\"drill-jump-1\" type=\"button\" data-frame=\"0\">Jump to 0 s<") != std::string::npos,
+          "the closest fight compiles into close tracking at its frame");
+    check(withEvents.find("<b>reset after a down</b><span>2 min</span>") != std::string::npos
+              && withEvents.find("id=\"drill-jump-2\" type=\"button\" data-frame=\"3\">Jump to 3 s<") != std::string::npos,
+          "the worst streak compiles into reset after a down");
+    check(withEvents.find("<b>entry timing</b><span>3 min</span>") != std::string::npos
+              && withEvents.find("id=\"drill-jump-3\" type=\"button\" data-frame=\"0\">Jump to 0 s<") != std::string::npos,
+          "the quiet gap compiles into entry timing at the gap start");
+    check(withEvents.find("id=\"doctor-drill\">ready: 4 drills<") != std::string::npos,
+          "the setup check reads the compiled drill count");
+    check(withEvents.find("id=\"drill-copy\" type=\"button\"") != std::string::npos
+              && withEvents.find("localStorage.getItem('cw-aim-profile')") != std::string::npos
+              && withEvents.find("localStorage.setItem('cw-aim-profile'") != std::string::npos,
+          "the drill plan has a copy button and persists the aim profile locally");
+    check(withEvents.find("function copyDrillPlan()") != std::string::npos
+              && withEvents.find("'plan copied · '+count+' '") != std::string::npos
+              && withEvents.find("document.querySelectorAll('.drill-jump')") != std::string::npos,
+          "the drill plan wires copy status and jump buttons");
+    check(withEvents.find("box-shadow") == std::string::npos && withEvents.find("gradient") == std::string::npos,
+          "the drill plan adds no shadow or gradient");
+    check(emptyHtml.find("id=\"drill-plan\" data-drills=\"0\" data-sens=\"30\" data-fov=\"90\"") != std::string::npos
+              && emptyHtml.find("No drill plan yet: this trace needs a closest fight, a health drop, a down or a timed gap.") != std::string::npos,
+          "an empty trace has a drill plan empty state");
+    check(emptyHtml.find("id=\"doctor-drill\">missing: no drills<") != std::string::npos,
+          "the setup check names the missing drill plan");
+
     check(withEvents.find("id=\"biggest-drop\" data-hp=\"90\" data-side=\"blue\" data-slot=\"2\" data-time=\"3\" data-frame=\"3\"") != std::string::npos,
           "the biggest drop names the largest single-player health loss");
     check(withEvents.find("id=\"drop-jump\" type=\"button\" data-frame=\"3\"") != std::string::npos,

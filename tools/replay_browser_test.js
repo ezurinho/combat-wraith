@@ -232,6 +232,40 @@ async function main() {
       assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
       await page.click('#closest-jump');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
+      // Drill plan: compiled from the recorded metrics, profile persists, copy works.
+      assert.equal(await page.locator('#drill-plan').getAttribute('data-drills'), '4');
+      assert.equal(await page.locator('#drill-plan').getAttribute('data-sens'), '30');
+      assert.equal(await page.locator('#drill-plan').getAttribute('data-fov'), '90');
+      assert.match(await page.locator('#drill-head').textContent(), /4 drills · sens 30 · fov 90/);
+      assert.equal(await page.locator('#drill-plan .drill-item').count(), 4);
+      assert.match(await page.locator('#drill-plan .drill-item').nth(0).textContent(), /pre-aim first contact/);
+      assert.match(await page.locator('#drill-jump-0').textContent(), /Jump to 3 s/);
+      await page.click('#drill-jump-0');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 4 / 4');
+      await page.fill('#drill-sens', '45');
+      await page.fill('#drill-fov', '103');
+      assert.equal(await page.locator('#drill-plan').getAttribute('data-sens'), '45');
+      assert.equal(await page.locator('#drill-plan').getAttribute('data-fov'), '103');
+      assert.match(await page.locator('#drill-head').textContent(), /4 drills · sens 45 · fov 103/);
+      await page.click('#drill-copy');
+      await page.waitForFunction(() => (document.getElementById('drill-status').textContent || '').length > 0, null, { timeout: 5000 });
+      assert.equal(await page.locator('#drill-copy').getAttribute('data-copied'), 'true');
+      assert.match(await page.locator('#drill-status').textContent(), /^plan copied · 4 drills$/);
+      await page.reload();
+      assert.equal(await page.locator('#drill-sens').inputValue(), '45');
+      assert.equal(await page.locator('#drill-fov').inputValue(), '103');
+      assert.match(await page.locator('#drill-head').textContent(), /4 drills · sens 45 · fov 103/);
+      await page.click('#doctor-open');
+      assert.match(await page.locator('#doctor-drill').textContent(), /ready: 4 drills · sens 45 · fov 103/);
+      await page.click('#doctor-close');
+      await page.setViewportSize({ width: 360, height: 800 });
+      assert.equal(await page.evaluate(() => document.querySelector('#drill-plan').getBoundingClientRect().right <= window.innerWidth + 1), true,
+        'the drill plan card fits a 360 px screen');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.fill('#drill-sens', '30');
+      await page.fill('#drill-fov', '90');
+      await page.click('#closest-jump');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
       await page.click('#next');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
       // Share link: the URL carries the current second and follows the frame.

@@ -1463,6 +1463,79 @@ std::string replayHtml(const nlohmann::json& trace)
         ? "ready: " + zoneHead
         : std::string("missing: no zones");
 
+    // Drill plan: compile the recorded mistakes into a short practice list.
+    // Every drill points back to a real frame from the trace; nothing is
+    // invented when a trace has no metric to support it.
+    struct Drill {
+        std::string title;
+        std::string duration;
+        std::string why;
+        size_t frame = 0;
+        double at = 0.0;
+        bool jump = false;
+    };
+    std::vector<Drill> drills;
+    if (dropReady) {
+        drills.push_back({ "pre-aim first contact", "4 min",
+            "biggest drop: " + dropPlayer + " lost " + hpText(drop.hp)
+                + " hp at " + hpText(drop.to) + " s.",
+            drop.frame, drop.to, true });
+    }
+    if (closestReady) {
+        drills.push_back({ "close tracking", "3 min",
+            "closest fight: " + closestBlue + " and " + closestRed + " at "
+                + closestDistance + " units · " + hpText(closest.t) + " s.",
+            closest.frame, closest.t, true });
+    }
+    if (streakReady) {
+        drills.push_back({ "reset after a down", "2 min",
+            "worst streak: " + streakSide + " " + std::to_string(streak.count)
+                + (streak.count == 1 ? " down" : " downs") + " from "
+                + hpText(streak.start) + " s.",
+            streak.startFrame, streak.start, true });
+    }
+    if (gapReady) {
+        drills.push_back({ "entry timing", "3 min",
+            "quiet gap: " + hpText(gap.seconds) + " s from " + hpText(gap.start)
+                + " s to " + hpText(gap.end) + " s.",
+            gap.startFrame, gap.start, true });
+    }
+    if (drills.size() > 4) drills.resize(4);
+    const size_t drillCount = drills.size();
+    const std::string drillWord = drillCount == 1 ? "drill" : "drills";
+    std::string drillItems;
+    for (size_t n = 0; n < drills.size(); ++n) {
+        const Drill& row = drills[n];
+        drillItems += "<li class=\"drill-item\" data-drill=\"" + std::to_string(n)
+            + "\" data-frame=\"" + std::to_string(row.frame) + "\">"
+            + "<div class=\"drill-top\"><b>" + row.title + "</b><span>"
+            + row.duration + "</span></div><p class=\"drill-why\">" + row.why + "</p>"
+            + (row.jump
+                ? "<button class=\"drill-jump\" id=\"drill-jump-" + std::to_string(n)
+                    + "\" type=\"button\" data-frame=\"" + std::to_string(row.frame)
+                    + "\">Jump to " + hpText(row.at) + " s</button>"
+                : std::string(""))
+            + "</li>";
+    }
+    const std::string drillBlock = "<section class=\"closest drill-plan\" id=\"drill-plan\" data-drills=\""
+        + std::to_string(drillCount) + "\" data-sens=\"30\" data-fov=\"90\" aria-label=\"Drill plan\">"
+        + "<div class=\"closest-head\"><span>drill plan</span><b id=\"drill-head\">"
+        + std::to_string(drillCount) + " " + drillWord + " · sens 30 · fov 90</b></div>"
+        + "<p class=\"closest-note\">Compiled from the recorded replay metrics. Set your sensitivity and FOV before you run the drills.</p>"
+        + "<div class=\"drill-profile\"><label for=\"drill-sens\">sensitivity</label>"
+        + "<input id=\"drill-sens\" type=\"number\" min=\"1\" max=\"100\" step=\"1\" value=\"30\" inputmode=\"numeric\">"
+        + "<label for=\"drill-fov\">fov</label>"
+        + "<input id=\"drill-fov\" type=\"number\" min=\"60\" max=\"120\" step=\"1\" value=\"90\" inputmode=\"numeric\">"
+        + "<button id=\"drill-copy\" type=\"button\" title=\"Copy the drill plan and profile\">copy plan</button>"
+        + "<span id=\"drill-status\" aria-live=\"polite\"></span></div>"
+        + (drillItems.empty()
+            ? "<p class=\"drill-empty\" id=\"drill-empty\">No drill plan yet: this trace needs a closest fight, a health drop, a down or a timed gap.</p>"
+            : "<ol class=\"drill-list\" id=\"drill-list\">" + drillItems + "</ol>")
+        + "</section>";
+    const std::string doctorDrill = drillCount == 0
+        ? std::string("missing: no drills")
+        : "ready: " + std::to_string(drillCount) + " " + drillWord;
+
     // Time in lead: how long each side held the cumulative damage lead. The
     // clock comes from the recorded sample times, so a pause adds no time to
     // either side. This is a damage signal, not an objective claim.
@@ -2002,6 +2075,13 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".dps,.health,.spread,.share,.trade,.first-down{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}"
          << ".swing{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.swing-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.swing-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.swing-note{margin:7px 0 0;color:var(--muted);font-size:13px}#swing-jump{margin-top:9px}"
          << ".closest{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.closest-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.closest-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.closest-note{margin:7px 0 0;color:var(--muted);font-size:13px}#closest-jump,#drop-jump,#move-jump{margin-top:9px}"
+         << ".drill-profile{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}.drill-profile label{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}"
+         << ".drill-profile input{width:72px;min-height:34px;background:#10151a;color:var(--text);border:1px solid var(--line2);border-radius:4px;padding:5px 8px;font:inherit;font-variant-numeric:tabular-nums}"
+         << "#drill-status{font-size:12px;color:var(--muted)}.drill-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}"
+         << ".drill-item{border-top:1px solid var(--line);padding-top:8px}.drill-top{display:flex;justify-content:space-between;gap:10px;font-size:13px}"
+         << ".drill-top b{font-weight:600;color:var(--text)}.drill-top span{color:var(--muted);font-variant-numeric:tabular-nums}"
+         << ".drill-why{margin:4px 0 0;color:var(--muted);font-size:12px}.drill-jump{margin-top:7px;min-height:32px;padding:4px 9px;font-size:12px}"
+         << ".drill-empty{margin:9px 0 0;color:var(--muted);font-size:13px}"
          << ".dps-head,.health-head,.spread-head,.share-head,.trade-head{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}.dps-head b,.health-head b,.spread-head b,.share-head b,.trade-head b{font-size:12px;letter-spacing:0;text-transform:none;font-weight:500}"
          << "button,select{background:#1d232a;color:var(--text);border:1px solid var(--line2);border-radius:4px;padding:8px 13px;min-height:40px;font:inherit;font-weight:500;cursor:pointer}button:hover,select:hover{background:#222b35}button[aria-pressed=true]{border-color:var(--blue);background:#1c2732}input[type=range]{accent-color:var(--blue)}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--text);outline-offset:2px}"
          << "button,summary{transition:background-color .16s ease,color .16s ease,transform .14s ease,opacity .14s ease}button:hover:not(:disabled){transform:translateY(-1px)}button:active:not(:disabled){transform:translateY(1px)}button:disabled{opacity:.45;cursor:default}"
@@ -2010,7 +2090,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".doctor-bar button{border-color:var(--blue)}section.doctor{border:1px solid var(--line2);border-radius:var(--radius);background:var(--panel);padding:12px;margin:0 0 12px}section.doctor[aria-busy=true]{border-color:var(--blue)}section.doctor h2{font-size:15px;margin:0 0 8px}.doctor-actions{display:flex;gap:8px;margin-top:10px}div.doctor-row{font-size:12px;padding:6px 0}div.doctor-row b{font-weight:500}"
          << "details.data-table table{font-size:12px}details.data-table summary{min-height:36px}footer{font-size:11px;letter-spacing:.02em}"
          << "@media(max-width:640px){main{padding:20px 16px 32px}h1{font-size:27px}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts div:nth-child(3){border-left:0;border-top:1px solid var(--line)}.facts div:nth-child(4){border-top:1px solid var(--line)}div.trade-head{display:block}div.trade-head b{display:block;margin-top:4px}div.trade-row{grid-template-columns:40px minmax(90px,1fr)}div.trade-row b{grid-column:2;text-align:left}div.doctor-row{display:block}div.doctor-row b{display:block;text-align:left;margin-top:2px}}"
-         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.closest-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.closest-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump,#closest-jump,#drop-jump,#streak-jump,#gap-jump,#move-jump{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
+         << "@media(max-width:400px){main{padding:14px 12px 28px}header{display:block}h1{font-size:24px}.swing-head{display:block}.closest-head{display:block}.leadtime-head{display:block}.swing-head b{display:block;margin-top:4px}.closest-head b{display:block;margin-top:4px}.leadtime-head b{display:block;margin-top:4px}#swing-jump,#closest-jump,#drop-jump,#streak-jump,#gap-jump,#move-jump,.drill-jump{width:100%}.drill-profile input{flex:1 1 70px}.drill-profile button{width:100%}.byline{display:inline-block;margin-top:8px}.facts b{font-size:14px}.section-title{margin:18px 0 6px}.control-head{display:block}.control-head b{display:block;margin-top:3px}.share-row{grid-template-columns:38px minmax(64px,1fr) 92px;gap:6px}.bar{gap:6px}button{padding:7px 10px}.doctor-actions{flex-wrap:wrap}}"
          << ".leadtime{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:12px 14px;margin-top:10px}.leadtime-head{display:flex;justify-content:space-between;gap:12px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}.leadtime-head b{font-size:19px;letter-spacing:0;text-transform:none;color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}.leadtime-bar{display:flex;height:8px;margin-top:9px;background:#1d232a;overflow:hidden}.leadtime-bar span{display:block;height:100%}.leadtime-bar .lt-blue{background:var(--blue)}.leadtime-bar .lt-red{background:var(--red)}.leadtime-bar .lt-even{background:#3f4853}.leadtime-note{margin:7px 0 0;color:var(--muted);font-size:13px}"
          << ".facts span,.kicker,.byline,.leadtime-head,footer,#export-status,#snapshot-status{font-size:12px}#csv-status{font-size:12px}"
          << "button,select{min-height:40px}button.mark{min-height:32px}"
@@ -2049,6 +2129,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>closest fight</span><b id=\"doctor-closest\">" << doctorClosest << "</b></div>"
          << "<div class=\"doctor-row\"><span>movement</span><b id=\"doctor-move\">" << doctorMove << "</b></div>"
          << "<div class=\"doctor-row\"><span>top zone</span><b id=\"doctor-zone\">" << doctorZone << "</b></div>"
+         << "<div class=\"doctor-row\"><span>drill plan</span><b id=\"doctor-drill\">" << doctorDrill << "</b></div>"
          << "<div class=\"doctor-row\"><span>time in lead</span><b id=\"doctor-lead-time\">" << doctorLeadTime << "</b></div>"
          << "<div class=\"doctor-row\"><span>longest lead</span><b id=\"doctor-longest\">" << doctorLongest << "</b></div>"
          << "<div class=\"doctor-row\"><span>comebacks</span><b id=\"doctor-comebacks\">" << doctorComeback << "</b></div>"
@@ -2134,6 +2215,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << closestBlock
          << moveBlock
          << zoneBlock
+         << drillBlock
          << "<h2 class=\"section-title\"><span>03</span> damage</h2>"
          << leadBlock
          << swingBlock
@@ -2303,6 +2385,19 @@ std::string replayHtml(const nlohmann::json& trace)
          << "doctorRetry.onclick=()=>checkLatest();"
          << "document.getElementById('doctor-open').onclick=()=>{doctor.hidden=false;document.getElementById('doctor-open').setAttribute('aria-expanded','true');checkLatest();};document.getElementById('doctor-close').onclick=()=>{doctor.hidden=true;document.getElementById('doctor-open').setAttribute('aria-expanded','false');document.getElementById('doctor-open').focus();};"
          << "window.addEventListener('error',(e)=>{doctorError.textContent=e.message||'page error';doctorCause.textContent='Cause: '+e.message;});"
+         << "const drillPlan=document.getElementById('drill-plan'),drillHead=document.getElementById('drill-head'),drillSens=document.getElementById('drill-sens'),drillFov=document.getElementById('drill-fov'),drillCopy=document.getElementById('drill-copy'),drillStatus=document.getElementById('drill-status'),doctorDrill=document.getElementById('doctor-drill');"
+         << "let aimProfile={sens:30,fov:90};"
+         << "function clampNum(value,min,max,fallback){const n=Number(value);return Number.isFinite(n)?Math.max(min,Math.min(max,Math.round(n))):fallback;}"
+         << "function drillCount(){return drillPlan?Number(drillPlan.dataset.drills||0):0;}"
+         << "function paintProfile(){if(!drillPlan)return;const count=drillCount();const word=count===1?'drill':'drills';drillPlan.dataset.sens=String(aimProfile.sens);drillPlan.dataset.fov=String(aimProfile.fov);if(drillHead)drillHead.textContent=count+' '+word+' · sens '+aimProfile.sens+' · fov '+aimProfile.fov;if(drillSens)drillSens.value=String(aimProfile.sens);if(drillFov)drillFov.value=String(aimProfile.fov);if(doctorDrill)doctorDrill.textContent=count>0?'ready: '+count+' '+word+' · sens '+aimProfile.sens+' · fov '+aimProfile.fov:'missing: no drills';}"
+         << "function loadProfile(){let saved=null;try{saved=JSON.parse(localStorage.getItem('cw-aim-profile')||'null');}catch{}if(saved&&typeof saved==='object'){aimProfile.sens=clampNum(saved.sens,1,100,30);aimProfile.fov=clampNum(saved.fov,60,120,90);}paintProfile();}"
+         << "function saveProfile(){try{localStorage.setItem('cw-aim-profile',JSON.stringify(aimProfile));}catch{}paintProfile();}"
+         << "if(drillSens){drillSens.oninput=()=>{aimProfile.sens=clampNum(drillSens.value,1,100,aimProfile.sens);saveProfile();};drillSens.onchange=()=>{aimProfile.sens=clampNum(drillSens.value,1,100,aimProfile.sens);saveProfile();};}"
+         << "if(drillFov){drillFov.oninput=()=>{aimProfile.fov=clampNum(drillFov.value,60,120,aimProfile.fov);saveProfile();};drillFov.onchange=()=>{aimProfile.fov=clampNum(drillFov.value,60,120,aimProfile.fov);saveProfile();};}"
+         << "loadProfile();document.querySelectorAll('.drill-jump').forEach((b)=>{b.onclick=()=>stopAt(Number(b.dataset.frame));});"
+         << "function drillPlanText(){const lines=['Combat Wraith drill plan','sensitivity '+aimProfile.sens+' · fov '+aimProfile.fov];const items=[...document.querySelectorAll('#drill-plan .drill-item')];if(!items.length)lines.push('no drill plan yet');for(const item of items){const title=item.querySelector('b')?item.querySelector('b').textContent:'';const duration=item.querySelector('.drill-top span')?item.querySelector('.drill-top span').textContent:'';const why=item.querySelector('.drill-why')?item.querySelector('.drill-why').textContent:'';const frame=Number(item.dataset.frame);const jump=Number.isFinite(frame)&&frame>=0?' · jump frame '+(frame+1):'';lines.push('- '+title+' ('+duration+')'+jump+': '+why);}return lines.join('\\n');}"
+         << "async function copyDrillPlan(){if(!drillCopy)return false;const text=drillPlanText();const count=drillCount();let ok=false;try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(text);ok=true;}}catch{ok=false;}if(!ok){try{const ta=document.createElement('textarea');ta.value=text;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();ok=document.execCommand('copy');ta.remove();}catch{ok=false;}}drillCopy.dataset.copied=String(ok);drillCopy.dataset.drills=String(count);if(drillStatus){drillStatus.dataset.ok=String(ok);drillStatus.textContent=ok?'plan copied · '+count+' '+(count===1?'drill':'drills'):'copy failed';}return ok;}"
+         << "if(drillCopy)drillCopy.onclick=copyDrillPlan;"
          << "const startT=Number(new URLSearchParams(location.search).get('t'));"
          << "if(Number.isFinite(startT)&&frames.length){let at=0;for(let k=1;k<frames.length;k++){if(Math.abs(frames[k].t-startT)<Math.abs(frames[at].t-startT))at=k;}i=Math.max(0,Math.min(frames.length-1,at));}"
          << "draw();"

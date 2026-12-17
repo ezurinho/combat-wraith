@@ -248,3 +248,12 @@ The movement sum counts a step only when both frames hold the same number of pla
 3. Press `export`: the manifest's bookmark object has `"label"` with the saved text. Press `report`: the bookmarks table has a `label` column.
 4. From frame 1 press `Next down` (or `.`): playback jumps to the recorded down frame, skipping hits. `Prev down` and `Next down` are disabled at the ends; `,` jumps back; `Home` and `End` still work.
 5. Open `keys` (`?`): the list names `, / .` as previous or next recorded down.
+
+## Drill plan
+
+1. Open the replay page and scroll to the **drill plan** card under **space**.
+2. The head reads the drill count and profile (`4 drills · sens 30 · fov 90` by default). Change sensitivity (1-100) and FOV (60-120): the values clamp, update the head and **Check my setup**, and survive a reload.
+3. Each drill names its duration, the recorded reason and a **Jump to ... s** button. Clicking the button moves the stage, frame counter and clock to the source frame.
+4. **copy plan** copies the profile and drill rows to the clipboard and reports `plan copied · N drills`; a failed copy says `copy failed`.
+5. A trace with no supporting metric shows `No drill plan yet` and **Check my setup** shows `missing: no drills`.
+6. The card must fit 390 px and 360 px with no sideways scroll.

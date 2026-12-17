@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 - 2026-12-16
+
+- Add a **drill plan** to the replay space section: up to four drills compiled from the recorded metrics (largest health drop, closest fight, worst streak and longest quiet gap), each with its duration, reason and a **Jump to** button to the source frame (`#drill-plan`, `.drill-item`, `.drill-jump`). A trace with no supporting metric shows `No drill plan yet` instead of an invented drill.
+- Add a local **aim profile** to the card: sensitivity (1-100, default 30) and FOV (60-120, default 90) inputs persist under `cw-aim-profile`, clamp bad values, update the card head, and appear in **Check my setup** (`drill plan` row). **copy plan** copies the profile and every drill with a clipboard fallback and reports `plan copied · N drills` or `copy failed`.
+- `src/replay_test.cpp` adds 13 checks (portable suite: 444); `tools/replay_browser_test.js` drives profile edits, reload persistence, drill jump, copy status and the 360 px fit. Renders regenerated at 1920x1080, 1440x900 and 390x844; `docs/ROUND73.md` records sources and limits.
+
 ## 1.2.62 - 2026-12-16
 
 - Add **bookmark labels** to the replay: each saved bookmark chip has a `label` button that opens a 40-character inline field; Enter or blur saves, Escape cancels, an empty value clears. The label shows on the chip (`2.0 s · clutch`), on the bookmark's event-list row (`bookmark · clutch`), in the JSON manifest (`label` field) and as a third column in the HTML report. Labels persist apart from the frame list under `cw-bookmark-labels`, and removing a bookmark drops its label.
