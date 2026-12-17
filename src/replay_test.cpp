@@ -909,6 +909,67 @@ int main(int argc, char** argv)
     check(emptyHtml.find("Fewer than two frames in this trace.") != std::string::npos
               && emptyHtml.find("id=\"doctor-gap\">missing: no gap<") != std::string::npos,
           "an empty trace explains the missing quiet gap");
+    // Hit rhythm: consecutive recorded hits per side. Blue hits at 2 s and
+    // 3.5 s (1.5 s apart), red at 1 s and 3 s (2 s apart).
+    {
+        const nlohmann::json rhythmTrace = {
+            { "captured", "2026-12-16T13:00:00" },
+            { "frames", nlohmann::json::array({
+                nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 5.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 5.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 70.0 } }
+                }) } },
+                nlohmann::json{ { "t", 2.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 70.0 } },
+                    nlohmann::json{ { "head", { 5.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 70.0 } }
+                }) } },
+                nlohmann::json{ { "t", 3.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 70.0 } },
+                    nlohmann::json{ { "head", { 5.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 40.0 } }
+                }) } },
+                nlohmann::json{ { "t", 3.5 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 40.0 } },
+                    nlohmann::json{ { "head", { 5.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 40.0 } }
+                }) } },
+                nlohmann::json{ { "t", 5.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 40.0 } },
+                    nlohmann::json{ { "head", { 5.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 40.0 } }
+                }) } }
+            }) }
+        };
+        const std::string rhythmHtml = app::replayHtml(rhythmTrace);
+        check(rhythmHtml.find("id=\"hit-rhythm\" data-blue-avg=\"1.5\" data-red-avg=\"2\" data-blue-hits=\"2\" data-red-hits=\"2\" data-fast=\"1.5\" data-fast-team=\"blue\" data-frame=\"4\" data-time=\"2\"") != std::string::npos,
+              "the hit rhythm names the average gap per side and the closest pair");
+        check(rhythmHtml.find("<span>hit rhythm</span><b>blue 1.5 s avg · red 2 s avg</b>") != std::string::npos,
+              "the hit rhythm card reads both average gaps");
+        check(rhythmHtml.find("Fastest pair: blue hits 1.5 s apart at 2 s.") != std::string::npos,
+              "the hit rhythm note writes the fastest pair");
+        check(rhythmHtml.find("id=\"rhythm-jump\" type=\"button\" data-frame=\"4\">Jump to 2 s<") != std::string::npos,
+              "the hit rhythm has a button that jumps to the fastest pair");
+        check(rhythmHtml.find("id=\"doctor-rhythm\">ready: blue 1.5 s avg · red 2 s avg<") != std::string::npos,
+              "the setup check reads the hit rhythm averages");
+        check(rhythmHtml.find("box-shadow") == std::string::npos && rhythmHtml.find("gradient") == std::string::npos,
+              "the hit rhythm card adds no shadow or gradient");
+    }
+    check(withEvents.find("id=\"hit-rhythm\" data-blue-avg=\"0\" data-red-avg=\"0\" data-blue-hits=\"1\" data-red-hits=\"0\" data-fast=\"-1\" data-fast-team=\"none\" data-frame=\"-1\" data-time=\"-1\"") != std::string::npos,
+          "one recorded hit per side has no pair yet");
+    check(withEvents.find("<span>hit rhythm</span><b>no pair yet</b>") != std::string::npos
+              && withEvents.find("Hits are recorded, but no side has two yet.") != std::string::npos,
+          "the hit rhythm explains a side with a single hit");
+    check(withEvents.find("id=\"doctor-rhythm\">missing: no hit pairs<") != std::string::npos,
+          "the setup check names the missing hit pairs");
+    check(emptyHtml.find("id=\"hit-rhythm\" data-blue-avg=\"0\" data-red-avg=\"0\" data-blue-hits=\"0\" data-red-hits=\"0\" data-fast=\"-1\" data-fast-team=\"none\" data-frame=\"-1\" data-time=\"-1\"") != std::string::npos
+              && emptyHtml.find("<span>hit rhythm</span><b>no hits</b>") != std::string::npos
+              && emptyHtml.find("No recorded hits in this trace.") != std::string::npos,
+          "an empty trace has a hit rhythm empty state");
+    check(emptyHtml.find("id=\"doctor-rhythm\">missing: no hits<") != std::string::npos,
+          "the setup check names the missing hits");
+    check(html.find("const rhythmJump=document.getElementById('rhythm-jump');if(rhythmJump)rhythmJump.onclick=()=>stopAt(Number(rhythmJump.dataset.frame));") != std::string::npos,
+          "the hit rhythm jump button follows its recorded frame");
     {
         // One down at 1 s and the last frame at 5 s: the quiet span after the
         // event is longer than the span before it and ends at the trace end.

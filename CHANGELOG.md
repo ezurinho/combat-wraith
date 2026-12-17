@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0 - 2026-12-17
+
+- Add a **hit rhythm** card to the replay (`#hit-rhythm`): the average time between consecutive recorded hits per side (`blue 1.5 s avg · red 2 s avg`) and the closest pair of hits on one side (`Fastest pair: blue hits 1.5 s apart at 2 s.`), with a **Jump to** button (`#rhythm-jump`) to the pair's first frame. It sits after the longest quiet gap card and is listed in **Check my setup** as `hit rhythm` (`#doctor-rhythm`).
+- Only hit events count. One hit on a side reads `blue 1 hit` and the card says `no pair yet`; a trace without hits reads `no hits` and `No recorded hits in this trace.` The card uses the flat closest-card style, so it adds no shadow or gradient.
+- `src/replay_test.cpp` adds 12 checks (a four-hit fixture, a single-hit trace, an empty trace and the jump handler); `tools/replay_browser_test.js` checks the single-hit state and that the card fits 360 px.
+
 ## 1.6.0 - 2026-12-17
 
 - Add a **shown event summary** strip to the replay event list (`#events-summary`): pill chips count the events the filter and search leave visible (`shown`, `hits`, `downs`), split them by side (`blue`, `red`) and name their time span (`span 1.5-3.0 s`); it follows every filter, search and bookmark change and reads `no shown events` when nothing matches.

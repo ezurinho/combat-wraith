@@ -219,12 +219,26 @@ async function main() {
       await page.click('#gap-jump');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
       assert.equal(await page.locator('#clock').textContent(), '0.0 s');
+      // Hit rhythm: this trace records one blue hit and no red hit, so no pair yet.
+      assert.equal(await page.locator('#hit-rhythm').getAttribute('data-blue-hits'), '1');
+      assert.equal(await page.locator('#hit-rhythm').getAttribute('data-red-hits'), '0');
+      assert.equal(await page.locator('#hit-rhythm').getAttribute('data-fast'), '-1');
+      assert.equal(await page.locator('#hit-rhythm').getAttribute('data-fast-team'), 'none');
+      assert.equal(await page.locator('#hit-rhythm').getAttribute('data-frame'), '-1');
+      assert.equal(await page.locator('#hit-rhythm').getAttribute('data-time'), '-1');
+      assert.match(await page.locator('#hit-rhythm .closest-head b').textContent(), /no pair yet/);
+      assert.match(await page.locator('#hit-rhythm .closest-note').textContent(), /Hits are recorded, but no side has two yet\./);
+      assert.equal(await page.locator('#doctor-rhythm').textContent(), 'missing: no hit pairs');
+      assert.equal(await page.locator('#rhythm-jump').count(), 0, 'no jump button without a pair');
       await page.setViewportSize({ width: 360, height: 800 });
       assert.equal(await page.evaluate(() => {
         const card = document.getElementById('worst-streak');
         const list = document.getElementById('event-list');
-        return card.getBoundingClientRect().right <= window.innerWidth + 1 && list.getBoundingClientRect().right <= window.innerWidth + 1;
-      }), true, 'worst streak and event filters fit 360 px');
+        const rhythm = document.getElementById('hit-rhythm');
+        return card.getBoundingClientRect().right <= window.innerWidth + 1
+          && list.getBoundingClientRect().right <= window.innerWidth + 1
+          && rhythm.getBoundingClientRect().right <= window.innerWidth + 1;
+      }), true, 'worst streak, event filters and hit rhythm fit 360 px');
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.locator('#stage').focus();
       await page.keyboard.press('Home');

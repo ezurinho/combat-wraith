@@ -1290,6 +1290,83 @@ std::string replayHtml(const nlohmann::json& trace)
             + " s to " + hpText(gap.end) + " s"
         : std::string("missing: no gap");
 
+    // Hit rhythm: the average time between consecutive recorded hits per
+    // side and the closest pair of hits on one side. Only hit events count;
+    // downs, wipes and bookmarks already have their own cards.
+    struct HitSide { int hits = 0; int gaps = 0; double sum = 0.0; double prev = 0.0; bool has = false; };
+    struct HitPair { double gap = 0.0; double from = 0.0; size_t frame = 0; int team = 0; };
+    HitSide hitSide[2];
+    HitPair fastHit;
+    bool fastHitReady = false;
+    for (const auto& event : events) {
+        if (event.value("type", "") != "hit") continue;
+        const int team = event.value("team", -1);
+        if (team < 0 || team > 1) continue;
+        const double at = event.value("t", 0.0);
+        HitSide& sideStats = hitSide[team];
+        sideStats.hits += 1;
+        if (sideStats.has) {
+            const double span = at - sideStats.prev;
+            if (span > 1e-9) {
+                sideStats.sum += span;
+                sideStats.gaps += 1;
+                if (!fastHitReady || span < fastHit.gap - 1e-9) {
+                    fastHit = { span, sideStats.prev,
+                        static_cast<size_t>(std::max(0, event.value("frame", 0))), team };
+                    fastHitReady = true;
+                }
+            }
+        }
+        sideStats.prev = at;
+        sideStats.has = true;
+    }
+    const double hitAvg[2] = {
+        hitSide[0].gaps > 0 ? hitSide[0].sum / hitSide[0].gaps : 0.0,
+        hitSide[1].gaps > 0 ? hitSide[1].sum / hitSide[1].gaps : 0.0 };
+    const int hitTotal = hitSide[0].hits + hitSide[1].hits;
+    std::string rhythmHead;
+    for (int team = 0; team < 2; ++team) {
+        const std::string sideName = team == 0 ? "blue" : "red";
+        std::string part;
+        if (hitSide[team].gaps > 0) {
+            part = sideName + " " + hpText(hitAvg[team]) + " s avg";
+        } else if (hitSide[team].hits > 0) {
+            part = sideName + " " + std::to_string(hitSide[team].hits)
+                + (hitSide[team].hits == 1 ? " hit" : " hits");
+        }
+        if (part.empty()) continue;
+        if (!rhythmHead.empty()) rhythmHead += " · ";
+        rhythmHead += part;
+    }
+    const bool rhythmReady = fastHitReady;
+    if (!rhythmReady) rhythmHead = hitTotal > 0 ? "no pair yet" : "no hits";
+    const std::string fastSide = fastHit.team == 0 ? "blue" : "red";
+    const std::string rhythmNote = rhythmReady
+        ? std::string("Fastest pair: ") + fastSide + " hits " + hpText(fastHit.gap)
+            + " s apart at " + hpText(fastHit.from) + " s."
+        : (hitTotal > 0
+            ? std::string("Hits are recorded, but no side has two yet.")
+            : std::string("No recorded hits in this trace."));
+    const std::string rhythmBlock = "<div class=\"closest\" id=\"hit-rhythm\" data-blue-avg=\""
+        + hpText(hitAvg[0]) + "\" data-red-avg=\"" + hpText(hitAvg[1])
+        + "\" data-blue-hits=\"" + std::to_string(hitSide[0].hits)
+        + "\" data-red-hits=\"" + std::to_string(hitSide[1].hits)
+        + "\" data-fast=\"" + (rhythmReady ? hpText(fastHit.gap) : std::string("-1"))
+        + "\" data-fast-team=\"" + (rhythmReady ? fastSide : std::string("none"))
+        + "\" data-frame=\"" + (rhythmReady ? std::to_string(fastHit.frame) : std::string("-1"))
+        + "\" data-time=\"" + (rhythmReady ? hpText(fastHit.from) : std::string("-1"))
+        + "\" aria-label=\"Hit rhythm: " + escapeHtml(rhythmNote)
+        + "\"><div class=\"closest-head\"><span>hit rhythm</span><b>" + rhythmHead
+        + "</b></div><p class=\"closest-note\">" + rhythmNote + "</p>"
+        + (rhythmReady
+            ? "<button id=\"rhythm-jump\" type=\"button\" data-frame=\""
+                + std::to_string(fastHit.frame) + "\">Jump to " + hpText(fastHit.from) + " s</button>"
+            : std::string(""))
+        + "</div>";
+    const std::string doctorRhythm = rhythmReady
+        ? "ready: " + rhythmHead
+        : std::string("missing: ") + (hitTotal > 0 ? "no hit pairs" : "no hits");
+
     // Movement: recorded path length per side and the fastest single step.
     // Players are matched by side and recorded order, the same rule the
     // roster uses. A step counts only when both frames hold the same number
@@ -2145,6 +2222,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>biggest drop</span><b id=\"doctor-drop\">" << doctorDrop << "</b></div>"
          << "<div class=\"doctor-row\"><span>worst streak</span><b id=\"doctor-streak\">" << doctorStreak << "</b></div>"
          << "<div class=\"doctor-row\"><span>quiet gap</span><b id=\"doctor-gap\">" << doctorGap << "</b></div>"
+         << "<div class=\"doctor-row\"><span>hit rhythm</span><b id=\"doctor-rhythm\">" << doctorRhythm << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
@@ -2240,6 +2318,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << dropBlock
          << streakBlock
          << gapBlock
+         << rhythmBlock
          << downCountBlock
          << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
@@ -2304,6 +2383,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "const dropJump=document.getElementById('drop-jump');if(dropJump)dropJump.onclick=()=>stopAt(Number(dropJump.dataset.frame));"
          << "const streakJump=document.getElementById('streak-jump');if(streakJump)streakJump.onclick=()=>stopAt(Number(streakJump.dataset.frame));"
          << "const gapJump=document.getElementById('gap-jump');if(gapJump)gapJump.onclick=()=>stopAt(Number(gapJump.dataset.frame));"
+         << "const rhythmJump=document.getElementById('rhythm-jump');if(rhythmJump)rhythmJump.onclick=()=>stopAt(Number(rhythmJump.dataset.frame));"
          << "document.querySelectorAll('.recap-jump').forEach((b)=>{b.onclick=()=>stopAt(Number(b.dataset.frame));});"
          << "play.onclick=()=>{if(!playing&&frames.length&&i>=frames.length-1)i=0;setPlaying(!playing);if(playing){last=performance.now();requestAnimationFrame(tick);}};"
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);if(prevEvent)prevEvent.onclick=()=>stepEvent(-1);if(nextEvent)nextEvent.onclick=()=>stepEvent(1);if(prevDown)prevDown.onclick=()=>stepDown(-1);if(nextDown)nextDown.onclick=()=>stepDown(1);if(speedSel)speedSel.onchange=()=>{speed=Number(speedSel.value)||1;document.documentElement.dataset.speed=String(speed);try{localStorage.setItem(speedKey,String(speed));}catch{}};if(rgbBtn)rgbBtn.onclick=()=>setAccent(accent==='rgb'?'amber':'rgb');"
