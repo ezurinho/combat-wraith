@@ -71,7 +71,7 @@ struct PreviewHost : menu::Host {
 
 int usage()
 {
-    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..6] [--width N] [--height N]\n");
+    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..6] [--mode simple|advanced] [--width N] [--height N]\n");
     return 2;
 }
 
@@ -94,6 +94,11 @@ int main(int argc, char** argv)
             if (end == text || *end != '\0' || value < 200 || value > 4096) return usage();
             if (isWidth) width = static_cast<int>(value);
             else height = static_cast<int>(value);
+        } else if (std::strcmp(argv[i], "--mode") == 0 && i + 1 < argc) {
+            const char* text = argv[++i];
+            if (std::strcmp(text, "simple") == 0) app::gSet.uiMode = 0;
+            else if (std::strcmp(text, "advanced") == 0) app::gSet.uiMode = 1;
+            else return usage();
         } else if (std::strcmp(argv[i], "--page") == 0 && i + 1 < argc) {
             const char* text = argv[++i];
             char* end = nullptr;

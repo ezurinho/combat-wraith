@@ -230,15 +230,28 @@ async function main() {
       assert.match(await page.locator('#hit-rhythm .closest-note').textContent(), /Hits are recorded, but no side has two yet\./);
       assert.equal(await page.locator('#doctor-rhythm').textContent(), 'missing: no hit pairs');
       assert.equal(await page.locator('#rhythm-jump').count(), 0, 'no jump button without a pair');
+      // Hit burst: this trace records one blue hit at 2 s, so the burst is one hit.
+      assert.equal(await page.locator('#hit-burst').getAttribute('data-count'), '1');
+      assert.equal(await page.locator('#hit-burst').getAttribute('data-blue'), '1');
+      assert.equal(await page.locator('#hit-burst').getAttribute('data-red'), '0');
+      assert.equal(await page.locator('#hit-burst').getAttribute('data-start'), '2');
+      assert.equal(await page.locator('#hit-burst').getAttribute('data-frame'), '2');
+      assert.match(await page.locator('#hit-burst .closest-head b').textContent(), /1 hit in 5 s/);
+      assert.match(await page.locator('#hit-burst .closest-note').textContent(), /Most hits in any 5 s window: 1 hit from 2 s \(blue 1, red 0\)\./);
+      assert.equal(await page.locator('#doctor-burst').textContent(), 'ready: 1 hit in 5 s');
+      await page.click('#burst-jump');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 3 / 4');
       await page.setViewportSize({ width: 360, height: 800 });
       assert.equal(await page.evaluate(() => {
         const card = document.getElementById('worst-streak');
         const list = document.getElementById('event-list');
         const rhythm = document.getElementById('hit-rhythm');
+        const burst = document.getElementById('hit-burst');
         return card.getBoundingClientRect().right <= window.innerWidth + 1
           && list.getBoundingClientRect().right <= window.innerWidth + 1
-          && rhythm.getBoundingClientRect().right <= window.innerWidth + 1;
-      }), true, 'worst streak, event filters and hit rhythm fit 360 px');
+          && rhythm.getBoundingClientRect().right <= window.innerWidth + 1
+          && burst.getBoundingClientRect().right <= window.innerWidth + 1;
+      }), true, 'worst streak, event filters, hit rhythm and hit burst fit 360 px');
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.locator('#stage').focus();
       await page.keyboard.press('Home');

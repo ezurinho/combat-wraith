@@ -99,7 +99,8 @@ nlohmann::json settingsMap()
         { "trigger_delay_ms", gSet.triggerDelay.load() },
         { "hud", gSet.hud.load() },
         { "dark", gSet.dark.load() },
-        { "accent", gSet.accent.load() }
+        { "accent", gSet.accent.load() },
+        { "ui_mode", gSet.uiMode.load() }
     };
 }
 
@@ -113,7 +114,7 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "distance", "snaplines", "team_check", "aimbot", "aimbot_method", "aim_toggle", "aim_fov",
         "aim_smooth", "aim_smooth_y", "max_distance", "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "fov_circle", "trigger_delay_ms",
-        "hud", "dark", "accent", "box_style", "box_filled"
+        "hud", "dark", "accent", "box_style", "box_filled", "ui_mode"
     };
     std::string out;
     if (!j.is_object() || !j.contains("settings") || !j["settings"].is_object()) return out;
@@ -220,6 +221,7 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("hud", "hud", gSet.hud);
     loadBool("dark", "dark", gSet.dark);
     loadInt("accent", "accent", gSet.accent, limits::accentMin, limits::accentMax);
+    loadInt("ui_mode", "ui_mode", gSet.uiMode, limits::uiModeMin, limits::uiModeMax);
 }
 
 bool saveSettings(const std::string& path)

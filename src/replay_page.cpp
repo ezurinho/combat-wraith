@@ -1367,6 +1367,68 @@ std::string replayHtml(const nlohmann::json& trace)
         ? "ready: " + rhythmHead
         : std::string("missing: ") + (hitTotal > 0 ? "no hit pairs" : "no hits");
 
+    // Hit burst: the most recorded hits inside any 5 s window, with the side
+    // split and a jump to the first hit of that window. Ties keep the earliest
+    // window, so the same trace always names the same burst.
+    struct HitMark { double t = 0.0; size_t frame = 0; int team = 0; };
+    std::vector<HitMark> hitMarks;
+    for (const auto& event : events) {
+        if (event.value("type", "") != "hit") continue;
+        const int team = event.value("team", -1);
+        if (team < 0 || team > 1) continue;
+        hitMarks.push_back({ event.value("t", 0.0),
+            static_cast<size_t>(std::max(0, event.value("frame", 0))), team });
+    }
+    std::stable_sort(hitMarks.begin(), hitMarks.end(), [](const HitMark& a, const HitMark& b) {
+        return a.t < b.t;
+    });
+    constexpr double burstWindow = 5.0;
+    int burstCount = 0, burstBlue = 0, burstRed = 0;
+    double burstStart = 0.0;
+    size_t burstFrame = 0;
+    for (size_t a = 0; a < hitMarks.size(); ++a) {
+        size_t b = a;
+        int blue = 0, red = 0;
+        while (b < hitMarks.size() && hitMarks[b].t - hitMarks[a].t <= burstWindow + 1e-9) {
+            if (hitMarks[b].team == 0) ++blue;
+            else ++red;
+            ++b;
+        }
+        const int count = static_cast<int>(b - a);
+        if (count > burstCount) {
+            burstCount = count;
+            burstBlue = blue;
+            burstRed = red;
+            burstStart = hitMarks[a].t;
+            burstFrame = hitMarks[a].frame;
+        }
+    }
+    const bool burstReady = burstCount > 0;
+    const std::string burstHead = burstReady
+        ? std::to_string(burstCount) + (burstCount == 1 ? " hit" : " hits") + " in 5 s"
+        : std::string("no hits");
+    const std::string burstNote = burstReady
+        ? std::string("Most hits in any 5 s window: ") + std::to_string(burstCount)
+            + (burstCount == 1 ? " hit" : " hits") + " from " + hpText(burstStart)
+            + " s (blue " + std::to_string(burstBlue) + ", red " + std::to_string(burstRed) + ")."
+        : std::string("No recorded hits in this trace.");
+    const std::string burstBlock = "<div class=\"closest\" id=\"hit-burst\" data-count=\""
+        + std::to_string(burstCount) + "\" data-blue=\"" + std::to_string(burstBlue)
+        + "\" data-red=\"" + std::to_string(burstRed)
+        + "\" data-start=\"" + (burstReady ? hpText(burstStart) : std::string("-1"))
+        + "\" data-frame=\"" + (burstReady ? std::to_string(burstFrame) : std::string("-1"))
+        + "\" aria-label=\"Hit burst: " + escapeHtml(burstNote)
+        + "\"><div class=\"closest-head\"><span>hit burst</span><b>" + burstHead
+        + "</b></div><p class=\"closest-note\">" + burstNote + "</p>"
+        + (burstReady
+            ? "<button id=\"burst-jump\" type=\"button\" data-frame=\""
+                + std::to_string(burstFrame) + "\">Jump to " + hpText(burstStart) + " s</button>"
+            : std::string(""))
+        + "</div>";
+    const std::string doctorBurst = burstReady
+        ? "ready: " + burstHead
+        : std::string("missing: no hits");
+
     // Movement: recorded path length per side and the fastest single step.
     // Players are matched by side and recorded order, the same rule the
     // roster uses. A step counts only when both frames hold the same number
@@ -2223,6 +2285,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>worst streak</span><b id=\"doctor-streak\">" << doctorStreak << "</b></div>"
          << "<div class=\"doctor-row\"><span>quiet gap</span><b id=\"doctor-gap\">" << doctorGap << "</b></div>"
          << "<div class=\"doctor-row\"><span>hit rhythm</span><b id=\"doctor-rhythm\">" << doctorRhythm << "</b></div>"
+         << "<div class=\"doctor-row\"><span>hit burst</span><b id=\"doctor-burst\">" << doctorBurst << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
@@ -2319,6 +2382,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << streakBlock
          << gapBlock
          << rhythmBlock
+         << burstBlock
          << downCountBlock
          << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
@@ -2384,6 +2448,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "const streakJump=document.getElementById('streak-jump');if(streakJump)streakJump.onclick=()=>stopAt(Number(streakJump.dataset.frame));"
          << "const gapJump=document.getElementById('gap-jump');if(gapJump)gapJump.onclick=()=>stopAt(Number(gapJump.dataset.frame));"
          << "const rhythmJump=document.getElementById('rhythm-jump');if(rhythmJump)rhythmJump.onclick=()=>stopAt(Number(rhythmJump.dataset.frame));"
+         << "const burstJump=document.getElementById('burst-jump');if(burstJump)burstJump.onclick=()=>stopAt(Number(burstJump.dataset.frame));"
          << "document.querySelectorAll('.recap-jump').forEach((b)=>{b.onclick=()=>stopAt(Number(b.dataset.frame));});"
          << "play.onclick=()=>{if(!playing&&frames.length&&i>=frames.length-1)i=0;setPlaying(!playing);if(playing){last=performance.now();requestAnimationFrame(tick);}};"
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);if(prevEvent)prevEvent.onclick=()=>stepEvent(-1);if(nextEvent)nextEvent.onclick=()=>stepEvent(1);if(prevDown)prevDown.onclick=()=>stepDown(-1);if(nextDown)nextDown.onclick=()=>stepDown(1);if(speedSel)speedSel.onchange=()=>{speed=Number(speedSel.value)||1;document.documentElement.dataset.speed=String(speed);try{localStorage.setItem(speedKey,String(speed));}catch{}};if(rgbBtn)rgbBtn.onclick=()=>setAccent(accent==='rgb'?'amber':'rgb');"

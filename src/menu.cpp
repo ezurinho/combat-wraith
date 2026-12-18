@@ -19,7 +19,39 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
+constexpr int kPageCount = 7;
+
+bool simpleMode()
+{
+    return app::gSet.uiMode.load() == 0;
+}
+
+bool pageVisible(int page)
+{
+    // Simple keeps the three pages a new user needs: visuals, aimbot and the
+    // config page with keys and appearance. Advanced lists every page.
+    return !simpleMode() || page == 0 || page == 1 || page == 4;
+}
+
 namespace {
+
+// Rail order in simple mode: visuals, aimbot, config.
+const int kSimplePages[] = { 0, 1, 4 };
+constexpr int kSimpleCount = 3;
+
+int visibleCount() { return simpleMode() ? kSimpleCount : kPageCount; }
+int slotPage(int slot) { return simpleMode() ? kSimplePages[slot] : slot; }
+int pageSlot(int page)
+{
+    for (int i = 0; i < visibleCount(); ++i)
+        if (slotPage(i) == page) return i;
+    return 0;
+}
+int stepPage(int page, int delta)
+{
+    const int n = visibleCount();
+    return slotPage((pageSlot(page) + delta + n) % n);
+}
 
 // The menu paints its own list, so it keeps its own copy of the tokens: the
 // overlay's theme.hpp cannot be included here (no ImGui in this file). The
@@ -88,7 +120,6 @@ const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "inf
 const char* kHints[] = { "what is drawn over the game", "how the crosshair moves",
     "minimap without the camera", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page" };
-constexpr int kPageCount = 7;
 
 float textWidth(const char* text, float size)
 {
@@ -434,8 +465,7 @@ void header(Canvas& c, const Host& host, State& state)
         if (stepHot) c.rect(step.x, step.y, step.w, step.h, 6.f, kHover);
         iconChevron(c, step.x + step.w * 0.5f, step.y + step.h * 0.5f, 14.f,
             stepHot ? kText : kDim, i == 1);
-        if (c.clicked(step))
-            state.page = (state.page + (i ? 1 : -1) + kPageCount) % kPageCount;
+        if (c.clicked(step)) state.page = stepPage(state.page, i ? 1 : -1);
     }
 
     const bool live = host.live();
@@ -452,26 +482,24 @@ void header(Canvas& c, const Host& host, State& state)
     c.text(pill.x + 18.f, pill.y + 4.f, 15.f, stateText, tint);
     if (c.clicked(pill)) state.page = 5;
 
-    // Visible update button: always in the header, never inside the rail. It names
-    // the state of the latest release and opens the update page on click.
+    // Update button: shown in the header only when a newer release truly
+    // exists. Up to date, checking or a failed check draw nothing here; the
+    // update page in advanced mode still offers Check now.
     {
         const wraith::update::Info info = host.updateInfo();
-        std::string label = "check update";
-        draw::Color btnTint = kMuted;
-        if (info.checking) { label = "checking"; btnTint = kMuted; }
-        else if (info.status == wraith::update::Status::Available) {
-            label = "update " + (info.latest.empty() ? std::string("available") : info.latest);
-            btnTint = kWarning;
-        } else if (info.status == wraith::update::Status::Current) { label = "up to date"; btnTint = kSuccess; }
-        else if (!info.error.empty()) { label = "retry update"; btnTint = kDanger; }
-        const draw::Rect btn = layout::updateButton(label);
-        const bool btnHot = c.hot(btn);
-        c.rect(btn.x, btn.y, btn.w, btn.h, 5.f,
-            draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 46 : 22),
-            draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 120 : 70), 1.f);
-        c.circle(btn.x + 11.f, btn.y + 13.f, 3.0f, btnTint);
-        c.text(btn.x + 18.f, btn.y + 4.f, 15.f, label.c_str(), btnTint);
-        if (c.clicked(btn)) state.page = 6;
+        if (info.status == wraith::update::Status::Available) {
+            const std::string label = "update "
+                + (info.latest.empty() ? std::string("available") : info.latest);
+            const draw::Color btnTint = kWarning;
+            const draw::Rect btn = layout::updateButton(label);
+            const bool btnHot = c.hot(btn);
+            c.rect(btn.x, btn.y, btn.w, btn.h, 5.f,
+                draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 46 : 22),
+                draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 120 : 70), 1.f);
+            c.circle(btn.x + 11.f, btn.y + 13.f, 3.0f, btnTint);
+            c.text(btn.x + 18.f, btn.y + 4.f, 15.f, label.c_str(), btnTint);
+            if (c.clicked(btn)) state.page = 6;
+        }
     }
 
     const draw::Rect close = layout::close();
@@ -480,25 +508,49 @@ void header(Canvas& c, const Host& host, State& state)
         c.hot(close) ? kDanger : kDim);
 }
 
-void rail(Canvas& c, State& state)
+void rail(Canvas& c, Host& host, State& state)
 {
     c.rect(0, kHeader, kRail, kHeight - kHeader, 0.f, kRailBg);
     c.rect(kRail - 1.f, kHeader, 1.f, kHeight - kHeader, 0.f, kBorder);
-    for (int i = 0; i < kPageCount; ++i) {
+    const int slots = visibleCount();
+    for (int i = 0; i < slots; ++i) {
+        const int page = slotPage(i);
         const draw::Rect hit = layout::nav(i);
-        const bool selected = state.page == i;
-        if (c.clicked(hit)) state.page = i;
+        const bool selected = state.page == page;
+        if (c.clicked(hit)) state.page = page;
         if (selected) {
             c.rect(hit.x, hit.y, hit.w, hit.h, 5.f, kSurface, kBorder, 1.f);
             c.rect(hit.x, hit.y + 9.f, 2.5f, hit.h - 18.f, 2.f, kAccent);
         } else if (c.hot(hit)) {
             c.rect(hit.x, hit.y, hit.w, hit.h, 5.f, kHover);
         }
-        icon(c, i, hit.x + 19.f, hit.y + 17.f, 15.f,
+        icon(c, page, hit.x + 19.f, hit.y + 17.f, 15.f,
             selected ? kAccent : (c.hot(hit) ? kText : kMuted));
-        c.text(hit.x + 35.f, hit.y + 9.f, 15.f, kPages[i],
+        c.text(hit.x + 35.f, hit.y + 9.f, 15.f, kPages[page],
             selected ? kText : (c.hot(hit) ? kText : kMuted));
     }
+
+    // Simple / Advanced switch: two cells at the bottom of the rail. The
+    // choice is saved at once, and a page that simple mode hides falls back
+    // to visuals so the menu never shows an unlisted page.
+    static const char* modes[] = { "simple", "advanced" };
+    const int mode = simpleMode() ? 0 : 1;
+    const draw::Rect track = layout::modeToggle();
+    c.rect(track.x, track.y, track.w, track.h, 5.f, kTrack);
+    for (int i = 0; i < 2; ++i) {
+        const draw::Rect cell = layout::modeCell(i);
+        if (c.clicked(cell) && mode != i) {
+            app::gSet.uiMode = i;
+            if (!pageVisible(state.page)) state.page = 0;
+            state.status = host.save();
+        }
+        if (mode == i)
+            c.rect(cell.x + 2.f, cell.y + 2.f, cell.w - 4.f, cell.h - 4.f, 4.f,
+                kAccentDeep, kAccentLine, 1.f);
+        c.centered(cell.x, cell.y, cell.w, cell.h, 13.f, modes[i],
+            mode == i ? kText : (c.hot(cell) ? kMuted : kDim));
+    }
+
     char fps[32]{};
     std::snprintf(fps, sizeof(fps), "%.0f fps", state.fps);
     c.text(16.f, kHeight - 26.f, 15.f, fps, kDim);
@@ -507,6 +559,23 @@ void rail(Canvas& c, State& state)
 void pageVisuals(Canvas& c)
 {
     static const char* boxStyles[] = { "full", "corners" };
+    if (simpleMode()) {
+        // Simple: the four switches that matter, nothing else.
+        Card elements = card(c, 178.f, 122.f, 374.f, 4.f, "elements", 0, "per-player drawing");
+        bool esp = app::gSet.esp.load();
+        bool box = app::gSet.box.load();
+        bool health = app::gSet.healthBar.load();
+        bool distance = app::gSet.distance.load();
+        toggleRow(c, elements, 0.f, "esp master", esp);
+        toggleRow(c, elements, 1.f, "boxes", box);
+        toggleRow(c, elements, 2.f, "health bars", health);
+        toggleRow(c, elements, 3.f, "distance", distance);
+        app::gSet.esp = esp;
+        app::gSet.box = box;
+        app::gSet.healthBar = health;
+        app::gSet.distance = distance;
+        return;
+    }
     Card elements = card(c, 178.f, 122.f, 374.f, 8.f, "elements", 0, "per-player drawing");
     bool esp = app::gSet.esp.load();
     bool box = app::gSet.box.load();
@@ -544,6 +613,25 @@ void pageVisuals(Canvas& c)
 
 void pageAim(Canvas& c, Host& host, State& state)
 {
+    if (simpleMode()) {
+        // Simple: aim on/off, fov, smoothing and the toggle mode. Presets and
+        // the trigger card stay in advanced mode.
+        Card aim = card(c, 178.f, 122.f, 374.f, 4.f, "aim", 1);
+        bool aimbot = app::gSet.aimbot.load();
+        bool aimToggle = app::gSet.aimToggle.load();
+        float fov = app::gSet.aimFov.load();
+        float smooth = app::gSet.aimSmooth.load();
+        toggleRow(c, aim, 0.f, "aimbot", aimbot);
+        sliderRow(c, aim, 1.f, "fov", fov, 10.f, 600.f, " px", 0);
+        sliderRow(c, aim, 2.f, "smooth x", smooth, 1.f, 30.f, "", 0);
+        toggleRow(c, aim, 3.f, "aim toggle", aimToggle);
+        app::gSet.aimbot = aimbot;
+        app::gSet.aimToggle = aimToggle;
+        app::gSet.aimFov = fov;
+        app::gSet.aimSmooth = smooth;
+        app::gSet.aimSmoothY = smooth;
+        return;
+    }
     static const char* presets[] = { "legit", "semi-rage", "rage" };
     Card preset{ 178.f, 122.f, 374.f, 28.f, 122.f, 122.f };
     int current = host.preset();
@@ -714,7 +802,8 @@ void pageConfig(Canvas& c, Host& host, State& state)
     if (pressed) { host.startKeyCapture(3); state.status = "press a key for the overlay toggle"; }
     cardNote(c, keys, "click a chip, then press the key you want");
 
-    Card save = card(c, 178.f, keys.y + keys.h + 12.f, 374.f, 5.f, "appearance", 5, nullptr, true);
+    Card save = card(c, 178.f, keys.y + keys.h + 12.f, 374.f, simpleMode() ? 3.f : 5.f,
+        "appearance", 5, nullptr, !simpleMode());
     bool dark = app::gSet.dark.load();
     if (toggleRow(c, save, 0.f, "dark theme", dark)) {
         app::gSet.dark = dark;
@@ -736,6 +825,7 @@ void pageConfig(Canvas& c, Host& host, State& state)
     if (accentButton(c, save.x + 13.f, save.rowY + 3.f * 34.f + 2.f, 132.f, 28.f, "save settings"))
         state.status = host.save();
     c.text(save.x + 13.f + 144.f, save.rowY + 3.f * 34.f + 10.f, 15.f, "writes settings.json", kDim);
+    if (simpleMode()) return;
     if (ghostButton(c, save.x + 13.f, save.rowY + 4.f * 34.f + 2.f, 170.f, 28.f, "export config"))
         state.status = host.exportConfig();
     if (ghostButton(c, save.x + 13.f + 178.f, save.rowY + 4.f * 34.f + 2.f, 170.f, 28.f, "import config"))
@@ -799,9 +889,9 @@ void pageUpdate(Canvas& c, Host& host, State& state)
     else if (info.status == wraith::update::Status::Unknown)
         note = info.error.empty() ? "release check failed; the game still runs" : info.error;
     // The release body carries the short changelog: show its first bullets
-    // under the status so the update page says what changed, not only that
-    // something changed. No body, no line.
-    if (!info.checking && info.status != wraith::update::Status::Unknown && !info.notes.empty()) {
+    // only when a newer release truly exists. Up to date, checking or a failed
+    // check shows no changelog line.
+    if (!info.checking && info.status == wraith::update::Status::Available && !info.notes.empty()) {
         note = "what's new · " + info.notes;
     }
     cardNote(c, release, elide(note, 13.f, 348.f).c_str());
@@ -876,6 +966,18 @@ draw::Rect layout::releaseOpen()
     return draw::Rect{ 370.f, 340.f, 182.f, 30.f };
 }
 
+draw::Rect layout::modeToggle()
+{
+    return draw::Rect{ 12.f, kHeight - 76.f, 134.f, 28.f };
+}
+
+draw::Rect layout::modeCell(int index)
+{
+    const draw::Rect track = modeToggle();
+    const float cell = track.w * 0.5f;
+    return draw::Rect{ track.x + cell * static_cast<float>(index), track.y, cell, track.h };
+}
+
 draw::Rect layout::updateButton(const std::string& label)
 {
     // The header arrows sit at 326..384 and the status pill starts at 414, so the
@@ -912,17 +1014,35 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     float scale)
 {
     if (!state.open) return;
-    applyPalette(app::gSet.dark.load(), app::gSet.accent.load(), host.animationTime());
+    const float clock = host.animationTime();
+    applyPalette(app::gSet.dark.load(), app::gSet.accent.load(), clock);
+    if (!pageVisible(state.page)) state.page = 0;
+    // Page fade: 180 ms when the host clock advances. A host with no clock
+    // (previews, tests, reduced motion) snaps straight to the end state.
+    if (state.page != state.lastPage) {
+        state.lastPage = state.page;
+        state.lastTime = clock;
+        state.pageFade = clock > 0.f ? 0.f : 1.f;
+    } else if (clock > 0.f && clock > state.lastTime) {
+        state.pageFade = std::min(1.f, state.pageFade + (clock - state.lastTime) / 0.18f);
+        state.lastTime = clock;
+    } else if (!(clock > 0.f)) {
+        state.pageFade = 1.f;
+    }
     Canvas c(list, input, scale);
 
     c.rect(0, 0, kWidth, kHeight, 10.f, kWindow, kBorder, 1.f);
     header(c, host, state);
     if (c.clicked(layout::close())) state.open = false;
-    rail(c, state);
+    rail(c, host, state);
 
     c.text(178.f, 70.f, 21.f, kPages[state.page], kText, true);
     c.text(178.f, 97.f, 15.f, kHints[state.page], kDim);
 
+    const size_t r0 = list.rects.size();
+    const size_t l0 = list.lines.size();
+    const size_t c0 = list.circles.size();
+    const size_t t0 = list.texts.size();
     switch (state.page) {
     case 0: pageVisuals(c); break;
     case 1: pageAim(c, host, state); break;
@@ -931,6 +1051,32 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 4: pageConfig(c, host, state); break;
     case 5: pageInfo(c, host); break;
     default: pageUpdate(c, host, state); break;
+    }
+    if (state.pageFade < 1.f) {
+        // Fade and rise the page body only: transform and opacity, nothing else.
+        const float fade = std::max(0.f, state.pageFade);
+        const float lift = (1.f - fade) * 8.f;
+        const auto dim = [fade](draw::Color& col) {
+            col.a = static_cast<unsigned char>(col.a * fade);
+        };
+        for (size_t i = r0; i < list.rects.size(); ++i) {
+            list.rects[i].y += lift;
+            dim(list.rects[i].fill);
+            dim(list.rects[i].stroke);
+        }
+        for (size_t i = l0; i < list.lines.size(); ++i) {
+            list.lines[i].y1 += lift;
+            list.lines[i].y2 += lift;
+            dim(list.lines[i].color);
+        }
+        for (size_t i = c0; i < list.circles.size(); ++i) {
+            list.circles[i].y += lift;
+            dim(list.circles[i].color);
+        }
+        for (size_t i = t0; i < list.texts.size(); ++i) {
+            list.texts[i].y += lift;
+            dim(list.texts[i].color);
+        }
     }
 
     char hints[96]{};

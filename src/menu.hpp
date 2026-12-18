@@ -69,6 +69,11 @@ struct State {
     bool quit = false;
     float fps = 60.f;
     std::string status;
+    // Page fade: 0 -> 1 over 180 ms while the host clock advances. A host with
+    // no clock (previews, tests, reduced motion) snaps straight to 1.
+    float pageFade = 1.f;
+    int lastPage = -1;
+    float lastTime = 0.f;
 };
 
 constexpr float kWidth = 572.f;
@@ -92,8 +97,17 @@ draw::Rect updateButton(const std::string& label);
 // Release page controls: check GitHub and open the release page.
 draw::Rect releaseCheck();
 draw::Rect releaseOpen();
+// Simple / Advanced switch at the bottom of the rail. Cell 0 is simple, 1 is
+// advanced; the whole track is the union of the two cells.
+draw::Rect modeToggle();
+draw::Rect modeCell(int index);
 
 } // namespace layout
+
+// True while the menu is in simple mode (the default).
+bool simpleMode();
+// True when `page` is listed in the rail for the current mode.
+bool pageVisible(int page);
 
 // One row of a card. Rows do not all have the same height: a control can be
 // shorter than the row that holds it, and a note row is taller than a label.

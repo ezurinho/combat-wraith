@@ -660,6 +660,26 @@ void testAimToggle()
     app::gSet.aimToggle = false;
 }
 
+void testUiMode()
+{
+    check(app::gSet.uiMode.load() == 0, "ui mode: simple is the default");
+    const nlohmann::json j = { { "settings", { { "ui_mode", 1 } } } };
+    std::string report;
+    app::loadSettings(j, &report);
+    check(app::gSet.uiMode.load() == 1, "ui mode: advanced loads from ui_mode");
+    check(app::unknownSettingKeys(j).empty(), "ui mode: ui_mode is a known key");
+    app::loadSettings(nlohmann::json{ { "settings", { { "ui_mode", 9 } } } }, &report);
+    check(app::gSet.uiMode.load() == 1, "ui mode: a value above 1 clamps to advanced");
+    check(report.find("ui_mode") != std::string::npos, "ui mode: the clamp report names ui_mode");
+    app::loadSettings(nlohmann::json{ { "settings", { { "ui_mode", -3 } } } }, &report);
+    check(app::gSet.uiMode.load() == 0, "ui mode: a negative value clamps to simple");
+    std::string ignored;
+    app::loadSettings(nlohmann::json{ { "settings", { { "ui_mode", "advanced" } } } }, nullptr, &ignored);
+    check(ignored.find("ui_mode: ignored (string)") != std::string::npos,
+        "ui mode: text is not a mode");
+    app::gSet.uiMode = 0;
+}
+
 void testAccentAndBox()
 {
     const accent::Set carbon = accent::palette(accent::carbon, true, 0.f);
@@ -803,6 +823,8 @@ int main(int argc, char** argv)
     testSettingsBlock();
     std::printf("[aim toggle]\n");
     testAimToggle();
+    std::printf("[ui mode]\n");
+    testUiMode();
     std::printf("[accent and box]\n");
     testAccentAndBox();
     std::printf("[settings and config io]\n");

@@ -17,6 +17,8 @@ struct TestHost : menu::Host {
     bool releaseOpened = false;
     int exported = 0;
     int imported = 0;
+    int saves = 0;
+    wraith::update::Info info;
 
     bool live() const override { return false; }
     unsigned long pid() const override { return 0; }
@@ -33,7 +35,8 @@ struct TestHost : menu::Host {
     std::string rescan() override { rescanCalled = true; return "scan"; }
     std::string restoreAll() override { return "restore"; }
     std::string togglePatch(std::size_t, bool) override { return "patch"; }
-    std::string save() override { return "save"; }
+    std::string save() override { ++saves; return "save"; }
+    wraith::update::Info updateInfo() const override { return info; }
     void quit() override { quitCalled = true; }
     int captureSlot() const override { return -1; }
     void startKeyCapture(int slot) override { startedCapture = slot; }
@@ -85,6 +88,10 @@ int main()
 {
     TestHost host;
     draw::List list;
+    // The click tests below were written for the full menu. Simple mode is the
+    // default now, so they run in advanced mode and the simple checks set
+    // uiMode themselves.
+    app::gSet.uiMode = 1;
 
     {
         menu::State state;
@@ -128,17 +135,174 @@ int main()
         check(state.page == 6, "the previous arrow wraps to release");
     }
 
-    // 1.4.0: the update button is visible in the header on every page, names the
-    // release state and opens the update page without going through the rail.
+    // 1.8.0: the header update button shows only when a newer release truly
+    // exists. Up to date, checking or a failed check draw no button at all.
     {
         const draw::Rect btn = menu::layout::updateButton("update 1.4.0");
         const draw::Rect pill = menu::layout::statusPill(false);
         check(btn.x + btn.w <= pill.x, "the update button stays left of the status pill");
         check(btn.x > 0.f, "the update button lives in the header");
+        host.info = wraith::update::Info{};
+        host.info.status = wraith::update::Status::Available;
+        host.info.latest = "1.4.0";
         menu::State state;
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::updateButton("update 1.4.0")), list);
         check(state.page == 6, "the header update button opens the update page");
+        bool sawUpdate = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == "update 1.4.0") sawUpdate = true;
+        check(sawUpdate, "a newer release paints the update button");
+
+        host.info.status = wraith::update::Status::Current;
+        state.page = 0;
+        list.clear();
+        menu::build(host, state, clickAt(menu::layout::updateButton("update 1.4.0")), list);
+        check(state.page == 0, "up to date: the header update button does nothing");
+        bool sawCurrent = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == "up to date" || text.text == "check update") sawCurrent = true;
+        check(!sawCurrent, "up to date: no update button is drawn");
+
+        host.info.status = wraith::update::Status::Unknown;
+        host.info.error = "network down";
+        list.clear();
+        menu::build(host, state, clickAt(menu::layout::updateButton("update 1.4.0")), list);
+        check(state.page == 0, "a failed check: the header update button does nothing");
+        bool sawRetry = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == "retry update" || text.text == "checking") sawRetry = true;
+        check(!sawRetry, "a failed check: no update button is drawn");
+        host.info = wraith::update::Info{};
+    }
+
+    // 1.8.0: simple mode is the default. It lists visuals, aimbot and config,
+    // hides the other pages and the advanced rows, and the rail switch saves
+    // the choice at once.
+    {
+        app::gSet.uiMode = 0;
+        check(menu::simpleMode(), "simple mode is the default");
+        check(menu::pageVisible(0) && menu::pageVisible(1) && menu::pageVisible(4),
+            "simple mode lists visuals, aimbot and config");
+        check(!menu::pageVisible(2) && !menu::pageVisible(3) && !menu::pageVisible(5)
+                && !menu::pageVisible(6),
+            "simple mode hides radar, patches, info and update");
+        menu::State state;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        int navCount = 0;
+        bool sawRadar = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "radar" || text.text == "patches" || text.text == "info"
+                || text.text == "update")
+                sawRadar = true;
+        }
+        check(!sawRadar, "simple mode draws no advanced page names in the rail");
+        for (int slot = 0; slot < 3; ++slot) {
+            menu::State probe;
+            list.clear();
+            menu::build(host, probe, clickAt(menu::layout::nav(slot)), list);
+            ++navCount;
+            const int expected = slot == 0 ? 0 : (slot == 1 ? 1 : 4);
+            check(probe.page == expected, "simple mode rail slot opens its page");
+        }
+        check(navCount == 3, "simple mode rail has three slots");
+
+        // Simple visuals: four switches, no style segment and no limits card.
+        menu::State vis;
+        list.clear();
+        menu::build(host, vis, draw::Input{}, list);
+        bool sawStyle = false, sawLimits = false, sawEsp = false, sawHealth = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "box style") sawStyle = true;
+            if (text.text == "limits") sawLimits = true;
+            if (text.text == "esp master") sawEsp = true;
+            if (text.text == "health bars") sawHealth = true;
+        }
+        check(sawEsp && sawHealth, "simple visuals keeps the essential switches");
+        check(!sawStyle && !sawLimits, "simple visuals hides box style and limits");
+
+        // Simple aim: no presets and no trigger card.
+        menu::State aim;
+        aim.page = 1;
+        list.clear();
+        menu::build(host, aim, draw::Input{}, list);
+        bool sawTrigger = false, sawLegit = false, sawAimbot = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "triggerbot") sawTrigger = true;
+            if (text.text == "legit") sawLegit = true;
+            if (text.text == "aimbot") sawAimbot = true;
+        }
+        check(sawAimbot, "simple aim keeps the aimbot switch");
+        check(!sawTrigger && !sawLegit, "simple aim hides presets and trigger");
+
+        // Simple config: keys, dark theme, accent and save; no export buttons.
+        menu::State cfg;
+        cfg.page = 4;
+        list.clear();
+        menu::build(host, cfg, draw::Input{}, list);
+        bool sawExport = false, sawKeys = false, sawSave = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "export config") sawExport = true;
+            if (text.text == "menu key") sawKeys = true;
+            if (text.text == "save settings") sawSave = true;
+        }
+        check(sawKeys && sawSave, "simple config keeps keys and save");
+        check(!sawExport, "simple config hides export and import");
+
+        // A hidden page falls back to visuals.
+        menu::State hidden;
+        hidden.page = 3;
+        list.clear();
+        menu::build(host, hidden, draw::Input{}, list);
+        check(hidden.page == 0, "simple mode falls back to visuals from a hidden page");
+
+        // The advanced cell switches mode, saves and lists every page.
+        const int savesBefore = host.saves;
+        menu::State sw;
+        sw.page = 4;
+        list.clear();
+        menu::build(host, sw, clickAt(menu::layout::modeCell(1)), list);
+        check(app::gSet.uiMode.load() == 1, "the advanced cell turns advanced mode on");
+        check(host.saves == savesBefore + 1, "the mode switch saves at once");
+        check(sw.page == 4, "a visible page stays open after the switch");
+        check(menu::pageVisible(6), "advanced mode lists every page");
+        menu::State back;
+        list.clear();
+        menu::build(host, back, clickAt(menu::layout::modeCell(0)), list);
+        check(app::gSet.uiMode.load() == 0, "the simple cell turns simple mode back on");
+        menu::State fromUpdate;
+        fromUpdate.page = 6;
+        list.clear();
+        menu::build(host, fromUpdate, draw::Input{}, list);
+        check(fromUpdate.page == 0, "switching to simple from update lands on visuals");
+        app::gSet.uiMode = 1;
+    }
+
+    // 1.8.0: the page fade runs for 180 ms while the host clock advances and
+    // snaps to the end state when the host has no clock.
+    {
+        struct ClockHost : TestHost {
+            float t = 0.f;
+            float animationTime() const override { return t; }
+        };
+        ClockHost clock;
+        clock.t = 10.f;
+        menu::State state;
+        state.page = 0;
+        menu::build(clock, state, draw::Input{}, list);
+        check(state.pageFade == 0.f, "a page change starts the fade at zero");
+        clock.t = 10.09f;
+        menu::build(clock, state, draw::Input{}, list);
+        check(state.pageFade > 0.4f && state.pageFade < 0.6f, "the fade is halfway at 90 ms");
+        clock.t = 10.2f;
+        menu::build(clock, state, draw::Input{}, list);
+        check(state.pageFade == 1.f, "the fade ends after 180 ms");
+        clock.t = 0.f;
+        menu::State still;
+        still.page = 1;
+        menu::build(clock, still, draw::Input{}, list);
+        check(still.pageFade == 1.f, "a host with no clock snaps the fade to the end");
     }
 
     // The update page reads GitHub only on demand and never installs behind

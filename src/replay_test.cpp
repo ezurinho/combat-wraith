@@ -954,6 +954,17 @@ int main(int argc, char** argv)
               "the setup check reads the hit rhythm averages");
         check(rhythmHtml.find("box-shadow") == std::string::npos && rhythmHtml.find("gradient") == std::string::npos,
               "the hit rhythm card adds no shadow or gradient");
+        // Hit burst: all four hits fall inside one 5 s window from 1 s.
+        check(rhythmHtml.find("id=\"hit-burst\" data-count=\"4\" data-blue=\"2\" data-red=\"2\" data-start=\"1\" data-frame=\"1\"") != std::string::npos,
+              "the hit burst counts the most hits in a 5 s window");
+        check(rhythmHtml.find("<span>hit burst</span><b>4 hits in 5 s</b>") != std::string::npos,
+              "the hit burst card reads the count and the window");
+        check(rhythmHtml.find("Most hits in any 5 s window: 4 hits from 1 s (blue 2, red 2).") != std::string::npos,
+              "the hit burst note names the window start and the side split");
+        check(rhythmHtml.find("id=\"burst-jump\" type=\"button\" data-frame=\"1\">Jump to 1 s<") != std::string::npos,
+              "the hit burst has a button that jumps to the first hit");
+        check(rhythmHtml.find("id=\"doctor-burst\">ready: 4 hits in 5 s<") != std::string::npos,
+              "the setup check reads the hit burst");
     }
     check(withEvents.find("id=\"hit-rhythm\" data-blue-avg=\"0\" data-red-avg=\"0\" data-blue-hits=\"1\" data-red-hits=\"0\" data-fast=\"-1\" data-fast-team=\"none\" data-frame=\"-1\" data-time=\"-1\"") != std::string::npos,
           "one recorded hit per side has no pair yet");
@@ -968,6 +979,15 @@ int main(int argc, char** argv)
           "an empty trace has a hit rhythm empty state");
     check(emptyHtml.find("id=\"doctor-rhythm\">missing: no hits<") != std::string::npos,
           "the setup check names the missing hits");
+    check(withEvents.find("id=\"hit-burst\" data-count=\"1\" data-blue=\"1\" data-red=\"0\"") != std::string::npos
+              && withEvents.find("<span>hit burst</span><b>1 hit in 5 s</b>") != std::string::npos,
+          "a single recorded hit is a one-hit burst");
+    check(emptyHtml.find("id=\"hit-burst\" data-count=\"0\" data-blue=\"0\" data-red=\"0\" data-start=\"-1\" data-frame=\"-1\"") != std::string::npos
+              && emptyHtml.find("<span>hit burst</span><b>no hits</b>") != std::string::npos
+              && emptyHtml.find("id=\"doctor-burst\">missing: no hits<") != std::string::npos,
+          "an empty trace has a hit burst empty state");
+    check(html.find("const burstJump=document.getElementById('burst-jump');if(burstJump)burstJump.onclick=()=>stopAt(Number(burstJump.dataset.frame));") != std::string::npos,
+          "the hit burst jump button follows its recorded frame");
     check(html.find("const rhythmJump=document.getElementById('rhythm-jump');if(rhythmJump)rhythmJump.onclick=()=>stopAt(Number(rhythmJump.dataset.frame));") != std::string::npos,
           "the hit rhythm jump button follows its recorded frame");
     {

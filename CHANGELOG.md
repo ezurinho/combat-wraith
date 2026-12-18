@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0 - 2026-12-18
+
+- Add a **simple / advanced** switch at the bottom of the rail (`simple` is the default, saved as `ui_mode`). Simple lists only visuals, aimbot and config: the visuals page keeps `esp master`, `boxes`, `health bars` and `distance`; the aim page keeps `aimbot`, `fov`, `smooth x` and `aim toggle`; the config page keeps the keys, `dark theme`, `accent` and `save settings`. Advanced lists every page and every row, including presets, the trigger card, radar, patches, info, update and export/import. Switching to simple from a hidden page lands on visuals, and the choice is saved at once.
+- A page change fades and rises in 180 ms with `transform` and `opacity` only. A host with no clock (previews, tests, reduced motion) snaps to the end state.
+- The header **update button** and the `what's new` changelog line now show only when a newer release truly exists. Up to date, checking or a failed check draw no button; the update page in advanced mode still offers `Check now` and `Open release page`.
+- Add a **hit burst** card to the replay (`#hit-burst`): the most recorded hits inside any 5 s window (`4 hits in 5 s`), the window start and the side split (`blue 2, red 2`), with a **Jump to** button (`#burst-jump`) to the first hit of that window. It sits after the hit rhythm card and is listed in **Check my setup** as `hit burst` (`#doctor-burst`).
+- `src/menu_test.cpp` adds checks for the simple/advanced switch, the hidden rows, the saved choice, the page fade and the update button rule; `tests.cpp` covers `ui_mode` load, clamp and wrong type; `src/replay_test.cpp` adds 8 checks for the hit burst; `tools/replay_browser_test.js` checks the burst card and its jump button; `tests/fixtures/menu-720x680.png` is refreshed for the simple default.
+
 ## 1.7.0 - 2026-12-17
 
 - Add a **hit rhythm** card to the replay (`#hit-rhythm`): the average time between consecutive recorded hits per side (`blue 1.5 s avg · red 2 s avg`) and the closest pair of hits on one side (`Fastest pair: blue hits 1.5 s apart at 2 s.`), with a **Jump to** button (`#rhythm-jump`) to the pair's first frame. It sits after the longest quiet gap card and is listed in **Check my setup** as `hit rhythm` (`#doctor-rhythm`).

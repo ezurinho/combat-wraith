@@ -34,6 +34,8 @@ inline constexpr int accentMin = 0;
 inline constexpr int accentMax = 5;
 inline constexpr int boxStyleMin = 0;
 inline constexpr int boxStyleMax = 1;
+inline constexpr int uiModeMin = 0;
+inline constexpr int uiModeMax = 1;
 } // namespace limits
 
 namespace key {
@@ -83,6 +85,9 @@ struct Settings {
     std::atomic<bool> dark{ true };
     // Accent palette index: 0 carbon, 1 amber, 2 lime, 3 sky, 4 rose, 5 rgb.
     std::atomic<int> accent{ 0 };
+    // Menu layout: 0 simple (essentials only, the default), 1 advanced (every
+    // page and every row). The rail toggle writes this and saves at once.
+    std::atomic<int> uiMode{ 0 };
     std::atomic<int> triggerDelay{ 120 };
 };
 
