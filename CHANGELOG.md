@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.0 - 2026-12-18
+
+- Add a **time to first hit** card to the replay (`#time-to-first-hit`): how long after the first recorded frame the first hit lands (`1 s`), which side lands it and how long the other side takes to answer (`First hit lands 1 s into the trace (red); blue answers 1 s later.`), with a **Jump to** button (`#first-jump`) to that hit. A single-side trace says `<other> has no recorded answer.`; a trace without hits reads `no hits`. It sits after the hit burst card and is listed in **Check my setup** as `time to first hit` (`#doctor-first`).
+- `src/replay_test.cpp` adds 7 checks for the card, the jump handler and the two empty states; `tools/replay_browser_test.js` checks the card, the jump button and that it fits 360 px.
+
 ## 1.8.0 - 2026-12-18
 
 - Add a **simple / advanced** switch at the bottom of the rail (`simple` is the default, saved as `ui_mode`). Simple lists only visuals, aimbot and config: the visuals page keeps `esp master`, `boxes`, `health bars` and `distance`; the aim page keeps `aimbot`, `fov`, `smooth x` and `aim toggle`; the config page keeps the keys, `dark theme`, `accent` and `save settings`. Advanced lists every page and every row, including presets, the trigger card, radar, patches, info, update and export/import. Switching to simple from a hidden page lands on visuals, and the choice is saved at once.

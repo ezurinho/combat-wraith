@@ -241,17 +241,29 @@ async function main() {
       assert.equal(await page.locator('#doctor-burst').textContent(), 'ready: 1 hit in 5 s');
       await page.click('#burst-jump');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 3 / 4');
+      // Time to first hit: one blue hit at 2 s, no red hit to answer it.
+      assert.equal(await page.locator('#time-to-first-hit').getAttribute('data-first'), '2');
+      assert.equal(await page.locator('#time-to-first-hit').getAttribute('data-team'), 'blue');
+      assert.equal(await page.locator('#time-to-first-hit').getAttribute('data-frame'), '2');
+      assert.equal(await page.locator('#time-to-first-hit').getAttribute('data-answer'), '-1');
+      assert.match(await page.locator('#time-to-first-hit .closest-head b').textContent(), /2 s/);
+      assert.match(await page.locator('#time-to-first-hit .closest-note').textContent(), /First hit lands 2 s into the trace \(blue\); red has no recorded answer\./);
+      assert.equal(await page.locator('#doctor-first').textContent(), 'ready: blue at 2 s');
+      await page.click('#first-jump');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 3 / 4');
       await page.setViewportSize({ width: 360, height: 800 });
       assert.equal(await page.evaluate(() => {
         const card = document.getElementById('worst-streak');
         const list = document.getElementById('event-list');
         const rhythm = document.getElementById('hit-rhythm');
         const burst = document.getElementById('hit-burst');
+        const first = document.getElementById('time-to-first-hit');
         return card.getBoundingClientRect().right <= window.innerWidth + 1
           && list.getBoundingClientRect().right <= window.innerWidth + 1
           && rhythm.getBoundingClientRect().right <= window.innerWidth + 1
-          && burst.getBoundingClientRect().right <= window.innerWidth + 1;
-      }), true, 'worst streak, event filters, hit rhythm and hit burst fit 360 px');
+          && burst.getBoundingClientRect().right <= window.innerWidth + 1
+          && first.getBoundingClientRect().right <= window.innerWidth + 1;
+      }), true, 'worst streak, event filters, hit rhythm, hit burst and time to first hit fit 360 px');
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.locator('#stage').focus();
       await page.keyboard.press('Home');

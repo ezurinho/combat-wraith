@@ -1429,6 +1429,51 @@ std::string replayHtml(const nlohmann::json& trace)
         ? "ready: " + burstHead
         : std::string("missing: no hits");
 
+    // Time to first hit: how far the first recorded hit lands from the first
+    // recorded frame (the trace start), which side landed it, and how long
+    // the other side takes to answer. The start is the first frame time, not
+    // zero, so a trace that begins at 2 s still reads the real delay.
+    const double traceT0 = frames.empty() ? 0.0 : frames.front().value("t", 0.0);
+    const bool firstReady = !hitMarks.empty();
+    const HitMark firstMark = firstReady ? hitMarks.front() : HitMark{};
+    const double firstDelay = firstReady ? std::max(0.0, firstMark.t - traceT0) : 0.0;
+    const std::string firstSide = firstMark.team == 0 ? "blue" : "red";
+    const std::string otherSide = firstMark.team == 0 ? "red" : "blue";
+    double answerGap = -1.0;
+    for (const auto& mark : hitMarks) {
+        if (mark.team != firstMark.team) {
+            answerGap = std::max(0.0, mark.t - firstMark.t);
+            break;
+        }
+    }
+    const std::string firstHead = firstReady
+        ? hpText(firstDelay) + " s"
+        : std::string("no hits");
+    const std::string firstNote = firstReady
+        ? (std::string("First hit lands ") + hpText(firstDelay) + " s into the trace ("
+            + firstSide + "); "
+            + (answerGap >= 0.0
+                ? otherSide + " answers " + hpText(answerGap) + " s later."
+                : otherSide + " has no recorded answer."))
+        : std::string("No recorded hits in this trace.");
+    const std::string firstBlock = "<div class=\"closest\" id=\"time-to-first-hit\" data-first=\""
+        + (firstReady ? hpText(firstDelay) : std::string("-1"))
+        + "\" data-team=\"" + (firstReady ? firstSide : std::string("none"))
+        + "\" data-frame=\"" + (firstReady ? std::to_string(firstMark.frame) : std::string("-1"))
+        + "\" data-time=\"" + (firstReady ? hpText(firstMark.t) : std::string("-1"))
+        + "\" data-answer=\"" + (answerGap >= 0.0 ? hpText(answerGap) : std::string("-1"))
+        + "\" aria-label=\"Time to first hit: " + escapeHtml(firstNote)
+        + "\"><div class=\"closest-head\"><span>time to first hit</span><b>" + firstHead
+        + "</b></div><p class=\"closest-note\">" + firstNote + "</p>"
+        + (firstReady
+            ? "<button id=\"first-jump\" type=\"button\" data-frame=\""
+                + std::to_string(firstMark.frame) + "\">Jump to " + hpText(firstMark.t) + " s</button>"
+            : std::string(""))
+        + "</div>";
+    const std::string doctorFirst = firstReady
+        ? "ready: " + firstSide + " at " + hpText(firstDelay) + " s"
+        : std::string("missing: no hits");
+
     // Movement: recorded path length per side and the fastest single step.
     // Players are matched by side and recorded order, the same rule the
     // roster uses. A step counts only when both frames hold the same number
@@ -2286,6 +2331,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>quiet gap</span><b id=\"doctor-gap\">" << doctorGap << "</b></div>"
          << "<div class=\"doctor-row\"><span>hit rhythm</span><b id=\"doctor-rhythm\">" << doctorRhythm << "</b></div>"
          << "<div class=\"doctor-row\"><span>hit burst</span><b id=\"doctor-burst\">" << doctorBurst << "</b></div>"
+         << "<div class=\"doctor-row\"><span>time to first hit</span><b id=\"doctor-first\">" << doctorFirst << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
@@ -2383,6 +2429,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << gapBlock
          << rhythmBlock
          << burstBlock
+         << firstBlock
          << downCountBlock
          << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
@@ -2449,6 +2496,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "const gapJump=document.getElementById('gap-jump');if(gapJump)gapJump.onclick=()=>stopAt(Number(gapJump.dataset.frame));"
          << "const rhythmJump=document.getElementById('rhythm-jump');if(rhythmJump)rhythmJump.onclick=()=>stopAt(Number(rhythmJump.dataset.frame));"
          << "const burstJump=document.getElementById('burst-jump');if(burstJump)burstJump.onclick=()=>stopAt(Number(burstJump.dataset.frame));"
+         << "const firstJump=document.getElementById('first-jump');if(firstJump)firstJump.onclick=()=>stopAt(Number(firstJump.dataset.frame));"
          << "document.querySelectorAll('.recap-jump').forEach((b)=>{b.onclick=()=>stopAt(Number(b.dataset.frame));});"
          << "play.onclick=()=>{if(!playing&&frames.length&&i>=frames.length-1)i=0;setPlaying(!playing);if(playing){last=performance.now();requestAnimationFrame(tick);}};"
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);if(prevEvent)prevEvent.onclick=()=>stepEvent(-1);if(nextEvent)nextEvent.onclick=()=>stepEvent(1);if(prevDown)prevDown.onclick=()=>stepDown(-1);if(nextDown)nextDown.onclick=()=>stepDown(1);if(speedSel)speedSel.onchange=()=>{speed=Number(speedSel.value)||1;document.documentElement.dataset.speed=String(speed);try{localStorage.setItem(speedKey,String(speed));}catch{}};if(rgbBtn)rgbBtn.onclick=()=>setAccent(accent==='rgb'?'amber':'rgb');"

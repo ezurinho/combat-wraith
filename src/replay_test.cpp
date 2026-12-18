@@ -965,6 +965,18 @@ int main(int argc, char** argv)
               "the hit burst has a button that jumps to the first hit");
         check(rhythmHtml.find("id=\"doctor-burst\">ready: 4 hits in 5 s<") != std::string::npos,
               "the setup check reads the hit burst");
+        // Time to first hit: the first hit is the red one at 1 s, and blue
+        // answers 1 s later with its own first hit at 2 s.
+        check(rhythmHtml.find("id=\"time-to-first-hit\" data-first=\"1\" data-team=\"red\" data-frame=\"1\" data-time=\"1\" data-answer=\"1\"") != std::string::npos,
+              "the time to first hit card names the first hit, its side and the answer gap");
+        check(rhythmHtml.find("<span>time to first hit</span><b>1 s</b>") != std::string::npos,
+              "the time to first hit card reads the delay from the trace start");
+        check(rhythmHtml.find("First hit lands 1 s into the trace (red); blue answers 1 s later.") != std::string::npos,
+              "the time to first hit note names the side and the answer delay");
+        check(rhythmHtml.find("id=\"first-jump\" type=\"button\" data-frame=\"1\">Jump to 1 s<") != std::string::npos,
+              "the time to first hit card has a jump button to the first hit");
+        check(rhythmHtml.find("id=\"doctor-first\">ready: red at 1 s<") != std::string::npos,
+              "the setup check reads the time to first hit");
     }
     check(withEvents.find("id=\"hit-rhythm\" data-blue-avg=\"0\" data-red-avg=\"0\" data-blue-hits=\"1\" data-red-hits=\"0\" data-fast=\"-1\" data-fast-team=\"none\" data-frame=\"-1\" data-time=\"-1\"") != std::string::npos,
           "one recorded hit per side has no pair yet");
@@ -986,6 +998,16 @@ int main(int argc, char** argv)
               && emptyHtml.find("<span>hit burst</span><b>no hits</b>") != std::string::npos
               && emptyHtml.find("id=\"doctor-burst\">missing: no hits<") != std::string::npos,
           "an empty trace has a hit burst empty state");
+    check(withEvents.find("id=\"doctor-first\">ready: blue at ") != std::string::npos
+              && withEvents.find("red has no recorded answer.") != std::string::npos
+              && withEvents.find("data-answer=\"-1\"") != std::string::npos,
+          "a single-side trace has a time to first hit with no answer");
+    check(emptyHtml.find("id=\"time-to-first-hit\" data-first=\"-1\" data-team=\"none\" data-frame=\"-1\" data-time=\"-1\" data-answer=\"-1\"") != std::string::npos
+              && emptyHtml.find("<span>time to first hit</span><b>no hits</b>") != std::string::npos
+              && emptyHtml.find("id=\"doctor-first\">missing: no hits<") != std::string::npos,
+          "an empty trace has a time to first hit empty state");
+    check(html.find("const firstJump=document.getElementById('first-jump');if(firstJump)firstJump.onclick=()=>stopAt(Number(firstJump.dataset.frame));") != std::string::npos,
+          "the time to first hit jump button follows its recorded frame");
     check(html.find("const burstJump=document.getElementById('burst-jump');if(burstJump)burstJump.onclick=()=>stopAt(Number(burstJump.dataset.frame));") != std::string::npos,
           "the hit burst jump button follows its recorded frame");
     check(html.find("const rhythmJump=document.getElementById('rhythm-jump');if(rhythmJump)rhythmJump.onclick=()=>stopAt(Number(rhythmJump.dataset.frame));") != std::string::npos,
