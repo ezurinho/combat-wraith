@@ -1006,6 +1006,53 @@ int main(int argc, char** argv)
               && emptyHtml.find("<span>time to first hit</span><b>no hits</b>") != std::string::npos
               && emptyHtml.find("id=\"doctor-first\">missing: no hits<") != std::string::npos,
           "an empty trace has a time to first hit empty state");
+        // Hit distance: in the events trace the single hit lands with the
+        // nearest living pair (blue at x 4, red at x 8) 4 units apart.
+        check(withEvents.find("id=\"hit-distance\" data-close=\"1\" data-mid=\"0\" data-far=\"0\" data-count=\"1\" data-avg=\"4\"") != std::string::npos,
+              "the hit distance card bins every hit and names the average distance");
+        check(withEvents.find("<span>hit distance</span><b>close 1 &middot; mid 0 &middot; far 0</b>") != std::string::npos,
+              "the hit distance card reads the three bands");
+        check(withEvents.find("Hits by distance between the nearest living players: close 1, mid 0, far 0 (average 4 units).") != std::string::npos,
+              "the hit distance note names the bands and the average");
+        check(withEvents.find("id=\"doctor-distance\">ready: close 1 · mid 0 · far 0<") != std::string::npos,
+              "the setup check reads the hit distance bands");
+    check(emptyHtml.find("id=\"hit-distance\" data-close=\"0\" data-mid=\"0\" data-far=\"0\" data-count=\"0\" data-avg=\"-1\"") != std::string::npos
+              && emptyHtml.find("<span>hit distance</span><b>no hits</b>") != std::string::npos
+              && emptyHtml.find("id=\"doctor-distance\">missing: no hits<") != std::string::npos,
+          "an empty trace has a hit distance empty state");
+    {
+        // One hit per band: red at 1500 (mid), then at 3000 (far), then at
+        // 500 (close). The average of 1500, 3000 and 500 is 1666.7 units.
+        const nlohmann::json distTrace = {
+            { "captured", "2026-12-18T10:00:00" },
+            { "frames", nlohmann::json::array({
+                nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 1500.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 1500.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 70.0 } }
+                }) } },
+                nlohmann::json{ { "t", 2.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 70.0 } },
+                    nlohmann::json{ { "head", { 3000.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 70.0 } }
+                }) } },
+                nlohmann::json{ { "t", 3.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 70.0 } },
+                    nlohmann::json{ { "head", { 500.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 40.0 } }
+                }) } }
+            }) }
+        };
+        const std::string distHtml = app::replayHtml(distTrace);
+        check(distHtml.find("id=\"hit-distance\" data-close=\"1\" data-mid=\"1\" data-far=\"1\" data-count=\"3\" data-avg=\"1666.7\"") != std::string::npos,
+              "the hit distance card sorts hits into close, mid and far bands");
+        check(distHtml.find("<span>hit distance</span><b>close 1 &middot; mid 1 &middot; far 1</b>") != std::string::npos,
+              "one hit per band reads close 1, mid 1, far 1");
+        check(distHtml.find("Hits by distance between the nearest living players: close 1, mid 1, far 1 (average 1666.7 units).") != std::string::npos
+                  && distHtml.find("id=\"doctor-distance\">ready: close 1 · mid 1 · far 1<") != std::string::npos,
+              "the hit distance average and setup check follow the three hits");
+    }
     check(html.find("const firstJump=document.getElementById('first-jump');if(firstJump)firstJump.onclick=()=>stopAt(Number(firstJump.dataset.frame));") != std::string::npos,
           "the time to first hit jump button follows its recorded frame");
     check(html.find("const burstJump=document.getElementById('burst-jump');if(burstJump)burstJump.onclick=()=>stopAt(Number(burstJump.dataset.frame));") != std::string::npos,

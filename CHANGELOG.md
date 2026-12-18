@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.0 - 2026-12-18
+
+- Add a **hit distance** card to the replay (`#hit-distance`): every recorded hit is binned by the distance between the nearest living players at that frame — close under 1000 units, mid under 2500, far at 2500 and above — with the average distance (`close 1 · mid 1 · far 1`, average `1666.7 units`). A trace without hits reads `no hits`; a hit with no frame where both sides live reads `no shared frame`. It sits after the time to first hit card and is listed in **Check my setup** as `hit distance` (`#doctor-distance`).
+- `src/replay_test.cpp` adds 11 checks: the close-only rhythm trace, one hit per band with the real average, and the empty states.
+
 ## 1.9.0 - 2026-12-18
 
 - Add a **time to first hit** card to the replay (`#time-to-first-hit`): how long after the first recorded frame the first hit lands (`1 s`), which side lands it and how long the other side takes to answer (`First hit lands 1 s into the trace (red); blue answers 1 s later.`), with a **Jump to** button (`#first-jump`) to that hit. A single-side trace says `<other> has no recorded answer.`; a trace without hits reads `no hits`. It sits after the hit burst card and is listed in **Check my setup** as `time to first hit` (`#doctor-first`).

@@ -251,6 +251,15 @@ async function main() {
       assert.equal(await page.locator('#doctor-first').textContent(), 'ready: blue at 2 s');
       await page.click('#first-jump');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 3 / 4');
+      // Hit distance: the single blue hit lands 4 units from the nearest red.
+      assert.equal(await page.locator('#hit-distance').getAttribute('data-close'), '1');
+      assert.equal(await page.locator('#hit-distance').getAttribute('data-mid'), '0');
+      assert.equal(await page.locator('#hit-distance').getAttribute('data-far'), '0');
+      assert.equal(await page.locator('#hit-distance').getAttribute('data-count'), '1');
+      assert.equal(await page.locator('#hit-distance').getAttribute('data-avg'), '4');
+      assert.match(await page.locator('#hit-distance .closest-head b').textContent(), /close 1 · mid 0 · far 0/);
+      assert.match(await page.locator('#hit-distance .closest-note').textContent(), /Hits by distance between the nearest living players: close 1, mid 0, far 0 \(average 4 units\)\./);
+      assert.equal(await page.locator('#doctor-distance').textContent(), 'ready: close 1 · mid 0 · far 0');
       await page.setViewportSize({ width: 360, height: 800 });
       assert.equal(await page.evaluate(() => {
         const card = document.getElementById('worst-streak');
@@ -258,12 +267,14 @@ async function main() {
         const rhythm = document.getElementById('hit-rhythm');
         const burst = document.getElementById('hit-burst');
         const first = document.getElementById('time-to-first-hit');
+        const distance = document.getElementById('hit-distance');
         return card.getBoundingClientRect().right <= window.innerWidth + 1
           && list.getBoundingClientRect().right <= window.innerWidth + 1
           && rhythm.getBoundingClientRect().right <= window.innerWidth + 1
           && burst.getBoundingClientRect().right <= window.innerWidth + 1
-          && first.getBoundingClientRect().right <= window.innerWidth + 1;
-      }), true, 'worst streak, event filters, hit rhythm, hit burst and time to first hit fit 360 px');
+          && first.getBoundingClientRect().right <= window.innerWidth + 1
+          && distance.getBoundingClientRect().right <= window.innerWidth + 1;
+      }), true, 'worst streak, event filters, hit rhythm, hit burst, time to first hit and hit distance fit 360 px');
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.locator('#stage').focus();
       await page.keyboard.press('Home');

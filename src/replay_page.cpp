@@ -1474,6 +1474,79 @@ std::string replayHtml(const nlohmann::json& trace)
         ? "ready: " + firstSide + " at " + hpText(firstDelay) + " s"
         : std::string("missing: no hits");
 
+    // Hit distance: how far apart the two sides are when a hit lands. For
+    // each recorded hit the frame's nearest living blue-red pair gives the
+    // engagement distance, binned as close (under 1000 units), mid (under
+    // 2500) and far. The trace has no attacker id, so the nearest pair is the
+    // honest stand-in. Frames with no living pair are skipped.
+    constexpr double bandMid = 1000.0;
+    constexpr double bandFar = 2500.0;
+    std::vector<double> nearestPair(frames.size(), -1.0);
+    {
+        constexpr size_t pairCap = 64;
+        for (size_t k = 0; k < frames.size(); ++k) {
+            const auto& players = frames[k]["players"];
+            const size_t limit = std::min(players.size(), pairCap);
+            double best = -1.0;
+            for (size_t a = 0; a < limit; ++a) {
+                const auto& pa = players[a];
+                const int ta = pa.value("team", -1);
+                if (ta != 0 && ta != 1) continue;
+                const double hpa = pa.value("hp", -1.0);
+                if (!(hpa < 0.0 || hpa > 0.01)) continue;
+                for (size_t b = 0; b < limit; ++b) {
+                    const auto& pb = players[b];
+                    const int tb = pb.value("team", -1);
+                    if (tb != 0 && tb != 1 || tb == ta) continue;
+                    const double hpb = pb.value("hp", -1.0);
+                    if (!(hpb < 0.0 || hpb > 0.01)) continue;
+                    const double dx = pa.value("x", 0.0) - pb.value("x", 0.0);
+                    const double dz = pa.value("z", 0.0) - pb.value("z", 0.0);
+                    const double d = std::sqrt(dx * dx + dz * dz);
+                    if (best < 0.0 || d < best - 1e-9) best = d;
+                }
+            }
+            nearestPair[k] = best;
+        }
+    }
+    int bandClose = 0, bandMidCount = 0, bandFarCount = 0, bandMeasured = 0;
+    double bandSum = 0.0;
+    for (const auto& mark : hitMarks) {
+        if (mark.frame >= nearestPair.size()) continue;
+        const double d = nearestPair[mark.frame];
+        if (d < 0.0) continue;
+        bandMeasured += 1;
+        bandSum += d;
+        if (d < bandMid) bandClose += 1;
+        else if (d < bandFar) bandMidCount += 1;
+        else bandFarCount += 1;
+    }
+    const bool distanceReady = bandMeasured > 0;
+    const std::string bandHead = distanceReady
+        ? "close " + std::to_string(bandClose) + " &middot; mid "
+            + std::to_string(bandMidCount) + " &middot; far " + std::to_string(bandFarCount)
+        : (hitMarks.empty() ? std::string("no hits") : std::string("no shared frame"));
+    const std::string bandAvg = distanceReady ? hpText(bandSum / bandMeasured) : std::string("-1");
+    const std::string bandNote = distanceReady
+        ? std::string("Hits by distance between the nearest living players: close ")
+            + std::to_string(bandClose) + ", mid " + std::to_string(bandMidCount)
+            + ", far " + std::to_string(bandFarCount) + " (average " + bandAvg + " units)."
+        : (hitMarks.empty()
+            ? std::string("No recorded hits in this trace.")
+            : std::string("No hit frame has both sides alive."));
+    const std::string distanceBlock = "<div class=\"closest\" id=\"hit-distance\" data-close=\""
+        + std::to_string(bandClose) + "\" data-mid=\"" + std::to_string(bandMidCount)
+        + "\" data-far=\"" + std::to_string(bandFarCount)
+        + "\" data-count=\"" + std::to_string(bandMeasured)
+        + "\" data-avg=\"" + bandAvg
+        + "\" aria-label=\"Hit distance: " + escapeHtml(bandNote)
+        + "\"><div class=\"closest-head\"><span>hit distance</span><b>" + bandHead
+        + "</b></div><p class=\"closest-note\">" + bandNote + "</p></div>";
+    const std::string doctorDistance = distanceReady
+        ? "ready: close " + std::to_string(bandClose) + " · mid " + std::to_string(bandMidCount)
+            + " · far " + std::to_string(bandFarCount)
+        : (hitMarks.empty() ? std::string("missing: no hits") : std::string("missing: no shared frame"));
+
     // Movement: recorded path length per side and the fastest single step.
     // Players are matched by side and recorded order, the same rule the
     // roster uses. A step counts only when both frames hold the same number
@@ -2332,6 +2405,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>hit rhythm</span><b id=\"doctor-rhythm\">" << doctorRhythm << "</b></div>"
          << "<div class=\"doctor-row\"><span>hit burst</span><b id=\"doctor-burst\">" << doctorBurst << "</b></div>"
          << "<div class=\"doctor-row\"><span>time to first hit</span><b id=\"doctor-first\">" << doctorFirst << "</b></div>"
+         << "<div class=\"doctor-row\"><span>hit distance</span><b id=\"doctor-distance\">" << doctorDistance << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
@@ -2430,6 +2504,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << rhythmBlock
          << burstBlock
          << firstBlock
+         << distanceBlock
          << downCountBlock
          << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
