@@ -1547,6 +1547,62 @@ std::string replayHtml(const nlohmann::json& trace)
             + " · far " + std::to_string(bandFarCount)
         : (hitMarks.empty() ? std::string("missing: no hits") : std::string("missing: no shared frame"));
 
+    // Hit streak: the longest run of recorded hits landed by one side with no
+    // hit from the other side in between, and the longest quiet gap between
+    // two recorded hits. Ties keep the earliest run, so the same trace always
+    // names the same streak.
+    int hsRun = 0, hsTeam = 0, hsAt = -1;
+    double hsGap = -1.0;
+    for (size_t a = 0; a < hitMarks.size(); ++a) {
+        size_t b = a;
+        while (b < hitMarks.size() && hitMarks[b].team == hitMarks[a].team) ++b;
+        const int run = static_cast<int>(b - a);
+        if (run > hsRun) {
+            hsRun = run;
+            hsTeam = hitMarks[a].team;
+            hsAt = static_cast<int>(a);
+        }
+        a = b - 1;
+    }
+    for (size_t a = 1; a < hitMarks.size(); ++a) {
+        const double hsStep = std::max(0.0, hitMarks[a].t - hitMarks[a - 1].t);
+        if (hsStep > hsGap + 1e-9) hsGap = hsStep;
+    }
+    const bool hsReady = hsRun > 0;
+    const bool hsGapReady = hitMarks.size() >= 2;
+    const std::string hsSide = hsTeam == 0 ? "blue" : "red";
+    const std::string hsHead = hsReady
+        ? "streak " + std::to_string(hsRun) + " &middot; gap "
+            + (hsGapReady ? hpText(hsGap) + " s" : std::string("&mdash;"))
+        : std::string("no hits");
+    const std::string hsNote = hsReady
+        ? (std::string("Longest streak: ") + hsSide + " lands "
+            + std::to_string(hsRun) + (hsRun == 1 ? " hit" : " hits")
+            + (hsRun == 1 ? " " : " in a row ") + "from "
+            + hpText(hitMarks[hsAt].t) + " s. "
+            + (hsGapReady
+                ? "Longest gap between hits: " + hpText(hsGap) + " s."
+                : std::string("Only one recorded hit, so there is no gap yet.")))
+        : std::string("No recorded hits in this trace.");
+    const size_t hsFrame = hsReady ? hitMarks[hsAt].frame : 0;
+    const std::string hitStreakBlock = "<div class=\"closest\" id=\"hit-streak\" data-run=\""
+        + std::to_string(hsRun) + "\" data-team=\""
+        + (hsReady ? hsSide : std::string("none"))
+        + "\" data-gap=\"" + (hsGapReady ? hpText(hsGap) : std::string("-1"))
+        + "\" data-frame=\"" + (hsReady ? std::to_string(hsFrame) : std::string("-1"))
+        + "\" data-time=\"" + (hsReady ? hpText(hitMarks[hsAt].t) : std::string("-1"))
+        + "\" aria-label=\"Hit streak: " + escapeHtml(hsNote)
+        + "\"><div class=\"closest-head\"><span>hit streak</span><b>" + hsHead
+        + "</b></div><p class=\"closest-note\">" + hsNote + "</p>"
+        + (hsReady
+            ? "<button id=\"hitstreak-jump\" type=\"button\" data-frame=\""
+                + std::to_string(hsFrame) + "\">Jump to " + hpText(hitMarks[hsAt].t) + " s</button>"
+            : std::string(""))
+        + "</div>";
+    const std::string doctorHitStreak = hsReady
+        ? "ready: " + hsHead
+        : std::string("missing: no hits");
+
     // Movement: recorded path length per side and the fastest single step.
     // Players are matched by side and recorded order, the same rule the
     // roster uses. A step counts only when both frames hold the same number
@@ -2406,6 +2462,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>hit burst</span><b id=\"doctor-burst\">" << doctorBurst << "</b></div>"
          << "<div class=\"doctor-row\"><span>time to first hit</span><b id=\"doctor-first\">" << doctorFirst << "</b></div>"
          << "<div class=\"doctor-row\"><span>hit distance</span><b id=\"doctor-distance\">" << doctorDistance << "</b></div>"
+         << "<div class=\"doctor-row\"><span>hit streak</span><b id=\"doctor-hitstreak\">" << doctorHitStreak << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
@@ -2505,6 +2562,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << burstBlock
          << firstBlock
          << distanceBlock
+         << hitStreakBlock
          << downCountBlock
          << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
@@ -2572,6 +2630,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "const rhythmJump=document.getElementById('rhythm-jump');if(rhythmJump)rhythmJump.onclick=()=>stopAt(Number(rhythmJump.dataset.frame));"
          << "const burstJump=document.getElementById('burst-jump');if(burstJump)burstJump.onclick=()=>stopAt(Number(burstJump.dataset.frame));"
          << "const firstJump=document.getElementById('first-jump');if(firstJump)firstJump.onclick=()=>stopAt(Number(firstJump.dataset.frame));"
+         << "const hsJump=document.getElementById('hitstreak-jump');if(hsJump)hsJump.onclick=()=>stopAt(Number(hsJump.dataset.frame));"
          << "document.querySelectorAll('.recap-jump').forEach((b)=>{b.onclick=()=>stopAt(Number(b.dataset.frame));});"
          << "play.onclick=()=>{if(!playing&&frames.length&&i>=frames.length-1)i=0;setPlaying(!playing);if(playing){last=performance.now();requestAnimationFrame(tick);}};"
          << "prev.onclick=()=>stopAt(i-1);next.onclick=()=>stopAt(i+1);if(prevEvent)prevEvent.onclick=()=>stepEvent(-1);if(nextEvent)nextEvent.onclick=()=>stepEvent(1);if(prevDown)prevDown.onclick=()=>stepDown(-1);if(nextDown)nextDown.onclick=()=>stepDown(1);if(speedSel)speedSel.onchange=()=>{speed=Number(speedSel.value)||1;document.documentElement.dataset.speed=String(speed);try{localStorage.setItem(speedKey,String(speed));}catch{}};if(rgbBtn)rgbBtn.onclick=()=>setAccent(accent==='rgb'?'amber':'rgb');"

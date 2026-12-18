@@ -1053,6 +1053,77 @@ int main(int argc, char** argv)
                   && distHtml.find("id=\"doctor-distance\">ready: close 1 · mid 1 · far 1<") != std::string::npos,
               "the hit distance average and setup check follow the three hits");
     }
+    check(withEvents.find("id=\"hit-streak\" data-run=\"1\" data-team=\"blue\" data-gap=\"-1\" data-frame=\"2\" data-time=\"2\"") != std::string::npos
+              && withEvents.find("<span>hit streak</span><b>streak 1 &middot; gap &mdash;</b>") != std::string::npos
+              && withEvents.find("Longest streak: blue lands 1 hit from 2 s. Only one recorded hit, so there is no gap yet.") != std::string::npos,
+          "a single recorded hit is a one-hit streak with no gap yet");
+    check(withEvents.find("id=\"hitstreak-jump\" type=\"button\" data-frame=\"2\">Jump to 2 s<") != std::string::npos,
+          "the hit streak card has a jump button to the first hit of the streak");
+    check(withEvents.find("id=\"doctor-hitstreak\">ready: streak 1 &middot; gap &mdash;<") != std::string::npos,
+          "the setup check reads the hit streak");
+    check(emptyHtml.find("id=\"hit-streak\" data-run=\"0\" data-team=\"none\" data-gap=\"-1\" data-frame=\"-1\" data-time=\"-1\"") != std::string::npos
+              && emptyHtml.find("<span>hit streak</span><b>no hits</b>") != std::string::npos
+              && emptyHtml.find("No recorded hits in this trace.") != std::string::npos
+              && emptyHtml.find("id=\"doctor-hitstreak\">missing: no hits<") != std::string::npos,
+          "an empty trace has a hit streak empty state");
+    {
+        // Red lands three 30-point hits at 1, 3 and 5 s; blue answers with
+        // two at 7 and 9 s. Hits are 2 s apart, so the longest run is red
+        // with three hits from 1 s and the longest gap between hits is 2 s.
+        const nlohmann::json streakTrace = {
+            { "captured", "2026-12-18T10:10:00" },
+            { "frames", nlohmann::json::array({
+                nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 200.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 200.0 } }
+                }) } },
+                nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 200.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 170.0 } }
+                }) } },
+                nlohmann::json{ { "t", 2.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 200.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 170.0 } }
+                }) } },
+                nlohmann::json{ { "t", 3.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 200.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 140.0 } }
+                }) } },
+                nlohmann::json{ { "t", 4.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 200.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 140.0 } }
+                }) } },
+                nlohmann::json{ { "t", 5.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 200.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 110.0 } }
+                }) } },
+                nlohmann::json{ { "t", 6.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 200.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 110.0 } }
+                }) } },
+                nlohmann::json{ { "t", 7.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 170.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 110.0 } }
+                }) } },
+                nlohmann::json{ { "t", 8.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 170.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 110.0 } }
+                }) } },
+                nlohmann::json{ { "t", 9.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 140.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 110.0 } }
+                }) } }
+            }) }
+        };
+        const std::string streakHtml = app::replayHtml(streakTrace);
+        check(streakHtml.find("id=\"hit-streak\" data-run=\"3\" data-team=\"red\" data-gap=\"2\" data-frame=\"1\" data-time=\"1\"") != std::string::npos,
+              "the hit streak card counts the longest run and the longest gap");
+        check(streakHtml.find("<span>hit streak</span><b>streak 3 &middot; gap 2 s</b>") != std::string::npos,
+              "three hits in a row read streak 3 with a 2 s gap");
+        check(streakHtml.find("Longest streak: red lands 3 hits in a row from 1 s. Longest gap between hits: 2 s.") != std::string::npos
+                  && streakHtml.find("id=\"doctor-hitstreak\">ready: streak 3 &middot; gap 2 s<") != std::string::npos,
+              "the hit streak note and setup check follow the run and gap");
+    }
     check(html.find("const firstJump=document.getElementById('first-jump');if(firstJump)firstJump.onclick=()=>stopAt(Number(firstJump.dataset.frame));") != std::string::npos,
           "the time to first hit jump button follows its recorded frame");
     check(html.find("const burstJump=document.getElementById('burst-jump');if(burstJump)burstJump.onclick=()=>stopAt(Number(burstJump.dataset.frame));") != std::string::npos,

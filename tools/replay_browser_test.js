@@ -260,6 +260,19 @@ async function main() {
       assert.match(await page.locator('#hit-distance .closest-head b').textContent(), /close 1 · mid 0 · far 0/);
       assert.match(await page.locator('#hit-distance .closest-note').textContent(), /Hits by distance between the nearest living players: close 1, mid 0, far 0 \(average 4 units\)\./);
       assert.equal(await page.locator('#doctor-distance').textContent(), 'ready: close 1 · mid 0 · far 0');
+      // Hit streak: one blue hit at 2 s, so one hit and no gap yet.
+      assert.equal(await page.locator('#hit-streak').getAttribute('data-run'), '1');
+      assert.equal(await page.locator('#hit-streak').getAttribute('data-team'), 'blue');
+      assert.equal(await page.locator('#hit-streak').getAttribute('data-gap'), '-1');
+      assert.equal(await page.locator('#hit-streak').getAttribute('data-frame'), '2');
+      assert.equal(await page.locator('#hit-streak').getAttribute('data-time'), '2');
+      assert.match(await page.locator('#hit-streak .closest-head b').textContent(), /streak 1 · gap —/);
+      assert.match(await page.locator('#hit-streak .closest-note').textContent(), /Longest streak: blue lands 1 hit from 2 s\. Only one recorded hit, so there is no gap yet\./);
+      assert.equal(await page.locator('#doctor-hitstreak').textContent(), 'ready: streak 1 · gap —');
+      await page.locator('#stage').focus();
+      await page.keyboard.press('End');
+      await page.click('#hitstreak-jump');
+      assert.equal(await page.locator('#frame').textContent(), 'Frame 3 / 4');
       await page.setViewportSize({ width: 360, height: 800 });
       assert.equal(await page.evaluate(() => {
         const card = document.getElementById('worst-streak');
@@ -268,13 +281,15 @@ async function main() {
         const burst = document.getElementById('hit-burst');
         const first = document.getElementById('time-to-first-hit');
         const distance = document.getElementById('hit-distance');
-        return card.getBoundingClientRect().right <= window.innerWidth + 1
+        const hs = document.getElementById('hit-streak');
+        return hs.getBoundingClientRect().right <= window.innerWidth + 1
+          && card.getBoundingClientRect().right <= window.innerWidth + 1
           && list.getBoundingClientRect().right <= window.innerWidth + 1
           && rhythm.getBoundingClientRect().right <= window.innerWidth + 1
           && burst.getBoundingClientRect().right <= window.innerWidth + 1
           && first.getBoundingClientRect().right <= window.innerWidth + 1
           && distance.getBoundingClientRect().right <= window.innerWidth + 1;
-      }), true, 'worst streak, event filters, hit rhythm, hit burst, time to first hit and hit distance fit 360 px');
+      }), true, 'worst streak, event filters, hit rhythm, hit burst, time to first hit, hit distance and hit streak fit 360 px');
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.locator('#stage').focus();
       await page.keyboard.press('Home');

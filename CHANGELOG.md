@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.0 - 2026-12-18
+
+- Add a **hit streak** card to the replay (`#hit-streak`): the longest run of recorded hits landed by one side with no hit from the other side in between (`streak 3 · gap 2 s`), which side lands it, the time the run starts, and the longest quiet gap between two recorded hits. It has a **Jump to** button (`#hitstreak-jump`) to the first hit of the streak, a one-hit trace reads `streak 1 · gap —` with `Only one recorded hit, so there is no gap yet.`, and a trace without hits reads `no hits`. It sits after the hit distance card and is listed in **Check my setup** as `hit streak` (`#doctor-hitstreak`).
+- `src/replay_test.cpp` adds 7 checks: the one-hit rhythm trace, the empty state, and a ten-frame trace with three red hits then two blue hits (run 3 red from 1 s, gap 2 s).
+
 ## 1.10.0 - 2026-12-18
 
 - Add a **hit distance** card to the replay (`#hit-distance`): every recorded hit is binned by the distance between the nearest living players at that frame — close under 1000 units, mid under 2500, far at 2500 and above — with the average distance (`close 1 · mid 1 · far 1`, average `1666.7 units`). A trace without hits reads `no hits`; a hit with no frame where both sides live reads `no shared frame`. It sits after the time to first hit card and is listed in **Check my setup** as `hit distance` (`#doctor-distance`).
