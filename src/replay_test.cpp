@@ -1659,6 +1659,59 @@ int main(int argc, char** argv)
     check(escaped.find("&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt; &quot;quoted&quot; &amp; &lt;b&gt;") != std::string::npos,
           "capture text is escaped");
 
+    check(withEvents.find("id=\"down-pace\" data-downs=\"1\" data-pairs=\"0\" data-avg=\"0\" data-fast=\"-1\" data-fast-team=\"none\"") != std::string::npos,
+          "a trace with one down has no down pace yet");
+    check(withEvents.find("id=\"doctor-downpace\">missing: no down pairs<") != std::string::npos,
+          "the doctor row marks a single down as no pair");
+    {
+        // Blue loses one player at 2 s, red is wiped at 3 s and blue is wiped
+        // at 6 s: gaps of 1 s and 3 s, average 2 s, fastest pair ends red at 3 s.
+        const nlohmann::json paceTrace = {
+            { "captured", "2026-12-19T10:00:00" },
+            { "frames", nlohmann::json::array({
+                nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 95.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 95.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 2.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 95.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 3.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 95.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 0.0 } }
+                }) } },
+                nlohmann::json{ { "t", 6.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } },
+                    nlohmann::json{ { "head", { 1.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 0.0 } }
+                }) } }
+            }) }
+        };
+        const std::string paceHtml = app::replayHtml(paceTrace);
+        check(paceHtml.find("id=\"down-pace\" data-downs=\"3\" data-pairs=\"2\" data-avg=\"2\" data-fast=\"1\" data-fast-team=\"red\" data-frame=\"2\" data-time=\"2\"") != std::string::npos,
+              "down pace counts down and wipe events and names the fastest pair");
+        check(paceHtml.find("id=\"doctor-downpace\">ready: 2 s avg &middot; fastest 1 s<") != std::string::npos,
+              "the doctor row reports the down pace");
+        check(paceHtml.find("Down pace: 3 downs, 2 s apart on average. Fastest pair: 1 s, the later down at 3 s (red).") != std::string::npos,
+              "the down pace note spells the later down time");
+    }
+    {
+        const std::string emptyPace = app::replayHtml(nlohmann::json::object());
+        check(emptyPace.find("id=\"down-pace\" data-downs=\"0\" data-pairs=\"0\" data-avg=\"0\" data-fast=\"-1\" data-fast-team=\"none\"") != std::string::npos,
+              "an empty trace has no down pace");
+        check(emptyPace.find("id=\"doctor-downpace\">missing: no downs<") != std::string::npos,
+              "the doctor row says when a trace has no downs");
+    }
+
     if (argc == 2 && std::string(argv[1]) == "--bench") {
         nlohmann::json big;
         big["captured"] = "2026-12-14T12:00:00";

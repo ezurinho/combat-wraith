@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.17.0 - 2026-12-19
+
+- Add a **down pace** card to the replay (`#down-pace`): the average time between recorded down and wipe events across the trace and the fastest pair with its later down time and side (`2 s avg · fastest 1 s`), plus a `down pace` row in **Check my setup** (`#doctor-downpace`). A single down reads `1 down · no pair yet` and `Downs are recorded, but no two are apart.`; a trace without downs reads `no downs` and `No recorded downs in this trace.`.
+- `src/replay_test.cpp` adds 6 checks (single down calm state, three-down trace with down and wipe events, fastest pair side and time, setup rows, empty trace); `tools/replay_browser_test.js` checks the card, its setup row and text on the events fixture.
+- Version 1.17.0 in `.github/version`, project files, README and the replay page footer.
+
 ## 1.16.0 - 2026-12-19
 
 - **Automatic update checks**: the overlay now asks GitHub by itself at open, every 10 minutes and when its window comes back to the foreground (`wraith::update::autoTick` + pure `autoCheckDue`), throttled so focus never shortens the interval and alt-tabbing cannot spam requests. The header update button and the short changelog still appear only when a newer tag truly exists; the resumable download verifies SHA-256 before naming the zip.

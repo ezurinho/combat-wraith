@@ -1681,6 +1681,70 @@ std::string replayHtml(const nlohmann::json& trace)
         ? "ready: " + taHead
         : std::string("missing: no time");
 
+    // Down pace: how far apart recorded downs fall across the whole trace.
+    // Only recorded down and wipe events count; a trace with one down has no
+    // pair, so the card says so instead of inventing a pace.
+    struct DownMark { double t = 0.0; size_t frame = 0; int team = 0; };
+    std::vector<DownMark> downMarks;
+    for (const auto& event : events) {
+        const std::string type = event.value("type", "");
+        if (type != "down" && type != "wipe") continue;
+        const int team = event.value("team", 0);
+        downMarks.push_back({ event.value("t", 0.0),
+            static_cast<size_t>(std::max(0, event.value("frame", 0))), team });
+    }
+    std::sort(downMarks.begin(), downMarks.end(),
+        [](const DownMark& a, const DownMark& b) { return a.t < b.t - 1e-9; });
+    double dpSum = 0.0;
+    int dpPairs = 0;
+    double dpFast = 0.0;
+    double dpFastFrom = 0.0;
+    size_t dpFastFrame = 0;
+    int dpFastTeam = 0;
+    bool dpFastReady = false;
+    for (size_t k = 1; k < downMarks.size(); ++k) {
+        const double span = downMarks[k].t - downMarks[k - 1].t;
+        if (span <= 1e-9) continue;
+        dpSum += span;
+        dpPairs += 1;
+        if (!dpFastReady || span < dpFast - 1e-9) {
+            dpFast = span;
+            dpFastFrom = downMarks[k - 1].t;
+            dpFastFrame = downMarks[k - 1].frame;
+            dpFastTeam = downMarks[k].team;
+            dpFastReady = true;
+        }
+    }
+    const double dpAvg = dpPairs > 0 ? dpSum / dpPairs : 0.0;
+    const int dpTotal = static_cast<int>(downMarks.size());
+    const std::string dpFastSide = dpFastTeam == 0 ? "blue" : "red";
+    const std::string dpHead = dpTotal == 0
+        ? std::string("no downs")
+        : (dpFastReady
+            ? hpText(dpAvg) + " s avg &middot; fastest " + hpText(dpFast) + " s"
+            : std::string(dpTotal == 1 ? "1 down &middot; no pair yet" : "simultaneous downs"));
+    const std::string dpNote = dpTotal == 0
+        ? std::string("No recorded downs in this trace.")
+        : (dpFastReady
+            ? "Down pace: " + std::to_string(dpTotal) + (dpTotal == 1 ? " down, " : " downs, ")
+                + hpText(dpAvg) + " s apart on average. Fastest pair: "
+                + hpText(dpFast) + " s, the later down at "
+                + hpText(dpFastFrom + dpFast) + " s (" + dpFastSide + ")."
+            : std::string("Downs are recorded, but no two are apart."));
+    const std::string dpBlock = "<div class=\"closest\" id=\"down-pace\" data-downs=\""
+        + std::to_string(dpTotal) + "\" data-pairs=\"" + std::to_string(dpPairs)
+        + "\" data-avg=\"" + hpText(dpAvg) + "\" data-fast=\""
+        + (dpFastReady ? hpText(dpFast) : std::string("-1")) + "\" data-fast-team=\""
+        + (dpFastReady ? dpFastSide : std::string("none")) + "\" data-frame=\""
+        + (dpFastReady ? std::to_string(dpFastFrame) : std::string("-1")) + "\" data-time=\""
+        + (dpFastReady ? hpText(dpFastFrom) : std::string("-1"))
+        + "\" aria-label=\"Down pace: " + dpNote
+        + "\"><div class=\"closest-head\"><span>down pace</span><b>" + dpHead
+        + "</b></div><p class=\"closest-note\">" + dpNote + "</p></div>";
+    const std::string doctorDownPace = dpFastReady
+        ? "ready: " + dpHead
+        : std::string("missing: ") + (dpTotal > 0 ? "no down pairs" : "no downs");
+
     // Damage rhythm: the rate of recorded hits over the span between the
     // first and the last hit, the busiest side and the longest same-side gap.
     // Uses the same extracted event list as the hit cards above; a trace with
@@ -2598,6 +2662,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>hit streak</span><b id=\"doctor-hitstreak\">" << doctorHitStreak << "</b></div>"
          << "<div class=\"doctor-row\"><span>session stats</span><b id=\"doctor-session\">" << doctorSession << "</b></div>"
         << "<div class=\"doctor-row\"><span>time alive</span><b id=\"doctor-timealive\">" << doctorTimeAlive << "</b></div>"
+         << "<div class=\"doctor-row\"><span>down pace</span><b id=\"doctor-downpace\">" << doctorDownPace << "</b></div>"
          << "<div class=\"doctor-row\"><span>damage rhythm</span><b id=\"doctor-damagerhythm\">" << doctorHitRhythmCard << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
@@ -2701,6 +2766,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << hitStreakBlock
          << sessionBlock
          << taBlock
+         << dpBlock
          << hitRhythmBlock
          << downCountBlock
          << advantageBlock

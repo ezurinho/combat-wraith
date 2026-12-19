@@ -286,6 +286,12 @@ async function main() {
       assert.match(await page.locator('#time-alive .closest-head b').textContent(), /blue 3 s · red 3 s/);
       assert.match(await page.locator('#time-alive .closest-note').textContent(), /Time alive over 3 s recorded: blue 3 s \(100%\), red 3 s \(100%\)\./);
       assert.equal(await page.locator('#doctor-timealive').textContent(), 'ready: blue 3 s · red 3 s');
+      const downPace = page.locator('#down-pace');
+      assert.equal(await downPace.count(), 1, 'the down pace card is in the replay');
+      assert.equal(await downPace.getAttribute('data-downs'), '1');
+      assert.equal(await downPace.getAttribute('data-pairs'), '0');
+      assert.match(await downPace.locator('.closest-head b').textContent(), /1 down · no pair yet/);
+      assert.equal(await page.locator('#doctor-downpace').textContent(), 'missing: no down pairs');
       const rhythmCard = page.locator('#damage-rhythm');
       assert.equal(await rhythmCard.count(), 1, 'the damage rhythm card is in the replay');
       assert.equal(await page.locator('#doctor-damagerhythm').count(), 1, 'the setup check lists the damage rhythm');
