@@ -1,4 +1,5 @@
 #include "update.hpp"
+#include "update_download.hpp"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -423,7 +424,12 @@ bool downloadVerified(const Info& info, std::string& finalPath, std::string& err
 
     std::string sums;
     std::string transportError;
-    if (!httpGet(widen(info.sumsUrl), &sums, L"", kMaxSumsBody, kSumsBudgetMs, transportError)) {
+    bool sumsOk = false;
+    for (int attempt = 0; attempt < 3 && !sumsOk; ++attempt) {
+        if (attempt > 0) std::this_thread::sleep_for(std::chrono::milliseconds(800 * attempt));
+        sumsOk = httpGet(widen(info.sumsUrl), &sums, L"", kMaxSumsBody, kSumsBudgetMs, transportError);
+    }
+    if (!sumsOk) {
         error = "SHA256SUMS.txt: " + transportError;
         return false;
     }
@@ -441,24 +447,28 @@ bool downloadVerified(const Info& info, std::string& finalPath, std::string& err
         return false;
     }
     const std::filesystem::path part = dir / widen(info.assetName + ".part");
-    if (!httpGet(widen(info.assetUrl), nullptr, part.wstring(), kMaxAssetBytes, kAssetBudgetMs,
-            transportError)) {
-        error = "download: " + transportError;
+    const std::string partPath = narrow(part.wstring());
+    const std::string assetUrl = info.assetUrl;
+    const DownloadResult download = downloadResumable(assetUrl, partPath, expected,
+        [&](const std::string& url, unsigned long long offset, const std::string& target) {
+            return winHttpFetchRange(url, offset, target, kMaxAssetBytes, kAssetBudgetMs, false);
+        },
+        [&](const std::string& path) {
+            std::string hex;
+            std::string hashError;
+            if (!sha256File(std::filesystem::path(widen(path)), hex, hashError)) return std::string();
+            return hex;
+        },
+        [](int attempt) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1000 * attempt));
+        },
+        4);
+    if (!download.ok) {
+        error = "download: " + download.error;
         return false;
     }
-
-    std::string actual;
-    std::string hashError;
-    if (!sha256File(part, actual, hashError)) {
-        std::filesystem::remove(part, ec);
-        error = "hash: " + hashError;
-        return false;
-    }
-    if (actual != expected) {
-        std::filesystem::remove(part, ec);
-        error = "sha256 mismatch: got " + actual + ", expected " + expected;
-        return false;
-    }
+    std::printf("[update] asset verified after %d attempt(s)%s\n", download.attempts,
+        download.resumed ? " (resumed)" : "");
 
     const std::filesystem::path final = dir / widen(info.assetName);
     if (!MoveFileExW(part.c_str(), final.c_str(),

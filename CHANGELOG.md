@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14.0 - 2026-12-19
+
+- Updater **resumable download with retries**: `src/update_download.hpp` adds a pure state machine (`downloadResumable`) and a WinHTTP Range fetch (`winHttpFetchRange`). Transient failures (network error, short body, 429, 5xx) retry up to 4 times; a partial file is kept as `.part` and the next attempt resumes with `Range: bytes=<have>-` (206 appends, 200 restarts from zero, 416 with a complete part is accepted when its hash matches); 400/403/404/410 fail at once; a wrong SHA-256 drops the part and retries from zero at most once, then fails. The checksum list is fetched with up to 3 attempts and the asset is only named after its SHA-256 matches.
+- `src/update_test.cpp` adds 11 checks: the 503-twice-then-200 retry, Range resume, 200 ignoring Range, 416, 404 no retry and wrong hash, plus a loopback HTTP server exercising 503, full 200, 206 resume, kept-part resume and 416 end to end.
+
 ## 1.13.0 - 2026-12-18
 
 - Add a **time alive** card to the replay (`#time-alive`): seconds each side had at least one living player over the recorded frames (`blue 3 s · red 3 s`), the share of recorded time (`data-blue-pct`, `data-red-pct`), the wiped seconds per side in the note, and a `time alive` row in **Check my setup** (`#doctor-timealive`). An interval counts for the side that is alive at its end frame; a trace with no recorded time reads `No recorded time between frames with a living player.` and `missing: no time`.

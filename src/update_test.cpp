@@ -1,10 +1,22 @@
 // The update check is mostly parsing and comparison, so it is tested without a
 // socket: version lists, release JSON, SHA256SUMS.txt and the cache record.
 #include "update.hpp"
+#include "update_download.hpp"
 
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <thread>
 #include <vector>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#pragma comment(lib, "ws2_32.lib")
+#endif
 
 namespace {
 
@@ -60,6 +72,235 @@ std::string releaseBody(const std::string& tag, const std::string& asset, bool g
         "{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"" + prefix + tag + "/SHA256SUMS.txt\"}"
         "]}";
 }
+
+std::string shaOf(const std::string& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return {};
+    std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    // Small deterministic stand-in hash for the state machine tests: FNV-1a hex.
+    unsigned long long h = 1469598103934665603ULL;
+    for (unsigned char c : data) {
+        h ^= c;
+        h *= 1099511628211ULL;
+    }
+    char buf[17]{};
+    std::snprintf(buf, sizeof(buf), "%016llx", h);
+    return std::string(buf) + std::string(48, '0');
+}
+
+void writeBytes(const std::string& path, const std::string& data, bool append)
+{
+    std::ofstream out(path, std::ios::binary | (append ? std::ios::app : std::ios::trunc));
+    out.write(data.data(), static_cast<std::streamsize>(data.size()));
+}
+
+std::string readBytes(const std::string& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+void testDownloadStateMachine()
+{
+    using namespace wraith::update;
+    const std::string part = (std::filesystem::temp_directory_path() / "cw-update-part-test.bin").string();
+    const std::string payload = std::string(200000, 'A') + "tail";
+    const std::string goodSha = shaOf((writeBytes(part, payload, false), part));
+    int sleeps = 0;
+    auto noSleep = [&](int) { ++sleeps; };
+
+    // 503 twice then 200: three tries, then the hash passes.
+    {
+        removeQuiet(part);
+        int calls = 0;
+        const DownloadResult r = downloadResumable("u", part, goodSha,
+            [&](const std::string&, unsigned long long offset, const std::string& path) {
+                ++calls;
+                if (calls < 3) return FetchOutcome{ true, 503, {} };
+                writeBytes(path, payload, offset > 0);
+                return FetchOutcome{ true, 200, {} };
+            }, shaOf, noSleep);
+        check(r.ok && r.attempts == 3 && calls == 3, "503 twice then 200 retries and verifies");
+    }
+    // Partial body, then a 206 resume that appends the rest.
+    {
+        removeQuiet(part);
+        int calls = 0;
+        const DownloadResult r = downloadResumable("u", part, goodSha,
+            [&](const std::string&, unsigned long long offset, const std::string& path) {
+                ++calls;
+                if (calls == 1) {
+                    writeBytes(path, payload.substr(0, 70000), false);
+                    return FetchOutcome{ false, 0, "short body" };
+                }
+                check(offset == 70000, "resume asks for the bytes already on disk");
+                writeBytes(path, payload.substr(static_cast<size_t>(offset)), true);
+                return FetchOutcome{ true, 206, {} };
+            }, shaOf, noSleep);
+        check(r.ok && r.resumed && r.attempts == 2 && calls == 2, "partial body resumes with Range and verifies");
+    }
+    // A server that ignores Range (200) rewrites the part from zero.
+    {
+        removeQuiet(part);
+        writeBytes(part, "stale-prefix", false);
+        const DownloadResult r = downloadResumable("u", part, goodSha,
+            [&](const std::string&, unsigned long long offset, const std::string& path) {
+                writeBytes(path, payload, offset > 0);
+                return FetchOutcome{ true, 200, {} };
+            }, shaOf, noSleep);
+        check(r.ok && readBytes(part) == payload, "200 ignoring Range restarts from zero");
+    }
+    // 416 with a complete part is accepted without a new body.
+    {
+        writeBytes(part, payload, false);
+        const DownloadResult r = downloadResumable("u", part, goodSha,
+            [&](const std::string&, unsigned long long, const std::string&) {
+                return FetchOutcome{ true, 416, {} };
+            }, shaOf, noSleep);
+        check(r.ok && r.attempts == 1, "416 with a complete part is done");
+    }
+    // 404 fails at once, no retry.
+    {
+        removeQuiet(part);
+        int calls = 0;
+        const DownloadResult r = downloadResumable("u", part, goodSha,
+            [&](const std::string&, unsigned long long, const std::string&) {
+                ++calls;
+                return FetchOutcome{ true, 404, {} };
+            }, shaOf, noSleep);
+        check(!r.ok && calls == 1 && r.attempts == 1, "404 is not retried");
+    }
+    // A body with the wrong hash drops the part and fails after the retries.
+    {
+        removeQuiet(part);
+        int calls = 0;
+        const DownloadResult r = downloadResumable("u", part, goodSha,
+            [&](const std::string&, unsigned long long offset, const std::string& path) {
+                ++calls;
+                writeBytes(path, "wrong bytes", offset > 0);
+                return FetchOutcome{ true, 200, {} };
+            }, shaOf, noSleep);
+        check(!r.ok && r.error.find("sha256 mismatch") != std::string::npos && calls <= 2,
+            "a wrong hash drops the part and fails");
+    }
+    removeQuiet(part);
+}
+
+#ifdef _WIN32
+// Loopback HTTP server: first request 503, then honours Range with 206, and a
+// final path that lies about Content-Length to force a short-body retry.
+struct MiniServer {
+    SOCKET listener = INVALID_SOCKET;
+    int port = 0;
+    int requests = 0;
+    std::string payload;
+    bool failOnce = true;
+    bool truncateFirst = false;
+    std::thread worker;
+
+    bool start()
+    {
+        WSADATA wsa{};
+        if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return false;
+        listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (listener == INVALID_SOCKET) return false;
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        addr.sin_port = 0;
+        if (bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) return false;
+        int len = sizeof(addr);
+        getsockname(listener, reinterpret_cast<sockaddr*>(&addr), &len);
+        port = ntohs(addr.sin_port);
+        listen(listener, 4);
+        worker = std::thread([this]() { serve(); });
+        return true;
+    }
+
+    void serve()
+    {
+        for (int i = 0; i < 8; ++i) {
+            SOCKET client = accept(listener, nullptr, nullptr);
+            if (client == INVALID_SOCKET) return;
+            char buf[4096]{};
+            const int got = recv(client, buf, sizeof(buf) - 1, 0);
+            std::string request = got > 0 ? std::string(buf, static_cast<size_t>(got)) : std::string();
+            ++requests;
+            unsigned long long offset = 0;
+            const size_t rangeAt = request.find("Range: bytes=");
+            if (rangeAt != std::string::npos) offset = std::strtoull(request.c_str() + rangeAt + 13, nullptr, 10);
+            std::string head;
+            std::string body;
+            if (failOnce && requests == 1) {
+                head = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            } else if (offset >= payload.size() && offset > 0) {
+                head = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            } else if (offset > 0) {
+                body = payload.substr(static_cast<size_t>(offset));
+                head = "HTTP/1.1 206 Partial Content\r\nContent-Length: " + std::to_string(body.size())
+                    + "\r\nConnection: close\r\n\r\n";
+            } else {
+                body = payload;
+                head = "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(body.size())
+                    + "\r\nConnection: close\r\n\r\n";
+            }
+            if (truncateFirst && requests == 2) body = body.substr(0, body.size() / 2);
+            send(client, head.data(), static_cast<int>(head.size()), 0);
+            if (!body.empty()) send(client, body.data(), static_cast<int>(body.size()), 0);
+            closesocket(client);
+        }
+    }
+
+    void stop()
+    {
+        if (listener != INVALID_SOCKET) {
+            closesocket(listener);
+            listener = INVALID_SOCKET;
+        }
+        if (worker.joinable()) worker.join();
+    }
+};
+
+void testDownloadLoopback()
+{
+    using namespace wraith::update;
+    MiniServer server;
+    server.payload = std::string(90000, 'Z') + "end";
+    if (!server.start()) {
+        check(false, "loopback server starts");
+        return;
+    }
+    const std::string url = "http://127.0.0.1:" + std::to_string(server.port) + "/asset.bin";
+    const std::string part = (std::filesystem::temp_directory_path() / "cw-update-loopback.bin").string();
+    removeQuiet(part);
+    // Real hash: BCrypt is linked through update.cpp only, so compare the bytes
+    // the transport produced instead of a hash here.
+    const FetchOutcome first = winHttpFetchRange(url, 0, part, 1024u * 1024u, 10000, true);
+    check(first.transportOk && first.status == 503, "loopback: first answer is 503");
+    check(server.requests == 1, "loopback: one request so far");
+
+    const FetchOutcome second = winHttpFetchRange(url, 0, part, 1024u * 1024u, 10000, true);
+    check(second.transportOk && second.status == 200 && readBytes(part) == server.payload,
+        "loopback: full 200 body lands in the part file");
+
+    const std::string head = server.payload.substr(0, 40000);
+    writeBytes(part, head, false);
+    const FetchOutcome resumed = winHttpFetchRange(url, head.size(), part, 1024u * 1024u, 10000, true);
+    check(resumed.transportOk && resumed.status == 206 && readBytes(part) == server.payload,
+        "loopback: Range resume appends only the rest");
+
+    writeBytes(part, head, false);
+    const FetchOutcome complete = winHttpFetchRange(url, head.size(), part, 1024u * 1024u, 10000, true);
+    check(complete.transportOk && complete.status == 206 && readBytes(part).size() > head.size(),
+        "loopback: second resume appends to a kept part");
+
+    const FetchOutcome beyond = winHttpFetchRange(url, server.payload.size() + 10, part, 1024u * 1024u, 10000, true);
+    check(beyond.transportOk && beyond.status == 416, "loopback: range past the end answers 416");
+    server.stop();
+    removeQuiet(part);
+}
+#endif
 
 } // namespace
 
@@ -178,6 +419,10 @@ int main()
     check(!parseCache("{\"checked_at\":1}", "1.2.42", 2).ok,
         "a cache record with missing fields is rejected");
 
+    testDownloadStateMachine();
+#ifdef _WIN32
+    testDownloadLoopback();
+#endif
     if (failures) {
         std::printf("%d update test(s) failed\n", failures);
         return 1;

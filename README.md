@@ -3,8 +3,9 @@
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.13.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.13.0) carries `combat-wraith.exe`, `CombatWraith-1.13.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+Release [1.14.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.14.0) carries `combat-wraith.exe`, `CombatWraith-1.14.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
+- Updater **resumable download**: the asset download keeps a `.part` file and resumes with an HTTP `Range` request after a dropped connection or a short body, retries transient failures up to 4 times (429 and 5xx included), fails at once on 400/403/404/410, and only accepts the file when its SHA-256 matches the release `SHA256SUMS.txt`; a wrong hash drops the part and retries from zero once.
 - Replay **time alive**: a card (`#time-alive`) adds the seconds each side had at least one living player over the recorded frames (`blue 3 s · red 3 s`), their share of recorded time, the wiped seconds per side, and a `time alive` row in **Check my setup** (`#doctor-timealive`). An interval counts for the side alive at its end frame.
 - Replay **session stats**: a card (`#session-stats`) sums the whole trace — seconds, frames, hits, downs — and reads the K/D per side (`blue 2 · red 0.5`), counted as downs caused divided by downs suffered. A side that never went down reads `no deaths`; a trace without downs reads `no downs`. It sits after the hit streak card and is listed in **Check my setup** as `session stats` (`#doctor-session`).
 - Overlay **binds page**: the `binds` page (advanced mode only) lists the four overlay keys saved in `settings.json` and the replay keys a viewer reaches for first (`Space`, `Left / Right`, `Home / End`, `E`, `M`, `H`); `?` in the replay opens the full key list. `--page` accepts 0..7.
@@ -72,7 +73,7 @@ cmake --build build --config Release
 ## Use
 
 Open the menu with `INSERT`. Aim and trigger only fire while the menu is closed. Press the overlay key (default `F8`) to hide or show the whole overlay draw while it stays attached. Settings save on exit and from the Config tab.
-The menu has an update page. It reads the public release feed once with a six-hour cache, shows the first two bullets of the release body as a short changelog, verifies the download against the checksum list and never replaces the running exe. `--check-updates` prints the same answer and exits 0, 1 or 2. `--settings-check` prints the saved values, the four keys and every clamped field, and exits 0 on a clean file (6 for a shared key, 7 for an unknown key).
+The menu has an update page. It reads the public release feed once with a six-hour cache, shows the first two bullets of the release body as a short changelog, verifies the download against the checksum list (resuming a partial `.part` with `Range` and retrying transient failures up to 4 times) and never replaces the running exe. `--check-updates` prints the same answer and exits 0, 1 or 2. `--settings-check` prints the saved values, the four keys and every clamped field, and exits 0 on a clean file (6 for a shared key, 7 for an unknown key).
 The replay reads a recorded trace and needs no game:
 
 ```bat
