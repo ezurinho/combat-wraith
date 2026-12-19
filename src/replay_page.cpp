@@ -1681,6 +1681,61 @@ std::string replayHtml(const nlohmann::json& trace)
         ? "ready: " + taHead
         : std::string("missing: no time");
 
+    // Damage rhythm: the rate of recorded hits over the span between the
+    // first and the last hit, the busiest side and the longest same-side gap.
+    // Uses the same extracted event list as the hit cards above; a trace with
+    // fewer than two hits reads the calm state instead of a made-up 0.
+    int hitCountAll = 0;
+    double hitFirstT = 0.0;
+    double hitLastT = 0.0;
+    int hitSideCount[2] = { 0, 0 };
+    double hitSideSum[2] = { 0.0, 0.0 };
+    double hitSideLast[2] = { -1.0, -1.0 };
+    double hitLoudestGap = 0.0;
+    for (const auto& event : events) {
+        if (event.value("type", "") != "hit") continue;
+        const int team = event.value("team", -1);
+        if (team < 0 || team > 1) continue;
+        const double at = event.value("t", 0.0);
+        if (hitCountAll == 0) hitFirstT = at;
+        hitLastT = at;
+        hitCountAll += 1;
+        hitSideCount[team] += 1;
+        if (hitSideLast[team] >= 0.0) {
+            const double span = at - hitSideLast[team];
+            if (span > hitLoudestGap) hitLoudestGap = span;
+            hitSideSum[team] += span;
+        }
+        hitSideLast[team] = at;
+    }
+    const double hitSpan = hitCountAll >= 2 ? std::max(0.0, hitLastT - hitFirstT) : 0.0;
+    const std::string hitRate = hitSpan > 0.0 ? hpText(static_cast<double>(hitCountAll - 1) / hitSpan) : std::string("0");
+    const int hitBusy = hitSideCount[0] >= hitSideCount[1] ? 0 : 1;
+    const std::string hitBusyName = hitBusy == 0 ? "blue" : "red";
+    const double hitAvgBlueVal = hitSideCount[0] >= 2 ? hitSideSum[0] / (hitSideCount[0] - 1) : 0.0;
+    const double hitAvgRedVal = hitSideCount[1] >= 2 ? hitSideSum[1] / (hitSideCount[1] - 1) : 0.0;
+    const std::string hitRhythmHead = hitCountAll >= 2
+        ? hitRate + " hits/s &middot; " + hitBusyName + " busiest"
+        : (hitCountAll == 1 ? std::string("1 hit &middot; single") : std::string("no hits"));
+    const std::string hitRhythmNote = hitCountAll >= 2
+        ? std::string("Damage rhythm: ") + std::to_string(hitCountAll) + " hits over " + hpText(hitSpan)
+            + " s (" + hitRate + " hits/s). Blue " + std::to_string(hitSideCount[0]) + " avg "
+            + (hitSideCount[0] >= 2 ? hpText(hitAvgBlueVal) + " s" : std::string("&mdash;")) + ", red "
+            + std::to_string(hitSideCount[1]) + " avg "
+            + (hitSideCount[1] >= 2 ? hpText(hitAvgRedVal) + " s" : std::string("&mdash;"))
+            + ". Longest same-side gap " + hpText(hitLoudestGap) + " s."
+        : (hitCountAll == 1 ? std::string("One recorded hit; a rate needs at least two.") : std::string("No recorded hits in this trace."));
+    const std::string hitRhythmBlock = "<div class=\"closest\" id=\"damage-rhythm\" data-hits=\""
+        + std::to_string(hitCountAll) + "\" data-span=\"" + hpText(hitSpan) + "\" data-rate=\"" + hitRate
+        + "\" data-busy=\"" + (hitCountAll ? hitBusyName : std::string("")) + "\" data-blue=\""
+        + std::to_string(hitSideCount[0]) + "\" data-red=\"" + std::to_string(hitSideCount[1])
+        + "\" data-gap=\"" + hpText(hitLoudestGap) + "\" aria-label=\""
+        + hitRhythmNote + "\"><div class=\"closest-head\"><span>damage rhythm</span><b>" + hitRhythmHead
+        + "</b></div><p class=\"closest-note\">" + hitRhythmNote + "</p></div>";
+    const std::string doctorHitRhythmCard = hitCountAll >= 2
+        ? "ready: " + hitRhythmHead
+        : std::string("missing: no hits");
+
     // Movement: recorded path length per side and the fastest single step.
     // Players are matched by side and recorded order, the same rule the
     // roster uses. A step counts only when both frames hold the same number
@@ -2543,6 +2598,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>hit streak</span><b id=\"doctor-hitstreak\">" << doctorHitStreak << "</b></div>"
          << "<div class=\"doctor-row\"><span>session stats</span><b id=\"doctor-session\">" << doctorSession << "</b></div>"
         << "<div class=\"doctor-row\"><span>time alive</span><b id=\"doctor-timealive\">" << doctorTimeAlive << "</b></div>"
+         << "<div class=\"doctor-row\"><span>damage rhythm</span><b id=\"doctor-damagerhythm\">" << doctorHitRhythmCard << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
@@ -2645,6 +2701,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << hitStreakBlock
          << sessionBlock
          << taBlock
+         << hitRhythmBlock
          << downCountBlock
          << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)

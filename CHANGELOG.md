@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.15.0 - 2026-12-19
+
+- Add a **damage rhythm** card to the replay (`#damage-rhythm`): the hit rate between the first and the last recorded hit (`0.5 hits/s`), the busiest side and the per-side average gap between its hits, the longest same-side gap, and a `damage rhythm` row in **Check my setup** (`#doctor-damagerhythm`). A trace with one hit reads `1 hit \u00b7 single` and `One recorded hit; a rate needs at least two.`; a trace with no hits reads `no hits` and `No recorded hits in this trace.`. Uses the same extracted hit events as the hit cards.
+- `src/replay_test.cpp` adds 5 checks (rate between first and last hit, single hit calm state, no hits empty state, setup row); `tools/replay_browser_test.js` checks the card, its setup row and that it fits 360 px; `docs/renders/` regenerated at 1920x1080, 1440x900, 1366x768, 1280x800, 1024x768 and 390x844.
+
+
 ## 1.14.0 - 2026-12-19
 
 - Updater **resumable download with retries**: `src/update_download.hpp` adds a pure state machine (`downloadResumable`) and a WinHTTP Range fetch (`winHttpFetchRange`). Transient failures (network error, short body, 429, 5xx) retry up to 4 times; a partial file is kept as `.part` and the next attempt resumes with `Range: bytes=<have>-` (206 appends, 200 restarts from zero, 416 with a complete part is accepted when its hash matches); 400/403/404/410 fail at once; a wrong SHA-256 drops the part and retries from zero at most once, then fails. The checksum list is fetched with up to 3 attempts and the asset is only named after its SHA-256 matches.

@@ -286,6 +286,30 @@ async function main() {
       assert.match(await page.locator('#time-alive .closest-head b').textContent(), /blue 3 s · red 3 s/);
       assert.match(await page.locator('#time-alive .closest-note').textContent(), /Time alive over 3 s recorded: blue 3 s \(100%\), red 3 s \(100%\)\./);
       assert.equal(await page.locator('#doctor-timealive').textContent(), 'ready: blue 3 s · red 3 s');
+      const rhythmCard = page.locator('#damage-rhythm');
+      assert.equal(await rhythmCard.count(), 1, 'the damage rhythm card is in the replay');
+      assert.equal(await page.locator('#doctor-damagerhythm').count(), 1, 'the setup check lists the damage rhythm');
+      assert.match(await rhythmCard.getAttribute('data-hits'), /^\d+$/);
+      const rhythmData = await rhythmCard.evaluate((node) => ({
+        hits: node.getAttribute('data-hits'),
+        busy: node.getAttribute('data-busy'),
+        head: node.querySelector('.closest-head b').textContent,
+        note: node.querySelector('.closest-note').textContent,
+        doctor: document.getElementById('doctor-damagerhythm').textContent,
+      }));
+      if (Number(rhythmData.hits) >= 2) {
+        assert.match(rhythmData.head, /hits\/s · (blue|red) busiest/);
+        assert.match(rhythmData.note, /Damage rhythm: \d+ hits over [\d.]+ s \([\d.]+ hits\/s\)\. Blue \d+ avg/);
+        assert.match(rhythmData.doctor, /^ready: /);
+      } else if (Number(rhythmData.hits) === 1) {
+        assert.equal(rhythmData.head, '1 hit \u00b7 single');
+        assert.equal(rhythmData.note, 'One recorded hit; a rate needs at least two.');
+        assert.equal(rhythmData.doctor, 'missing: no hits');
+      } else {
+        assert.equal(rhythmData.head, 'no hits');
+        assert.equal(rhythmData.note, 'No recorded hits in this trace.');
+        assert.equal(rhythmData.doctor, 'missing: no hits');
+      }
       await page.locator('#stage').focus();
       await page.keyboard.press('End');
       await page.click('#hitstreak-jump');
@@ -301,7 +325,9 @@ async function main() {
         const hs = document.getElementById('hit-streak');
         const ss = document.getElementById('session-stats');
         const ta = document.getElementById('time-alive');
-        return ta.getBoundingClientRect().right <= window.innerWidth + 1
+        const rhythmCardEl = document.getElementById('damage-rhythm');
+        return rhythmCardEl.getBoundingClientRect().right <= window.innerWidth + 1
+          && ta.getBoundingClientRect().right <= window.innerWidth + 1
           && ss.getBoundingClientRect().right <= window.innerWidth + 1
           && hs.getBoundingClientRect().right <= window.innerWidth + 1
           && card.getBoundingClientRect().right <= window.innerWidth + 1

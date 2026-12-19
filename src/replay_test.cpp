@@ -1077,6 +1077,37 @@ int main(int argc, char** argv)
           "the session stats note spells out the session");
     check(withEvents.find("id=\"doctor-session\">ready: blue 0 &middot; red no deaths<") != std::string::npos,
           "the setup check reads the session stats");
+    check(withEvents.find("id=\"damage-rhythm\" data-hits=\"1\" data-span=\"0\" data-rate=\"0\" data-busy=\"blue\"") != std::string::npos,
+          "a single recorded hit reads the calm damage rhythm state");
+    {
+        // Two blue hits 2 s apart: 1 hit over 2 s reads 0.5 hits/s, blue busiest.
+        const nlohmann::json drTrace = {
+            { "captured", "2026-12-18T11:10:00" },
+            { "frames", nlohmann::json::array({
+                nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 200.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 200.0 } }
+                }) } },
+                nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 170.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 200.0 } }
+                }) } },
+                nlohmann::json{ { "t", 3.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 140.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 200.0 } }
+                }) } }
+            }) }
+        };
+        const std::string drHtml = app::replayHtml(drTrace);
+        check(drHtml.find("id=\"damage-rhythm\" data-hits=\"2\" data-span=\"2\" data-rate=\"0.5\" data-busy=\"blue\"") != std::string::npos,
+              "damage rhythm reads the hit rate between first and last hit");
+        check(drHtml.find("<b>0.5 hits/s &middot; blue busiest</b>") != std::string::npos,
+              "the damage rhythm head reads the rate and busiest side");
+        check(drHtml.find("id=\"doctor-damagerhythm\">ready: 0.5 hits/s &middot; blue busiest<") != std::string::npos,
+              "the setup check reads the damage rhythm");
+    }
+    check(withEvents.find("id=\"doctor-damagerhythm\">missing: no hits<") != std::string::npos,
+          "the setup check marks a single hit as missing a rate");
     check(emptyHtml.find("id=\"session-stats\" data-seconds=\"0\" data-frames=\"0\" data-hits=\"0\" data-downs=\"0\" data-blue-kd=\"-1\" data-red-kd=\"-1\"") != std::string::npos
               && emptyHtml.find("<span>session stats</span><b>no downs</b>") != std::string::npos
               && emptyHtml.find("No recorded downs in this trace.") != std::string::npos
@@ -1158,6 +1189,10 @@ int main(int argc, char** argv)
                   && emptyHtml.find("No recorded time between frames with a living player.") != std::string::npos
                   && emptyHtml.find("id=\"doctor-timealive\">missing: no time<") != std::string::npos,
               "a trace with no recorded time has a time alive empty state");
+        check(emptyHtml.find("id=\"damage-rhythm\" data-hits=\"0\" data-span=\"0\" data-rate=\"0\" data-busy=\"\"") != std::string::npos
+                  && emptyHtml.find("No recorded hits in this trace.") != std::string::npos
+                  && emptyHtml.find("id=\"doctor-damagerhythm\">missing: no hits<") != std::string::npos,
+              "a trace with no hits has a damage rhythm empty state");
     }
     {
         // Red lands three 30-point hits at 1, 3 and 5 s; blue answers with
