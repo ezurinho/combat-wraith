@@ -19,7 +19,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 7;
+constexpr int kPageCount = 8;
 
 bool simpleMode()
 {
@@ -116,10 +116,10 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds" };
 const char* kHints[] = { "what is drawn over the game", "how the crosshair moves",
     "minimap without the camera", "verified byte edits", "keys and persistence",
-    "live process state", "installed build and release page" };
+    "live process state", "installed build and release page", "every key at a glance" };
 
 float textWidth(const char* text, float size)
 {
@@ -282,6 +282,16 @@ void iconChevron(Canvas& c, float cx, float cy, float size, draw::Color color, b
     c.line(cx + dx, cy, cx - dx, cy + 4.f * u, color, 1.5f);
 }
 
+void iconKeyboard(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float w = size * 0.92f;
+    const float h = size * 0.62f;
+    c.rect(cx - w * 0.5f, cy - h * 0.5f, w, h, 2.5f, draw::rgba(0, 0, 0, 0), color, 1.3f);
+    for (int i = 0; i < 3; ++i)
+        c.circle(cx - w * 0.24f + static_cast<float>(i) * w * 0.24f, cy - h * 0.14f, 1.1f, color);
+    c.line(cx - w * 0.24f, cy + h * 0.18f, cx + w * 0.24f, cy + h * 0.18f, color, 1.3f);
+}
+
 void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color)
 {
     switch (kind) {
@@ -292,6 +302,7 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 4: iconSliders(c, cx, cy, size, color); break;
     case 5: iconInfo(c, cx, cy, size, color); break;
     case 6: iconBolt(c, cx, cy, size, color); break;
+    case 7: iconKeyboard(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -934,6 +945,28 @@ void pageUpdate(Canvas& c, Host& host, State& state)
     }
 }
 
+void pageBinds(Canvas& c)
+{
+    // Every key in one place: the four overlay binds saved in settings.json
+    // and the replay keys a viewer reaches for first. The replay page keeps
+    // the full list behind its keys button (?).
+    Card overlay = card(c, 178.f, 122.f, 374.f, 4.f, "overlay", 4, "saved in settings.json");
+    valueRow(c, overlay, 0.f, "menu", keys::label(app::gSet.menuKey.load()), kAccent);
+    valueRow(c, overlay, 1.f, "aim", keys::label(app::gSet.aimKey.load()), kAccent);
+    valueRow(c, overlay, 2.f, "trigger", keys::label(app::gSet.triggerKey.load()), kAccent);
+    valueRow(c, overlay, 3.f, "overlay toggle", keys::label(app::gSet.overlayKey.load()), kAccent);
+
+    Card replay = card(c, 178.f, overlay.y + overlay.h + 12.f, 374.f, 6.f, "replay", 7,
+        "in the replay page", true);
+    valueRow(c, replay, 0.f, "play or pause", "Space", kText);
+    valueRow(c, replay, 1.f, "step one frame", "Left / Right", kText);
+    valueRow(c, replay, 2.f, "first or last frame", "Home / End", kText);
+    valueRow(c, replay, 3.f, "event filter", "E", kText);
+    valueRow(c, replay, 4.f, "map cells", "M", kText);
+    valueRow(c, replay, 5.f, "damage heatmap", "H", kText);
+    cardNote(c, replay, "press ? in the replay for the full key list");
+}
+
 } // namespace
 
 draw::Rect layout::close()
@@ -1015,7 +1048,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
 {
     if (!state.open) return;
     const float clock = host.animationTime();
-    applyPalette(app::gSet.dark.load(), app::gSet.accent.load(), clock);
+    applyPalette(app::gSet.dark.load(), app::gSet.accent.load(), host.animationTime());
     if (!pageVisible(state.page)) state.page = 0;
     // Page fade: 180 ms when the host clock advances. A host with no clock
     // (previews, tests, reduced motion) snaps straight to the end state.
@@ -1050,7 +1083,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 3: pagePatches(c, host, state); break;
     case 4: pageConfig(c, host, state); break;
     case 5: pageInfo(c, host); break;
-    default: pageUpdate(c, host, state); break;
+    case 6: pageUpdate(c, host, state); break;
+    default: pageBinds(c); break;
     }
     if (state.pageFade < 1.f) {
         // Fade and rise the page body only: transform and opacity, nothing else.

@@ -30,7 +30,7 @@ void printUsage()
     std::printf("  --capturable    let a screen recorder capture the overlay\n");
     std::printf("  --solid         draw an opaque overlay background\n");
     std::printf("  --shot <path>   render the menu offscreen to a PNG, no game needed\n");
-    std::printf("  --page <0-6>    with --shot: which menu page to render\n");
+    std::printf("  --page <0-7>    with --shot: which menu page to render\n");
     std::printf("  (no mode)       overlay + menu\n");
     std::printf("  made by ezur\n");
 }

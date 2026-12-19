@@ -269,6 +269,16 @@ async function main() {
       assert.match(await page.locator('#hit-streak .closest-head b').textContent(), /streak 1 · gap —/);
       assert.match(await page.locator('#hit-streak .closest-note').textContent(), /Longest streak: blue lands 1 hit from 2 s\. Only one recorded hit, so there is no gap yet\./);
       assert.equal(await page.locator('#doctor-hitstreak').textContent(), 'ready: streak 1 · gap —');
+      // Session stats: one blue down at 3 s, one hit, four frames.
+      assert.equal(await page.locator('#session-stats').getAttribute('data-seconds'), '3');
+      assert.equal(await page.locator('#session-stats').getAttribute('data-frames'), '4');
+      assert.equal(await page.locator('#session-stats').getAttribute('data-hits'), '1');
+      assert.equal(await page.locator('#session-stats').getAttribute('data-downs'), '1');
+      assert.equal(await page.locator('#session-stats').getAttribute('data-blue-kd'), '0');
+      assert.equal(await page.locator('#session-stats').getAttribute('data-red-kd'), '-1');
+      assert.match(await page.locator('#session-stats .closest-head b').textContent(), /blue 0 · red no deaths/);
+      assert.match(await page.locator('#session-stats .closest-note').textContent(), /Session: 3 s, 4 frames, 1 hit, 1 down\. Blue 0 K\/D, red no deaths K\/D\./);
+      assert.equal(await page.locator('#doctor-session').textContent(), 'ready: blue 0 · red no deaths');
       await page.locator('#stage').focus();
       await page.keyboard.press('End');
       await page.click('#hitstreak-jump');
@@ -282,7 +292,9 @@ async function main() {
         const first = document.getElementById('time-to-first-hit');
         const distance = document.getElementById('hit-distance');
         const hs = document.getElementById('hit-streak');
-        return hs.getBoundingClientRect().right <= window.innerWidth + 1
+        const ss = document.getElementById('session-stats');
+        return ss.getBoundingClientRect().right <= window.innerWidth + 1
+          && hs.getBoundingClientRect().right <= window.innerWidth + 1
           && card.getBoundingClientRect().right <= window.innerWidth + 1
           && list.getBoundingClientRect().right <= window.innerWidth + 1
           && rhythm.getBoundingClientRect().right <= window.innerWidth + 1

@@ -71,7 +71,7 @@ struct PreviewHost : menu::Host {
 
 int usage()
 {
-    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..6] [--mode simple|advanced] [--width N] [--height N]\n");
+    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..7] [--mode simple|advanced] [--width N] [--height N]\n");
     return 2;
 }
 

@@ -1603,6 +1603,43 @@ std::string replayHtml(const nlohmann::json& trace)
         ? "ready: " + hsHead
         : std::string("missing: no hits");
 
+    // Session stats: one compact card for the whole trace. K/D per side is
+    // downs caused divided by downs suffered, the same rule as the side
+    // scoreboard; a side that never went down reads "no deaths" instead of
+    // an invented ratio. The trace has no player ids, so the card stays by
+    // side and counts only the recorded frames and events.
+    const double sessionSeconds = frames.empty() ? 0.0 : frames.back().value("t", 0.0);
+    const int sessionHits = eventHits;
+    const int sessionDowns = downCount[0] + downCount[1];
+    const bool sessionReady = sessionDowns > 0;
+    const auto kdShort = [](int kills, int deaths) {
+        if (deaths == 0) return kills > 0 ? std::string("no deaths") : std::string("none");
+        return hpText(static_cast<double>(kills) / static_cast<double>(deaths));
+    };
+    const std::string sessionBlueKd = kdShort(downCount[1], downCount[0]);
+    const std::string sessionRedKd = kdShort(downCount[0], downCount[1]);
+    const std::string sessionHead = sessionReady
+        ? "blue " + sessionBlueKd + " &middot; red " + sessionRedKd
+        : std::string("no downs");
+    const std::string sessionNote = sessionReady
+        ? "Session: " + hpText(sessionSeconds) + " s, " + std::to_string(frames.size())
+            + (frames.size() == 1 ? " frame, " : " frames, ") + std::to_string(sessionHits)
+            + (sessionHits == 1 ? " hit, " : " hits, ") + std::to_string(sessionDowns)
+            + (sessionDowns == 1 ? " down. " : " downs. ") + "Blue " + sessionBlueKd
+            + " K/D, red " + sessionRedKd + " K/D."
+        : std::string("No recorded downs in this trace.");
+    const std::string sessionBlock = "<div class=\"closest\" id=\"session-stats\" data-seconds=\""
+        + hpText(sessionSeconds) + "\" data-frames=\"" + std::to_string(frames.size())
+        + "\" data-hits=\"" + std::to_string(sessionHits) + "\" data-downs=\""
+        + std::to_string(sessionDowns) + "\" data-blue-kd=\""
+        + kdData(downCount[1], downCount[0]) + "\" data-red-kd=\""
+        + kdData(downCount[0], downCount[1]) + "\" aria-label=\"Session stats: "
+        + escapeHtml(sessionNote) + "\"><div class=\"closest-head\"><span>session stats</span><b>"
+        + sessionHead + "</b></div><p class=\"closest-note\">" + sessionNote + "</p></div>";
+    const std::string doctorSession = sessionReady
+        ? "ready: " + sessionHead
+        : std::string("missing: no downs");
+
     // Movement: recorded path length per side and the fastest single step.
     // Players are matched by side and recorded order, the same rule the
     // roster uses. A step counts only when both frames hold the same number
@@ -2463,6 +2500,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>time to first hit</span><b id=\"doctor-first\">" << doctorFirst << "</b></div>"
          << "<div class=\"doctor-row\"><span>hit distance</span><b id=\"doctor-distance\">" << doctorDistance << "</b></div>"
          << "<div class=\"doctor-row\"><span>hit streak</span><b id=\"doctor-hitstreak\">" << doctorHitStreak << "</b></div>"
+         << "<div class=\"doctor-row\"><span>session stats</span><b id=\"doctor-session\">" << doctorSession << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
@@ -2563,6 +2601,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << firstBlock
          << distanceBlock
          << hitStreakBlock
+         << sessionBlock
          << downCountBlock
          << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)

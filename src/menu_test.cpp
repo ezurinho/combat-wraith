@@ -127,12 +127,12 @@ int main()
         menu::State state;
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 1, "the next arrow opens aimbot");
-        state.page = 6;
+        state.page = 7;
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 6, "the previous arrow wraps to release");
+        check(state.page == 7, "the previous arrow wraps to binds");
     }
 
     // 1.8.0: the header update button shows only when a newer release truly
@@ -185,8 +185,8 @@ int main()
         check(menu::pageVisible(0) && menu::pageVisible(1) && menu::pageVisible(4),
             "simple mode lists visuals, aimbot and config");
         check(!menu::pageVisible(2) && !menu::pageVisible(3) && !menu::pageVisible(5)
-                && !menu::pageVisible(6),
-            "simple mode hides radar, patches, info and update");
+                && !menu::pageVisible(6) && !menu::pageVisible(7),
+            "simple mode hides radar, patches, info, update and binds");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -266,7 +266,7 @@ int main()
         check(app::gSet.uiMode.load() == 1, "the advanced cell turns advanced mode on");
         check(host.saves == savesBefore + 1, "the mode switch saves at once");
         check(sw.page == 4, "a visible page stays open after the switch");
-        check(menu::pageVisible(6), "advanced mode lists every page");
+        check(menu::pageVisible(6) && menu::pageVisible(7), "advanced mode lists every page");
         menu::State back;
         list.clear();
         menu::build(host, back, clickAt(menu::layout::modeCell(0)), list);
@@ -495,6 +495,30 @@ int main()
         check(showsTarget, "info: aim target reports the live pointer");
         menu::build(host, state, clickAt(menu::layout::quit()), list);
         check(host.quitCalled, "the quit button asks the host to quit");
+    }
+
+    // 1.12.0: the binds page lists every overlay key and the replay keys a
+    // viewer reaches for first. It lives in advanced mode only.
+    {
+        menu::State state;
+        list.clear();
+        menu::build(host, state, clickAt(menu::layout::nav(7)), list);
+        check(state.page == 7, "the rail switches to binds");
+        bool sawTitle = false, sawOverlayKey = false, sawSpace = false, sawHeat = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "binds") sawTitle = true;
+            if (text.text == "overlay toggle") sawOverlayKey = true;
+            if (text.text == "Space") sawSpace = true;
+            if (text.text == "damage heatmap") sawHeat = true;
+        }
+        check(sawTitle, "the binds page paints its title");
+        check(sawOverlayKey, "the binds page lists the overlay toggle key");
+        check(sawSpace && sawHeat, "the binds page lists the replay keys");
+        const draw::Rect last = menu::layout::nav(7);
+        const draw::Rect mode = menu::layout::modeToggle();
+        check(last.y + last.h <= mode.y, "the eighth rail slot stays above the mode switch");
+        for (const draw::Text& text : list.texts)
+            check(text.y + text.size <= menu::kHeight, "binds: a label left the panel");
     }
 
     // The game status pill is a shortcut to the process page, not decoration.

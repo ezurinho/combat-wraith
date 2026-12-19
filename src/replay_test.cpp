@@ -1066,6 +1066,58 @@ int main(int argc, char** argv)
               && emptyHtml.find("No recorded hits in this trace.") != std::string::npos
               && emptyHtml.find("id=\"doctor-hitstreak\">missing: no hits<") != std::string::npos,
           "an empty trace has a hit streak empty state");
+    // Session stats: one card for the whole trace with K/D per side. The
+    // events trace has one blue down at 3 s, one hit and four frames, so blue
+    // reads 0 and red never went down.
+    check(withEvents.find("id=\"session-stats\" data-seconds=\"3\" data-frames=\"4\" data-hits=\"1\" data-downs=\"1\" data-blue-kd=\"0\" data-red-kd=\"-1\"") != std::string::npos,
+          "the session stats card counts the trace seconds, frames, hits and downs");
+    check(withEvents.find("<span>session stats</span><b>blue 0 &middot; red no deaths</b>") != std::string::npos,
+          "the session stats head reads the K/D per side");
+    check(withEvents.find("Session: 3 s, 4 frames, 1 hit, 1 down. Blue 0 K/D, red no deaths K/D.") != std::string::npos,
+          "the session stats note spells out the session");
+    check(withEvents.find("id=\"doctor-session\">ready: blue 0 &middot; red no deaths<") != std::string::npos,
+          "the setup check reads the session stats");
+    check(emptyHtml.find("id=\"session-stats\" data-seconds=\"0\" data-frames=\"0\" data-hits=\"0\" data-downs=\"0\" data-blue-kd=\"-1\" data-red-kd=\"-1\"") != std::string::npos
+              && emptyHtml.find("<span>session stats</span><b>no downs</b>") != std::string::npos
+              && emptyHtml.find("No recorded downs in this trace.") != std::string::npos
+              && emptyHtml.find("id=\"doctor-session\">missing: no downs<") != std::string::npos,
+          "a trace without downs has a session stats empty state");
+    {
+        // Red goes down at 1 s and 4 s, blue at 3 s: blue K/D 2.00, red 0.50.
+        const nlohmann::json kdTrace = {
+            { "captured", "2026-12-18T11:00:00" },
+            { "frames", nlohmann::json::array({
+                nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 0.0 } }
+                }) } },
+                nlohmann::json{ { "t", 2.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 3.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 4.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 0.0 } }
+                }) } }
+            }) }
+        };
+        const std::string kdHtml = app::replayHtml(kdTrace);
+        check(kdHtml.find("id=\"session-stats\" data-seconds=\"4\" data-frames=\"5\" data-hits=\"0\" data-downs=\"3\" data-blue-kd=\"2\" data-red-kd=\"0.5\"") != std::string::npos,
+              "two red downs and one blue down give blue 2 and red 0.5");
+        check(kdHtml.find("<span>session stats</span><b>blue 2 &middot; red 0.5</b>") != std::string::npos,
+              "the session stats head reads both ratios");
+        check(kdHtml.find("Session: 4 s, 5 frames, 0 hits, 3 downs. Blue 2 K/D, red 0.5 K/D.") != std::string::npos
+                  && kdHtml.find("id=\"doctor-session\">ready: blue 2 &middot; red 0.5<") != std::string::npos,
+              "the session stats note and setup check follow the three downs");
+    }
     {
         // Red lands three 30-point hits at 1, 3 and 5 s; blue answers with
         // two at 7 and 9 s. Hits are 2 s apart, so the longest run is red

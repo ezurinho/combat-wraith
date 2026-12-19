@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.0 - 2026-12-18
+
+- Add a **session stats** card to the replay (`#session-stats`): the trace length, frame count, hits and downs, and the K/D per side (`blue 2 · red 0.5`), counted as downs caused divided by downs suffered. A side that never went down reads `no deaths`, and a trace without downs reads `no downs` with `No recorded downs in this trace.`. It sits after the hit streak card and is listed in **Check my setup** as `session stats` (`#doctor-session`).
+- Add a **binds** page to the overlay (`binds`, advanced mode only): the four overlay keys saved in `settings.json` (`menu`, `aim`, `trigger`, `overlay toggle`) and the replay keys a viewer reaches for first (`Space`, `Left / Right`, `Home / End`, `E`, `M`, `H`), with a note that `?` in the replay opens the full key list. `--page` now accepts 0..7.
+- `src/replay_test.cpp` adds 8 checks: the events trace, the empty trace and a five-frame trace with two red downs and one blue down (blue 2, red 0.5); `src/menu_test.cpp` adds checks for the binds page, its rail slot and the wrap; `src/flags_test.cpp` accepts page 7 and rejects page 8; `tools/replay_browser_test.js` checks the card, its setup row and that it fits 360 px.
+
 ## 1.11.0 - 2026-12-18
 
 - Add a **hit streak** card to the replay (`#hit-streak`): the longest run of recorded hits landed by one side with no hit from the other side in between (`streak 3 · gap 2 s`), which side lands it, the time the run starts, and the longest quiet gap between two recorded hits. It has a **Jump to** button (`#hitstreak-jump`) to the first hit of the streak, a one-hit trace reads `streak 1 · gap —` with `Only one recorded hit, so there is no gap yet.`, and a trace without hits reads `no hits`. It sits after the hit distance card and is listed in **Check my setup** as `hit streak` (`#doctor-hitstreak`).
