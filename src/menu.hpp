@@ -61,6 +61,9 @@ public:
     virtual bool refreshUpdate() { return false; }
     virtual void openReleasePage() {}
     virtual std::string downloadUpdate() { return "no download offer"; }
+
+    // Saves the last 30 s highlight clip (F9 does the same from the overlay).
+    virtual std::string saveClip() { return "clips unavailable"; }
 };
 
 struct State {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.16.0 - 2026-12-19
+
+- **Automatic update checks**: the overlay now asks GitHub by itself at open, every 10 minutes and when its window comes back to the foreground (`wraith::update::autoTick` + pure `autoCheckDue`), throttled so focus never shortens the interval and alt-tabbing cannot spam requests. The header update button and the short changelog still appear only when a newer tag truly exists; the resumable download verifies SHA-256 before naming the zip.
+- **Highlight clips**: F9 (or `save highlight clip` on the config page, in Simple and Advanced) writes `clips/highlight-<local timestamp>.json` beside the exe with the last 30 seconds of match state (players, blue/red counts, roots, camera) and timestamped events (player appeared/gone, camera lost, match in view), confirmed by a toast. The ring buffer is bounded (64 samples, 96 events) and the file name is digits only.
+- `src/update_test.cpp` adds 11 checks: the 10-minute interval, focus after and inside the 60 s gap, clock moved backwards, ring trim and caps, stale event rejection, JSON fields and digits-only file names.
+
 ## 1.15.0 - 2026-12-19
 
 - Add a **damage rhythm** card to the replay (`#damage-rhythm`): the hit rate between the first and the last recorded hit (`0.5 hits/s`), the busiest side and the per-side average gap between its hits, the longest same-side gap, and a `damage rhythm` row in **Check my setup** (`#doctor-damagerhythm`). A trace with one hit reads `1 hit \u00b7 single` and `One recorded hit; a rate needs at least two.`; a trace with no hits reads `no hits` and `No recorded hits in this trace.`. Uses the same extracted hit events as the hit cards.

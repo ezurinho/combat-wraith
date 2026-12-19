@@ -835,7 +835,8 @@ void pageConfig(Canvas& c, Host& host, State& state)
     }
     if (accentButton(c, save.x + 13.f, save.rowY + 3.f * 34.f + 2.f, 132.f, 28.f, "save settings"))
         state.status = host.save();
-    c.text(save.x + 13.f + 144.f, save.rowY + 3.f * 34.f + 10.f, 15.f, "writes settings.json", kDim);
+    if (ghostButton(c, save.x + 13.f + 144.f, save.rowY + 3.f * 34.f + 2.f, 168.f, 28.f, "save highlight clip"))
+        state.status = host.saveClip();
     if (simpleMode()) return;
     if (ghostButton(c, save.x + 13.f, save.rowY + 4.f * 34.f + 2.f, 170.f, 28.f, "export config"))
         state.status = host.exportConfig();

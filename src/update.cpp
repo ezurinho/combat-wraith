@@ -487,6 +487,7 @@ struct UpdateState {
     bool started = false;
     bool checking = false;
     bool downloading = false;
+    long long lastAutoCheck = 0;
 };
 
 std::shared_ptr<UpdateState> sharedState()
@@ -532,6 +533,9 @@ void start(const std::string& installed)
         std::lock_guard<std::mutex> lock(state->mutex);
         if (state->started) return;
         state->started = true;
+        // The startup lookup counts as the last automatic check, so the first
+        // ten-minute tick cannot double-fetch right after opening.
+        state->lastAutoCheck = nowSeconds();
         state->info.installed = installed.empty() ? std::string("dev") : installed;
         const Cache entry = parseCache(readSmallFile(cachePath(), kMaxCacheBytes),
             state->info.installed, nowSeconds());
@@ -569,10 +573,36 @@ void refresh(const std::string& installed)
         state->started = true;
         state->checking = true;
         state->info.checking = true;
+        state->lastAutoCheck = nowSeconds();
         if (!installed.empty()) state->info.installed = installed;
         if (state->info.installed.empty()) state->info.installed = "dev";
         version = state->info.installed;
     }
+    std::thread([state, version]() {
+        const Info fresh = fetchFresh(version);
+        finishCheck(state, fresh);
+    }).detach();
+}
+
+void autoTick(const std::string& installed, bool focusGained)
+{
+    const auto state = sharedState();
+    std::string version;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        if (state->checking || state->downloading) return;
+        const long long now = nowSeconds();
+        if (!autoCheckDue(state->lastAutoCheck, now, focusGained)) return;
+        state->started = true;
+        state->checking = true;
+        state->info.checking = true;
+        state->lastAutoCheck = now;
+        if (!installed.empty()) state->info.installed = installed;
+        if (state->info.installed.empty()) state->info.installed = "dev";
+        version = state->info.installed;
+    }
+    std::printf("[update] automatic check (%s)\n", focusGained ? "focus" : "interval");
+    std::fflush(stdout);
     std::thread([state, version]() {
         const Info fresh = fetchFresh(version);
         finishCheck(state, fresh);

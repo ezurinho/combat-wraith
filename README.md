@@ -3,7 +3,7 @@
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.15.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.15.0) carries `combat-wraith.exe`, `CombatWraith-1.15.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+Release [1.16.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.16.0) carries `combat-wraith.exe`, `CombatWraith-1.16.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
 - Updater **resumable download**: the asset download keeps a `.part` file and resumes with an HTTP `Range` request after a dropped connection or a short body, retries transient failures up to 4 times (429 and 5xx included), fails at once on 400/403/404/410, and only accepts the file when its SHA-256 matches the release `SHA256SUMS.txt`; a wrong hash drops the part and retries from zero once.
 - Replay **damage rhythm**: a card (`#damage-rhythm`) shows the hit rate between the first and the last recorded hit (`0.5 hits/s`), the busiest side, the average gap per side and the longest same-side gap, with a `damage rhythm` row in **Check my setup** (`#doctor-damagerhythm`). A single hit reads `1 hit · single` and a trace without hits reads `no hits`.

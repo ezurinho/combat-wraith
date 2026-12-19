@@ -133,6 +133,11 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
 const char* presetName(int preset);
 void drawEsp();
 void drawRadar();
+// Highlight clips: sample the shared snapshot once per second into the
+// 30-second ring, and write clips/highlight-<timestamp>.json on F9 or from
+// the config page button. Both return the status line the toast shows.
+void highlightTick();
+std::string saveHighlightClip();
 void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& configPath,
     bool& menuOpen, bool& quit);
 

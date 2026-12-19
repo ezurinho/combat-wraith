@@ -25,7 +25,27 @@ inline constexpr const char* kReleasePagePrefix =
 inline constexpr const char* kDownloadPrefix =
     "https://github.com/ezurinho/combat-wraith/releases/download/";
 inline constexpr long long kCacheTtlSeconds = 6LL * 60LL * 60LL;
+// Automatic release check: the overlay asks on its own at open, then every
+// ten minutes and when its window comes back to the foreground. Focus never
+// shortens the ten-minute interval; it only allows a check when at least a
+// minute passed since the last answer, so alt-tabbing cannot spam GitHub.
+inline constexpr long long kAutoCheckIntervalSeconds = 10LL * 60LL;
+inline constexpr long long kFocusMinGapSeconds = 60LL;
 inline constexpr size_t kMaxVersionParts = 6;
+
+// Returns true when the periodic check must run now. lastCheck <= 0 means no
+// check happened yet; a clock that moved backwards forces a check instead of
+// trusting a future stamp.
+inline bool autoCheckDue(long long lastCheck, long long now, bool focusGained,
+    long long intervalSeconds = kAutoCheckIntervalSeconds,
+    long long focusGapSeconds = kFocusMinGapSeconds)
+{
+    if (lastCheck <= 0) return true;
+    if (now < lastCheck) return true;
+    const long long elapsed = now - lastCheck;
+    if (focusGained && elapsed >= focusGapSeconds) return true;
+    return elapsed >= intervalSeconds;
+}
 
 enum class Status { Unknown, Current, Available };
 
@@ -411,6 +431,12 @@ void start(const std::string& installed);
 // Force a fresh release lookup in the background, ignoring the cache. A click
 // on "check now"; refuses while a check is already running.
 void refresh(const std::string& installed);
+
+// Called every overlay frame with whether the overlay window just regained the
+// foreground. Starts a fresh background lookup (ignoring the cache) when the
+// ten-minute interval passed or the window regained focus after the gap.
+// Does nothing while a check or a download is running.
+void autoTick(const std::string& installed, bool focusGained);
 
 // Synchronous lookup for --check-updates. Ignores the cache, writes it on a
 // known answer and returns Unknown with the reason on any failure.

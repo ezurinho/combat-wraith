@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "drawlist.h"
 #include "esp_shape.hpp"
+#include "highlight.hpp"
 #include "menu.hpp"
 #include "menu_imgui.hpp"
 #include "targetinfo.hpp"
@@ -12,10 +13,14 @@
 #include <shellapi.h>
 #include <winhttp.h>
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
 
 #ifndef WRAITH_VERSION
 #define WRAITH_VERSION "dev"
@@ -40,6 +45,40 @@ struct KeyCapture {
     int slot = -1; // 0 menu, 1 aim, 2 trigger, 3 overlay toggle
     bool previous[kVkCount]{};
 };
+
+// Highlight clips: the ring holds the last 30 s of the shared snapshot, one
+// sample per second. The toast below the HUD confirms a saved clip for 4 s.
+wraith::highlight::Ring gClipRing;
+bool gClipSampled = false;
+double gClipLastSample = 0.0;
+std::string gClipToast;
+double gClipToastAt = -100.0;
+
+double clipClock()
+{
+    static const auto start = std::chrono::steady_clock::now();
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+std::string clipStamp()
+{
+    const std::time_t now = std::time(nullptr);
+    std::tm parts{};
+    if (localtime_s(&parts, &now) != 0) return "unknown";
+    char buffer[32]{};
+    if (std::strftime(buffer, sizeof(buffer), "%Y%m%d-%H%M%S", &parts) == 0) return "unknown";
+    return buffer;
+}
+
+std::string clipSavedAt()
+{
+    const std::time_t now = std::time(nullptr);
+    std::tm parts{};
+    if (localtime_s(&parts, &now) != 0) return "unknown";
+    char buffer[32]{};
+    if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%S", &parts) == 0) return "unknown";
+    return buffer;
+}
 
 KeyCapture& capture()
 {
@@ -138,6 +177,23 @@ void pollKeyCapture()
 void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesApplied,
     size_t patchesTotal)
 {
+    // The clip toast is drawn even when the HUD line is turned off: a saved
+    // clip is a direct answer to a key press and must be visible.
+    if (!gClipToast.empty() && clipClock() - gClipToastAt < 4.0) {
+        ImDrawList* fg = ImGui::GetForegroundDrawList();
+        ImFont* toastFont = theme::fontSmall;
+        const std::string lineText = gClipToast;
+        const ImVec2 size = toastFont ? toastFont->CalcTextSizeA(15.f, 100000.f, 0.f, lineText.c_str())
+                                      : ImGui::CalcTextSize(lineText.c_str());
+        const ImVec2 display = ImGui::GetIO().DisplaySize;
+        const float w = size.x + 24.f;
+        const ImVec2 at((display.x - w) * 0.5f, display.y - 56.f);
+        fg->AddRectFilled(at, ImVec2(at.x + w, at.y + 30.f), IM_COL32(10, 14, 20, 225), 8.f);
+        fg->AddRect(at, ImVec2(at.x + w, at.y + 30.f), IM_COL32(46, 230, 200, 180), 8.f, 0, 1.f);
+        if (toastFont) fg->AddText(toastFont, 15.f, ImVec2(at.x + 12.f, at.y + 6.f),
+            IM_COL32(220, 240, 238, 245), lineText.c_str());
+        else fg->AddText(ImVec2(at.x + 12.f, at.y + 6.f), IM_COL32(220, 240, 238, 245), lineText.c_str());
+    }
     if (!gSet.hud.load()) return;
 
     const bool inMatch = roots > 0 || players > 0;
@@ -477,6 +533,7 @@ struct WinHost : menu::Host {
     }
 
     wraith::update::Info updateInfo() const override { return wraith::update::snapshot(); }
+    std::string saveClip() override { return app::saveHighlightClip(); }
     bool refreshUpdate() override
     {
         if (wraith::update::snapshot().checking) return false;
@@ -488,6 +545,74 @@ struct WinHost : menu::Host {
 };
 
 } // namespace
+
+// Sampled once per second from the overlay loop. Players appearing or leaving
+// the shared snapshot become timestamped events; the toast keeps the last
+// save result for four seconds.
+void highlightTick()
+{
+    const double now = clipClock();
+    if (gClipSampled && now - gClipLastSample < 1.0) return;
+    gClipSampled = true;
+    gClipLastSample = now;
+
+    const State st = copyState();
+    wraith::highlight::Sample sample;
+    sample.t = now;
+    sample.players = static_cast<int>(st.players.size());
+    sample.roots = static_cast<int>(st.roots);
+    sample.camera = st.camera.valid;
+    for (const auto& player : st.players) {
+        if (player.team == 1) ++sample.blue;
+        else if (player.team == 2) ++sample.red;
+    }
+
+    if (!gClipRing.samples.empty()) {
+        const wraith::highlight::Sample prev = gClipRing.samples.back();
+        if (sample.players > prev.players)
+            gClipRing.pushEvent(now, "player appeared (" + std::to_string(prev.players)
+                + " -> " + std::to_string(sample.players) + ")");
+        if (sample.players < prev.players)
+            gClipRing.pushEvent(now, "player gone (" + std::to_string(prev.players)
+                + " -> " + std::to_string(sample.players) + ")");
+        if (prev.camera && !sample.camera) gClipRing.pushEvent(now, "camera lost");
+    } else if (sample.players > 0) {
+        gClipRing.pushEvent(now, "match in view");
+    }
+    gClipRing.pushSample(sample);
+}
+
+// Writes clips/highlight-<local timestamp>.json beside the exe and returns the
+// short status line the menu and the toast show. Never throws: a failed write
+// comes back as text.
+std::string saveHighlightClip()
+{
+    if (gClipRing.samples.empty()) return "no clip data yet - the overlay samples once per second";
+    const std::string dir = exeDir() + "clips";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    const std::string name = wraith::highlight::fileName(clipStamp());
+    const std::string path = dir + "\\" + name;
+    std::ofstream out(path, std::ios::binary);
+    if (!out) {
+        const std::string failed = "clip not saved: cannot write " + name;
+        gClipToast = failed;
+        gClipToastAt = clipClock();
+        return failed;
+    }
+    out << wraith::highlight::json(gClipRing, WRAITH_VERSION, clipSavedAt());
+    out.close();
+    if (!out) {
+        const std::string failed = "clip not saved: write failed for " + name;
+        gClipToast = failed;
+        gClipToastAt = clipClock();
+        return failed;
+    }
+    const std::string saved = "clip saved: clips/" + name + " (" + wraith::highlight::summaryLine(gClipRing) + ")";
+    gClipToast = saved;
+    gClipToastAt = clipClock();
+    return saved;
+}
 
 void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& configPath,
     bool& menuOpen, bool& quit)

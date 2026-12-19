@@ -172,10 +172,32 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
     // menu key still brings the panel back.
     bool overlayHidden = false;
     bool overlayWasDown = false;
+    bool clipWasDown = false;
+    HWND lastForeground = GetForegroundWindow();
     overlay.setInteractive(menuOpen);
 
     while (!quit && !app::gStop.load() && overlay.running()) {
         if (!overlay.beginFrame()) break;
+
+        // Automatic release check: the startup lookup ran before this loop;
+        // after that the overlay asks every ten minutes and when its own
+        // window comes back to the foreground. A different window taking the
+        // focus is not a reason to ask GitHub.
+        const HWND foreground = GetForegroundWindow();
+        bool overlayFocused = false;
+        if (foreground != lastForeground) {
+            DWORD foregroundPid = 0;
+            GetWindowThreadProcessId(foreground, &foregroundPid);
+            overlayFocused = foregroundPid == GetCurrentProcessId();
+            lastForeground = foreground;
+        }
+        wraith::update::autoTick(WRAITH_VERSION, overlayFocused);
+
+        // F9 saves a highlight clip of the last 30 seconds of match state.
+        const bool clipDown = app::keyDown(VK_F9);
+        if (clipDown && !clipWasDown) app::saveHighlightClip();
+        clipWasDown = clipDown;
+        app::highlightTick();
 
         const bool menuDown = app::keyDown(app::gSet.menuKey.load());
         if (menuDown && !menuWasDown) {

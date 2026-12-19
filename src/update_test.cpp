@@ -1,5 +1,6 @@
 // The update check is mostly parsing and comparison, so it is tested without a
 // socket: version lists, release JSON, SHA256SUMS.txt and the cache record.
+#include "highlight.hpp"
 #include "update.hpp"
 #include "update_download.hpp"
 
@@ -99,6 +100,58 @@ std::string readBytes(const std::string& path)
 {
     std::ifstream in(path, std::ios::binary);
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+void testAutoCheckAndHighlights()
+{
+    using namespace wraith::update;
+    // Automatic check schedule: never checked, interval, focus after the gap,
+    // focus inside the gap, clock moved backwards.
+    const long long t = 5000000;
+    check(autoCheckDue(0, t, false), "never checked: the first tick is due");
+    check(!autoCheckDue(t, t + 599, false) && autoCheckDue(t, t + 600, false),
+        "ten minutes after open: the interval tick is due");
+    check(!autoCheckDue(t, t + 599, false), "less than ten minutes: not due");
+    check(autoCheckDue(t, t + 120, true), "focus after a minute: due before the interval");
+    check(!autoCheckDue(t, t + 30, true), "focus inside the minute gap: not due");
+    check(autoCheckDue(t, t - 5, false), "clock moved backwards: due instead of trusting a future stamp");
+    check(autoCheckDue(t, t + 600, true, 600, 60) && autoCheckDue(t, t + 600, false, 600, 60),
+        "interval and focus rules agree at exactly ten minutes");
+
+    // Highlight ring: window trim, caps, events, JSON and file names.
+    wraith::highlight::Ring ring;
+    for (int i = 0; i < 45; ++i) {
+        wraith::highlight::Sample s;
+        s.t = static_cast<double>(i);
+        s.players = i % 3;
+        s.blue = i % 2;
+        s.red = 1;
+        s.roots = i % 3;
+        s.camera = i % 5 != 0;
+        ring.pushSample(s);
+    }
+    check(ring.samples.size() <= wraith::highlight::kMaxSamples, "the sample ring stays capped");
+    check(ring.samples.front().t >= ring.samples.back().t - wraith::highlight::kWindowSeconds,
+        "samples older than the window are dropped");
+    check(ring.peakPlayers == 2, "the ring keeps the peak player count");
+    ring.pushEvent(44.0, "player gone (2 -> 1)");
+    ring.pushEvent(1.0, "stale event");
+    check(ring.events.size() == 1, "an event older than the window is ignored");
+    const std::string doc = wraith::highlight::json(ring, "1.16.0", "2026-12-19T04:00:00");
+    check(doc.find("\"version\": \"1.16.0\"") != std::string::npos, "clip JSON names the build");
+    check(doc.find("\"peakPlayers\": 2") != std::string::npos, "clip JSON keeps the peak");
+    check(doc.find("player gone (2 -> 1)") != std::string::npos, "clip JSON keeps the events");
+    check(doc.find("\"samples\": [") != std::string::npos && doc.find("\"events\": [") != std::string::npos,
+        "clip JSON has both arrays");
+    check(wraith::highlight::fileName("20261219-040506") == "highlight-20261219040506.json",
+        "a timestamp becomes the clip file name (digits only)");
+    check(wraith::highlight::fileName("../../evil") == "highlight-00000000000000.json",
+        "path characters never reach the clip file name");
+    wraith::highlight::Ring empty;
+    check(wraith::highlight::json(empty, "1.16.0", "x").find("\"samples\": []") != std::string::npos,
+        "an empty ring still writes valid empty arrays");
+    check(wraith::highlight::summaryLine(ring).find("events") != std::string::npos,
+        "the toast line mentions the events");
 }
 
 void testDownloadStateMachine()
@@ -419,6 +472,7 @@ int main()
     check(!parseCache("{\"checked_at\":1}", "1.2.42", 2).ok,
         "a cache record with missing fields is rejected");
 
+    testAutoCheckAndHighlights();
     testDownloadStateMachine();
 #ifdef _WIN32
     testDownloadLoopback();
