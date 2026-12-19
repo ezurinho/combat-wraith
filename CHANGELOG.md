@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.13.0 - 2026-12-18
+
+- Add a **time alive** card to the replay (`#time-alive`): seconds each side had at least one living player over the recorded frames (`blue 3 s · red 3 s`), the share of recorded time (`data-blue-pct`, `data-red-pct`), the wiped seconds per side in the note, and a `time alive` row in **Check my setup** (`#doctor-timealive`). An interval counts for the side that is alive at its end frame; a trace with no recorded time reads `No recorded time between frames with a living player.` and `missing: no time`.
+- `src/replay_test.cpp` adds 4 checks (portable suite: 448); `tools/replay_browser_test.js` checks the card, its setup row and that it fits 360 px; `docs/renders/` regenerated at 1920x1080, 1440x900, 1366x768, 1280x800, 1024x768 and 390x844.
+
 ## 1.12.0 - 2026-12-18
 
 - Add a **session stats** card to the replay (`#session-stats`): the trace length, frame count, hits and downs, and the K/D per side (`blue 2 · red 0.5`), counted as downs caused divided by downs suffered. A side that never went down reads `no deaths`, and a trace without downs reads `no downs` with `No recorded downs in this trace.`. It sits after the hit streak card and is listed in **Check my setup** as `session stats` (`#doctor-session`).

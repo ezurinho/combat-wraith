@@ -3,8 +3,9 @@
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.12.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.12.0) carries `combat-wraith.exe`, `CombatWraith-1.12.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+Release [1.13.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.13.0) carries `combat-wraith.exe`, `CombatWraith-1.13.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
+- Replay **time alive**: a card (`#time-alive`) adds the seconds each side had at least one living player over the recorded frames (`blue 3 s · red 3 s`), their share of recorded time, the wiped seconds per side, and a `time alive` row in **Check my setup** (`#doctor-timealive`). An interval counts for the side alive at its end frame.
 - Replay **session stats**: a card (`#session-stats`) sums the whole trace — seconds, frames, hits, downs — and reads the K/D per side (`blue 2 · red 0.5`), counted as downs caused divided by downs suffered. A side that never went down reads `no deaths`; a trace without downs reads `no downs`. It sits after the hit streak card and is listed in **Check my setup** as `session stats` (`#doctor-session`).
 - Overlay **binds page**: the `binds` page (advanced mode only) lists the four overlay keys saved in `settings.json` and the replay keys a viewer reaches for first (`Space`, `Left / Right`, `Home / End`, `E`, `M`, `H`); `?` in the replay opens the full key list. `--page` accepts 0..7.
 

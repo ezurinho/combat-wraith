@@ -1119,6 +1119,47 @@ int main(int argc, char** argv)
               "the session stats note and setup check follow the three downs");
     }
     {
+        // Time alive over the kd trace: an interval counts for the side that
+        // is alive at its end frame. Red is down at 1 s, blue at 3 s: blue
+        // alive 0-3 s (3 s, 75%), red alive 0-1 s, 2-3 s and 4 s (2 s, 50%).
+        const nlohmann::json aliveTrace = {
+            { "captured", "2026-12-18T11:00:00" },
+            { "frames", nlohmann::json::array({
+                nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 0.0 } }
+                }) } },
+                nlohmann::json{ { "t", 2.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 3.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } }
+                }) } },
+                nlohmann::json{ { "t", 4.0 }, { "players", nlohmann::json::array({
+                    nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } },
+                    nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 0.0 } }
+                }) } }
+            }) }
+        };
+        const std::string aliveHtml = app::replayHtml(aliveTrace);
+        check(aliveHtml.find("id=\"time-alive\" data-blue=\"3\" data-red=\"2\" data-total=\"4\" data-blue-pct=\"75\" data-red-pct=\"50\"") != std::string::npos,
+              "the time alive card sums seconds each side had a living player");
+        check(aliveHtml.find("<span>time alive</span><b>blue 3 s &middot; red 2 s</b>") != std::string::npos,
+              "the time alive head shows both sides in seconds");
+        check(aliveHtml.find("id=\"doctor-timealive\">ready: blue 3 s &middot; red 2 s<") != std::string::npos,
+              "the setup check reads the time alive");
+        check(emptyHtml.find("id=\"time-alive\" data-blue=\"0\" data-red=\"0\" data-total=\"0\"") != std::string::npos
+                  && emptyHtml.find("No recorded time between frames with a living player.") != std::string::npos
+                  && emptyHtml.find("id=\"doctor-timealive\">missing: no time<") != std::string::npos,
+              "a trace with no recorded time has a time alive empty state");
+    }
+    {
         // Red lands three 30-point hits at 1, 3 and 5 s; blue answers with
         // two at 7 and 9 s. Hits are 2 s apart, so the longest run is red
         // with three hits from 1 s and the longest gap between hits is 2 s.

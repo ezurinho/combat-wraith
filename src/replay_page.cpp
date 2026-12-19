@@ -1640,6 +1640,47 @@ std::string replayHtml(const nlohmann::json& trace)
         ? "ready: " + sessionHead
         : std::string("missing: no downs");
 
+    // Alive time: seconds each side had at least one living player across the
+    // recorded frames, and the share of recorded time the side was wiped. Only
+    // recorded frames count; a trace with no living player on a side is that
+    // side's wipe time.
+    double taSeconds[2] = { 0.0, 0.0 };
+    double taTotal = 0.0;
+    for (size_t k = 1; k < frames.size(); ++k) {
+        const double from = frames[k - 1].value("t", 0.0);
+        const double to = frames[k].value("t", 0.0);
+        const double dt = to - from;
+        if (dt <= 0.0) continue;
+        taTotal += dt;
+        for (int team = 0; team < 2; ++team) {
+            if (stats[k].teams[team].alive > 0) taSeconds[team] += dt;
+        }
+    }
+    const double taDead[2] = { std::max(0.0, taTotal - taSeconds[0]),
+                                    std::max(0.0, taTotal - taSeconds[1]) };
+    const auto pctText = [](double part, double whole) {
+        if (whole <= 0.0) return std::string("0");
+        return hpText(100.0 * part / whole);
+    };
+    const std::string taBlue = hpText(taSeconds[0]);
+    const std::string taRed = hpText(taSeconds[1]);
+    const std::string taHead = "blue " + taBlue + " s &middot; red " + taRed + " s";
+    const std::string taNote = taTotal > 0.0
+        ? "Time alive over " + hpText(taTotal) + " s recorded: blue " + taBlue + " s ("
+            + pctText(taSeconds[0], taTotal) + "%), red " + taRed + " s ("
+            + pctText(taSeconds[1], taTotal) + "%). Wiped: blue " + hpText(taDead[0])
+            + " s, red " + hpText(taDead[1]) + " s."
+        : std::string("No recorded time between frames with a living player.");
+    const std::string taBlock = "<div class=\"closest\" id=\"time-alive\" data-blue=\""
+        + taBlue + "\" data-red=\"" + taRed + "\" data-total=\"" + hpText(taTotal)
+        + "\" data-blue-pct=\"" + pctText(taSeconds[0], taTotal) + "\" data-red-pct=\""
+        + pctText(taSeconds[1], taTotal) + "\" aria-label=\"Time alive: " + taNote
+        + "\"><div class=\"closest-head\"><span>time alive</span><b>" + taHead
+        + "</b></div><p class=\"closest-note\">" + taNote + "</p></div>";
+    const std::string doctorTimeAlive = taTotal > 0.0
+        ? "ready: " + taHead
+        : std::string("missing: no time");
+
     // Movement: recorded path length per side and the fastest single step.
     // Players are matched by side and recorded order, the same rule the
     // roster uses. A step counts only when both frames hold the same number
@@ -2501,6 +2542,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>hit distance</span><b id=\"doctor-distance\">" << doctorDistance << "</b></div>"
          << "<div class=\"doctor-row\"><span>hit streak</span><b id=\"doctor-hitstreak\">" << doctorHitStreak << "</b></div>"
          << "<div class=\"doctor-row\"><span>session stats</span><b id=\"doctor-session\">" << doctorSession << "</b></div>"
+        << "<div class=\"doctor-row\"><span>time alive</span><b id=\"doctor-timealive\">" << doctorTimeAlive << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
@@ -2602,6 +2644,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << distanceBlock
          << hitStreakBlock
          << sessionBlock
+         << taBlock
          << downCountBlock
          << advantageBlock
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)

@@ -279,6 +279,13 @@ async function main() {
       assert.match(await page.locator('#session-stats .closest-head b').textContent(), /blue 0 · red no deaths/);
       assert.match(await page.locator('#session-stats .closest-note').textContent(), /Session: 3 s, 4 frames, 1 hit, 1 down\. Blue 0 K\/D, red no deaths K\/D\./);
       assert.equal(await page.locator('#doctor-session').textContent(), 'ready: blue 0 · red no deaths');
+      // Time alive: the events fixture is four frames (0, 1, 2, 3 s); the one
+      // blue down lands at 3 s, so both sides are alive 3 s of 3 s recorded
+      // (the down frame still has a player standing for the interval to 3 s).
+      assert.equal(await page.locator('#time-alive').getAttribute('data-total'), '3');
+      assert.match(await page.locator('#time-alive .closest-head b').textContent(), /blue 3 s · red 3 s/);
+      assert.match(await page.locator('#time-alive .closest-note').textContent(), /Time alive over 3 s recorded: blue 3 s \(100%\), red 3 s \(100%\)\./);
+      assert.equal(await page.locator('#doctor-timealive').textContent(), 'ready: blue 3 s · red 3 s');
       await page.locator('#stage').focus();
       await page.keyboard.press('End');
       await page.click('#hitstreak-jump');
@@ -293,7 +300,9 @@ async function main() {
         const distance = document.getElementById('hit-distance');
         const hs = document.getElementById('hit-streak');
         const ss = document.getElementById('session-stats');
-        return ss.getBoundingClientRect().right <= window.innerWidth + 1
+        const ta = document.getElementById('time-alive');
+        return ta.getBoundingClientRect().right <= window.innerWidth + 1
+          && ss.getBoundingClientRect().right <= window.innerWidth + 1
           && hs.getBoundingClientRect().right <= window.innerWidth + 1
           && card.getBoundingClientRect().right <= window.innerWidth + 1
           && list.getBoundingClientRect().right <= window.innerWidth + 1
