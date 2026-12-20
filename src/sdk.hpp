@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -267,14 +268,13 @@ struct Offsets {
         return out;
     }
 
-    bool load(const std::string& path, std::string& error)
+    // Parses an offsets document that is already in memory. The built-in copy
+    // and offsets.json / offsets.default.json all go through this one parser.
+    bool loadFromString(const std::string& text, std::string& error)
     {
-        std::ifstream in(path);
-        if (!in) { error = "cannot open " + path; return false; }
-
         nlohmann::json j;
         try {
-            in >> j;
+            j = nlohmann::json::parse(text);
         } catch (const std::exception& e) {
             error = std::string("bad json: ") + e.what();
             return false;
@@ -333,6 +333,14 @@ struct Offsets {
             writePitchChain = chain(c, "write_pitch_chain");
         }
         return true;
+    }
+
+    bool load(const std::string& path, std::string& error)
+    {
+        std::ifstream in(path, std::ios::binary);
+        if (!in) { error = "cannot open " + path; return false; }
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        return loadFromString(text, error);
     }
 };
 

@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "flags.hpp"
+#include "offsets_default_embedded.hpp"
 #include "overlay.hpp"
 #include "replay.hpp"
 #include "update.hpp"
@@ -73,6 +74,19 @@ void appendLog(const std::string& name, const std::string& line)
     if (f) { std::fputs(line.c_str(), f); std::fclose(f); }
 }
 
+// Every launch writes its startup steps to startup.log. A double-click has no
+// visible console, so a start that fails (or exits for any reason) has to
+// leave a trace on disk that says how far it got.
+void startupLog(const std::string& line)
+{
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    char stamp[40];
+    std::snprintf(stamp, sizeof(stamp), "%04u-%02u-%02u %02u:%02u:%02u ",
+        st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    appendLog("startup.log", std::string(stamp) + line + "\n");
+}
+
 // --selftest walks the startup path without a game and without an overlay
 // window, so a broken install can be checked from any shell.
 int runSelftest(const std::string& exeDir, const std::string& module, const std::string& settingsPath)
@@ -95,9 +109,14 @@ int runSelftest(const std::string& exeDir, const std::string& module, const std:
         if (out) { out << "ok"; out.close(); writable = true; std::remove(probe.c_str()); }
     }
     report += std::string("exe_dir_writable ") + (writable ? "yes\n" : "no\n");
+    {
+        wraith::Offsets embedded;
+        std::string embeddedError;
+        report += std::string("embedded_offsets ") +
+            (embedded.loadFromString(wraith::kEmbeddedOffsetsJson, embeddedError) ? "readable\n" : ("bad: " + embeddedError + "\n"));
+    }
     report += "crash_log " + localDataDir() + "\\crash.log\n";
     report += "ok\n";
-    std::printf("%s", report.c_str());
     appendLog("selftest.log", report);
     return 0;
 }
@@ -228,8 +247,10 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
             : overlay.init(process.pid(), capturable, solid));
     if (!ready) {
         std::printf("[overlay] init failed\n");
+        startupLog(std::string("fatal: overlay init failed (") + (preview ? "preview" : "overlay") + ")");
         return 1;
     }
+    startupLog(preview ? "overlay preview ready" : "overlay ready");
     const unsigned long attachedPid = testTarget
         ? static_cast<unsigned long>(GetCurrentProcessId())
         : static_cast<unsigned long>(process.pid());
@@ -332,6 +353,7 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
 
     overlay.shutdown();
     std::printf("[exit] clean\n");
+    startupLog("exit clean");
     return 0;
 }
 
@@ -431,50 +453,71 @@ int main(int argc, char** argv)
     const std::string configPath = app::exeDir() + "offsets.json";
     std::string readPath = configPath;
 
+    startupLog("start version=" WRAITH_VERSION " exe=" + app::exeDir());
     wraith::Offsets offsets;
     std::string error;
-    if (!offsets.load(readPath, error)) {
-        // The release archive ships offsets.default.json, not offsets.json, so
-        // extracting over an old folder keeps the user's calibrated file. A
-        // fresh install has no offsets.json and starts from the default.
+    // The offsets come from the user's offsets.json, then the shipped
+    // offsets.default.json, then the copy built into this exe. A lone
+    // combat-wraith.exe (downloaded without the zip) therefore starts too:
+    // before this fallback existed it printed one line and closed at once.
+    std::string offsetsSource;
+    if (offsets.load(readPath, error)) {
+        offsetsSource = readPath;
+    } else {
         const std::string defaultPath = app::exeDir() + "offsets.default.json";
         std::ifstream existing(configPath);
         if (existing) {
             // A truncated file is a failed calibration, not a reason to leave
             // the user with a program that will not open. Keep the old bytes
-            // beside the exe and start from the shipped defaults.
+            // beside the exe and start from the defaults.
+            existing.close();
             std::rename(configPath.c_str(), (configPath + ".invalid").c_str());
-            if (!offsets.load(defaultPath, error)) {
-                std::printf("[config] offsets.json is unreadable and offsets.default.json is missing; reinstall the release.\n");
+            std::printf("[config] offsets.json was unreadable; moved it to offsets.json.invalid\n");
+            startupLog("offsets.json unreadable; moved to offsets.json.invalid");
+        }
+        std::string defaultError;
+        std::ifstream shipped(defaultPath, std::ios::binary);
+        if (shipped && offsets.load(defaultPath, defaultError)) {
+            offsetsSource = defaultPath;
+        } else {
+            std::string embeddedError;
+            if (!offsets.loadFromString(wraith::kEmbeddedOffsetsJson, embeddedError)) {
+                std::printf("[config] built-in offsets are unreadable: %s\n", embeddedError.c_str());
+                startupLog("fatal: built-in offsets unreadable: " + embeddedError);
                 return 1;
             }
-            std::printf("[config] offsets.json was unreadable; moved it to offsets.json.invalid and loaded offsets.default.json.\n");
-        } else if (!offsets.load(defaultPath, error)) {
-            std::printf("[config] %s\n", error.c_str());
-            return 1;
+            offsetsSource = "built-in";
+            std::printf("[config] offsets.default.json not found; using the built-in offsets\n");
         }
-        readPath = defaultPath;
     }
+    startupLog("offsets source=" + offsetsSource + " module=" + offsets.module);
 
     // Calibration writes offsets.json, so a fresh install has to get one first.
     // Copy the default once; later archives still never carry offsets.json and
     // cannot overwrite a calibrated file.
-    if (readPath != configPath) {
-        std::ifstream src(readPath, std::ios::binary);
+    if (offsetsSource != configPath) {
         std::ofstream dst(configPath, std::ios::binary);
-        if (src && dst) {
-            dst << src.rdbuf();
-            dst.close();
+        if (offsetsSource == "built-in") {
+            dst << wraith::kEmbeddedOffsetsJson;
+        } else {
+            std::ifstream src(offsetsSource, std::ios::binary);
+            if (src) dst << src.rdbuf();
         }
-        if (src && dst) {
+        dst.close();
+        if (dst) {
             readPath = configPath;
         } else {
             std::printf("[config] could not create offsets.json; calibration writes will fail\n");
+            startupLog("warning: could not create offsets.json beside the exe");
         }
     }
 
     nlohmann::json config;
-    if (!loadConfig(readPath, config)) return 1;
+    if (!loadConfig(readPath, config)) {
+        startupLog("fatal: offsets config is not valid JSON: " + readPath);
+        return 1;
+    }
+    startupLog("config ok");
 
     // 1.1.3 and older kept settings inside offsets.json, which the old
     // release archive replaced. Read that shape once, then keep the user's
@@ -528,6 +571,7 @@ int main(int argc, char** argv)
     // printed at once, a fresh one arrives on a worker with an 8 s budget.
     wraith::update::start(WRAITH_VERSION);
 
+    startupLog("mode: preview");
     if (flags.preview) {
         wraith::Process process;
         wraith::Game game(process, offsets);
@@ -554,6 +598,7 @@ int main(int argc, char** argv)
         // closing the console on the user: the game can start later.
         const bool needsGame = flags.verify || flags.dump || flags.classes || flags.calibrate
             || flags.prepare || flags.trace || flags.scanPatches;
+        startupLog("attach: no game; opening the preview menu");
         if (!needsGame) {
             std::printf("[attach] no process with %s loaded; opening the menu without a game\n",
                 offsets.module.c_str());

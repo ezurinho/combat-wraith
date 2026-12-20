@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.19.1 - 2026-12-20
+
+- **Real cause of the closing console**: the single-file `combat-wraith.exe` download had no `offsets.default.json` beside it. The first load failed with `offsets.default.json is missing; reinstall the release`, printed one line and exited with code 1, so a double-click showed a console for a second and closed. The default offsets are now built into the exe (`src/offsets_default_embedded.hpp`, regenerated from `offsets.json`): the order is `offsets.json` -> `offsets.default.json` -> built-in, and the built-in copy is written to `offsets.json` on first run. A lone exe now starts and opens the menu.
+- **`startup.log`**: every launch appends its steps to `%LOCALAPPDATA%\combat-wraith\startup.log` (version, exe folder, offsets source, config ok, mode, overlay ready or the exact fatal step, exit), so a start that closes leaves a trace on disk without a visible console.
+- **`--selftest`** also reports `embedded_offsets readable`.
+- `src/sdk.hpp`: `Offsets::loadFromString` is the single parser behind `load`, `offsets.default.json` and the built-in copy.
+
 ## 1.19.0 - 2026-12-20
 
 - **Startup fix**: a double-click on `combat-wraith.exe` with no game running used to flash a console for a second and close (`[attach] no process with GameAssembly.dll loaded`, exit 1). The console of a double-click (sole process on that console) is now hidden at once; when the game is not running and no inspection flag was given, the menu opens in a plain preview window (`[attach] ... opening the menu without a game`) instead of exiting. Inspection flags (`--verify`, `--dump`, `--dump-classes`, `--calibrate`, `--prepare`, `--trace`, `--scan-patches`) still fail loudly without the game.
