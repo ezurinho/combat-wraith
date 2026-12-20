@@ -133,6 +133,8 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
 const char* presetName(int preset);
 void drawEsp();
 void drawRadar();
+// Custom crosshair at the centre of the overlay (style, size, gap, colour).
+void drawCrosshair();
 // Highlight clips: sample the shared snapshot once per second into the
 // 30-second ring, and write clips/highlight-<timestamp>.json on F9 or from
 // the config page button. Both return the status line the toast shows.

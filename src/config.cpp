@@ -100,7 +100,15 @@ nlohmann::json settingsMap()
         { "hud", gSet.hud.load() },
         { "dark", gSet.dark.load() },
         { "accent", gSet.accent.load() },
-        { "ui_mode", gSet.uiMode.load() }
+        { "ui_mode", gSet.uiMode.load() },
+        { "crosshair", gSet.crosshair.load() },
+        { "crosshair_style", gSet.crosshairStyle.load() },
+        { "crosshair_length", gSet.crosshairLength.load() },
+        { "crosshair_gap", gSet.crosshairGap.load() },
+        { "crosshair_thickness", gSet.crosshairThickness.load() },
+        { "crosshair_dot", gSet.crosshairDot.load() },
+        { "crosshair_outline", gSet.crosshairOutline.load() },
+        { "crosshair_color", gSet.crosshairColor.load() }
     };
 }
 
@@ -114,7 +122,9 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "distance", "snaplines", "team_check", "aimbot", "aimbot_method", "aim_toggle", "aim_fov",
         "aim_smooth", "aim_smooth_y", "max_distance", "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "fov_circle", "trigger_delay_ms",
-        "hud", "dark", "accent", "box_style", "box_filled", "ui_mode"
+        "hud", "dark", "accent", "box_style", "box_filled", "ui_mode",
+        "crosshair", "crosshair_style", "crosshair_length", "crosshair_gap",
+        "crosshair_thickness", "crosshair_dot", "crosshair_outline", "crosshair_color"
     };
     std::string out;
     if (!j.is_object() || !j.contains("settings") || !j["settings"].is_object()) return out;
@@ -222,6 +232,19 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("dark", "dark", gSet.dark);
     loadInt("accent", "accent", gSet.accent, limits::accentMin, limits::accentMax);
     loadInt("ui_mode", "ui_mode", gSet.uiMode, limits::uiModeMin, limits::uiModeMax);
+    loadBool("crosshair", "crosshair", gSet.crosshair);
+    loadInt("crosshair_style", "crosshair_style", gSet.crosshairStyle,
+        limits::crosshairStyleMin, limits::crosshairStyleMax);
+    loadFloat("crosshair_length", "crosshair_length", gSet.crosshairLength,
+        limits::crosshairLengthMin, limits::crosshairLengthMax);
+    loadFloat("crosshair_gap", "crosshair_gap", gSet.crosshairGap,
+        limits::crosshairGapMin, limits::crosshairGapMax);
+    loadFloat("crosshair_thickness", "crosshair_thickness", gSet.crosshairThickness,
+        limits::crosshairThicknessMin, limits::crosshairThicknessMax);
+    loadBool("crosshair_dot", "crosshair_dot", gSet.crosshairDot);
+    loadBool("crosshair_outline", "crosshair_outline", gSet.crosshairOutline);
+    loadInt("crosshair_color", "crosshair_color", gSet.crosshairColor,
+        limits::crosshairColorMin, limits::crosshairColorMax);
 }
 
 bool saveSettings(const std::string& path)

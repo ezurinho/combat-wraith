@@ -41,12 +41,34 @@ bool parseFlags(int argc, char** argv, Flags& flags)
             const char* text = argv[++i];
             char* end = nullptr;
             const long value = std::strtol(text, &end, 10);
-            if (end == text || (end && *end != '\0') || value < 0 || value > 7) {
-                std::printf("[flags] --page wants 0..7, got %s\n", text);
+            if (end == text || (end && *end != '\0') || value < 0 || value > 8) {
+                std::printf("[flags] --page wants 0..8, got %s\n", text);
                 return false;
             }
             flags.pageSet = true;
             flags.page = static_cast<int>(value);
+        } else if (std::strcmp(argv[i], "--shot-size") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("[flags] --shot-size needs a width x height pair\n");
+                return false;
+            }
+            const char* text = argv[++i];
+            char* end = nullptr;
+            const long width = std::strtol(text, &end, 10);
+            if (end == text || (*end != 'x' && *end != 'X')) {
+                std::printf("[flags] --shot-size wants WxH, got %s\n", text);
+                return false;
+            }
+            const char* second = end + 1;
+            const long height = std::strtol(second, &end, 10);
+            if (end == second || *end != '\0' || width < 320 || width > 4096
+                || height < 240 || height > 4096) {
+                std::printf("[flags] --shot-size wants width 320..4096 and height 240..4096, got %s\n",
+                    text);
+                return false;
+            }
+            flags.shotWidth = static_cast<int>(width);
+            flags.shotHeight = static_cast<int>(height);
         } else if (std::strcmp(argv[i], "--trace") == 0) {
             if (i + 1 >= argc) {
                 std::printf("[flags] --trace needs a duration in seconds\n");
@@ -118,6 +140,10 @@ bool parseFlags(int argc, char** argv, Flags& flags)
     }
     if (flags.pageSet && !flags.shot) {
         std::printf("[flags] --page is only used with --shot\n");
+        return false;
+    }
+    if ((flags.shotWidth > 0 || flags.shotHeight > 0) && !flags.shot) {
+        std::printf("[flags] --shot-size is only used with --shot\n");
         return false;
     }
     if (!flags.settingsFile.empty() && !flags.settingsCheck) {

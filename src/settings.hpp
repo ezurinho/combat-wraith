@@ -36,6 +36,16 @@ inline constexpr int boxStyleMin = 0;
 inline constexpr int boxStyleMax = 1;
 inline constexpr int uiModeMin = 0;
 inline constexpr int uiModeMax = 1;
+inline constexpr int crosshairStyleMin = 0;
+inline constexpr int crosshairStyleMax = 3;
+inline constexpr float crosshairLengthMin = 2.f;
+inline constexpr float crosshairLengthMax = 30.f;
+inline constexpr float crosshairGapMin = 0.f;
+inline constexpr float crosshairGapMax = 20.f;
+inline constexpr float crosshairThicknessMin = 1.f;
+inline constexpr float crosshairThicknessMax = 6.f;
+inline constexpr int crosshairColorMin = 0;
+inline constexpr int crosshairColorMax = 5;
 } // namespace limits
 
 namespace key {
@@ -89,6 +99,16 @@ struct Settings {
     // page and every row). The rail toggle writes this and saves at once.
     std::atomic<int> uiMode{ 0 };
     std::atomic<int> triggerDelay{ 120 };
+    // Custom crosshair drawn at the centre of the overlay, independent of ESP.
+    // Style: 0 cross, 1 dot, 2 circle, 3 T. Colour index: 0 white .. 5 yellow.
+    std::atomic<bool> crosshair{ true };
+    std::atomic<int> crosshairStyle{ 0 };
+    std::atomic<float> crosshairLength{ 8.f };
+    std::atomic<float> crosshairGap{ 4.f };
+    std::atomic<float> crosshairThickness{ 2.f };
+    std::atomic<bool> crosshairDot{ true };
+    std::atomic<bool> crosshairOutline{ true };
+    std::atomic<int> crosshairColor{ 0 };
 };
 
 extern Settings gSet;

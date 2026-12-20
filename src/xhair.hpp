@@ -1,0 +1,121 @@
+#pragma once
+
+// Custom crosshair geometry and colours. No ImGui, no Windows header: the
+// overlay draws these segments, the menu shows the same numbers and the
+// native tests include this directly.
+//
+// Every coordinate is a pixel offset from the screen centre (0, 0), so the
+// same shape works at any resolution and any DPI.
+namespace xhair {
+
+enum Style { cross = 0, dot = 1, circle = 2, tee = 3, styleCount = 4 };
+inline constexpr int colorCount = 6;
+
+inline const char* styleName(int style)
+{
+    switch (style) {
+    case cross: return "cross";
+    case dot: return "dot";
+    case circle: return "circle";
+    case tee: return "T";
+    default: return "cross";
+    }
+}
+
+inline const char* colorName(int index)
+{
+    switch (index) {
+    case 0: return "white";
+    case 1: return "green";
+    case 2: return "cyan";
+    case 3: return "red";
+    case 4: return "pink";
+    case 5: return "yellow";
+    default: return "white";
+    }
+}
+
+struct Rgb {
+    unsigned char r = 245;
+    unsigned char g = 245;
+    unsigned char b = 245;
+};
+
+inline Rgb color(int index)
+{
+    switch (index) {
+    case 1: return { 120, 255, 120 };
+    case 2: return { 90, 230, 255 };
+    case 3: return { 255, 80, 80 };
+    case 4: return { 255, 120, 220 };
+    case 5: return { 255, 225, 90 };
+    default: return { 245, 245, 245 };
+    }
+}
+
+struct Segment {
+    float x1 = 0.f;
+    float y1 = 0.f;
+    float x2 = 0.f;
+    float y2 = 0.f;
+};
+
+// Shape around the centre. `ring` is the circle style, `dot` the centre dot
+// shared by cross, circle and T when the dot toggle is on.
+struct Shape {
+    Segment seg[4]{};
+    int count = 0;
+    bool ring = false;
+    float ringRadius = 0.f;
+    bool dot = false;
+    float dotRadius = 0.f;
+};
+
+inline Shape shape(int style, float length, float gap, float thickness, bool dotOn)
+{
+    Shape s;
+    if (!(length > 0.f)) length = 0.f;
+    if (!(gap >= 0.f)) gap = 0.f;
+    if (!(thickness > 0.f)) thickness = 1.f;
+    const float reach = gap + length;
+    const float defaultDot = thickness * 0.75f < 1.5f ? 1.5f : thickness * 0.75f;
+    switch (style) {
+    case dot:
+        s.dot = true;
+        s.dotRadius = length * 0.5f < 2.f ? 2.f : length * 0.5f;
+        return s;
+    case circle:
+        s.ring = true;
+        s.ringRadius = reach;
+        if (dotOn) {
+            s.dot = true;
+            s.dotRadius = defaultDot;
+        }
+        return s;
+    case tee:
+        s.seg[s.count++] = Segment{ gap, 0.f, reach, 0.f };
+        s.seg[s.count++] = Segment{ -gap, 0.f, -reach, 0.f };
+        s.seg[s.count++] = Segment{ 0.f, -gap, 0.f, -reach };
+        break;
+    case cross:
+    default:
+        s.seg[s.count++] = Segment{ gap, 0.f, reach, 0.f };
+        s.seg[s.count++] = Segment{ -gap, 0.f, -reach, 0.f };
+        s.seg[s.count++] = Segment{ 0.f, gap, 0.f, reach };
+        s.seg[s.count++] = Segment{ 0.f, -gap, 0.f, -reach };
+        break;
+    }
+    if (dotOn) {
+        s.dot = true;
+        s.dotRadius = defaultDot;
+    }
+    return s;
+}
+
+// Outline width around an arm: two pixels wider than the arm itself.
+inline float outlineWidth(float thickness)
+{
+    return (thickness > 0.f ? thickness : 1.f) + 2.f;
+}
+
+} // namespace xhair

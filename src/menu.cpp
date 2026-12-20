@@ -3,6 +3,7 @@
 #include "accent.hpp"
 #include "keys.hpp"
 #include "settings.hpp"
+#include "xhair.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -19,7 +20,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 8;
+constexpr int kPageCount = 9;
 
 bool simpleMode()
 {
@@ -116,10 +117,11 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds" };
-const char* kHints[] = { "what is drawn over the game", "how the crosshair moves",
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair" };
+const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap without the camera", "verified byte edits", "keys and persistence",
-    "live process state", "installed build and release page", "every key at a glance" };
+    "live process state", "installed build and release page", "every key at a glance",
+    "the dot in the middle of your screen" };
 
 float textWidth(const char* text, float size)
 {
@@ -231,6 +233,18 @@ void iconCrosshair(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.circle(cx, cy, 1.3f, color);
 }
 
+void iconReticle(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float u = size / 16.f;
+    for (int i = 0; i < 4; ++i) {
+        const float dx = i == 0 ? 1.f : (i == 1 ? -1.f : 0.f);
+        const float dy = i == 2 ? 1.f : (i == 3 ? -1.f : 0.f);
+        c.line(cx + dx * 2.4f * u, cy + dy * 2.4f * u, cx + dx * 7.f * u, cy + dy * 7.f * u,
+            color, 1.6f);
+    }
+    c.circle(cx, cy, 1.3f * u, color);
+}
+
 void iconRadar(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
     c.circle(cx, cy, size * 0.36f, color, false);
@@ -303,6 +317,7 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 5: iconInfo(c, cx, cy, size, color); break;
     case 6: iconBolt(c, cx, cy, size, color); break;
     case 7: iconKeyboard(c, cx, cy, size, color); break;
+    case 8: iconReticle(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -585,6 +600,23 @@ void pageVisuals(Canvas& c)
         app::gSet.box = box;
         app::gSet.healthBar = health;
         app::gSet.distance = distance;
+
+        // The custom crosshair stays one card in simple mode: on/off, the
+        // style and the colour. Length, gap, thickness and outline live on
+        // the crosshair page in advanced mode.
+        static const char* styles[] = { "cross", "dot", "circle", "T" };
+        static const char* colors[] = { "white", "green", "cyan", "red", "pink", "yellow" };
+        Card cross = card(c, 178.f, elements.y + elements.h + 12.f, 374.f, 3.f, "crosshair", 8,
+            "drawn at the centre of the screen");
+        bool crossOn = app::gSet.crosshair.load();
+        toggleRow(c, cross, 0.f, "crosshair", crossOn);
+        app::gSet.crosshair = crossOn;
+        // segment() draws at rowY and advances it by one row.
+        cross.rowY += 34.f;
+        int style = app::gSet.crosshairStyle.load();
+        if (segment(c, cross, styles, xhair::styleCount, style, 348.f)) app::gSet.crosshairStyle = style;
+        int tint = app::gSet.crosshairColor.load();
+        if (segment(c, cross, colors, xhair::colorCount, tint, 348.f)) app::gSet.crosshairColor = tint;
         return;
     }
     Card elements = card(c, 178.f, 122.f, 374.f, 8.f, "elements", 0, "per-player drawing");
@@ -946,6 +978,42 @@ void pageUpdate(Canvas& c, Host& host, State& state)
     }
 }
 
+void pageCrosshair(Canvas& c)
+{
+    static const char* styles[] = { "cross", "dot", "circle", "T" };
+    static const char* colors[] = { "white", "green", "cyan", "red", "pink", "yellow" };
+    Card look = card(c, 178.f, 122.f, 374.f, 3.f, "crosshair", 8, "drawn over the game");
+    bool on = app::gSet.crosshair.load();
+    toggleRow(c, look, 0.f, "crosshair", on);
+    app::gSet.crosshair = on;
+    look.rowY += 34.f;
+    int style = app::gSet.crosshairStyle.load();
+    if (segment(c, look, styles, xhair::styleCount, style, 348.f)) app::gSet.crosshairStyle = style;
+    int tint = app::gSet.crosshairColor.load();
+    if (segment(c, look, colors, xhair::colorCount, tint, 348.f)) app::gSet.crosshairColor = tint;
+
+    Card shapeCard = card(c, 178.f, look.y + look.h + 12.f, 374.f, 5.f, "shape", 4, nullptr, true);
+    float length = app::gSet.crosshairLength.load();
+    float gap = app::gSet.crosshairGap.load();
+    float thickness = app::gSet.crosshairThickness.load();
+    bool dot = app::gSet.crosshairDot.load();
+    bool outline = app::gSet.crosshairOutline.load();
+    sliderRow(c, shapeCard, 0.f, "length", length, app::limits::crosshairLengthMin,
+        app::limits::crosshairLengthMax, " px", 0);
+    sliderRow(c, shapeCard, 1.f, "gap", gap, app::limits::crosshairGapMin,
+        app::limits::crosshairGapMax, " px", 0);
+    sliderRow(c, shapeCard, 2.f, "thickness", thickness, app::limits::crosshairThicknessMin,
+        app::limits::crosshairThicknessMax, " px", 0);
+    toggleRow(c, shapeCard, 3.f, "centre dot", dot);
+    toggleRow(c, shapeCard, 4.f, "outline", outline);
+    app::gSet.crosshairLength = length;
+    app::gSet.crosshairGap = gap;
+    app::gSet.crosshairThickness = thickness;
+    app::gSet.crosshairDot = dot;
+    app::gSet.crosshairOutline = outline;
+    cardNote(c, shapeCard, "dot: length is the diameter; circle: gap + length");
+}
+
 void pageBinds(Canvas& c)
 {
     // Every key in one place: the four overlay binds saved in settings.json
@@ -1085,6 +1153,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 4: pageConfig(c, host, state); break;
     case 5: pageInfo(c, host); break;
     case 6: pageUpdate(c, host, state); break;
+    case 7: pageBinds(c); break;
+    case 8: pageCrosshair(c); break;
     default: pageBinds(c); break;
     }
     if (state.pageFade < 1.f) {

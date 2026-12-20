@@ -335,6 +335,7 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
             app::drawEsp();
             app::drawRadar();
         }
+        if (!overlayHidden) app::drawCrosshair();
         if (testTarget && !overlayHidden) drawTestTargets();
         app::drawMenu(process, game, settingsPath, menuOpen, quit);
 
@@ -535,7 +536,9 @@ int main(int argc, char** argv)
     // --shot renders the menu with no game attached: it needs the config for the
     // patch table but never opens a process or the overlay.
     if (flags.shot)
-        return app::renderShot(flags.shotPath, flags.page, 720, 680) ? 0 : 1;
+        return app::renderShot(flags.shotPath, flags.page,
+            flags.shotWidth > 0 ? flags.shotWidth : 720,
+            flags.shotHeight > 0 ? flags.shotHeight : 680) ? 0 : 1;
 
     // --replay-summary reads the same file and prints one line, so a trace can
     // be checked before a page is written.

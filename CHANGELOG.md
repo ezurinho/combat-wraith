@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.20.0 - 2026-12-20
+
+- **Crosshair overlay**: a custom crosshair at the centre of the screen, drawn on the foreground layer above the boxes and the radar, independent of the ESP switches. Four styles (`cross`, `dot`, `circle`, `T`), arm `length` 2..30 px, `gap` 0..20 px, `thickness` 1..6 px, a centre dot, a dark outline (`thickness + 2` px) and six colours (`white`, `green`, `cyan`, `red`, `pink`, `yellow`). It also shows over `--test-overlay` and the live overlay.
+- **Crosshair page** (advanced mode, ninth rail slot, `--page 8`): a master card (on/off, style segment, colour segment) and a shape card (length, gap, thickness sliders; centre dot and outline toggles; one note line). Simple mode keeps one crosshair card on the visuals page with the switch, the style and the colour. The page change uses the same 180 ms fade and the RGB accent keeps cycling.
+- Saved as `crosshair`, `crosshair_style`, `crosshair_length`, `crosshair_gap`, `crosshair_thickness`, `crosshair_dot`, `crosshair_outline` and `crosshair_color`; clamped on load (style 0..3, length 2..30, gap 0..20, thickness 1..6, colour 0..5), carried by export/import and known to `--settings-check`. Presets do not touch the crosshair.
+- `--shot-size WxH` (with `--shot`) renders any menu page at that size (320..4096 by 240..4096), so the menu can be captured at 1920x1080, 1440x900 and 390x844; `docs/renders/` carries the new crosshair page and simple visuals card at those three sizes. `--page` accepts 0..8 in both the overlay and the software preview.
+- `src/xhair.hpp`: pure geometry shared by the overlay, the menu and the native tests. `tests.cpp` adds 32 checks (cross, T, dot, circle, clamping, palette, settings round trip) and `src/menu_test.cpp` adds 23 new checks (page, rail slot, every control at 100 % and 150 %, simple-mode card) plus the 390 px fit sweep over every rectangle and label.
+
 ## 1.19.1 - 2026-12-20
 
 - **Real cause of the closing console**: the single-file `combat-wraith.exe` download had no `offsets.default.json` beside it. The first load failed with `offsets.default.json is missing; reinstall the release`, printed one line and exited with code 1, so a double-click showed a console for a second and closed. The default offsets are now built into the exe (`src/offsets_default_embedded.hpp`, regenerated from `offsets.json`): the order is `offsets.json` -> `offsets.default.json` -> built-in, and the built-in copy is written to `offsets.json` on first run. A lone exe now starts and opens the menu.

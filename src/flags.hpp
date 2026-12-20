@@ -29,6 +29,9 @@ struct Flags {
     bool selftest = false;
     bool pageSet = false;
     int page = 0;
+    // --shot-size WxH, 0 keeps the 720x680 default.
+    int shotWidth = 0;
+    int shotHeight = 0;
     double traceSeconds = 0.0;
     std::string replayPath;
     std::string replaySummaryPath;

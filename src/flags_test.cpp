@@ -59,8 +59,22 @@ int main()
         "the release page is a valid shot page");
     check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "7" }),
         "the binds page is a valid shot page");
-    check(!parse({ "combat-wraith", "--shot", "menu.png", "--page", "8" }),
-        "a page past binds is rejected");
+    check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "8" }),
+        "the crosshair page is a valid shot page");
+    check(!parse({ "combat-wraith", "--shot", "menu.png", "--page", "9" }),
+        "a page past the crosshair page is rejected");
+    check(parse({ "combat-wraith", "--shot", "menu.png", "--shot-size", "1920x1080" }),
+        "--shot-size accepts a width x height pair");
+    check(parse({ "combat-wraith", "--shot", "menu.png", "--shot-size", "390X844" }),
+        "--shot-size accepts an upper-case X");
+    check(!parse({ "combat-wraith", "--shot", "menu.png", "--shot-size", "1920" }),
+        "--shot-size without the x is rejected");
+    check(!parse({ "combat-wraith", "--shot", "menu.png", "--shot-size", "100x100" }),
+        "--shot-size below 320x240 is rejected");
+    check(!parse({ "combat-wraith", "--shot", "menu.png", "--shot-size", "1920x" }),
+        "--shot-size without a height is rejected");
+    check(!parse({ "combat-wraith", "--shot-size", "1920x1080" }),
+        "--shot-size without --shot is rejected");
     check(!parse({ "combat-wraith", "--shot", "menu.png", "--trace", "1" }),
         "--shot and --trace cannot run together");
     check(!parse({ "combat-wraith", "--shot", "menu.png", "--preview" }),

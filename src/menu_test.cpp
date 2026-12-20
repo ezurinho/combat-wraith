@@ -129,10 +129,14 @@ int main()
         check(state.page == 1, "the next arrow opens aimbot");
         state.page = 7;
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 8, "the next arrow moves from binds to crosshair");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 7, "the previous arrow wraps to binds");
+        check(state.page == 8, "the previous arrow wraps to crosshair");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 7, "the previous arrow moves from crosshair to binds");
     }
 
     // 1.8.0: the header update button shows only when a newer release truly
@@ -564,6 +568,124 @@ int main()
         const menu::Fit wide = menu::fitFor(1440.f, 900.f);
         check(wide.scale == 1.f, "fit: a wide window keeps 100%");
         check(wide.x > 0.f && wide.y > 0.f, "fit: a wide window centres the panel");
+    }
+
+    // 1.20.0: the crosshair page. Advanced mode lists it in the rail, simple
+    // mode hides the page and keeps one crosshair card on the visuals page.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(8), "crosshair: advanced mode lists the crosshair page");
+        app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairColor = 0;
+        app::gSet.crosshairLength = 8.f; app::gSet.crosshairGap = 4.f;
+        app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true; app::gSet.crosshairOutline = true;
+        menu::State state;
+        state.page = 8;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        check(state.page == 8, "crosshair: the crosshair page stays open");
+        bool sawTitle = false, sawLength = false, sawOutline = false, sawStyles = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "crosshair") sawTitle = true;
+            if (text.text == "length") sawLength = true;
+            if (text.text == "outline") sawOutline = true;
+            if (text.text == "circle" && text.y > 190.f && text.y < 225.f) sawStyles = true;
+        }
+        check(sawTitle && sawLength && sawOutline, "crosshair: the page draws the master and shape cards");
+        check(sawStyles, "crosshair: the style segment lists circle in the look card");
+        // Rail slot 8 opens the page.
+        menu::State fromRail;
+        list.clear();
+        menu::build(host, fromRail, clickAt(menu::layout::nav(8)), list);
+        check(fromRail.page == 8, "crosshair: the rail slot opens the crosshair page");
+        // Row 0 toggle: off, then on again.
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 164.f, 200.f, 28.f }), list);
+        check(!app::gSet.crosshair.load(), "crosshair: the toggle turns the crosshair off");
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 164.f, 200.f, 28.f }), list);
+        check(app::gSet.crosshair.load(), "crosshair: a second click turns it back on");
+        // Row 1 style segment: second cell is dot.
+        menu::build(host, state, clickAt(draw::Rect{ 285.f, 200.f, 40.f, 18.f }), list);
+        check(app::gSet.crosshairStyle.load() == 1, "crosshair: the style segment picks dot");
+        // Row 2 colour segment: last cell is yellow.
+        menu::build(host, state, clickAt(draw::Rect{ 490.f, 234.f, 40.f, 18.f }), list);
+        check(app::gSet.crosshairColor.load() == 5, "crosshair: the colour segment picks yellow");
+        // Shape card: drag the length slider to the right end, gap and thickness to the left end.
+        menu::build(host, state, clickAt(draw::Rect{ 452.f, 341.f, 10.f, 5.f }), list);
+        check(app::gSet.crosshairLength.load() > 25.f, "crosshair: dragging the length slider raises the arm length");
+        menu::build(host, state, clickAt(draw::Rect{ 302.f, 375.f, 8.f, 5.f }), list);
+        check(app::gSet.crosshairGap.load() < 1.f, "crosshair: dragging the gap slider lowers the gap");
+        menu::build(host, state, clickAt(draw::Rect{ 302.f, 409.f, 8.f, 5.f }), list);
+        check(app::gSet.crosshairThickness.load() < 1.5f, "crosshair: dragging the thickness slider lowers the thickness");
+        // Toggles on rows 3 and 4 of the shape card: the centre dot and the outline.
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 434.f, 200.f, 28.f }), list);
+        check(!app::gSet.crosshairDot.load(), "crosshair: the centre dot row turns the dot off");
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 468.f, 200.f, 28.f }), list);
+        check(!app::gSet.crosshairOutline.load(), "crosshair: the outline row turns the outline off");
+
+        // The same edits at 150% must land on the same controls.
+        app::gSet.crosshairStyle = 0;
+        menu::State zoomed;
+        zoomed.page = 8;
+        menu::build(host, zoomed, clickAt(draw::Rect{ 285.f, 200.f, 40.f, 18.f }, 1.5f), list, 1.5f);
+        check(app::gSet.crosshairStyle.load() == 1, "crosshair: the style segment works at 150%");
+
+        // Reset the crosshair to its defaults for the simple-mode checks below.
+        app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairColor = 0;
+        app::gSet.crosshairLength = 8.f; app::gSet.crosshairGap = 4.f;
+        app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true; app::gSet.crosshairOutline = true;
+    }
+
+    // 1.20.0: simple mode hides the page but keeps one crosshair card on visuals.
+    {
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(8), "crosshair: simple mode hides the crosshair page");
+        menu::State fallback;
+        fallback.page = 8;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "crosshair: simple mode falls back to visuals from page 8");
+        menu::State simple;
+        list.clear();
+        menu::build(host, simple, draw::Input{}, list);
+        bool sawCard = false, sawDot = false, sawYellow = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "crosshair") sawCard = true;
+            if (text.text == "dot" && text.y > 380.f) sawDot = true;
+            if (text.text == "yellow" && text.y > 420.f) sawYellow = true;
+        }
+        check(sawCard && sawDot && sawYellow, "crosshair: simple visuals shows the crosshair card with style and colour");
+        // Row 1 style cell (dot) and row 2 colour cell (yellow) of the simple card.
+        menu::build(host, simple, clickAt(draw::Rect{ 285.f, 400.f, 40.f, 18.f }), list);
+        check(app::gSet.crosshairStyle.load() == 1, "crosshair: simple card picks the dot style");
+        menu::build(host, simple, clickAt(draw::Rect{ 490.f, 434.f, 40.f, 18.f }), list);
+        check(app::gSet.crosshairColor.load() == 5, "crosshair: simple card picks yellow");
+        // The card sits below the elements card and does not overlap it.
+        menu::build(host, simple, clickAt(draw::Rect{ 190.f, 364.f, 200.f, 28.f }), list);
+        check(!app::gSet.crosshair.load(), "crosshair: simple card toggle turns the crosshair off");
+        app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairColor = 0;
+        app::gSet.uiMode = 1;
+    }
+
+    // 1.20.0: the crosshair page and the simple visuals card fit the 390 px frame.
+    {
+        for (int mode = 0; mode < 2; ++mode) {
+            app::gSet.uiMode = mode;
+            menu::State state;
+            state.page = mode == 1 ? 8 : 0;
+            list.clear();
+            menu::build(host, state, draw::Input{}, list);
+            const menu::Fit fit = menu::fitFor(390.f, 844.f);
+            menu::transform(list, fit.scale);
+            for (const draw::Rect& r : list.rects)
+                check(r.x >= 0.f && r.y >= 0.f && r.x + r.w <= 390.f && r.y + r.h <= 844.f,
+                    "crosshair: a rectangle left the 390 px frame");
+            for (const draw::Text& t : list.texts) {
+                const float w = static_cast<float>(t.text.size()) * t.size * 0.52f;
+                check(t.x >= 0.f && t.y >= 0.f && t.x + w <= 390.f && t.y + t.size <= 844.f,
+                    "crosshair: a label left the 390 px frame");
+            }
+            list.clear();
+        }
+        app::gSet.uiMode = 1;
     }
 
     if (failures) {

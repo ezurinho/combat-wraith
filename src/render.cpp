@@ -7,6 +7,7 @@
 #include "targetinfo.hpp"
 #include "theme.hpp"
 #include "widgets.hpp"
+#include "xhair.hpp"
 
 #include <imgui.h>
 #include <windows.h>
@@ -345,6 +346,45 @@ void drawEsp()
         if (locked && p.hasHead) {
             draw->AddCircle(ImVec2(hx, hy), 4.f, IM_COL32(255, 205, 70, 220), 12, 1.6f);
         }
+    }
+}
+
+// Custom crosshair: drawn on the foreground list so it sits above the ESP
+// boxes and the radar, at the centre of the overlay, with or without a match.
+void drawCrosshair()
+{
+    if (!gSet.crosshair.load()) return;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (display.x <= 1.f || display.y <= 1.f) return;
+
+    const float thickness = gSet.crosshairThickness.load() > 0.f ? gSet.crosshairThickness.load() : 1.f;
+    const xhair::Shape s = xhair::shape(gSet.crosshairStyle.load(),
+        gSet.crosshairLength.load(), gSet.crosshairGap.load(), thickness,
+        gSet.crosshairDot.load());
+    const xhair::Rgb rgb = xhair::color(gSet.crosshairColor.load());
+    const ImU32 tint = IM_COL32(rgb.r, rgb.g, rgb.b, 255);
+    const ImU32 edge = IM_COL32(0, 0, 0, 190);
+    const bool outline = gSet.crosshairOutline.load();
+    const float cx = display.x * 0.5f;
+    const float cy = display.y * 0.5f;
+
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    for (int i = 0; i < s.count; ++i) {
+        const xhair::Segment& seg = s.seg[i];
+        if (outline)
+            draw->AddLine(ImVec2(cx + seg.x1, cy + seg.y1), ImVec2(cx + seg.x2, cy + seg.y2),
+                edge, xhair::outlineWidth(thickness));
+        draw->AddLine(ImVec2(cx + seg.x1, cy + seg.y1), ImVec2(cx + seg.x2, cy + seg.y2),
+            tint, thickness);
+    }
+    if (s.ring) {
+        if (outline)
+            draw->AddCircle(ImVec2(cx, cy), s.ringRadius, edge, 64, xhair::outlineWidth(thickness));
+        draw->AddCircle(ImVec2(cx, cy), s.ringRadius, tint, 64, thickness);
+    }
+    if (s.dot) {
+        if (outline) draw->AddCircleFilled(ImVec2(cx, cy), s.dotRadius + 1.f, edge, 16);
+        draw->AddCircleFilled(ImVec2(cx, cy), s.dotRadius, tint, 16);
     }
 }
 

@@ -10,6 +10,7 @@
 #include "memory.hpp"
 #include "sdk.hpp"
 #include "targetinfo.hpp"
+#include "xhair.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -778,6 +779,112 @@ void testNewSettingsAndConfigIO()
     fs::remove_all(dir, ec);
 }
 
+void testCrosshair()
+{
+    const xhair::Shape cross = xhair::shape(xhair::cross, 8.f, 4.f, 2.f, true);
+    check(cross.count == 4, "crosshair: cross draws four arms");
+    check(cross.seg[0].x1 == 4.f && cross.seg[0].x2 == 12.f && cross.seg[0].y1 == 0.f,
+        "crosshair: the right arm starts at the gap and ends at gap + length");
+    check(cross.seg[1].x1 == -4.f && cross.seg[1].x2 == -12.f,
+        "crosshair: the left arm mirrors the right");
+    check(cross.seg[2].y1 == 4.f && cross.seg[2].y2 == 12.f, "crosshair: the bottom arm runs down");
+    check(cross.seg[3].y1 == -4.f && cross.seg[3].y2 == -12.f, "crosshair: the top arm runs up");
+    check(cross.dot && approx(cross.dotRadius, 1.5f), "crosshair: the centre dot follows the thickness");
+
+    const xhair::Shape tee = xhair::shape(xhair::tee, 8.f, 4.f, 2.f, false);
+    check(tee.count == 3 && !tee.dot, "crosshair: T draws three arms and no dot when the dot is off");
+    check(tee.seg[2].y2 == -12.f && tee.seg[2].x1 == 0.f, "crosshair: T keeps the top arm only");
+
+    const xhair::Shape dot = xhair::shape(xhair::dot, 10.f, 4.f, 2.f, false);
+    check(dot.count == 0 && dot.dot && approx(dot.dotRadius, 5.f),
+        "crosshair: dot uses half the length as its radius");
+
+    const xhair::Shape ring = xhair::shape(xhair::circle, 8.f, 4.f, 2.f, true);
+    check(ring.ring && approx(ring.ringRadius, 12.f) && ring.count == 0,
+        "crosshair: circle radius is gap + length and draws only a ring");
+    check(ring.dot && approx(ring.dotRadius, 1.5f), "crosshair: circle keeps the centre dot when it is on");
+
+    const xhair::Shape empty = xhair::shape(99, -5.f, -3.f, 0.f, true);
+    check(empty.count == 4 && empty.seg[0].x1 == 0.f && empty.seg[0].x2 == 0.f,
+        "crosshair: a negative length clamps to an empty cross");
+    check(xhair::outlineWidth(2.f) == 4.f, "crosshair: outline is two pixels wider than the arm");
+    check(std::string(xhair::styleName(xhair::tee)) == "T" && std::string(xhair::colorName(5)) == "yellow",
+        "crosshair: style and colour names are short and lowercase");
+    check(std::string(xhair::styleName(99)) == "cross" && std::string(xhair::colorName(-1)) == "white",
+        "crosshair: unknown style and colour names fall back to the defaults");
+    const xhair::Rgb green = xhair::color(1);
+    check(green.g == 255 && green.r == 120, "crosshair: colour index picks the palette entry");
+    const xhair::Rgb fallback = xhair::color(42);
+    check(fallback.r == 245 && fallback.g == 245 && fallback.b == 245,
+        "crosshair: an unknown colour falls back to white");
+}
+
+void testCrosshairSettings()
+{
+    namespace fs = std::filesystem;
+    app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
+    app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
+    app::gSet.crosshairOutline = true; app::gSet.crosshairColor = 0;
+    const nlohmann::json j = { { "settings", {
+        { "crosshair", false }, { "crosshair_style", 9 }, { "crosshair_length", 500.0 },
+        { "crosshair_gap", -4.0 }, { "crosshair_thickness", 0.0 }, { "crosshair_dot", false },
+        { "crosshair_outline", false }, { "crosshair_color", 12 },
+    } } };
+    std::string report;
+    app::loadSettings(j, &report);
+    check(!app::gSet.crosshair.load(), "crosshair: the master switch loads");
+    check(app::gSet.crosshairStyle.load() == 3, "crosshair: a style past T clamps to T");
+    check(app::gSet.crosshairLength.load() == 30.f, "crosshair: a long arm clamps to 30");
+    check(app::gSet.crosshairGap.load() == 0.f, "crosshair: a negative gap clamps to 0");
+    check(app::gSet.crosshairThickness.load() == 1.f, "crosshair: zero thickness clamps to 1");
+    check(!app::gSet.crosshairDot.load() && !app::gSet.crosshairOutline.load(),
+        "crosshair: dot and outline load");
+    check(app::gSet.crosshairColor.load() == 5, "crosshair: a colour past yellow clamps to yellow");
+    check(report.find("crosshair_style") != std::string::npos, "crosshair: the clamp report names the style");
+    check(report.find("crosshair_color") != std::string::npos, "crosshair: the clamp report names the colour");
+    check(app::unknownSettingKeys(j).empty(), "crosshair: every crosshair key is known");
+
+    // Round trip through saveSettings: the saved document carries all eight
+    // keys and a second load reads the same values back.
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-crosshair-test";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    check(app::saveSettings(file), "crosshair: the settings file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    bool allKeys = block.is_object();
+    for (const char* key : { "crosshair", "crosshair_style", "crosshair_length", "crosshair_gap",
+             "crosshair_thickness", "crosshair_dot", "crosshair_outline", "crosshair_color" })
+        allKeys = allKeys && block.contains(key);
+    check(allKeys, "crosshair: the saved file carries all eight keys");
+    app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
+    app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
+    app::gSet.crosshairOutline = true; app::gSet.crosshairColor = 0;
+    app::loadSettings(saved);
+    check(!app::gSet.crosshair.load() && app::gSet.crosshairStyle.load() == 3
+            && app::gSet.crosshairLength.load() == 30.f && app::gSet.crosshairColor.load() == 5,
+        "crosshair: a saved file loads the same values back");
+    check(app::unknownSettingKeys(saved).empty(), "crosshair: a fresh save has no unknown key");
+
+    // Presets only touch the aim, trigger and ESP sliders: the crosshair stays.
+    app::gSet.crosshairStyle = 2; app::gSet.crosshairColor = 4;
+    app::applyPreset(0);
+    check(app::gSet.crosshairStyle.load() == 2 && app::gSet.crosshairColor.load() == 4,
+        "crosshair: applying a preset leaves the crosshair alone");
+
+    // Leave globals at defaults.
+    app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
+    app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
+    app::gSet.crosshairOutline = true; app::gSet.crosshairColor = 0;
+    app::gSet.aimSmooth = 8.f; app::gSet.aimSmoothY = 8.f;
+    app::gSet.boxStyle = 0; app::gSet.boxFilled = false; app::gSet.accent = 0;
+    app::gSet.aimToggle = false; app::gSet.aimFov = 140.f; app::gSet.aimSmooth = 8.f;
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -831,6 +938,10 @@ int main(int argc, char** argv)
     testNewSettingsAndConfigIO();
     std::printf("[settings repair]\n");
     testSettingsRepair();
+    std::printf("[crosshair]\n");
+    testCrosshair();
+    std::printf("[crosshair settings]\n");
+    testCrosshairSettings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");
