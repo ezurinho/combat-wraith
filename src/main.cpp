@@ -25,6 +25,83 @@ namespace {
 using wraith::cli::Flags;
 using wraith::cli::parseFlags;
 
+// A double-click on a console build gives the process a console of its own and
+// that window flashes for a moment before the overlay appears. When this is the
+// only process on that console (and output is not redirected) the window is
+// hidden at once; a shell keeps its console because its count is above one.
+void hideOwnConsoleIfSole()
+{
+    HWND console = GetConsoleWindow();
+    if (!console) return;
+    DWORD pids[2] = {0, 0};
+    const DWORD count = GetConsoleProcessList(pids, 2);
+    if (count != 1) return;
+    ShowWindow(console, SW_HIDE);
+}
+
+std::string localDataDir()
+{
+    char buffer[MAX_PATH] = {0};
+    const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", buffer, MAX_PATH);
+    std::string dir = (n > 0 && n < MAX_PATH) ? (std::string(buffer) + "\\combat-wraith") : app::exeDir();
+    CreateDirectoryA(dir.c_str(), nullptr);
+    return dir;
+}
+
+// Startup crashes used to leave nothing behind: the console closed and the
+// user saw only a flash. Every unhandled exception now appends one line with
+// the code and address to %LOCALAPPDATA%\combat-wraith\crash.log.
+LONG WINAPI crashFilter(EXCEPTION_POINTERS* info)
+{
+    char line[512] = {0};
+    const DWORD code = info && info->ExceptionRecord ? info->ExceptionRecord->ExceptionCode : 0;
+    const void* where = info && info->ExceptionRecord ? info->ExceptionRecord->ExceptionAddress : nullptr;
+    std::snprintf(line, sizeof(line), "crash version=%s code=0x%08lX address=%p\n",
+        WRAITH_VERSION, static_cast<unsigned long>(code), where);
+    const std::string path = localDataDir() + "\\crash.log";
+    FILE* f = std::fopen(path.c_str(), "a");
+    if (f) { std::fputs(line, f); std::fclose(f); }
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+void installCrashFilter() { SetUnhandledExceptionFilter(crashFilter); }
+
+void appendLog(const std::string& name, const std::string& line)
+{
+    const std::string path = localDataDir() + "\\" + name;
+    FILE* f = std::fopen(path.c_str(), "a");
+    if (f) { std::fputs(line.c_str(), f); std::fclose(f); }
+}
+
+// --selftest walks the startup path without a game and without an overlay
+// window, so a broken install can be checked from any shell.
+int runSelftest(const std::string& exeDir, const std::string& module, const std::string& settingsPath)
+{
+    std::string report;
+    report += "selftest combat-wraith " WRAITH_VERSION "\n";
+    report += "exe_dir " + exeDir + "\n";
+    report += "offsets_module " + module + "\n";
+    report += "settings_file " + settingsPath + "\n";
+    const std::string offsetsFile = exeDir + "offsets.json";
+    std::ifstream off(offsetsFile);
+    report += std::string("offsets_json ") + (off ? "readable\n" : "missing\n");
+    std::ifstream set(settingsPath);
+    report += std::string("settings_json ") + (set ? "readable\n" : "defaults\n");
+    // A probe write next to the exe proves calibration and settings can be saved.
+    const std::string probe = exeDir + "selftest.tmp";
+    bool writable = false;
+    {
+        std::ofstream out(probe, std::ios::binary);
+        if (out) { out << "ok"; out.close(); writable = true; std::remove(probe.c_str()); }
+    }
+    report += std::string("exe_dir_writable ") + (writable ? "yes\n" : "no\n");
+    report += "crash_log " + localDataDir() + "\\crash.log\n";
+    report += "ok\n";
+    std::printf("%s", report.c_str());
+    appendLog("selftest.log", report);
+    return 0;
+}
+
 // Holds the process until a match is actually running, so a calibration or a
 // dump never records the menu's profile object.
 bool waitForMatch(wraith::Game& game, double maxSeconds)
@@ -262,6 +339,8 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
 
 int main(int argc, char** argv)
 {
+    installCrashFilter();
+    hideOwnConsoleIfSole();
     SetProcessDPIAware();
     // Redirected logs must show the wait loop as it happens, not at exit.
     std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -441,6 +520,10 @@ int main(int argc, char** argv)
         return app::writeReplay(flags.replayPath, path) ? 0 : 5;
     }
 
+    // --selftest checks the install without a game, a console or a window.
+    if (flags.selftest)
+        return runSelftest(app::exeDir(), offsets.module, settingsPath);
+
     // Interactive modes get one release check at startup: a cached answer is
     // printed at once, a fresh one arrives on a worker with an 8 s budget.
     wraith::update::start(WRAITH_VERSION);
@@ -466,6 +549,17 @@ int main(int argc, char** argv)
 
     wraith::Process process;
     if (!process.attach(app::widen(offsets.module).c_str())) {
+        // Inspection flags still need the game and fail loudly. A plain launch
+        // (double-click, --menu) opens the menu without a game instead of
+        // closing the console on the user: the game can start later.
+        const bool needsGame = flags.verify || flags.dump || flags.classes || flags.calibrate
+            || flags.prepare || flags.trace || flags.scanPatches;
+        if (!needsGame) {
+            std::printf("[attach] no process with %s loaded; opening the menu without a game\n",
+                offsets.module.c_str());
+            wraith::Game game(process, offsets);
+            return runOverlay(process, game, settingsPath, true, true, false, true);
+        }
         std::printf("[attach] no process with %s loaded\n", offsets.module.c_str());
         return 1;
     }

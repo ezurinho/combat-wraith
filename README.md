@@ -5,8 +5,9 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 [![Download the latest release](https://img.shields.io/github/v/release/ezurinho/combat-wraith?style=for-the-badge&label=Download&color=2ea44f&logo=github)](https://github.com/ezurinho/combat-wraith/releases/latest)
 
-Release [1.18.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.18.0) carries `combat-wraith.exe`, `CombatWraith-1.18.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+Release [1.19.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.19.0) carries `combat-wraith.exe`, `CombatWraith-1.19.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
 
+- **Startup fix 1.19.0**: double-clicking `combat-wraith.exe` with no game running no longer flashes a console and closes. The console window of a double-click is hidden at once, a missing game opens the menu in a plain window instead of exiting, `--selftest` writes `%LOCALAPPDATA%\combat-wraith\selftest.log`, and an unhandled exception appends its code and address to `crash.log` there.
 - Replay **first blood**: a card (`#first-blood`) names the earliest recorded down or wipe with its side, time and frame (`blue · 1 s`), and a `first blood` row in **Check my setup** (`#doctor-firstblood`). A trace with no downs reads `no downs` / `missing: no downs`.
 - Replay **down pace**: a card (`#down-pace`) averages the time between recorded down and wipe events and names the fastest pair (`2 s avg · fastest 1 s`), with a `down pace` row in **Check my setup** (`#doctor-downpace`). A single down reads `1 down · no pair yet`.
 - Updater **resumable download**: the asset download keeps a `.part` file and resumes with an HTTP `Range` request after a dropped connection or a short body, retries transient failures up to 4 times (429 and 5xx included), fails at once on 400/403/404/410, and only accepts the file when its SHA-256 matches the release `SHA256SUMS.txt`; a wrong hash drops the part and retries from zero once.
@@ -59,7 +60,7 @@ Release [1.18.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.18.0)
 
 ## Install
 
-Unzip the release and double-click `combat-wraith.exe`. The first launch copies `offsets.default.json` to `offsets.json` next to the executable.
+Unzip the release and double-click `combat-wraith.exe`. The first launch copies `offsets.default.json` to `offsets.json` next to the executable. If the game is not running yet, the menu opens in a plain window instead of closing, and the console window of a double-click is hidden at once. `--selftest` checks the install (offsets, settings, write access) and writes `%LOCALAPPDATA%\combat-wraith\selftest.log`; an unhandled crash appends the code and address to `crash.log` in the same folder.
 The builds are unsigned, so Windows may warn. From a checkout, Visual Studio with the C++ desktop workload builds it:
 
 ```bat
@@ -98,7 +99,7 @@ The page draws a top-down map, health bars, a timeline, an event list, a per-fra
 
 ## Flags
 
-`--help`, `--version`, `--verify`, `--dump`, `--dump-classes`, `--prepare`, `--calibrate`, `--scan-patches`, `--trace`, `--replay`, `--replay-summary`, `--out`, `--wait`, `--write`, `--menu`, `--preview`, `--test-overlay`, `--capturable`, `--solid`, `--shot`, `--page`, `--check-updates`, `--settings-check`, `--settings-file`.
+`--help`, `--version`, `--verify`, `--dump`, `--dump-classes`, `--prepare`, `--calibrate`, `--scan-patches`, `--trace`, `--replay`, `--replay-summary`, `--out`, `--wait`, `--write`, `--menu`, `--preview`, `--test-overlay`, `--capturable`, `--solid`, `--shot`, `--page`, `--check-updates`, `--selftest`, `--settings-check`, `--settings-file`.
 
 `--shot menu.png` renders the menu without the game. `--preview` opens it in a plain window and `--test-overlay` draws over a test screen. `--settings-check` prints the saved settings and names every value the loader clamped or ignored.
 

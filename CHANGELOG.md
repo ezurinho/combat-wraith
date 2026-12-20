@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.19.0 - 2026-12-20
+
+- **Startup fix**: a double-click on `combat-wraith.exe` with no game running used to flash a console for a second and close (`[attach] no process with GameAssembly.dll loaded`, exit 1). The console of a double-click (sole process on that console) is now hidden at once; when the game is not running and no inspection flag was given, the menu opens in a plain preview window (`[attach] ... opening the menu without a game`) instead of exiting. Inspection flags (`--verify`, `--dump`, `--dump-classes`, `--calibrate`, `--prepare`, `--trace`, `--scan-patches`) still fail loudly without the game.
+- **Crash log**: an unhandled exception appends `crash version=... code=... address=...` to `%LOCALAPPDATA%\combat-wraith\crash.log`.
+- **`--selftest`**: checks offsets, settings, exe-folder write access and prints + appends the report to `%LOCALAPPDATA%\combat-wraith\selftest.log`; listed in `--help` and README.
+- Version 1.19.0 in `.github/version`, project files, README and the replay page footer.
+
 ## 1.18.0 - 2026-12-19
 
 - Add a **first blood** card to the replay (`#first-blood`): the earliest recorded down or wipe in the trace with its side, time and frame (`blue · 1 s`, `First blood: blue went down at 1 s (frame 1).`), plus a `first blood` row in **Check my setup** (`#doctor-firstblood`). A trace without downs reads `no downs` and `No recorded downs in this trace.` (`missing: no downs`).

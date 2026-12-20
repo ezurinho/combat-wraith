@@ -11,6 +11,7 @@ bool parseFlags(int argc, char** argv, Flags& flags)
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--version") == 0) flags.version = true;
         else if (std::strcmp(argv[i], "--check-updates") == 0) flags.checkUpdates = true;
+        else if (std::strcmp(argv[i], "--selftest") == 0) flags.selftest = true;
         else if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) flags.help = true;
         else if (std::strcmp(argv[i], "--verify") == 0) flags.verify = true;
         else if (std::strcmp(argv[i], "--dump") == 0) flags.dump = true;
