@@ -3,8 +3,11 @@
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
 It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
 
-Release [1.17.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.17.0) carries `combat-wraith.exe`, `CombatWraith-1.17.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+[![Download the latest release](https://img.shields.io/github/v/release/ezurinho/combat-wraith?style=for-the-badge&label=Download&color=2ea44f&logo=github)](https://github.com/ezurinho/combat-wraith/releases/latest)
 
+Release [1.18.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.18.0) carries `combat-wraith.exe`, `CombatWraith-1.18.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip is the recommended download because it carries the default offsets file.
+
+- Replay **first blood**: a card (`#first-blood`) names the earliest recorded down or wipe with its side, time and frame (`blue · 1 s`), and a `first blood` row in **Check my setup** (`#doctor-firstblood`). A trace with no downs reads `no downs` / `missing: no downs`.
 - Replay **down pace**: a card (`#down-pace`) averages the time between recorded down and wipe events and names the fastest pair (`2 s avg · fastest 1 s`), with a `down pace` row in **Check my setup** (`#doctor-downpace`). A single down reads `1 down · no pair yet`.
 - Updater **resumable download**: the asset download keeps a `.part` file and resumes with an HTTP `Range` request after a dropped connection or a short body, retries transient failures up to 4 times (429 and 5xx included), fails at once on 400/403/404/410, and only accepts the file when its SHA-256 matches the release `SHA256SUMS.txt`; a wrong hash drops the part and retries from zero once.
 - Replay **damage rhythm**: a card (`#damage-rhythm`) shows the hit rate between the first and the last recorded hit (`0.5 hits/s`), the busiest side, the average gap per side and the longest same-side gap, with a `damage rhythm` row in **Check my setup** (`#doctor-damagerhythm`). A single hit reads `1 hit · single` and a trace without hits reads `no hits`.

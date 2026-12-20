@@ -1710,6 +1710,26 @@ int main(int argc, char** argv)
               "an empty trace has no down pace");
         check(emptyPace.find("id=\"doctor-downpace\">missing: no downs<") != std::string::npos,
               "the doctor row says when a trace has no downs");
+        check(emptyPace.find("id=\"first-blood\" data-team=\"none\" data-at=\"-1\" data-frame=\"-1\"") != std::string::npos,
+              "an empty trace has no first blood");
+    }
+    {
+        // Two downs: blue at 1 s, red at 4 s. First blood is blue at 1 s (frame 1).
+        const nlohmann::json fbTrace = {
+            { "captured", "2026-12-19T10:00:00" },
+            { "frames", nlohmann::json::array({
+                nlohmann::json{ { "t", 0.0 }, { "players", nlohmann::json::array({ nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 100.0 } }, nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } } }) } },
+                nlohmann::json{ { "t", 1.0 }, { "players", nlohmann::json::array({ nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } }, nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 100.0 } } }) } },
+                nlohmann::json{ { "t", 4.0 }, { "players", nlohmann::json::array({ nlohmann::json{ { "head", { 0.0, 0.0, 0.0 } }, { "team", 0 }, { "health", 0.0 } }, nlohmann::json{ { "head", { 4.0, 0.0, 0.0 } }, { "team", 1 }, { "health", 0.0 } } }) } }
+            }) }
+        };
+        const std::string fbHtml = app::replayHtml(fbTrace);
+        check(fbHtml.find("id=\"first-blood\" data-team=\"blue\" data-at=\"1\" data-frame=\"1\"") != std::string::npos,
+              "first blood names the earliest recorded down side, time and frame");
+        check(fbHtml.find("First blood: blue went down at 1 s (frame 1).") != std::string::npos,
+              "the first blood note spells the time and frame");
+        check(fbHtml.find("id=\"doctor-firstblood\">ready: blue at 1 s<") != std::string::npos,
+              "the doctor row reports first blood");
     }
 
     if (argc == 2 && std::string(argv[1]) == "--bench") {

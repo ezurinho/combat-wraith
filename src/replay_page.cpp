@@ -1745,6 +1745,31 @@ std::string replayHtml(const nlohmann::json& trace)
         ? "ready: " + dpHead
         : std::string("missing: ") + (dpTotal > 0 ? "no down pairs" : "no downs");
 
+    // First blood: the earliest recorded down or wipe in the trace, with its
+    // side, time and frame. A trace with no downs says so instead of a 0.
+    const bool fbReady = dpTotal > 0;
+    const double fbTime = fbReady ? downMarks.front().t : 0.0;
+    const size_t fbFrame = fbReady ? downMarks.front().frame : 0;
+    const int fbTeam = fbReady ? downMarks.front().team : 0;
+    const std::string fbSide = fbTeam == 0 ? "blue" : "red";
+    const std::string fbHead = fbReady
+        ? fbSide + " &middot; " + hpText(fbTime) + " s"
+        : std::string("no downs");
+    const std::string fbNote = fbReady
+        ? std::string("First blood: ") + fbSide + " went down at " + hpText(fbTime)
+            + " s (frame " + std::to_string(fbFrame) + ")."
+        : std::string("No recorded downs in this trace.");
+    const std::string fbBlock = "<div class=\"closest\" id=\"first-blood\" data-team=\""
+        + (fbReady ? fbSide : std::string("none")) + "\" data-at=\""
+        + (fbReady ? hpText(fbTime) : std::string("-1")) + "\" data-frame=\""
+        + (fbReady ? std::to_string(fbFrame) : std::string("-1"))
+        + "\" aria-label=\"First blood: " + fbNote
+        + "\"><div class=\"closest-head\"><span>first blood</span><b>" + fbHead
+        + "</b></div><p class=\"closest-note\">" + fbNote + "</p></div>";
+    const std::string doctorFirstBlood = fbReady
+        ? "ready: " + fbSide + " at " + hpText(fbTime) + " s"
+        : std::string("missing: no downs");
+
     // Damage rhythm: the rate of recorded hits over the span between the
     // first and the last hit, the busiest side and the longest same-side gap.
     // Uses the same extracted event list as the hit cards above; a trace with
@@ -2663,6 +2688,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>session stats</span><b id=\"doctor-session\">" << doctorSession << "</b></div>"
         << "<div class=\"doctor-row\"><span>time alive</span><b id=\"doctor-timealive\">" << doctorTimeAlive << "</b></div>"
          << "<div class=\"doctor-row\"><span>down pace</span><b id=\"doctor-downpace\">" << doctorDownPace << "</b></div>"
+         << "<div class=\"doctor-row\"><span>first blood</span><b id=\"doctor-firstblood\">" << doctorFirstBlood << "</b></div>"
          << "<div class=\"doctor-row\"><span>damage rhythm</span><b id=\"doctor-damagerhythm\">" << doctorHitRhythmCard << "</b></div>"
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
@@ -2767,6 +2793,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << sessionBlock
          << taBlock
          << dpBlock
+         << fbBlock
          << hitRhythmBlock
          << downCountBlock
          << advantageBlock

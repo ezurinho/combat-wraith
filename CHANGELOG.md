@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.18.0 - 2026-12-19
+
+- Add a **first blood** card to the replay (`#first-blood`): the earliest recorded down or wipe in the trace with its side, time and frame (`blue · 1 s`, `First blood: blue went down at 1 s (frame 1).`), plus a `first blood` row in **Check my setup** (`#doctor-firstblood`). A trace without downs reads `no downs` and `No recorded downs in this trace.` (`missing: no downs`).
+- `src/replay_test.cpp` adds 4 checks (first blood on a two-down trace, note text, setup row, empty trace); `tools/replay_browser_test.js` checks the card, its side/time and setup row on the events fixture.
+- Version 1.18.0 in `.github/version`, project files, README and the replay page footer.
+
 ## 1.17.0 - 2026-12-19
 
 - Add a **down pace** card to the replay (`#down-pace`): the average time between recorded down and wipe events across the trace and the fastest pair with its later down time and side (`2 s avg · fastest 1 s`), plus a `down pace` row in **Check my setup** (`#doctor-downpace`). A single down reads `1 down · no pair yet` and `Downs are recorded, but no two are apart.`; a trace without downs reads `no downs` and `No recorded downs in this trace.`.

@@ -292,6 +292,13 @@ async function main() {
       assert.equal(await downPace.getAttribute('data-pairs'), '0');
       assert.match(await downPace.locator('.closest-head b').textContent(), /1 down · no pair yet/);
       assert.equal(await page.locator('#doctor-downpace').textContent(), 'missing: no down pairs');
+      const firstBlood = page.locator('#first-blood');
+      assert.equal(await firstBlood.count(), 1, 'the first blood card is in the replay');
+      assert.equal(await firstBlood.getAttribute('data-team'), 'blue');
+      assert.equal(await firstBlood.getAttribute('data-at'), '3');
+      assert.match(await firstBlood.locator('.closest-head b').textContent(), /blue · 3 s/);
+      assert.match(await firstBlood.locator('.closest-note').textContent(), /First blood: blue went down at 3 s \(frame 3\)\./);
+      assert.equal(await page.locator('#doctor-firstblood').textContent(), 'ready: blue at 3 s');
       const rhythmCard = page.locator('#damage-rhythm');
       assert.equal(await rhythmCard.count(), 1, 'the damage rhythm card is in the replay');
       assert.equal(await page.locator('#doctor-damagerhythm').count(), 1, 'the setup check lists the damage rhythm');
