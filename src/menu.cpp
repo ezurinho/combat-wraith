@@ -582,6 +582,44 @@ void rail(Canvas& c, Host& host, State& state)
     c.text(16.f, kHeight - 26.f, 15.f, fps, kDim);
 }
 
+// 1.27.0: the rgb speed lives on the rgb cell of the colour segment. The hint
+// and the click handler read the same rectangle. Canvas::clicked does not
+// consume the click, so the hint can preview the colour and speed that this
+// frame's click will leave armed instead of trailing it by one repaint.
+draw::Rect rgbCellRect(float cardY)
+{
+    const float cell = 348.f / static_cast<float>(xhair::colorCount);
+    return draw::Rect{ 178.f + 13.f + cell * 6.f, cardY + 13.f + 26.f + 68.f, cell, 28.f };
+}
+
+struct ColourPreview {
+    int tint;
+    int speed;
+};
+
+ColourPreview previewColour(Canvas& c, float cardY)
+{
+    const int armed = app::gSet.crosshairColor.load();
+    int tint = armed;
+    const float x = 178.f + 13.f;
+    const float y = cardY + 13.f + 26.f + 68.f;
+    const float cell = 348.f / static_cast<float>(xhair::colorCount);
+    for (int i = 0; i < xhair::colorCount; ++i) {
+        if (c.clicked(draw::Rect{ x + cell * i, y, cell, 28.f })) tint = i;
+    }
+    int speed = xhair::clampRgbSpeed(app::gSet.crosshairRgbSpeed.load());
+    if (armed == 6 && tint == 6 && c.clicked(rgbCellRect(cardY)))
+        speed = xhair::rgbSpeedNext(speed);
+    return { tint, speed };
+}
+
+std::string crosshairHint(Canvas& c, float cardY, const char* idle)
+{
+    const ColourPreview preview = previewColour(c, cardY);
+    if (preview.tint != 6) return idle;
+    return std::string("rgb speed: ") + xhair::rgbSpeedName(preview.speed) + " (click rgb)";
+}
+
 void pageVisuals(Canvas& c)
 {
     static const char* boxStyles[] = { "full", "corners" };
@@ -606,8 +644,10 @@ void pageVisuals(Canvas& c)
         // the crosshair page in advanced mode.
         static const char* styles[] = { "cross", "dot", "circle", "T" };
         static const char* colors[] = { "white", "green", "cyan", "red", "pink", "yellow", "rgb" };
-        Card cross = card(c, 178.f, elements.y + elements.h + 12.f, 374.f, 3.f, "crosshair", 8,
-            "drawn at the centre of the screen");
+        const float crossY = elements.y + elements.h + 12.f;
+        // 1.27.0: the simple card names the rgb speed too when rgb is armed.
+        const std::string crossHint = crosshairHint(c, crossY, "drawn at the centre of the screen");
+        Card cross = card(c, 178.f, crossY, 374.f, 3.f, "crosshair", 8, crossHint.c_str());
         bool crossOn = app::gSet.crosshair.load();
         toggleRow(c, cross, 0.f, "crosshair", crossOn);
         app::gSet.crosshair = crossOn;
@@ -616,7 +656,14 @@ void pageVisuals(Canvas& c)
         int style = app::gSet.crosshairStyle.load();
         if (segment(c, cross, styles, xhair::styleCount, style, 348.f)) app::gSet.crosshairStyle = style;
         int tint = app::gSet.crosshairColor.load();
+        const int prevTint = tint;
         if (segment(c, cross, colors, xhair::colorCount, tint, 348.f)) app::gSet.crosshairColor = tint;
+        // 1.27.0: pressing the rgb cell again cycles the hue speed here too,
+        // the same way the look card does on the advanced crosshair page.
+        int rgbSpeed = xhair::clampRgbSpeed(app::gSet.crosshairRgbSpeed.load());
+        if (tint == 6 && prevTint == 6 && c.clicked(rgbCellRect(crossY)))
+            rgbSpeed = xhair::rgbSpeedNext(rgbSpeed);
+        app::gSet.crosshairRgbSpeed = rgbSpeed;
         return;
     }
     Card elements = card(c, 178.f, 122.f, 374.f, 8.f, "elements", 0, "per-player drawing");
@@ -984,9 +1031,9 @@ void pageCrosshair(Canvas& c)
     static const char* colors[] = { "white", "green", "cyan", "red", "pink", "yellow", "rgb" };
     // 1.26.0: with the rgb colour armed the card hint names the cycle speed,
     // so the hidden-on-demand control is readable without opening anything.
-    const std::string lookHint = app::gSet.crosshairColor.load() == 6
-        ? std::string("rgb speed: ") + xhair::rgbSpeedName(app::gSet.crosshairRgbSpeed.load()) + " (click rgb)"
-        : std::string("drawn over the game");
+    // 1.27.0: the hint previews this same frame's click, so arming rgb reads
+    // "rgb speed: normal (click rgb)" on the click frame itself.
+    const std::string lookHint = crosshairHint(c, 122.f, "drawn over the game");
     Card look = card(c, 178.f, 122.f, 374.f, 3.f, "crosshair", 8, lookHint.c_str());
     bool on = app::gSet.crosshair.load();
     toggleRow(c, look, 0.f, "crosshair", on);
@@ -1000,7 +1047,7 @@ void pageCrosshair(Canvas& c)
     // 1.26.0: with the rgb colour armed, pressing the rgb cell again turns the
     // hue cycle normal (6 s) -> fast (3 s) -> slow (12 s).
     int rgbSpeed = xhair::clampRgbSpeed(app::gSet.crosshairRgbSpeed.load());
-    if (tint == 6 && prevTint == 6 && c.clicked(draw::Rect{ 489.f, look.y + 13.f + 26.f + 68.f, 49.f, 28.f }))
+    if (tint == 6 && prevTint == 6 && c.clicked(rgbCellRect(look.y)))
         rgbSpeed = xhair::rgbSpeedNext(rgbSpeed);
     app::gSet.crosshairRgbSpeed = rgbSpeed;
 

@@ -5,7 +5,9 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 [![Download the latest release](https://img.shields.io/github/v/release/ezurinho/combat-wraith?style=for-the-badge&label=Download&color=2ea44f&logo=github)](https://github.com/ezurinho/combat-wraith/releases/latest)
 
-Release [1.26.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.26.0) carries `combat-wraith.exe`, `CombatWraith-1.26.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip carries `combat-wraith.exe` plus `offsets.default.json`; the single exe also works alone because the default offsets are built in.
+Release [1.27.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.27.0) carries `combat-wraith.exe`, `CombatWraith-1.27.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip carries `combat-wraith.exe` plus `offsets.default.json`; the single exe also works alone because the default offsets are built in.
+
+- **RGB speed in simple mode and same-frame hint 1.27.0**: the simple visuals crosshair card now cycles the hue speed too when `rgb` is pressed again (normal 6 s -> fast 3 s -> slow 12 s) and names it in the card hint (`rgb speed: fast (click rgb)`); fixed colours leave the speed alone and hide the hint. Both cards build the hint from the colour and speed the click of the same frame leaves armed, so the new state shows on the press frame; this also fixes the Linux `menu-clicks` check that failed on 1.26.0. `src/menu_test.cpp` adds 10 checks, including the RGB cell presses and hints in simple mode; rendering and settings are unchanged (`crosshair_rgb_speed`).
 
 - **RGB speed 1.26.0**: with the `rgb` colour armed, pressing the `rgb` cell again cycles the hue cycle normal (6 s) -> fast (3 s) -> slow (12 s); the look card hint reads `rgb speed: fast (click rgb)`. Saved as `crosshair_rgb_speed` (`xhair::huePeriod`, `xhair::colorAt`).
 

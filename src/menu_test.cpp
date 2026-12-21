@@ -622,6 +622,13 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 500.f, 234.f, 24.f, 18.f }), list);
         check(app::gSet.crosshairColor.load() == 6 && app::gSet.crosshairRgbSpeed.load() == 1,
             "crosshair: a second press on rgb switches the speed to fast");
+        // 1.27.0: the hint previews this frame's click, so the fast speed shows
+        // on the press frame and not one repaint later.
+        bool sawFastHint = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "rgb speed: fast (click rgb)") sawFastHint = true;
+        }
+        check(sawFastHint, "crosshair: the fast hint shows on the same frame as the press");
         menu::build(host, state, clickAt(draw::Rect{ 500.f, 234.f, 24.f, 18.f }), list);
         check(app::gSet.crosshairRgbSpeed.load() == 2, "crosshair: a third press switches the speed to slow");
         menu::build(host, state, clickAt(draw::Rect{ 500.f, 234.f, 24.f, 18.f }), list);
@@ -724,6 +731,37 @@ int main()
         check(app::gSet.crosshairColor.load() == 5, "crosshair: simple card picks yellow");
         menu::build(host, simple, clickAt(draw::Rect{ 500.f, 434.f, 24.f, 18.f }), list);
         check(app::gSet.crosshairColor.load() == 6, "crosshair: simple card picks rgb");
+        // 1.27.0: the simple card names the rgb speed on the same frame rgb is
+        // armed, and pressing rgb again cycles it like the advanced look card.
+        auto simpleHint = [&](const char* wanted) {
+            for (const draw::Text& text : list.texts) {
+                if (text.text == wanted) return true;
+            }
+            return false;
+        };
+        check(simpleHint("rgb speed: normal (click rgb)"),
+            "crosshair: simple card hint names the rgb speed when rgb is armed");
+        check(app::gSet.crosshairRgbSpeed.load() == 0, "crosshair: simple card rgb speed starts normal");
+        menu::build(host, simple, clickAt(draw::Rect{ 500.f, 434.f, 24.f, 18.f }), list);
+        check(app::gSet.crosshairRgbSpeed.load() == 1, "crosshair: simple card second rgb press switches the speed to fast");
+        check(simpleHint("rgb speed: fast (click rgb)"),
+            "crosshair: simple card hint names the fast speed on the press frame");
+        menu::build(host, simple, clickAt(draw::Rect{ 500.f, 434.f, 24.f, 18.f }), list);
+        check(app::gSet.crosshairRgbSpeed.load() == 2, "crosshair: simple card third rgb press switches the speed to slow");
+        menu::build(host, simple, clickAt(draw::Rect{ 500.f, 434.f, 24.f, 18.f }), list);
+        check(app::gSet.crosshairRgbSpeed.load() == 0, "crosshair: simple card fourth rgb press returns to normal");
+        // A fixed colour keeps the speed untouched and drops the speed hint.
+        menu::build(host, simple, clickAt(draw::Rect{ 500.f, 434.f, 24.f, 18.f }), list);
+        check(app::gSet.crosshairRgbSpeed.load() == 1, "crosshair: simple card leaves the speed on fast");
+        menu::build(host, simple, clickAt(draw::Rect{ 460.f, 434.f, 24.f, 18.f }), list);
+        check(app::gSet.crosshairColor.load() == 5 && app::gSet.crosshairRgbSpeed.load() == 1,
+            "crosshair: simple card fixed colour keeps the rgb speed");
+        list.clear();
+        menu::build(host, simple, draw::Input{}, list);
+        check(!simpleHint("rgb speed: fast (click rgb)"),
+            "crosshair: simple card fixed colour hides the speed hint");
+        app::gSet.crosshairRgbSpeed = 0;
+        app::gSet.crosshairColor = 6;
         // The card sits below the elements card and does not overlap it.
         menu::build(host, simple, clickAt(draw::Rect{ 190.f, 364.f, 200.f, 28.f }), list);
         check(!app::gSet.crosshair.load(), "crosshair: simple card toggle turns the crosshair off");

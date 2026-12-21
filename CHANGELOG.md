@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.27.0 - 2026-12-21
+
+- **RGB speed in simple mode**: the crosshair card on the simple visuals page now cycles the hue speed as well when `rgb` is pressed again (normal 6 s -> fast 3 s -> slow 12 s -> normal), the same way the look card on the advanced crosshair page does; fixed colours keep the saved speed and hide the speed hint. The card hint reads `rgb speed: <name> (click rgb)` while `rgb` is armed.
+- **Hint follows the click on the same frame** (fixes the portable `menu-clicks` check that failed on 1.26.0): the look card hint and the simple card hint are built from the colour and speed the click of the current frame will leave armed (`previewColour`, `crosshairHint`, `rgbCellRect` in `src/menu.cpp`), so pressing `rgb` already shows `rgb speed: normal (click rgb)` instead of trailing one repaint behind. The RGB cell rectangle is computed from the colour segment instead of a fixed box.
+- Tests: `src/menu_test.cpp` adds 10 checks (same-frame fast hint in advanced mode, simple-mode RGB press cycle through normal/fast/slow, hints on the press frame, fixed colour keeping the speed and hiding the hint). Research note: `docs/RESEARCH-R74.md`.
+
 ## 1.26.0 - 2026-12-21
 
 - RGB cycle speed: with the `rgb` crosshair colour armed, pressing the `rgb` cell again cycles the hue wheel normal (6 s, the 1.22.0 pace) -> fast (3 s) -> slow (12 s) -> normal (`xhair::huePeriod`, `xhair::rgbSpeedNext`, `xhair::rgbSpeedName`, `xhair::colorAt(index, seconds, period)`). The look card hint names the current speed (`rgb speed: fast (click rgb)`); fixed colours stay still and junk clamps to normal or slow. Saved as `crosshair_rgb_speed`, carried by export/import and known to `--settings-check`; presets leave it alone.
