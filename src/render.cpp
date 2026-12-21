@@ -371,6 +371,8 @@ void drawCrosshair()
     const ImU32 tint = IM_COL32(rgb.r, rgb.g, rgb.b, 255);
     const ImU32 edge = IM_COL32(0, 0, 0, 190);
     const bool outline = gSet.crosshairOutline.load();
+    // 1.24.0: the outline edge follows the outline slider (1..6 px).
+    const float edgeWidth = xhair::outlineWidth(thickness, gSet.crosshairEdge.load());
     const float cx = display.x * 0.5f;
     const float cy = display.y * 0.5f;
 
@@ -379,13 +381,13 @@ void drawCrosshair()
         const xhair::Segment& seg = s.seg[i];
         if (outline)
             draw->AddLine(ImVec2(cx + seg.x1, cy + seg.y1), ImVec2(cx + seg.x2, cy + seg.y2),
-                edge, xhair::outlineWidth(thickness));
+                edge, edgeWidth);
         draw->AddLine(ImVec2(cx + seg.x1, cy + seg.y1), ImVec2(cx + seg.x2, cy + seg.y2),
             tint, thickness);
     }
     if (s.ring) {
         if (outline)
-            draw->AddCircle(ImVec2(cx, cy), s.ringRadius, edge, 64, xhair::outlineWidth(thickness));
+            draw->AddCircle(ImVec2(cx, cy), s.ringRadius, edge, 64, edgeWidth);
         draw->AddCircle(ImVec2(cx, cy), s.ringRadius, tint, 64, thickness);
     }
     if (s.dot) {

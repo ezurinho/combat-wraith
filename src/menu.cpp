@@ -992,13 +992,14 @@ void pageCrosshair(Canvas& c)
     int tint = app::gSet.crosshairColor.load();
     if (segment(c, look, colors, xhair::colorCount, tint, 348.f)) app::gSet.crosshairColor = tint;
 
-    Card shapeCard = card(c, 178.f, look.y + look.h + 12.f, 374.f, 7.f, "shape", 4, nullptr, true);
+    Card shapeCard = card(c, 178.f, look.y + look.h + 12.f, 374.f, 8.f, "shape", 4, nullptr, true);
     float length = app::gSet.crosshairLength.load();
     float gap = app::gSet.crosshairGap.load();
     float thickness = app::gSet.crosshairThickness.load();
     bool dot = app::gSet.crosshairDot.load();
     bool outline = app::gSet.crosshairOutline.load();
     bool breathe = app::gSet.crosshairBreathe.load();
+    float edge = static_cast<float>(xhair::clampEdge(app::gSet.crosshairEdge.load()));
     sliderRow(c, shapeCard, 0.f, "length", length, app::limits::crosshairLengthMin,
         app::limits::crosshairLengthMax, " px", 0);
     sliderRow(c, shapeCard, 1.f, "gap", gap, app::limits::crosshairGapMin,
@@ -1015,6 +1016,10 @@ void pageCrosshair(Canvas& c)
     // Row 6: 1.23.0 breathe, the arms breathe once every 1.6 s.
     toggleRow(c, shapeCard, 6.f, "breathe", breathe);
     app::gSet.crosshairBreathe = breathe;
+    // Row 7: 1.24.0 outline edge in pixels, 1..6. Two keeps the old fixed width.
+    sliderRow(c, shapeCard, 7.f, "outline px", edge, static_cast<float>(xhair::edgeMin),
+        static_cast<float>(xhair::edgeMax), " px", 0);
+    app::gSet.crosshairEdge = xhair::clampEdge(static_cast<int>(edge + 0.5f));
     // Row 5: four built-in looks. A click replaces every value at once.
     {
         static const char* looks[] = { "classic", "precision", "ring", "speed" };

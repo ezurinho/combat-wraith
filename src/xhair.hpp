@@ -146,10 +146,26 @@ inline Shape shape(int style, float length, float gap, float thickness, bool dot
     return s;
 }
 
-// Outline width around an arm: two pixels wider than the arm itself.
+// Outline width around an arm: the arm plus the edge around it. The edge
+// follows the outline slider (1..6 px, default 2 -> two pixels wider than the
+// arm, the width every look used before 1.24.0). A junk edge clamps.
+inline constexpr int edgeMin = 1;
+inline constexpr int edgeMax = 6;
+inline constexpr int edgeDefault = 2;
+
+inline int clampEdge(int edge)
+{
+    return edge < edgeMin ? edgeMin : edge > edgeMax ? edgeMax : edge;
+}
+
+inline float outlineWidth(float thickness, int edge)
+{
+    return (thickness > 0.f ? thickness : 1.f) + static_cast<float>(clampEdge(edge));
+}
+
 inline float outlineWidth(float thickness)
 {
-    return (thickness > 0.f ? thickness : 1.f) + 2.f;
+    return outlineWidth(thickness, edgeDefault);
 }
 
 // Breathe: the arms breathe in and out once every 1.6 seconds. The scale runs

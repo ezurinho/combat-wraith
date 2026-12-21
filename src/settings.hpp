@@ -46,6 +46,8 @@ inline constexpr float crosshairThicknessMin = 1.f;
 inline constexpr float crosshairThicknessMax = 6.f;
 inline constexpr int crosshairColorMin = 0;
 inline constexpr int crosshairColorMax = 6;
+inline constexpr int crosshairEdgeMin = 1;
+inline constexpr int crosshairEdgeMax = 6;
 } // namespace limits
 
 namespace key {
@@ -110,6 +112,8 @@ struct Settings {
     std::atomic<bool> crosshairOutline{ true };
     // 1.23.0: the arms breathe between 86% and 100% length once every 1.6 s.
     std::atomic<bool> crosshairBreathe{ false };
+    // 1.24.0: outline edge around each arm, 1..6 px (2 is the old fixed width).
+    std::atomic<int> crosshairEdge{ 2 };
     std::atomic<int> crosshairColor{ 0 };
 };
 
