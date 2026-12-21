@@ -114,6 +114,8 @@ struct Settings {
     std::atomic<bool> crosshairBreathe{ false };
     // 1.24.0: outline edge around each arm, 1..6 px (2 is the old fixed width).
     std::atomic<int> crosshairEdge{ 2 };
+    // 1.25.0: soft dark drop shadow under every arm, the ring and the dot.
+    std::atomic<bool> crosshairShadow{ false };
     std::atomic<int> crosshairColor{ 0 };
 };
 

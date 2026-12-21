@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.25.0 - 2026-12-21
+
+- Crosshair drop shadow: the shape card on the crosshair page (advanced mode) gains a ninth row, `shadow` (off by default). With it on, a soft dark copy of the sight sits 1.5 px down-right under every arm, the ring and the dot, two pixels wider per side than the outline and lighter than it (`xhair::shadowShift`, `xhair::shadowSpread`, `xhair::shadowAlpha`, `xhair::shadowWidth`), so the outline keeps the crisp edge and the sight stays readable over bright backgrounds. Saved as `crosshair_shadow`, carried by export/import and known to `--settings-check`; presets leave it alone.
+
 ## 1.24.0 - 2026-12-21
 
 - Crosshair outline edge slider: the shape card on the crosshair page (advanced mode) gains an `outline px` row, 1..6 px, default 2 (the fixed width every earlier look used). `xhair::outlineWidth(thickness, edge)` draws the arms and the ring with that edge and clamps junk values; saved as `crosshair_edge`, carried by export/import and known to `--settings-check`.

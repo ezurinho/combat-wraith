@@ -5,7 +5,9 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 [![Download the latest release](https://img.shields.io/github/v/release/ezurinho/combat-wraith?style=for-the-badge&label=Download&color=2ea44f&logo=github)](https://github.com/ezurinho/combat-wraith/releases/latest)
 
-Release [1.24.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.24.0) carries `combat-wraith.exe`, `CombatWraith-1.24.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip carries `combat-wraith.exe` plus `offsets.default.json`; the single exe also works alone because the default offsets are built in.
+Release [1.25.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.25.0) carries `combat-wraith.exe`, `CombatWraith-1.25.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip carries `combat-wraith.exe` plus `offsets.default.json`; the single exe also works alone because the default offsets are built in.
+
+- **Crosshair shadow 1.25.0**: a `shadow` switch in the shape card on the crosshair page (advanced mode) draws a soft dark copy of the sight 1.5 px down-right under the arms, the ring and the dot, two pixels wider per side than the outline and lighter than it (`xhair::shadowWidth`, `xhair::shadowShift`, `xhair::shadowSpread`, `xhair::shadowAlpha`). It sits under the outline so the crisp edge stays on top. Saved as `crosshair_shadow` (off by default), carried by export/import and known to `--settings-check`; presets leave it alone.
 
 - **Outline edge 1.24.0**: an `outline px` slider in the shape card on the crosshair page (advanced mode), 1..6 px with default 2 (the old fixed width). The dark outline around the arms and the ring follows it (`xhair::outlineWidth(thickness, edge)`), junk values clamp to 1..6, and it is saved as `crosshair_edge` (carried by export/import and known to `--settings-check`).
 

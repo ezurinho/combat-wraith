@@ -613,20 +613,20 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 500.f, 234.f, 24.f, 18.f }), list);
         check(app::gSet.crosshairColor.load() == 6, "crosshair: the colour segment picks rgb");
         // Shape card: drag the length slider to the right end, gap and thickness to the left end.
-        menu::build(host, state, clickAt(draw::Rect{ 452.f, 341.f, 10.f, 5.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 452.f, 340.f, 10.f, 5.f }), list);
         check(app::gSet.crosshairLength.load() > 25.f, "crosshair: dragging the length slider raises the arm length");
-        menu::build(host, state, clickAt(draw::Rect{ 302.f, 375.f, 8.f, 5.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 302.f, 371.f, 8.f, 5.f }), list);
         check(app::gSet.crosshairGap.load() < 1.f, "crosshair: dragging the gap slider lowers the gap");
-        menu::build(host, state, clickAt(draw::Rect{ 302.f, 409.f, 8.f, 5.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 302.f, 401.f, 8.f, 5.f }), list);
         check(app::gSet.crosshairThickness.load() < 1.5f, "crosshair: dragging the thickness slider lowers the thickness");
         // Toggles on rows 3 and 4 of the shape card: the centre dot and the outline.
-        menu::build(host, state, clickAt(draw::Rect{ 190.f, 434.f, 200.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 425.f, 200.f, 28.f }), list);
         check(!app::gSet.crosshairDot.load(), "crosshair: the centre dot row turns the dot off");
-        menu::build(host, state, clickAt(draw::Rect{ 190.f, 468.f, 200.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 455.f, 200.f, 28.f }), list);
         check(!app::gSet.crosshairOutline.load(), "crosshair: the outline row turns the outline off");
 
         // 1.21.0: the preset segment (row 5 of the shape card) sets every value at once.
-        menu::build(host, state, clickAt(draw::Rect{ 375.f, 500.f, 40.f, 18.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 375.f, 480.f, 40.f, 18.f }), list);
         check(app::gSet.crosshairStyle.load() == 2, "crosshair: the ring preset picks the circle style");
         check(app::gSet.crosshairColor.load() == 2, "crosshair: the ring preset picks cyan");
         check(app::gSet.crosshairLength.load() == 6.f && app::gSet.crosshairGap.load() == 6.f,
@@ -647,14 +647,25 @@ int main()
         }
         check(sawEdge, "crosshair: the shape card draws the outline px row");
         check(app::gSet.crosshairEdge.load() == 2, "crosshair: the outline edge starts at two pixels");
-        menu::build(host, state, clickAt(draw::Rect{ 460.f, 579.f, 10.f, 5.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 460.f, 551.f, 10.f, 5.f }), list);
         check(app::gSet.crosshairEdge.load() >= 5, "crosshair: dragging the outline slider to the right raises the edge");
-        menu::build(host, state, clickAt(draw::Rect{ 306.f, 579.f, 6.f, 5.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 306.f, 551.f, 6.f, 5.f }), list);
         check(app::gSet.crosshairEdge.load() <= 2, "crosshair: dragging the outline slider to the left lowers the edge");
         app::gSet.crosshairEdge = 2;
-        menu::build(host, state, clickAt(draw::Rect{ 190.f, 536.f, 200.f, 28.f }), list);
+        // 1.25.0: row 8 of the shape card is the shadow switch; a preset leaves it alone.
+        check(!app::gSet.crosshairShadow.load(), "crosshair: shadow starts off");
+        bool sawShadow = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "shadow") sawShadow = true;
+        }
+        check(sawShadow, "crosshair: the shape card draws the shadow row");
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 575.f, 200.f, 28.f }), list);
+        check(app::gSet.crosshairShadow.load(), "crosshair: the shadow row turns the shadow on");
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 575.f, 200.f, 28.f }), list);
+        check(!app::gSet.crosshairShadow.load(), "crosshair: a second click turns the shadow off");
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 515.f, 200.f, 28.f }), list);
         check(app::gSet.crosshairBreathe.load(), "crosshair: the breathe row turns the breathe on");
-        menu::build(host, state, clickAt(draw::Rect{ 190.f, 536.f, 200.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 515.f, 200.f, 28.f }), list);
         check(!app::gSet.crosshairBreathe.load(), "crosshair: a second click turns the breathe off");
         // The same edits at 150% must land on the same controls.
         app::gSet.crosshairStyle = 0;
@@ -667,7 +678,7 @@ int main()
         app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairColor = 0;
         app::gSet.crosshairLength = 8.f; app::gSet.crosshairGap = 4.f;
         app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true; app::gSet.crosshairOutline = true;
-        app::gSet.crosshairBreathe = false; app::gSet.crosshairEdge = 2;
+        app::gSet.crosshairBreathe = false; app::gSet.crosshairEdge = 2; app::gSet.crosshairShadow = false;
     }
 
     // 1.20.0: simple mode hides the page but keeps one crosshair card on visuals.

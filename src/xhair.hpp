@@ -168,6 +168,19 @@ inline float outlineWidth(float thickness)
     return outlineWidth(thickness, edgeDefault);
 }
 
+// Shadow under the sight (1.25.0): a soft dark edge drawn 1.5 px down-right
+// below every arm, the ring and the dot, wider than the outline by two pixels
+// on each side so it reads as a drop shadow. It sits under the outline, so the
+// crisp outline edge stays on top. A junk value never changes its width.
+inline constexpr float shadowShift = 1.5f;
+inline constexpr float shadowSpread = 2.f;
+inline constexpr int shadowAlpha = 110;
+
+inline float shadowWidth(float thickness, int edge)
+{
+    return outlineWidth(thickness, edge) + 2.f * shadowSpread;
+}
+
 // Breathe: the arms breathe in and out once every 1.6 seconds. The scale runs
 // from 1 (full length) down to breatheMin and back, so the sight keeps one
 // readable size while it moves. A negative or junk clock reads as t = 0.

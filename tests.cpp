@@ -815,6 +815,16 @@ void testCrosshair()
     check(xhair::clampEdge(0) == xhair::edgeMin && xhair::clampEdge(99) == xhair::edgeMax,
         "crosshair: an edge outside 1..6 clamps");
     check(xhair::edgeDefault == 2, "crosshair: the default outline edge is two pixels");
+    // 1.25.0: the soft drop shadow sits 1.5 px down-right and two pixels wider per side.
+    check(approx(xhair::shadowShift, 1.5f) && approx(xhair::shadowSpread, 2.f),
+        "crosshair: the shadow shifts 1.5 px and spreads two pixels per side");
+    check(xhair::shadowAlpha == 110 && xhair::shadowAlpha > 0 && xhair::shadowAlpha < 190,
+        "crosshair: the shadow is soft, lighter than the outline");
+    check(xhair::shadowWidth(2.f, 2) == 8.f, "crosshair: a 2 px arm shadow is the outline plus four");
+    check(xhair::shadowWidth(2.f, 1) == 7.f && xhair::shadowWidth(2.f, 6) == 12.f,
+        "crosshair: the shadow follows the outline edge");
+    check(xhair::shadowWidth(0.f, 9) == 1.f + 6.f + 4.f,
+        "crosshair: a junk edge and zero arm still give a bounded shadow");
     check(std::string(xhair::styleName(xhair::tee)) == "T" && std::string(xhair::colorName(5)) == "yellow",
         "crosshair: style and colour names are short and lowercase");
     // 1.22.0: the seventh colour ("rgb") cycles the hue wheel.
@@ -900,11 +910,12 @@ void testCrosshairSettings()
     namespace fs = std::filesystem;
     app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
     app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
-    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairColor = 0;
+    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairShadow = false; app::gSet.crosshairColor = 0;
     const nlohmann::json j = { { "settings", {
         { "crosshair", false }, { "crosshair_style", 9 }, { "crosshair_length", 500.0 },
         { "crosshair_gap", -4.0 }, { "crosshair_thickness", 0.0 }, { "crosshair_dot", false },
-        { "crosshair_outline", false }, { "crosshair_breathe", true }, { "crosshair_edge", 12 }, { "crosshair_color", 12 },
+        { "crosshair_outline", false }, { "crosshair_breathe", true }, { "crosshair_edge", 12 },
+        { "crosshair_shadow", true }, { "crosshair_color", 12 },
     } } };
     std::string report;
     app::loadSettings(j, &report);
@@ -918,6 +929,7 @@ void testCrosshairSettings()
     check(app::gSet.crosshairBreathe.load(), "crosshair: the breathe flag loads");
     check(app::gSet.crosshairEdge.load() == 6, "crosshair: an edge past 6 clamps to 6");
     check(report.find("crosshair_edge") != std::string::npos, "crosshair: the clamp report names the edge");
+    check(app::gSet.crosshairShadow.load(), "crosshair: the shadow flag loads");
     check(app::gSet.crosshairColor.load() == 6, "crosshair: a colour past rgb clamps to rgb");
     check(report.find("crosshair_style") != std::string::npos, "crosshair: the clamp report names the style");
     check(report.find("crosshair_color") != std::string::npos, "crosshair: the clamp report names the colour");
@@ -937,18 +949,19 @@ void testCrosshairSettings()
     bool allKeys = block.is_object();
     for (const char* key : { "crosshair", "crosshair_style", "crosshair_length", "crosshair_gap",
              "crosshair_thickness", "crosshair_dot", "crosshair_outline", "crosshair_breathe",
-             "crosshair_edge", "crosshair_color" })
+             "crosshair_edge", "crosshair_shadow", "crosshair_color" })
         allKeys = allKeys && block.contains(key);
-    check(allKeys, "crosshair: the saved file carries all ten keys");
+    check(allKeys, "crosshair: the saved file carries all eleven keys");
     app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
     app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
-    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairColor = 0;
+    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairShadow = false; app::gSet.crosshairColor = 0;
     app::loadSettings(saved);
     check(!app::gSet.crosshair.load() && app::gSet.crosshairStyle.load() == 3
             && app::gSet.crosshairLength.load() == 30.f && app::gSet.crosshairColor.load() == 6,
         "crosshair: a saved file loads the same values back");
     check(app::gSet.crosshairBreathe.load(), "crosshair: the breathe flag round-trips through the file");
     check(app::gSet.crosshairEdge.load() == 6, "crosshair: the outline edge round-trips through the file");
+    check(app::gSet.crosshairShadow.load(), "crosshair: the shadow flag round-trips through the file");
     check(app::unknownSettingKeys(saved).empty(), "crosshair: a fresh save has no unknown key");
 
     // Presets only touch the aim, trigger and ESP sliders: the crosshair stays.
@@ -960,7 +973,7 @@ void testCrosshairSettings()
     // Leave globals at defaults.
     app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
     app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
-    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false;
+    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairShadow = false;
     app::gSet.crosshairEdge = 2; app::gSet.crosshairColor = 0;
     app::gSet.aimSmooth = 8.f; app::gSet.aimSmoothY = 8.f;
     app::gSet.boxStyle = 0; app::gSet.boxFilled = false; app::gSet.accent = 0;

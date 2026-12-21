@@ -329,21 +329,21 @@ struct Card {
     float h;
     float rowY;
     float noteY;
+    float rowH = 34.f;
 };
 
 Card card(Canvas& c, float x, float y, float w, float rows, const char* title, int iconKind,
-    const char* hint = nullptr, bool note = false)
+    const char* hint = nullptr, bool note = false, float rowH = 34.f)
 {
     constexpr float pad = 13.f;
     constexpr float titleH = 26.f;
-    constexpr float rowH = 34.f;
     const float h = pad * 2.f + titleH + rows * rowH + (note ? 20.f : 0.f);
     c.rect(x, y, w, h, 6.f, draw::rgba(255, 255, 255, 9), kBorder, 1.f);
     if (iconKind >= 0) icon(c, iconKind, x + 22.f, y + pad + 10.f, 14.f, kAccent);
     c.text(x + (iconKind >= 0 ? 36.f : pad), y + pad + 2.f, 15.f, title, kText, true);
     if (hint) c.text(x + (iconKind >= 0 ? 36.f + textWidth(title, 15.f) + 10.f : pad + textWidth(title, 15.f) + 10.f),
         y + pad + 3.f, 13.f, hint, kDim);
-    return Card{ x, y, w, h, y + pad + titleH, y + pad + titleH + rows * rowH };
+    return Card{ x, y, w, h, y + pad + titleH, y + pad + titleH + rows * rowH, rowH };
 }
 
 void cardNote(Canvas& c, const Card& card, const char* text)
@@ -353,18 +353,18 @@ void cardNote(Canvas& c, const Card& card, const char* text)
 
 void rowLine(Canvas& c, const Card& card, float y)
 {
-    if (y + 34.f < card.noteY - 0.5f)
-        c.line(card.x + 13.f, y + 33.5f, card.x + card.w - 13.f, y + 33.5f, kRowLine, 1.f);
+    if (y + card.rowH < card.noteY - 0.5f)
+        c.line(card.x + 13.f, y + card.rowH - 0.5f, card.x + card.w - 13.f, y + card.rowH - 0.5f, kRowLine, 1.f);
 }
 
 bool toggleRow(Canvas& c, const Card& card, float row, const char* label, bool& value)
 {
-    const float y = card.rowY + row * 34.f;
-    const draw::Rect rowHit{ card.x, y, card.w, 34.f };
+    const float y = card.rowY + row * card.rowH;
+    const draw::Rect rowHit{ card.x, y, card.w, card.rowH };
     const bool rowHot = c.hot(rowHit);
     if (rowHot) c.rect(rowHit.x, rowHit.y, rowHit.w, rowHit.h, 4.f, kHover);
     c.text(card.x + 13.f, y + 8.f, 15.f, label, kText);
-    const draw::Rect hit{ card.x + card.w - 13.f - 38.f, y + 6.5f, 38.f, 21.f };
+    const draw::Rect hit{ card.x + card.w - 13.f - 38.f, y + (card.rowH - 21.f) * 0.5f, 38.f, 21.f };
     const bool pressed = c.clicked(rowHit);
     if (pressed) value = !value;
     const bool hot = c.hot(hit);
@@ -391,14 +391,14 @@ bool valueRow(Canvas& c, const Card& card, float row, const char* label, const c
 void sliderRow(Canvas& c, const Card& card, float row, const char* label, float& value,
     float low, float high, const char* suffix, int decimals)
 {
-    const float y = card.rowY + row * 34.f;
-    if (c.hot(draw::Rect{ card.x, y, card.w, 34.f }))
-        c.rect(card.x, y, card.w, 34.f, 4.f, kHover);
+    const float y = card.rowY + row * card.rowH;
+    if (c.hot(draw::Rect{ card.x, y, card.w, card.rowH }))
+        c.rect(card.x, y, card.w, card.rowH, 4.f, kHover);
     c.text(card.x + 13.f, y + 8.f, 15.f, label, kText);
     const float chipW = 62.f;
     const float trackX = card.x + 13.f + 112.f;
     const float trackW = card.w - 13.f * 2.f - 112.f - chipW - 10.f;
-    const draw::Rect track{ trackX, y + 14.f, trackW, 6.f };
+    const draw::Rect track{ trackX, y + (card.rowH - 6.f) * 0.5f, trackW, 6.f };
     if (c.input().down && c.hot(track)) {
         // `hot` converts window pixels to design pixels. The value must use
         // the same point; a 150% window used to jump to the far end.
@@ -413,8 +413,8 @@ void sliderRow(Canvas& c, const Card& card, float row, const char* label, float&
     char text[40]{};
     if (decimals > 0) std::snprintf(text, sizeof(text), "%.*f%s", decimals, value, suffix ? suffix : "");
     else std::snprintf(text, sizeof(text), "%.0f%s", value, suffix ? suffix : "");
-    c.rect(card.x + card.w - 13.f - chipW, y + 5.f, chipW, 24.f, 5.f, kSurface, kBorder, 1.f);
-    c.centered(card.x + card.w - 13.f - chipW, y + 5.f, chipW, 24.f, 15.f, text, kText);
+    c.rect(card.x + card.w - 13.f - chipW, y + (card.rowH - 24.f) * 0.5f, chipW, 24.f, 5.f, kSurface, kBorder, 1.f);
+    c.centered(card.x + card.w - 13.f - chipW, y + (card.rowH - 24.f) * 0.5f, chipW, 24.f, 15.f, text, kText);
     rowLine(c, card, y);
 }
 
@@ -992,7 +992,10 @@ void pageCrosshair(Canvas& c)
     int tint = app::gSet.crosshairColor.load();
     if (segment(c, look, colors, xhair::colorCount, tint, 348.f)) app::gSet.crosshairColor = tint;
 
-    Card shapeCard = card(c, 178.f, look.y + look.h + 12.f, 374.f, 8.f, "shape", 4, nullptr, true);
+    // 1.25.0: the shape card has nine rows (breathe, outline px, shadow). Rows are
+    // 30 px high so the taller card stays above the footer hints at 664 px tall.
+    Card shapeCard = card(c, 178.f, look.y + look.h + 12.f, 374.f, 9.f, "shape", 4,
+        "dot: length is its diameter", false, 30.f);
     float length = app::gSet.crosshairLength.load();
     float gap = app::gSet.crosshairGap.load();
     float thickness = app::gSet.crosshairThickness.load();
@@ -1000,6 +1003,7 @@ void pageCrosshair(Canvas& c)
     bool outline = app::gSet.crosshairOutline.load();
     bool breathe = app::gSet.crosshairBreathe.load();
     float edge = static_cast<float>(xhair::clampEdge(app::gSet.crosshairEdge.load()));
+    bool shadow = app::gSet.crosshairShadow.load();
     sliderRow(c, shapeCard, 0.f, "length", length, app::limits::crosshairLengthMin,
         app::limits::crosshairLengthMax, " px", 0);
     sliderRow(c, shapeCard, 1.f, "gap", gap, app::limits::crosshairGapMin,
@@ -1020,11 +1024,14 @@ void pageCrosshair(Canvas& c)
     sliderRow(c, shapeCard, 7.f, "outline px", edge, static_cast<float>(xhair::edgeMin),
         static_cast<float>(xhair::edgeMax), " px", 0);
     app::gSet.crosshairEdge = xhair::clampEdge(static_cast<int>(edge + 0.5f));
+    // Row 8: 1.25.0 soft drop shadow under the sight, drawn below the outline.
+    toggleRow(c, shapeCard, 8.f, "shadow", shadow);
+    app::gSet.crosshairShadow = shadow;
     // Row 5: four built-in looks. A click replaces every value at once.
     {
         static const char* looks[] = { "classic", "precision", "ring", "speed" };
         Card presetRow = shapeCard;
-        presetRow.rowY = shapeCard.rowY + 5.f * 34.f;
+        presetRow.rowY = shapeCard.rowY + 5.f * 30.f;
         int pick = -1;
         if (segment(c, presetRow, looks, xhair::presetCount, pick, 348.f)) {
             const xhair::Preset pr = xhair::preset(pick);
@@ -1037,7 +1044,6 @@ void pageCrosshair(Canvas& c)
             app::gSet.crosshairColor = pr.color;
         }
     }
-    cardNote(c, shapeCard, "dot: length is the diameter; circle: gap + length");
 }
 
 void pageBinds(Canvas& c)

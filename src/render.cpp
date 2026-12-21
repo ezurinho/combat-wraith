@@ -373,12 +373,23 @@ void drawCrosshair()
     const bool outline = gSet.crosshairOutline.load();
     // 1.24.0: the outline edge follows the outline slider (1..6 px).
     const float edgeWidth = xhair::outlineWidth(thickness, gSet.crosshairEdge.load());
+    // 1.25.0: an optional soft drop shadow sits under the sight, shifted 1.5 px
+    // down-right and wider than the outline, so the outline keeps the crisp edge.
+    const bool shadow = gSet.crosshairShadow.load();
+    const ImU32 shade = IM_COL32(0, 0, 0, xhair::shadowAlpha);
+    const float shadowW = xhair::shadowWidth(thickness, gSet.crosshairEdge.load());
     const float cx = display.x * 0.5f;
     const float cy = display.y * 0.5f;
+    const float sx = cx + xhair::shadowShift;
+    const float sy = cy + xhair::shadowShift;
 
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     for (int i = 0; i < s.count; ++i) {
         const xhair::Segment& seg = s.seg[i];
+        if (shadow)
+            draw->AddLine(ImVec2(cx + seg.x1 + xhair::shadowShift, cy + seg.y1 + xhair::shadowShift),
+                ImVec2(cx + seg.x2 + xhair::shadowShift, cy + seg.y2 + xhair::shadowShift),
+                shade, shadowW);
         if (outline)
             draw->AddLine(ImVec2(cx + seg.x1, cy + seg.y1), ImVec2(cx + seg.x2, cy + seg.y2),
                 edge, edgeWidth);
@@ -386,11 +397,15 @@ void drawCrosshair()
             tint, thickness);
     }
     if (s.ring) {
+        if (shadow)
+            draw->AddCircle(ImVec2(sx, sy), s.ringRadius, shade, 64, shadowW);
         if (outline)
             draw->AddCircle(ImVec2(cx, cy), s.ringRadius, edge, 64, edgeWidth);
         draw->AddCircle(ImVec2(cx, cy), s.ringRadius, tint, 64, thickness);
     }
     if (s.dot) {
+        if (shadow)
+            draw->AddCircleFilled(ImVec2(sx, sy), s.dotRadius + 1.f + xhair::shadowSpread, shade, 16);
         if (outline) draw->AddCircleFilled(ImVec2(cx, cy), s.dotRadius + 1.f, edge, 16);
         draw->AddCircleFilled(ImVec2(cx, cy), s.dotRadius, tint, 16);
     }
