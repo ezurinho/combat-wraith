@@ -8,9 +8,9 @@ workflow with `GITHUB_TOKEN` would show `github-actions[bot]`.
 ## Steps
 
 1. Check the account. The login must print `ezurinho`. Set `.github\version`,
-   the `CHANGELOG.md` entry, `docs/RELEASE_NOTES.md` and the README release
-   line first: the README release link and the zip name must name a published
-   version, and `tools/check_readme_truth.py` fails until they match.
+   the `CHANGELOG.md` entry and the README release line first: the README
+   release link and the zip name must name a published version, and
+   `tools/check_readme_truth.py` fails until they match.
 
 ```bash
 gh auth status
@@ -84,7 +84,7 @@ Download the files and run `sha256sum -c SHA256SUMS.txt`.
   with `tools/replay_browser_test.js`, then checks `--help` and renders every
   menu page offscreen. The `action-pins` job on Ubuntu runs actionlint, the
   pin policy and the workflow hygiene checks.
-- `linux-menu.yml` (`menu shot`): runs on push, pull requests and manual
+- `linux-menu.yml` (`portable build`): runs on push, pull requests and manual
   dispatch on Ubuntu. It builds the menu preview, its test, the replay test and
   the help CLI, checks README truth against the help CLI, renders the menu and
   runs the replay browser test.
