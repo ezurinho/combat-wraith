@@ -992,7 +992,7 @@ void pageCrosshair(Canvas& c)
     int tint = app::gSet.crosshairColor.load();
     if (segment(c, look, colors, xhair::colorCount, tint, 348.f)) app::gSet.crosshairColor = tint;
 
-    Card shapeCard = card(c, 178.f, look.y + look.h + 12.f, 374.f, 5.f, "shape", 4, nullptr, true);
+    Card shapeCard = card(c, 178.f, look.y + look.h + 12.f, 374.f, 6.f, "shape", 4, nullptr, true);
     float length = app::gSet.crosshairLength.load();
     float gap = app::gSet.crosshairGap.load();
     float thickness = app::gSet.crosshairThickness.load();
@@ -1011,6 +1011,23 @@ void pageCrosshair(Canvas& c)
     app::gSet.crosshairThickness = thickness;
     app::gSet.crosshairDot = dot;
     app::gSet.crosshairOutline = outline;
+    // Row 5: four built-in looks. A click replaces every value at once.
+    {
+        static const char* looks[] = { "classic", "precision", "ring", "speed" };
+        Card presetRow = shapeCard;
+        presetRow.rowY = shapeCard.rowY + 5.f * 34.f;
+        int pick = -1;
+        if (segment(c, presetRow, looks, xhair::presetCount, pick, 348.f)) {
+            const xhair::Preset pr = xhair::preset(pick);
+            app::gSet.crosshairStyle = pr.style;
+            app::gSet.crosshairLength = pr.length;
+            app::gSet.crosshairGap = pr.gap;
+            app::gSet.crosshairThickness = pr.thickness;
+            app::gSet.crosshairDot = pr.dot;
+            app::gSet.crosshairOutline = pr.outline;
+            app::gSet.crosshairColor = pr.color;
+        }
+    }
     cardNote(c, shapeCard, "dot: length is the diameter; circle: gap + length");
 }
 

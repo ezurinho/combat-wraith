@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.0 - 2026-12-21
+
+- **Crosshair presets**: the shape card on the crosshair page (advanced mode) gains a `preset` segment with four built-in looks (`classic`, `precision`, `ring`, `speed`). One click sets style, arm length, gap, thickness, centre dot, outline and colour together, so a player never tunes five rows by hand. `classic` is the default cross (white, 8 px arms, 4 px gap, dot and outline on); `precision` is a white centre dot; `ring` is a cyan circle with a dot; `speed` is a red cross with longer arms and no dot. The pure table lives in `src/xhair.hpp` (`xhair::preset`, `xhair::presetName`), so the overlay, the menu and the native tests share the same numbers. The preset segment is the sixth row of the shape card and fits the 390 px frame; the value rows above it keep their positions and saved settings keep working.
+
 ## 1.20.0 - 2026-12-20
 
 - **Crosshair overlay**: a custom crosshair at the centre of the screen, drawn on the foreground layer above the boxes and the radar, independent of the ESP switches. Four styles (`cross`, `dot`, `circle`, `T`), arm `length` 2..30 px, `gap` 0..20 px, `thickness` 1..6 px, a centre dot, a dark outline (`thickness + 2` px) and six colours (`white`, `green`, `cyan`, `red`, `pink`, `yellow`). It also shows over `--test-overlay` and the live overlay.

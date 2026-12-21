@@ -817,6 +817,23 @@ void testCrosshair()
     const xhair::Rgb fallback = xhair::color(42);
     check(fallback.r == 245 && fallback.g == 245 && fallback.b == 245,
         "crosshair: an unknown colour falls back to white");
+    // 1.21.0: built-in preset looks, one click sets everything.
+    check(xhair::presetCount == 4, "crosshair: four preset looks");
+    const xhair::Preset classic = xhair::preset(0);
+    check(classic.style == xhair::cross && classic.length == 8.f && classic.gap == 4.f &&
+        classic.dot && classic.outline && classic.color == 0,
+        "crosshair: classic preset is the default cross");
+    const xhair::Preset ringLook = xhair::preset(2);
+    check(ringLook.style == xhair::circle && ringLook.color == 2 && ringLook.length == 6.f &&
+        ringLook.gap == 6.f, "crosshair: ring preset is a cyan circle");
+    const xhair::Preset speed = xhair::preset(3);
+    check(speed.style == xhair::cross && !speed.dot && speed.color == 3, "crosshair: speed preset is a red cross without a dot");
+    check(std::string(xhair::presetName(1)) == "precision" &&
+        std::string(xhair::presetName(99)) == "classic",
+        "crosshair: preset names and unknown index fallback");
+    const xhair::Preset p1 = xhair::preset(1);
+    check(p1.style == xhair::dot && p1.gap == 0.f && p1.thickness == 2.f,
+        "crosshair: precision preset is a centre dot with no gap");
 }
 
 void testCrosshairSettings()

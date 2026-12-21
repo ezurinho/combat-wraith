@@ -621,6 +621,14 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 190.f, 468.f, 200.f, 28.f }), list);
         check(!app::gSet.crosshairOutline.load(), "crosshair: the outline row turns the outline off");
 
+        // 1.21.0: the preset segment (row 5 of the shape card) sets every value at once.
+        menu::build(host, state, clickAt(draw::Rect{ 375.f, 500.f, 40.f, 18.f }), list);
+        check(app::gSet.crosshairStyle.load() == 2, "crosshair: the ring preset picks the circle style");
+        check(app::gSet.crosshairColor.load() == 2, "crosshair: the ring preset picks cyan");
+        check(app::gSet.crosshairLength.load() == 6.f && app::gSet.crosshairGap.load() == 6.f,
+            "crosshair: the ring preset sets length and gap");
+        check(app::gSet.crosshairDot.load() && app::gSet.crosshairOutline.load(),
+            "crosshair: the ring preset keeps the dot and the outline on");
         // The same edits at 150% must land on the same controls.
         app::gSet.crosshairStyle = 0;
         menu::State zoomed;

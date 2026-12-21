@@ -118,4 +118,35 @@ inline float outlineWidth(float thickness)
     return (thickness > 0.f ? thickness : 1.f) + 2.f;
 }
 
+// Four built-in looks. One click sets style, size, centre dot, outline and
+// colour together, so a player never has to tune five rows by hand.
+struct Preset {
+    const char* name;
+    int style;
+    float length;
+    float gap;
+    float thickness;
+    bool dot;
+    bool outline;
+    int color;
+};
+
+inline constexpr int presetCount = 4;
+
+inline Preset preset(int index)
+{
+    switch (index) {
+    case 1: return { "precision", dot, 8.f, 0.f, 2.f, true, true, 0 };
+    case 2: return { "ring", circle, 6.f, 6.f, 2.f, true, true, 2 };
+    case 3: return { "speed", cross, 14.f, 6.f, 2.f, false, true, 3 };
+    case 0:
+    default: return { "classic", cross, 8.f, 4.f, 2.f, true, true, 0 };
+    }
+}
+
+inline const char* presetName(int index)
+{
+    return preset(index).name;
+}
+
 } // namespace xhair
