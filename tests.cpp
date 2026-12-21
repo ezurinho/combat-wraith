@@ -854,6 +854,38 @@ void testCrosshair()
     const xhair::Preset p1 = xhair::preset(1);
     check(p1.style == xhair::dot && p1.gap == 0.f && p1.thickness == 2.f,
         "crosshair: precision preset is a centre dot with no gap");
+    // 1.23.0: breathe makes the arms breathe between breatheMin and full length.
+    check(xhair::breatheMin == 0.86f && xhair::breathePeriod == 1.6f,
+        "crosshair: breathe runs from 0.86 to 1.0 every 1.6 s");
+    check(approx(xhair::breatheScale(0.f), 1.f) && approx(xhair::breatheScale(-2.f), 1.f),
+        "crosshair: breathe starts at full length and ignores a negative clock");
+    check(approx(xhair::breatheScale(0.8f), xhair::breatheMin), "crosshair: breathe reaches its shortest arm at half a period");
+    check(approx(xhair::breatheScale(1.6f), 1.f), "crosshair: breathe repeats every 1.6 s");
+    {
+        bool inRange = true;
+        float low = 1.f, high = 0.f;
+        for (int i = 0; i <= 320; ++i) {
+            const float v = xhair::breatheScale(static_cast<float>(i) * 0.01f);
+            if (v < xhair::breatheMin - 0.0001f || v > 1.f + 0.0001f) inRange = false;
+            if (v < low) low = v;
+            if (v > high) high = v;
+        }
+        check(inRange, "crosshair: breathe never leaves 0.86..1.0");
+        check(approx(low, xhair::breatheMin) && approx(high, 1.f), "crosshair: breathe sweeps the whole range");
+    }
+    {
+        const xhair::Shape full = xhair::breathed(xhair::cross, 10.f, 4.f, 2.f, true, 0.f);
+        const xhair::Shape shortArm = xhair::breathed(xhair::cross, 10.f, 4.f, 2.f, true, 0.8f);
+        check(full.seg[0].x2 == 14.f, "crosshair: breathed at t=0 matches the plain cross");
+        check(approx(shortArm.seg[0].x1, 4.f) && approx(shortArm.seg[0].x2, 12.6f),
+            "crosshair: breathed shortens the arm from the end and keeps the gap");
+        check(approx(shortArm.dotRadius, full.dotRadius), "crosshair: breathed keeps the centre dot size");
+        const xhair::Shape ringShort = xhair::breathed(xhair::circle, 6.f, 6.f, 2.f, true, 0.8f);
+        check(approx(ringShort.ringRadius, 6.f + 6.f * xhair::breatheMin),
+            "crosshair: breathed shrinks the ring radius by the same scale");
+        const xhair::Shape clamped = xhair::breathed(xhair::cross, 10.f, 4.f, 2.f, false, 0.8f);
+        check(clamped.seg[0].x2 < full.seg[0].x2, "crosshair: breathed moves the arm end inward");
+    }
 }
 
 void testCrosshairSettings()
@@ -865,7 +897,7 @@ void testCrosshairSettings()
     const nlohmann::json j = { { "settings", {
         { "crosshair", false }, { "crosshair_style", 9 }, { "crosshair_length", 500.0 },
         { "crosshair_gap", -4.0 }, { "crosshair_thickness", 0.0 }, { "crosshair_dot", false },
-        { "crosshair_outline", false }, { "crosshair_color", 12 },
+        { "crosshair_outline", false }, { "crosshair_breathe", true }, { "crosshair_color", 12 },
     } } };
     std::string report;
     app::loadSettings(j, &report);
@@ -876,12 +908,13 @@ void testCrosshairSettings()
     check(app::gSet.crosshairThickness.load() == 1.f, "crosshair: zero thickness clamps to 1");
     check(!app::gSet.crosshairDot.load() && !app::gSet.crosshairOutline.load(),
         "crosshair: dot and outline load");
+    check(app::gSet.crosshairBreathe.load(), "crosshair: the breathe flag loads");
     check(app::gSet.crosshairColor.load() == 6, "crosshair: a colour past rgb clamps to rgb");
     check(report.find("crosshair_style") != std::string::npos, "crosshair: the clamp report names the style");
     check(report.find("crosshair_color") != std::string::npos, "crosshair: the clamp report names the colour");
     check(app::unknownSettingKeys(j).empty(), "crosshair: every crosshair key is known");
 
-    // Round trip through saveSettings: the saved document carries all eight
+    // Round trip through saveSettings: the saved document carries all nine
     // keys and a second load reads the same values back.
     const fs::path dir = fs::temp_directory_path() / "combat-wraith-crosshair-test";
     std::error_code ec;
@@ -894,16 +927,17 @@ void testCrosshairSettings()
     const nlohmann::json& block = saved["settings"];
     bool allKeys = block.is_object();
     for (const char* key : { "crosshair", "crosshair_style", "crosshair_length", "crosshair_gap",
-             "crosshair_thickness", "crosshair_dot", "crosshair_outline", "crosshair_color" })
+             "crosshair_thickness", "crosshair_dot", "crosshair_outline", "crosshair_breathe", "crosshair_color" })
         allKeys = allKeys && block.contains(key);
-    check(allKeys, "crosshair: the saved file carries all eight keys");
+    check(allKeys, "crosshair: the saved file carries all nine keys");
     app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
     app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
-    app::gSet.crosshairOutline = true; app::gSet.crosshairColor = 0;
+    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairColor = 0;
     app::loadSettings(saved);
     check(!app::gSet.crosshair.load() && app::gSet.crosshairStyle.load() == 3
             && app::gSet.crosshairLength.load() == 30.f && app::gSet.crosshairColor.load() == 6,
         "crosshair: a saved file loads the same values back");
+    check(app::gSet.crosshairBreathe.load(), "crosshair: the breathe flag round-trips through the file");
     check(app::unknownSettingKeys(saved).empty(), "crosshair: a fresh save has no unknown key");
 
     // Presets only touch the aim, trigger and ESP sliders: the crosshair stays.
@@ -915,7 +949,7 @@ void testCrosshairSettings()
     // Leave globals at defaults.
     app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
     app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
-    app::gSet.crosshairOutline = true; app::gSet.crosshairColor = 0;
+    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairColor = 0;
     app::gSet.aimSmooth = 8.f; app::gSet.aimSmoothY = 8.f;
     app::gSet.boxStyle = 0; app::gSet.boxFilled = false; app::gSet.accent = 0;
     app::gSet.aimToggle = false; app::gSet.aimFov = 140.f; app::gSet.aimSmooth = 8.f;

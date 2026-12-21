@@ -5,7 +5,9 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 [![Download the latest release](https://img.shields.io/github/v/release/ezurinho/combat-wraith?style=for-the-badge&label=Download&color=2ea44f&logo=github)](https://github.com/ezurinho/combat-wraith/releases/latest)
 
-Release [1.22.1](https://github.com/ezurinho/combat-wraith/releases/tag/v1.22.1) carries `combat-wraith.exe`, `CombatWraith-1.22.1-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip carries `combat-wraith.exe` plus `offsets.default.json`; the single exe also works alone because the default offsets are built in.
+Release [1.23.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.23.0) carries `combat-wraith.exe`, `CombatWraith-1.23.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip carries `combat-wraith.exe` plus `offsets.default.json`; the single exe also works alone because the default offsets are built in.
+
+- **Breathe crosshair 1.23.0**: a `breathe` switch in the shape card on the crosshair page (advanced mode). The arms breathe between 86% and 100% of their length once every 1.6 seconds (`xhair::breatheScale`, `xhair::breathed`); the gap and the centre dot keep their size. Saved as `crosshair_breathe` (off by default) and known to `--settings-check`.
 
 - **RGB crosshair colour 1.22.0**: a seventh colour, `rgb`, in the colour segment on the crosshair page and the simple visuals card. Its hue turns once every 6 seconds (`xhair::colorAt`, `xhair::wheel`) while the fixed colours stay still; `crosshair_color` clamps to 0..6.
 

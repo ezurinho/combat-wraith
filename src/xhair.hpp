@@ -152,6 +152,21 @@ inline float outlineWidth(float thickness)
     return (thickness > 0.f ? thickness : 1.f) + 2.f;
 }
 
+// Breathe: the arms breathe in and out once every 1.6 seconds. The scale runs
+// from 1 (full length) down to breatheMin and back, so the sight keeps one
+// readable size while it moves. A negative or junk clock reads as t = 0.
+inline constexpr float breatheMin = 0.86f;
+inline constexpr float breathePeriod = 1.6f;
+
+inline float breatheScale(float seconds)
+{
+    if (!(seconds > 0.f)) return 1.f;
+    const float phase = seconds / breathePeriod;
+    float t = phase - static_cast<float>(static_cast<int>(phase));
+    if (t < 0.f) t += 1.f;
+    return breatheMin + (1.f - breatheMin) * 0.5f * (1.f + std::cos(t * 6.2831853f));
+}
+
 // Four built-in looks. One click sets style, size, centre dot, outline and
 // colour together, so a player never has to tune five rows by hand.
 struct Preset {
@@ -181,6 +196,17 @@ inline Preset preset(int index)
 inline const char* presetName(int index)
 {
     return preset(index).name;
+}
+
+// The drawn shape after the breathe: only the arm length follows the clock, so
+// the gap stays fixed and the centre dot keeps its size. A scale outside
+// breatheMin..1 is clamped.
+inline Shape breathed(int style, float length, float gap, float thickness, bool dotOn, float seconds)
+{
+    float scale = breatheScale(seconds);
+    if (scale < breatheMin) scale = breatheMin;
+    if (scale > 1.f) scale = 1.f;
+    return shape(style, length * scale, gap, thickness, dotOn);
 }
 
 } // namespace xhair

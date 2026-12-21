@@ -358,11 +358,16 @@ void drawCrosshair()
     if (display.x <= 1.f || display.y <= 1.f) return;
 
     const float thickness = gSet.crosshairThickness.load() > 0.f ? gSet.crosshairThickness.load() : 1.f;
-    const xhair::Shape s = xhair::shape(gSet.crosshairStyle.load(),
-        gSet.crosshairLength.load(), gSet.crosshairGap.load(), thickness,
-        gSet.crosshairDot.load());
+    // 1.23.0: breathe makes the arms breathe once every 1.6 s; the gap and the
+    // centre dot keep their size so the sight stays readable.
+    const float clock = static_cast<float>(ImGui::GetTime());
+    const xhair::Shape s = gSet.crosshairBreathe.load()
+        ? xhair::breathed(gSet.crosshairStyle.load(), gSet.crosshairLength.load(),
+            gSet.crosshairGap.load(), thickness, gSet.crosshairDot.load(), clock)
+        : xhair::shape(gSet.crosshairStyle.load(), gSet.crosshairLength.load(),
+            gSet.crosshairGap.load(), thickness, gSet.crosshairDot.load());
     // 1.22.0: colour 6 ("rgb") turns on the hue wheel while the overlay runs.
-    const xhair::Rgb rgb = xhair::colorAt(gSet.crosshairColor.load(), static_cast<float>(ImGui::GetTime()));
+    const xhair::Rgb rgb = xhair::colorAt(gSet.crosshairColor.load(), clock);
     const ImU32 tint = IM_COL32(rgb.r, rgb.g, rgb.b, 255);
     const ImU32 edge = IM_COL32(0, 0, 0, 190);
     const bool outline = gSet.crosshairOutline.load();

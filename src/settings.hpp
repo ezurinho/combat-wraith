@@ -108,6 +108,8 @@ struct Settings {
     std::atomic<float> crosshairThickness{ 2.f };
     std::atomic<bool> crosshairDot{ true };
     std::atomic<bool> crosshairOutline{ true };
+    // 1.23.0: the arms breathe between 86% and 100% length once every 1.6 s.
+    std::atomic<bool> crosshairBreathe{ false };
     std::atomic<int> crosshairColor{ 0 };
 };
 

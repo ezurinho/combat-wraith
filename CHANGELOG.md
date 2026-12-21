@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.23.0 - 2026-12-21
+
+- **Breathe crosshair**: the shape card on the crosshair page (advanced mode) gains a seventh row, `breathe`. With it on, the arms breathe between 86% and 100% of their length once every 1.6 seconds (`xhair::breatheScale`, `xhair::breathed`), so the sight keeps one readable size while it moves. The gap and the centre dot keep their size, the circle ring shrinks by the same scale, and the fixed colours and the RGB wheel work as before. Saved as `crosshair_breathe` (off by default), carried by export/import and known to `--settings-check`; presets leave it alone.
+
+
 ## 1.22.1 - 2026-12-21
 
 - Fix the menu click tests for the seven-cell colour segment: the yellow cell moved left (348/7 = 49.7 px per cell), so the old click x landed on the new `rgb` cell and the portable `menu-clicks` target failed. No app code change over 1.22.0.

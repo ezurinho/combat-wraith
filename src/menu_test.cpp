@@ -578,6 +578,7 @@ int main()
         app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairColor = 0;
         app::gSet.crosshairLength = 8.f; app::gSet.crosshairGap = 4.f;
         app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true; app::gSet.crosshairOutline = true;
+        app::gSet.crosshairBreathe = false;
         menu::State state;
         state.page = 8;
         list.clear();
@@ -632,6 +633,17 @@ int main()
             "crosshair: the ring preset sets length and gap");
         check(app::gSet.crosshairDot.load() && app::gSet.crosshairOutline.load(),
             "crosshair: the ring preset keeps the dot and the outline on");
+        // 1.23.0: row 6 of the shape card is the breathe switch; a preset leaves it alone.
+        check(!app::gSet.crosshairBreathe.load(), "crosshair: breathe starts off");
+        bool sawBreathe = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "breathe") sawBreathe = true;
+        }
+        check(sawBreathe, "crosshair: the shape card draws the breathe row");
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 536.f, 200.f, 28.f }), list);
+        check(app::gSet.crosshairBreathe.load(), "crosshair: the breathe row turns the breathe on");
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 536.f, 200.f, 28.f }), list);
+        check(!app::gSet.crosshairBreathe.load(), "crosshair: a second click turns the breathe off");
         // The same edits at 150% must land on the same controls.
         app::gSet.crosshairStyle = 0;
         menu::State zoomed;
