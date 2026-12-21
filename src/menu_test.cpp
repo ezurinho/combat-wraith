@@ -612,6 +612,23 @@ int main()
         check(app::gSet.crosshairColor.load() == 5, "crosshair: the colour segment picks yellow");
         menu::build(host, state, clickAt(draw::Rect{ 500.f, 234.f, 24.f, 18.f }), list);
         check(app::gSet.crosshairColor.load() == 6, "crosshair: the colour segment picks rgb");
+        // 1.26.0: pressing the rgb cell again cycles the hue speed normal -> fast -> slow.
+        check(app::gSet.crosshairRgbSpeed.load() == 0, "crosshair: rgb speed starts normal");
+        bool sawSpeedHint = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "rgb speed: normal (click rgb)") sawSpeedHint = true;
+        }
+        check(sawSpeedHint, "crosshair: the look card hint names the rgb speed when rgb is armed");
+        menu::build(host, state, clickAt(draw::Rect{ 500.f, 234.f, 24.f, 18.f }), list);
+        check(app::gSet.crosshairColor.load() == 6 && app::gSet.crosshairRgbSpeed.load() == 1,
+            "crosshair: a second press on rgb switches the speed to fast");
+        menu::build(host, state, clickAt(draw::Rect{ 500.f, 234.f, 24.f, 18.f }), list);
+        check(app::gSet.crosshairRgbSpeed.load() == 2, "crosshair: a third press switches the speed to slow");
+        menu::build(host, state, clickAt(draw::Rect{ 500.f, 234.f, 24.f, 18.f }), list);
+        check(app::gSet.crosshairRgbSpeed.load() == 0, "crosshair: a fourth press returns the speed to normal");
+        menu::build(host, state, clickAt(draw::Rect{ 500.f, 234.f, 24.f, 18.f }), list);
+        check(app::gSet.crosshairRgbSpeed.load() == 1, "crosshair: the rgb speed can be left on fast");
+        app::gSet.crosshairColor = 6; app::gSet.crosshairRgbSpeed = 0;
         // Shape card: drag the length slider to the right end, gap and thickness to the left end.
         menu::build(host, state, clickAt(draw::Rect{ 452.f, 340.f, 10.f, 5.f }), list);
         check(app::gSet.crosshairLength.load() > 25.f, "crosshair: dragging the length slider raises the arm length");
@@ -678,7 +695,7 @@ int main()
         app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairColor = 0;
         app::gSet.crosshairLength = 8.f; app::gSet.crosshairGap = 4.f;
         app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true; app::gSet.crosshairOutline = true;
-        app::gSet.crosshairBreathe = false; app::gSet.crosshairEdge = 2; app::gSet.crosshairShadow = false;
+        app::gSet.crosshairBreathe = false; app::gSet.crosshairEdge = 2; app::gSet.crosshairShadow = false; app::gSet.crosshairRgbSpeed = 0;
     }
 
     // 1.20.0: simple mode hides the page but keeps one crosshair card on visuals.

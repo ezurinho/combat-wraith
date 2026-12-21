@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.0 - 2026-12-21
+
+- RGB cycle speed: with the `rgb` crosshair colour armed, pressing the `rgb` cell again cycles the hue wheel normal (6 s, the 1.22.0 pace) -> fast (3 s) -> slow (12 s) -> normal (`xhair::huePeriod`, `xhair::rgbSpeedNext`, `xhair::rgbSpeedName`, `xhair::colorAt(index, seconds, period)`). The look card hint names the current speed (`rgb speed: fast (click rgb)`); fixed colours stay still and junk clamps to normal or slow. Saved as `crosshair_rgb_speed`, carried by export/import and known to `--settings-check`; presets leave it alone.
+
 ## 1.25.0 - 2026-12-21
 
 - Crosshair drop shadow: the shape card on the crosshair page (advanced mode) gains a ninth row, `shadow` (off by default). With it on, a soft dark copy of the sight sits 1.5 px down-right under every arm, the ring and the dot, two pixels wider per side than the outline and lighter than it (`xhair::shadowShift`, `xhair::shadowSpread`, `xhair::shadowAlpha`, `xhair::shadowWidth`), so the outline keeps the crisp edge and the sight stays readable over bright backgrounds. Saved as `crosshair_shadow`, carried by export/import and known to `--settings-check`; presets leave it alone.

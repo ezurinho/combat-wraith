@@ -67,9 +67,46 @@ inline Rgb wheel(float hue)
     return out;
 }
 
+// RGB cycle speed (1.26.0): 0 normal turns the hue once every 6 s, 1 fast
+// every 3 s, 2 slow every 12 s. Anything else clamps to normal, so an old file
+// or junk keeps the 1.22.0 pace.
+inline constexpr int rgbSpeedMin = 0;
+inline constexpr int rgbSpeedMax = 2;
+inline constexpr int rgbSpeedDefault = 0;
+
+inline int clampRgbSpeed(int speed)
+{
+    return speed < rgbSpeedMin ? rgbSpeedMin : speed > rgbSpeedMax ? rgbSpeedMax : speed;
+}
+
+inline int rgbSpeedNext(int speed)
+{
+    const int s = clampRgbSpeed(speed);
+    return s >= rgbSpeedMax ? rgbSpeedMin : s + 1;
+}
+
+inline const char* rgbSpeedName(int speed)
+{
+    switch (clampRgbSpeed(speed)) {
+    case 1: return "fast";
+    case 2: return "slow";
+    default: return "normal";
+    }
+}
+
+inline float huePeriod(int speed)
+{
+    switch (clampRgbSpeed(speed)) {
+    case 1: return 3.f;
+    case 2: return 12.f;
+    default: return 6.f;
+    }
+}
+
 // `seconds` only matters for the "rgb" colour (index 6): the hue turns once
-// every 6 seconds. Every fixed colour ignores it.
-inline Rgb colorAt(int index, float seconds)
+// every `period` seconds (6 by default, see huePeriod). Every fixed colour
+// ignores both.
+inline Rgb colorAt(int index, float seconds, float period = 6.f)
 {
     switch (index) {
     case 1: return { 120, 255, 120 };
@@ -77,7 +114,7 @@ inline Rgb colorAt(int index, float seconds)
     case 3: return { 255, 80, 80 };
     case 4: return { 255, 120, 220 };
     case 5: return { 255, 225, 90 };
-    case 6: return wheel(seconds / 6.f);
+    case 6: return wheel(seconds / (period > 0.f ? period : 6.f));
     default: return { 245, 245, 245 };
     }
 }

@@ -847,6 +847,37 @@ void testCrosshair()
         check(xhair::color(2).b == 255, "crosshair: color() stays the static palette");
         check(xhair::preset(xhair::presetCount - 1).color < 6, "crosshair: presets use fixed colours");
     }
+    // 1.26.0: RGB cycle speed, normal 6 s -> fast 3 s -> slow 12 s -> normal.
+    check(xhair::huePeriod(0) == 6.f && xhair::huePeriod(1) == 3.f && xhair::huePeriod(2) == 12.f,
+        "crosshair: rgb speeds turn the hue every 6, 3 and 12 seconds");
+    check(xhair::huePeriod(-5) == 6.f && xhair::huePeriod(99) == 12.f && xhair::huePeriod(42) == 12.f,
+        "crosshair: a junk rgb speed clamps to normal or slow");
+    check(xhair::rgbSpeedNext(0) == 1 && xhair::rgbSpeedNext(1) == 2 && xhair::rgbSpeedNext(2) == 0,
+        "crosshair: the rgb speed cycles normal, fast, slow and back");
+    check(xhair::rgbSpeedNext(-3) == 1 && xhair::rgbSpeedNext(50) == 0,
+        "crosshair: the cycle clamps before it advances");
+    check(std::string(xhair::rgbSpeedName(0)) == "normal" && std::string(xhair::rgbSpeedName(1)) == "fast"
+            && std::string(xhair::rgbSpeedName(2)) == "slow" && std::string(xhair::rgbSpeedName(9)) == "slow",
+        "crosshair: rgb speed names are normal, fast and slow");
+    {
+        const xhair::Rgb fast = xhair::colorAt(6, 1.5f, xhair::huePeriod(1));
+        const xhair::Rgb slow = xhair::colorAt(6, 2.f, xhair::huePeriod(2));
+        const xhair::Rgb normal = xhair::colorAt(6, 1.f, xhair::huePeriod(0));
+        check(fast.r == 0 && fast.g == 255 && fast.b == 255,
+            "crosshair: fast reaches cyan after 1.5 seconds (half of 3 s)");
+        check(slow.r == 255 && slow.g == 255 && slow.b == 0,
+            "crosshair: slow reaches yellow after 2 seconds (a sixth of 12 s)");
+        check(normal.r == 255 && normal.g == 255 && normal.b == 0,
+            "crosshair: normal keeps the 6 second wheel");
+        const xhair::Rgb zero = xhair::colorAt(6, 3.f, 0.f);
+        const xhair::Rgb negative = xhair::colorAt(6, 0.5f, -2.f);
+        check(zero.g == 255 && zero.b == 255 && zero.r == 0,
+            "crosshair: a zero period falls back to 6 seconds");
+        check(negative.r == 255 && negative.g >= 120 && negative.g <= 136 && negative.b == 0,
+            "crosshair: a negative period falls back to 6 seconds");
+        check(xhair::colorAt(3, 1.7f, 3.f).r == 255 && xhair::colorAt(3, 1.7f, 3.f).g == 80,
+            "crosshair: fixed colours ignore the rgb period too");
+    }
     check(std::string(xhair::styleName(99)) == "cross" && std::string(xhair::colorName(-1)) == "white",
         "crosshair: unknown style and colour names fall back to the defaults");
     const xhair::Rgb green = xhair::color(1);
@@ -910,12 +941,12 @@ void testCrosshairSettings()
     namespace fs = std::filesystem;
     app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
     app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
-    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairShadow = false; app::gSet.crosshairColor = 0;
+    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairShadow = false; app::gSet.crosshairRgbSpeed = 0; app::gSet.crosshairColor = 0;
     const nlohmann::json j = { { "settings", {
         { "crosshair", false }, { "crosshair_style", 9 }, { "crosshair_length", 500.0 },
         { "crosshair_gap", -4.0 }, { "crosshair_thickness", 0.0 }, { "crosshair_dot", false },
         { "crosshair_outline", false }, { "crosshair_breathe", true }, { "crosshair_edge", 12 },
-        { "crosshair_shadow", true }, { "crosshair_color", 12 },
+        { "crosshair_shadow", true }, { "crosshair_rgb_speed", 2 }, { "crosshair_color", 12 },
     } } };
     std::string report;
     app::loadSettings(j, &report);
@@ -930,6 +961,7 @@ void testCrosshairSettings()
     check(app::gSet.crosshairEdge.load() == 6, "crosshair: an edge past 6 clamps to 6");
     check(report.find("crosshair_edge") != std::string::npos, "crosshair: the clamp report names the edge");
     check(app::gSet.crosshairShadow.load(), "crosshair: the shadow flag loads");
+    check(app::gSet.crosshairRgbSpeed.load() == 2, "crosshair: the rgb speed loads");
     check(app::gSet.crosshairColor.load() == 6, "crosshair: a colour past rgb clamps to rgb");
     check(report.find("crosshair_style") != std::string::npos, "crosshair: the clamp report names the style");
     check(report.find("crosshair_color") != std::string::npos, "crosshair: the clamp report names the colour");
@@ -949,12 +981,12 @@ void testCrosshairSettings()
     bool allKeys = block.is_object();
     for (const char* key : { "crosshair", "crosshair_style", "crosshair_length", "crosshair_gap",
              "crosshair_thickness", "crosshair_dot", "crosshair_outline", "crosshair_breathe",
-             "crosshair_edge", "crosshair_shadow", "crosshair_color" })
+             "crosshair_edge", "crosshair_shadow", "crosshair_rgb_speed", "crosshair_color" })
         allKeys = allKeys && block.contains(key);
-    check(allKeys, "crosshair: the saved file carries all eleven keys");
+    check(allKeys, "crosshair: the saved file carries all twelve keys");
     app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
     app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
-    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairShadow = false; app::gSet.crosshairColor = 0;
+    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairShadow = false; app::gSet.crosshairRgbSpeed = 0; app::gSet.crosshairColor = 0;
     app::loadSettings(saved);
     check(!app::gSet.crosshair.load() && app::gSet.crosshairStyle.load() == 3
             && app::gSet.crosshairLength.load() == 30.f && app::gSet.crosshairColor.load() == 6,
@@ -962,6 +994,7 @@ void testCrosshairSettings()
     check(app::gSet.crosshairBreathe.load(), "crosshair: the breathe flag round-trips through the file");
     check(app::gSet.crosshairEdge.load() == 6, "crosshair: the outline edge round-trips through the file");
     check(app::gSet.crosshairShadow.load(), "crosshair: the shadow flag round-trips through the file");
+    check(app::gSet.crosshairRgbSpeed.load() == 2, "crosshair: the rgb speed round-trips through the file");
     check(app::unknownSettingKeys(saved).empty(), "crosshair: a fresh save has no unknown key");
 
     // Presets only touch the aim, trigger and ESP sliders: the crosshair stays.
@@ -974,7 +1007,7 @@ void testCrosshairSettings()
     app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
     app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
     app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairShadow = false;
-    app::gSet.crosshairEdge = 2; app::gSet.crosshairColor = 0;
+    app::gSet.crosshairEdge = 2; app::gSet.crosshairRgbSpeed = 0; app::gSet.crosshairColor = 0;
     app::gSet.aimSmooth = 8.f; app::gSet.aimSmoothY = 8.f;
     app::gSet.boxStyle = 0; app::gSet.boxFilled = false; app::gSet.accent = 0;
     app::gSet.aimToggle = false; app::gSet.aimFov = 140.f; app::gSet.aimSmooth = 8.f;
