@@ -608,6 +608,9 @@ int main()
         // Row 2 colour segment: last cell is yellow.
         menu::build(host, state, clickAt(draw::Rect{ 490.f, 234.f, 40.f, 18.f }), list);
         check(app::gSet.crosshairColor.load() == 5, "crosshair: the colour segment picks yellow");
+        // 1.22.0: the seventh cell is the cycling rgb colour.
+        menu::build(host, state, clickAt(draw::Rect{ 522.f, 234.f, 18.f, 18.f }), list);
+        check(app::gSet.crosshairColor.load() == 6, "crosshair: the colour segment picks rgb");
         // Shape card: drag the length slider to the right end, gap and thickness to the left end.
         menu::build(host, state, clickAt(draw::Rect{ 452.f, 341.f, 10.f, 5.f }), list);
         check(app::gSet.crosshairLength.load() > 25.f, "crosshair: dragging the length slider raises the arm length");

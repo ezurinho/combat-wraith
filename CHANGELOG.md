@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.22.0 - 2026-12-21
+
+- **RGB crosshair colour**: the colour segment on the crosshair page (advanced) and on the simple visuals card gains a seventh tint, `rgb`. With it the crosshair hue turns once every 6 seconds (`xhair::colorAt(index, seconds)` -> `xhair::wheel(hue)`), so the sight keeps cycling colour like the menu accent; the fixed colours (`white`, `green`, `cyan`, `red`, `pink`, `yellow`) ignore the clock. `xhair::colorCount` is 7 and `crosshair_color` clamps to 0..6. Presets keep their fixed colours.
+
+
 ## 1.21.0 - 2026-12-21
 
 - **Crosshair presets**: the shape card on the crosshair page (advanced mode) gains a `preset` segment with four built-in looks (`classic`, `precision`, `ring`, `speed`). One click sets style, arm length, gap, thickness, centre dot, outline and colour together, so a player never tunes five rows by hand. `classic` is the default cross (white, 8 px arms, 4 px gap, dot and outline on); `precision` is a white centre dot; `ring` is a cyan circle with a dot; `speed` is a red cross with longer arms and no dot. The pure table lives in `src/xhair.hpp` (`xhair::preset`, `xhair::presetName`), so the overlay, the menu and the native tests share the same numbers. The preset segment is the sixth row of the shape card and fits the 390 px frame; the value rows above it keep their positions and saved settings keep working.

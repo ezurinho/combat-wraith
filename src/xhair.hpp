@@ -6,10 +6,12 @@
 //
 // Every coordinate is a pixel offset from the screen centre (0, 0), so the
 // same shape works at any resolution and any DPI.
+#include <cmath>
+
 namespace xhair {
 
 enum Style { cross = 0, dot = 1, circle = 2, tee = 3, styleCount = 4 };
-inline constexpr int colorCount = 6;
+inline constexpr int colorCount = 7;
 
 inline const char* styleName(int style)
 {
@@ -31,6 +33,7 @@ inline const char* colorName(int index)
     case 3: return "red";
     case 4: return "pink";
     case 5: return "yellow";
+    case 6: return "rgb";
     default: return "white";
     }
 }
@@ -41,7 +44,32 @@ struct Rgb {
     unsigned char b = 245;
 };
 
-inline Rgb color(int index)
+// Full-saturation wheel: hue 0..1 (wraps) -> RGB. Used by the "rgb" colour,
+// which cycles while the overlay runs so the crosshair is never a static tint.
+inline Rgb wheel(float hue)
+{
+    float h = hue - static_cast<float>(static_cast<int>(hue));
+    if (h < 0.f) h += 1.f;
+    const float x = 1.f - std::fabs(std::fmod(h * 6.f, 2.f) - 1.f);
+    float r = 0.f, g = 0.f, b = 0.f;
+    switch (static_cast<int>(h * 6.f) % 6) {
+    case 0: r = 1.f; g = x; break;
+    case 1: r = x; g = 1.f; break;
+    case 2: g = 1.f; b = x; break;
+    case 3: g = x; b = 1.f; break;
+    case 4: r = x; b = 1.f; break;
+    default: r = 1.f; b = x; break;
+    }
+    Rgb out;
+    out.r = static_cast<unsigned char>(r * 255.f + 0.5f);
+    out.g = static_cast<unsigned char>(g * 255.f + 0.5f);
+    out.b = static_cast<unsigned char>(b * 255.f + 0.5f);
+    return out;
+}
+
+// `seconds` only matters for the "rgb" colour (index 6): the hue turns once
+// every 6 seconds. Every fixed colour ignores it.
+inline Rgb colorAt(int index, float seconds)
 {
     switch (index) {
     case 1: return { 120, 255, 120 };
@@ -49,8 +77,14 @@ inline Rgb color(int index)
     case 3: return { 255, 80, 80 };
     case 4: return { 255, 120, 220 };
     case 5: return { 255, 225, 90 };
+    case 6: return wheel(seconds / 6.f);
     default: return { 245, 245, 245 };
     }
+}
+
+inline Rgb color(int index)
+{
+    return colorAt(index, 0.f);
 }
 
 struct Segment {

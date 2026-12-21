@@ -361,7 +361,8 @@ void drawCrosshair()
     const xhair::Shape s = xhair::shape(gSet.crosshairStyle.load(),
         gSet.crosshairLength.load(), gSet.crosshairGap.load(), thickness,
         gSet.crosshairDot.load());
-    const xhair::Rgb rgb = xhair::color(gSet.crosshairColor.load());
+    // 1.22.0: colour 6 ("rgb") turns on the hue wheel while the overlay runs.
+    const xhair::Rgb rgb = xhair::colorAt(gSet.crosshairColor.load(), static_cast<float>(ImGui::GetTime()));
     const ImU32 tint = IM_COL32(rgb.r, rgb.g, rgb.b, 255);
     const ImU32 edge = IM_COL32(0, 0, 0, 190);
     const bool outline = gSet.crosshairOutline.load();

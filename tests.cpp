@@ -810,6 +810,26 @@ void testCrosshair()
     check(xhair::outlineWidth(2.f) == 4.f, "crosshair: outline is two pixels wider than the arm");
     check(std::string(xhair::styleName(xhair::tee)) == "T" && std::string(xhair::colorName(5)) == "yellow",
         "crosshair: style and colour names are short and lowercase");
+    // 1.22.0: the seventh colour ("rgb") cycles the hue wheel.
+    check(xhair::colorCount == 7 && std::string(xhair::colorName(6)) == "rgb",
+        "crosshair: the rgb colour is named and counted");
+    {
+        const xhair::Rgb r0 = xhair::colorAt(6, 0.f);
+        const xhair::Rgb r1 = xhair::colorAt(6, 1.f);
+        const xhair::Rgb r3 = xhair::colorAt(6, 3.f);
+        const xhair::Rgb r5 = xhair::colorAt(6, 5.f);
+        check(r0.r == 255 && r0.g == 0 && r0.b == 0, "crosshair: rgb starts on red at t=0");
+        check(r1.r == 255 && r1.g == 255 && r1.b == 0, "crosshair: rgb reaches yellow at t=1s");
+        check(r3.g == 255 && r3.b == 255 && r3.r == 0, "crosshair: rgb reaches cyan at t=3s");
+        check(r5.r == 255 && r5.b == 255 && r5.g == 0, "crosshair: rgb reaches magenta at t=5s");
+        check(r1.g == 255 && r0.g == 0 && r3.b == 255, "crosshair: the hue wheel actually moves");
+        check(xhair::colorAt(6, 6.f).r == 255 && xhair::colorAt(6, 6.f).g == 0 && xhair::colorAt(6, 6.f).b == 0,
+            "crosshair: the rgb wheel wraps every 6 seconds");
+        const xhair::Rgb fixed = xhair::colorAt(3, 1.7f);
+        check(fixed.r == 255 && fixed.g == 80 && fixed.b == 80, "crosshair: fixed colours ignore the clock");
+        check(xhair::color(2).b == 255, "crosshair: color() stays the static palette");
+        check(xhair::preset(xhair::presetCount - 1).color < 6, "crosshair: presets use fixed colours");
+    }
     check(std::string(xhair::styleName(99)) == "cross" && std::string(xhair::colorName(-1)) == "white",
         "crosshair: unknown style and colour names fall back to the defaults");
     const xhair::Rgb green = xhair::color(1);
@@ -856,7 +876,7 @@ void testCrosshairSettings()
     check(app::gSet.crosshairThickness.load() == 1.f, "crosshair: zero thickness clamps to 1");
     check(!app::gSet.crosshairDot.load() && !app::gSet.crosshairOutline.load(),
         "crosshair: dot and outline load");
-    check(app::gSet.crosshairColor.load() == 5, "crosshair: a colour past yellow clamps to yellow");
+    check(app::gSet.crosshairColor.load() == 6, "crosshair: a colour past rgb clamps to rgb");
     check(report.find("crosshair_style") != std::string::npos, "crosshair: the clamp report names the style");
     check(report.find("crosshair_color") != std::string::npos, "crosshair: the clamp report names the colour");
     check(app::unknownSettingKeys(j).empty(), "crosshair: every crosshair key is known");
@@ -882,7 +902,7 @@ void testCrosshairSettings()
     app::gSet.crosshairOutline = true; app::gSet.crosshairColor = 0;
     app::loadSettings(saved);
     check(!app::gSet.crosshair.load() && app::gSet.crosshairStyle.load() == 3
-            && app::gSet.crosshairLength.load() == 30.f && app::gSet.crosshairColor.load() == 5,
+            && app::gSet.crosshairLength.load() == 30.f && app::gSet.crosshairColor.load() == 6,
         "crosshair: a saved file loads the same values back");
     check(app::unknownSettingKeys(saved).empty(), "crosshair: a fresh save has no unknown key");
 

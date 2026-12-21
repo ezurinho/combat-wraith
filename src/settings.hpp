@@ -45,7 +45,7 @@ inline constexpr float crosshairGapMax = 20.f;
 inline constexpr float crosshairThicknessMin = 1.f;
 inline constexpr float crosshairThicknessMax = 6.f;
 inline constexpr int crosshairColorMin = 0;
-inline constexpr int crosshairColorMax = 5;
+inline constexpr int crosshairColorMax = 6;
 } // namespace limits
 
 namespace key {

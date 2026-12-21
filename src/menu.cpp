@@ -605,7 +605,7 @@ void pageVisuals(Canvas& c)
         // style and the colour. Length, gap, thickness and outline live on
         // the crosshair page in advanced mode.
         static const char* styles[] = { "cross", "dot", "circle", "T" };
-        static const char* colors[] = { "white", "green", "cyan", "red", "pink", "yellow" };
+        static const char* colors[] = { "white", "green", "cyan", "red", "pink", "yellow", "rgb" };
         Card cross = card(c, 178.f, elements.y + elements.h + 12.f, 374.f, 3.f, "crosshair", 8,
             "drawn at the centre of the screen");
         bool crossOn = app::gSet.crosshair.load();
@@ -981,7 +981,7 @@ void pageUpdate(Canvas& c, Host& host, State& state)
 void pageCrosshair(Canvas& c)
 {
     static const char* styles[] = { "cross", "dot", "circle", "T" };
-    static const char* colors[] = { "white", "green", "cyan", "red", "pink", "yellow" };
+    static const char* colors[] = { "white", "green", "cyan", "red", "pink", "yellow", "rgb" };
     Card look = card(c, 178.f, 122.f, 374.f, 3.f, "crosshair", 8, "drawn over the game");
     bool on = app::gSet.crosshair.load();
     toggleRow(c, look, 0.f, "crosshair", on);
