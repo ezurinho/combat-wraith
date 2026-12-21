@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.22.1 - 2026-12-21
+
+- Fix the menu click tests for the seven-cell colour segment: the yellow cell moved left (348/7 = 49.7 px per cell), so the old click x landed on the new `rgb` cell and the portable `menu-clicks` target failed. No app code change over 1.22.0.
+
+
 ## 1.22.0 - 2026-12-21
 
 - **RGB crosshair colour**: the colour segment on the crosshair page (advanced) and on the simple visuals card gains a seventh tint, `rgb`. With it the crosshair hue turns once every 6 seconds (`xhair::colorAt(index, seconds)` -> `xhair::wheel(hue)`), so the sight keeps cycling colour like the menu accent; the fixed colours (`white`, `green`, `cyan`, `red`, `pink`, `yellow`) ignore the clock. `xhair::colorCount` is 7 and `crosshair_color` clamps to 0..6. Presets keep their fixed colours.

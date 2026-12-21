@@ -606,10 +606,10 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 285.f, 200.f, 40.f, 18.f }), list);
         check(app::gSet.crosshairStyle.load() == 1, "crosshair: the style segment picks dot");
         // Row 2 colour segment: last cell is yellow.
-        menu::build(host, state, clickAt(draw::Rect{ 490.f, 234.f, 40.f, 18.f }), list);
+        // 1.22.1: seven cells of 348/7 px; yellow is the sixth cell, rgb the seventh.
+        menu::build(host, state, clickAt(draw::Rect{ 460.f, 234.f, 24.f, 18.f }), list);
         check(app::gSet.crosshairColor.load() == 5, "crosshair: the colour segment picks yellow");
-        // 1.22.0: the seventh cell is the cycling rgb colour.
-        menu::build(host, state, clickAt(draw::Rect{ 522.f, 234.f, 18.f, 18.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 500.f, 234.f, 24.f, 18.f }), list);
         check(app::gSet.crosshairColor.load() == 6, "crosshair: the colour segment picks rgb");
         // Shape card: drag the length slider to the right end, gap and thickness to the left end.
         menu::build(host, state, clickAt(draw::Rect{ 452.f, 341.f, 10.f, 5.f }), list);
@@ -667,8 +667,10 @@ int main()
         // Row 1 style cell (dot) and row 2 colour cell (yellow) of the simple card.
         menu::build(host, simple, clickAt(draw::Rect{ 285.f, 400.f, 40.f, 18.f }), list);
         check(app::gSet.crosshairStyle.load() == 1, "crosshair: simple card picks the dot style");
-        menu::build(host, simple, clickAt(draw::Rect{ 490.f, 434.f, 40.f, 18.f }), list);
+        menu::build(host, simple, clickAt(draw::Rect{ 460.f, 434.f, 24.f, 18.f }), list);
         check(app::gSet.crosshairColor.load() == 5, "crosshair: simple card picks yellow");
+        menu::build(host, simple, clickAt(draw::Rect{ 500.f, 434.f, 24.f, 18.f }), list);
+        check(app::gSet.crosshairColor.load() == 6, "crosshair: simple card picks rgb");
         // The card sits below the elements card and does not overlap it.
         menu::build(host, simple, clickAt(draw::Rect{ 190.f, 364.f, 200.f, 28.f }), list);
         check(!app::gSet.crosshair.load(), "crosshair: simple card toggle turns the crosshair off");
