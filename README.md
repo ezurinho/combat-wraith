@@ -85,7 +85,7 @@ The builds are unsigned, so Windows may warn. From a checkout, Visual Studio wit
 build.bat
 ```
 
-build\combat-wraith.exe
+The executable lands at `build\combat-wraith.exe`.
 
 Or with CMake:
 
