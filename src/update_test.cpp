@@ -681,8 +681,10 @@ void testApplyWindows()
             return log.find("apply ok") != std::string::npos || log.find("apply failed") != std::string::npos;
         }, 20000);
         check(done, "apply: the helper finishes");
+        const std::string helperLog = readBytes((std::filesystem::path(appData) / kUpdateLogName).string());
         std::string installedSha;
         sha256FileHex(oldExe, installedSha, hashError);
+        if (installedSha != newSha) std::printf("  update.log:\n%s\n", helperLog.c_str());
         check(installedSha == newSha, "apply: the new exe is in place");
         std::string backupSha;
         sha256FileHex((std::filesystem::path(installDir) / kBackupName).string(), backupSha, hashError);
@@ -723,6 +725,8 @@ void testApplyWindows()
             return log.find("rollback: old exe restored") != std::string::npos
                 && !std::filesystem::exists(stageDir);
         }, 20000);
+        const std::string helperLog = readBytes((std::filesystem::path(appData) / kUpdateLogName).string());
+        if (!done) std::printf("  update.log:\n%s\n", helperLog.c_str());
         check(done, "rollback: the helper rolls back a broken new exe");
         std::string installedSha;
         sha256FileHex(oldExe, installedSha, hashError);
