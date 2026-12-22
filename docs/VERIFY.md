@@ -319,3 +319,11 @@ The movement sum counts a step only when both frames hold the same number of pla
 3. Open the update page. The `status` row is a pill with a dot and a short word (`checking...`, `up to date`, `update available` or `unknown`). The download button is the accent button. While a download or unpack runs, a moving bar shows under the text. The three-step strip at the bottom reads `1 check`, `2 verify`, `3 install`, with a green dot for done, amber for running, red for failed and dim for waiting.
 4. Open the visuals page in advanced mode. The `box style` label sits on the left and the `full` / `corners` segment sits on the right, so the label is readable.
 5. Run `combat-wraith.exe --shot menu.png --page 6` and `--page 0`: the PNGs match the new look.
+
+## Simple / Advanced in every UI (1.34.0)
+
+1. Open the menu. The header shows a `simple` / `advanced` switch next to the brand, and the rail bottom shows a `<` / `>` page pager. Click `advanced`: the rail lists every page and the choice is saved (`ui_mode`). Click `simple`: the rail lists visuals, aimbot and config only.
+2. In simple mode, when a newer release exists, the rail shows the `update` button above the divider. Click it: the menu turns advanced mode on and opens the update page.
+3. Open a replay page. The header shows a `simple` / `advanced` switch and the page opens in simple mode: the stage, playback, events, roster, damage per second, team health, map control, death recap, damage share, damage trade and scoreboard show; the setup check, the drill plan, the deep cards and the `lead`, `drills`, `setup` nav links are hidden.
+4. Click `advanced`: every card, the setup check and the drill plan show. Reload the page: the choice is saved in `localStorage` as `cw-mode` and stays.
+5. Click `simple`: the deep cards hide again and the choice is saved.

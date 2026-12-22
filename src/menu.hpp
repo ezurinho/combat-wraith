@@ -97,18 +97,20 @@ draw::Rect nav(int page);
 draw::Rect quit();
 // The game live/offline pill in the header. It opens the process page.
 draw::Rect statusPill(bool live);
-// One header arrow: -1 is previous, +1 is next. The pair wraps the rail.
+// One rail pager arrow: -1 is previous, +1 is next. The pair wraps the rail.
 draw::Rect pageStep(int delta);
-// Visible update button in the header (outside the rail): shows the newest release
-// state from any page and opens the update page.
+// The pager track at the bottom of the rail: the union of the two arrows.
+draw::Rect pager();
+// Visible update button in the rail: shows the newest release state from any
+// page and opens the update page.
 draw::Rect updateButton(const std::string& label);
 // Release page controls: check GitHub, open the release page and install the
 // staged update.
 draw::Rect releaseCheck();
 draw::Rect releaseOpen();
 draw::Rect releaseInstall();
-// Simple / Advanced switch at the bottom of the rail. Cell 0 is simple, 1 is
-// advanced; the whole track is the union of the two cells.
+// Simple / Advanced switch in the header. Cell 0 is simple, 1 is advanced;
+// the whole track is the union of the two cells.
 draw::Rect modeToggle();
 draw::Rect modeCell(int index);
 

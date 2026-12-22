@@ -63,6 +63,12 @@ async function main() {
     await page.setViewportSize({ width: 1440, height: 900 });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    const goto = async (url) => {
+      await page.goto(url);
+      if (await page.locator('#mode-simple').getAttribute('aria-pressed') === 'true') {
+        await page.click('#mode-advanced');
+      }
+    };
     await page.addInitScript(() => {
       window.fetch = async () => ({
         ok: true,
@@ -71,6 +77,27 @@ async function main() {
     });
     try {
       await page.goto(`file://${file}`);
+
+      assert.equal(await page.locator('#mode-simple').getAttribute('aria-pressed'), 'true',
+        'simple mode is the default');
+      assert.equal(await page.locator('#doctor-open').isHidden(), true,
+        'simple mode hides the setup check');
+      assert.equal(await page.locator('#drill-plan').isHidden(), true,
+        'simple mode hides the drill plan');
+      assert.equal(await page.locator('#dps').isVisible(), true,
+        'simple mode keeps the damage per second card');
+      await page.click('#mode-advanced');
+      assert.equal(await page.locator('#mode-advanced').getAttribute('aria-pressed'), 'true',
+        'the advanced button turns advanced mode on');
+      assert.equal(await page.locator('#doctor-open').isVisible(), true,
+        'advanced mode shows the setup check');
+      assert.equal(await page.locator('#drill-plan').isVisible(), true,
+        'advanced mode shows the drill plan');
+      await page.reload();
+      assert.equal(await page.locator('#mode-advanced').getAttribute('aria-pressed'), 'true',
+        'the view mode is saved across a reload');
+      assert.equal(await page.locator('#doctor-open').isVisible(), true,
+        'the saved advanced mode stays after a reload');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 1 / 4');
       assert.equal(await page.locator('#play').evaluate((node) => getComputedStyle(node).minHeight), '40px',
         'primary replay buttons are 40 px tall');
@@ -100,11 +127,11 @@ async function main() {
       const stickyTop = await page.locator('.transport').evaluate((node) => Math.round(node.getBoundingClientRect().top));
       assert.equal(stickyTop, 0, 'the transport bar stays at the top while scrolling');
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.goto(`file://${file}?t=2`);
+      await goto(`file://${file}?t=2`);
       assert.notEqual(await page.locator('#clock').textContent(), '0.0 s',
         'the ?t= link starts the replay at that second');
       assert.notEqual(await page.locator('#frame').textContent(), 'Frame 1 / 4');
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       assert.equal(await page.locator('#doctor').isHidden(), true);
       await page.click('#doctor-open');
       assert.equal(await page.locator('#doctor').isVisible(), true);
@@ -482,7 +509,7 @@ async function main() {
       assert.equal(await page.locator('#play').getAttribute('aria-pressed'), 'false');
       await page.selectOption('#speed', '1');
       await page.emulateMedia({ reducedMotion: 'no-preference' });
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       assert.equal(await page.locator('html').getAttribute('data-rgb'), '1');
       assert.equal(await page.locator('#rgb').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).animationName), 'cw-hue');
@@ -507,7 +534,7 @@ async function main() {
       await page.click('#rgb');
       assert.equal(await page.locator('html').getAttribute('data-rgb'), '1');
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       assert.equal(await page.locator('html').getAttribute('data-rgb'), '1');
       assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).animationName), 'none');
       const redA = await page.locator('.kicker').evaluate((node) => getComputedStyle(node).color);
@@ -515,9 +542,9 @@ async function main() {
       const redB = await page.locator('.kicker').evaluate((node) => getComputedStyle(node).color);
       assert.equal(redA, redB, 'reduce-motion keeps the accent still');
       await page.emulateMedia({ reducedMotion: 'no-preference' });
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       await page.evaluate(() => { try { localStorage.removeItem('cw-bookmarks'); } catch {} });
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       // Keyboard key list: opens from the button or ?, closes by Esc, the close button, the backdrop or ?.
       assert.equal(await page.locator('#keys-help').isHidden(), true);
       assert.equal(await page.locator('#keys-open').getAttribute('aria-expanded'), 'false');
@@ -755,7 +782,7 @@ async function main() {
       assert.equal(await page.locator('#event-rows .event-row:visible').count(), 2);
       // Loop playback and remembered speed: speed survives a reload, loop wraps the last frame to the first and keeps playing, L toggles it.
       await page.evaluate(() => { try { localStorage.removeItem('cw-loop'); localStorage.removeItem('cw-speed'); } catch {} });
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       assert.equal(await page.locator('#loop').getAttribute('aria-pressed'), 'false');
       assert.equal(await page.locator('#loop').textContent(), 'loop');
       assert.equal(await page.locator('#speed').inputValue(), '1');
@@ -841,7 +868,7 @@ async function main() {
       await page.click('#heat');
       assert.equal(await page.locator('#heat').getAttribute('aria-pressed'), 'false');
       // Death recap: each recorded down lists the health both sides lost in the 5 s before it and jumps to its frame.
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       assert.equal(await page.locator('#death-recap').getAttribute('data-downs'), '1');
       assert.equal(await page.locator('#death-recap').getAttribute('data-shown'), '1');
       assert.equal(await page.locator('#death-recap .recap-head b').textContent(), '1 down');
@@ -863,7 +890,7 @@ async function main() {
         'the death recap stays inside the page');
       // Themes panel: accent options including rgb, the picked accent applies and survives a reload, Escape and the backdrop close it.
       await page.evaluate(() => { try { localStorage.removeItem('cw-accent'); } catch {} });
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       assert.equal(await page.locator('#themes-help').isHidden(), true);
       assert.equal(await page.locator('#themes-open').getAttribute('aria-expanded'), 'false');
       await page.click('#themes-open');
@@ -899,7 +926,7 @@ async function main() {
       await page.mouse.click(5, 5);
       assert.equal(await page.locator('#themes-help').isHidden(), true);
       await page.evaluate(() => { try { localStorage.removeItem('cw-accent'); } catch {} });
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       assert.equal(await page.locator('#accent-rgb').getAttribute('aria-pressed'), 'true');
       // Side scoreboard: two side rows, lowercase columns, data attributes the page can read.
       assert.equal(await page.locator('#scoreboard').isVisible(), true);
@@ -911,7 +938,7 @@ async function main() {
       assert.match(await page.locator('#scoreboard').getAttribute('data-blue-downs'), /^\d+$/);
       assert.match(await page.locator('#scoreboard').getAttribute('data-red-damage'), /^\d+(\.\d+)?$/);
       // Roster: the frame's recorded players, numbered per side, with health and nearest enemy, following the frame.
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       assert.equal(await page.locator('#roster').getAttribute('data-rows'), '3');
       assert.equal(await page.locator('#roster').getAttribute('data-blue'), '2');
       assert.equal(await page.locator('#roster').getAttribute('data-red'), '1');
@@ -938,7 +965,7 @@ async function main() {
         'the roster stays inside the page');
       // Export manifest: the button downloads a JSON file with app, version, frames, bookmarks and events; X does the same.
       await page.evaluate(() => { try { localStorage.removeItem('cw-bookmarks'); localStorage.setItem('cw-event-filter', 'all'); } catch {} });
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       assert.equal(await page.locator('#export-status').textContent(), '');
       await page.click('#next');
       await page.locator('#stage').focus();
@@ -1050,7 +1077,7 @@ async function main() {
         'the exported report fits a 360 px screen');
       await reportPage.close();
       await page.evaluate(() => { try { localStorage.removeItem('cw-bookmarks'); } catch {} });
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       await page.click('#next');
       assert.equal(await page.locator('#frame').textContent(), 'Frame 2 / 4');
       if (process.env.REPLAY_SHOT) await page.screenshot({ path: process.env.REPLAY_SHOT, fullPage: true });
@@ -1136,7 +1163,7 @@ async function main() {
       assert.match(await page.locator('#damage-trade .trade-row').nth(1).textContent(), /red\s*dealt 110 · taken 0/);
       assert.equal(await page.locator('#damage-trade .trade-track').count(), 4);
       assert.equal(await page.locator('#damage-trade .trade-track i.taken').first().evaluate((node) => node.getBoundingClientRect().width > 2), true);
-      await page.goto(`file://${spreadFile}`);
+      await goto(`file://${spreadFile}`);
       assert.equal(await page.locator('#team-spread').getAttribute('data-points'), '2');
       assert.equal(await page.locator('#team-spread').getAttribute('data-blue'), '4');
       assert.equal(await page.locator('#team-spread').getAttribute('data-red'), '2');
@@ -1164,7 +1191,7 @@ async function main() {
       // Movement and top zone cards: a trace where blue walks 5 units, red
       // steps 2 units, then both hold still.
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`file://${moveFile}`);
+      await goto(`file://${moveFile}`);
       assert.equal(await page.locator('#movement').getAttribute('data-blue'), '5');
       assert.equal(await page.locator('#movement').getAttribute('data-red'), '2');
       assert.equal(await page.locator('#movement').getAttribute('data-blue-speed'), '3.3');
@@ -1190,7 +1217,7 @@ async function main() {
       assert.match(await page.locator('#doctor-zone').textContent(), /ready: blue I1 1 s · red P16 1 s/);
       await page.click('#doctor-close');
       await page.setViewportSize({ width: 360, height: 800 });
-      await page.goto(`file://${moveFile}`);
+      await goto(`file://${moveFile}`);
       assert.equal(await page.locator('#movement').isVisible(), true);
       assert.equal(await page.evaluate(() => document.querySelector('#movement').getBoundingClientRect().right <= window.innerWidth + 1), true,
         'the movement card stays inside a 360 px screen');
@@ -1205,7 +1232,7 @@ async function main() {
       // A fight where the damage lead changes hands twice for blue and once
       // for red. This is the page the README captures use.
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`file://${comebackFile}`);
+      await goto(`file://${comebackFile}`);
       assert.equal(await page.locator('#comebacks').getAttribute('data-blue'), '2');
       assert.equal(await page.locator('#comebacks').getAttribute('data-red'), '1');
       assert.equal(await page.locator('#comebacks').getAttribute('data-total'), '3');
@@ -1221,11 +1248,11 @@ async function main() {
       await page.click('#doctor-close');
       if (process.env.REPLAY_COMEBACK_SHOT) await page.screenshot({ path: process.env.REPLAY_COMEBACK_SHOT, fullPage: true });
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto(`file://${comebackFile}`);
+      await goto(`file://${comebackFile}`);
       assert.equal(await page.locator('#comebacks').isVisible(), true);
       if (process.env.REPLAY_COMEBACK_390_SHOT) await page.screenshot({ path: process.env.REPLAY_COMEBACK_390_SHOT, fullPage: true });
       await page.setViewportSize({ width: 360, height: 800 });
-      await page.goto(`file://${comebackFile}`);
+      await goto(`file://${comebackFile}`);
       assert.equal(await page.locator('#comebacks').isVisible(), true);
       assert.equal(await page.evaluate(() => document.querySelector('#comebacks').getBoundingClientRect().right <= window.innerWidth + 1), true,
         'the comeback card stays inside a 360 px screen');
@@ -1233,7 +1260,7 @@ async function main() {
         'the comeback page fits a 360 px screen');
       if (process.env.REPLAY_COMEBACK_360_SHOT) await page.screenshot({ path: process.env.REPLAY_COMEBACK_360_SHOT, fullPage: true });
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       await page.setViewportSize({ width: 390, height: 844 });
       assert.equal(await page.locator('#timeline button').count(), 2);
       assert.equal(await page.locator('#dps .dps-bars i').count(), 4);
@@ -1255,7 +1282,7 @@ async function main() {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
         'the replay fits a 390 px screen');
       await page.setViewportSize({ width: 360, height: 800 });
-      await page.goto(`file://${file}`);
+      await goto(`file://${file}`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
         'the replay fits a 360 px screen');
       assert.equal(await page.locator('#health-control').isVisible(), true);
@@ -1282,7 +1309,7 @@ async function main() {
         // The portable CLI writes the same page without any Windows code; open
         // its real output and check it draws the controls and the cards.
         await page.setViewportSize({ width: 1366, height: 768 });
-        await page.goto(`file://${path.resolve(process.env.REPLAY_CLI_HTML)}`);
+        await goto(`file://${path.resolve(process.env.REPLAY_CLI_HTML)}`);
         assert.equal(await page.locator('h1').textContent(), 'Fight replay');
         assert.equal(await page.locator('#play').isVisible(), true);
         assert.equal(await page.locator('#timeline').isVisible(), true);

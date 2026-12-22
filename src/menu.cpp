@@ -533,7 +533,7 @@ void keyChip(Canvas& c, const Card& card, float row, const char* label, const ch
         waiting ? kAccent : kText);
 }
 
-void header(Canvas& c, const Host& host, State& state)
+void header(Canvas& c, Host& host, State& state)
 {
     c.rect(0, 0, kWidth, kHeader, 0.f, kHeaderBg);
     c.rect(0, kHeader - 1.f, kWidth, 1.f, 0.f, kBorder);
@@ -544,16 +544,27 @@ void header(Canvas& c, const Host& host, State& state)
     c.text(54.f, 7.f, 21.f, "combat wraith", kText, true);
     c.text(54.f, 31.f, 15.f, std::string("external overlay  |  v") + WRAITH_VERSION, kDim);
 
-    // Two quiet arrows move one page at a time without leaving the header.
-    // They sit left of the status pill and wrap, so the rail and the header
-    // answer the same question.
-    for (int i = 0; i < 2; ++i) {
-        const draw::Rect step = layout::pageStep(i ? 1 : -1);
-        const bool stepHot = c.hot(step);
-        if (stepHot) c.rect(step.x, step.y, step.w, step.h, 7.f, kHover);
-        iconChevron(c, step.x + step.w * 0.5f, step.y + step.h * 0.5f, 14.f,
-            stepHot ? kText : kMuted, i == 1);
-        if (c.clicked(step)) state.page = stepPage(state.page, i ? 1 : -1);
+    // 1.34.0: the simple / advanced switch lives in the header so the mode is
+    // visible on every page. The choice is saved at once, and a page that
+    // simple mode hides falls back to visuals so the menu never shows an
+    // unlisted page.
+    {
+        static const char* modes[] = { "simple", "advanced" };
+        const int mode = simpleMode() ? 0 : 1;
+        const draw::Rect track = layout::modeToggle();
+        c.rect(track.x, track.y, track.w, track.h, 7.f, kTrack, kBorder, 1.f);
+        for (int i = 0; i < 2; ++i) {
+            const draw::Rect cell = layout::modeCell(i);
+            if (c.clicked(cell) && mode != i) {
+                app::gSet.uiMode = i;
+                if (!pageVisible(state.page)) state.page = 0;
+                state.status = host.save();
+            }
+            if (mode == i)
+                c.rect(cell.x + 2.f, cell.y + 2.f, cell.w - 4.f, cell.h - 4.f, 5.f, kAccent);
+            c.centered(cell.x, cell.y, cell.w, cell.h, 12.f, modes[i],
+                mode == i ? kOnAccent : (c.hot(cell) ? kText : kMuted));
+        }
     }
 
     const bool live = host.live();
@@ -569,28 +580,6 @@ void header(Canvas& c, const Host& host, State& state)
     c.circle(pill.x + 11.f, pill.y + 10.f, 3.2f, tint);
     c.text(pill.x + 18.f, pill.y + 4.f, 15.f, stateText, tint);
     if (c.clicked(pill)) state.page = 5;
-
-    // Update button: shown in the header only when a newer release truly
-    // exists. A staged build that only waits for the restart reads "update
-    // ready". Up to date, checking or a failed check draw nothing here; the
-    // update page in advanced mode still offers Check now.
-    {
-        const wraith::update::Info info = host.updateInfo();
-        if (info.status == wraith::update::Status::Available) {
-            const bool staged = wraith::update::hasStagedUpdate(info);
-            const std::string label = staged ? std::string("update ready")
-                : "update " + (info.latest.empty() ? std::string("available") : info.latest);
-            const draw::Color btnTint = staged ? kSuccess : kWarning;
-            const draw::Rect btn = layout::updateButton(label);
-            const bool btnHot = c.hot(btn);
-            c.rect(btn.x, btn.y, btn.w, btn.h, 9.f,
-                draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 48 : 24),
-                draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 130 : 80), 1.f);
-            c.circle(btn.x + 11.f, btn.y + 13.f, 3.0f, btnTint);
-            c.text(btn.x + 18.f, btn.y + 4.f, 15.f, label.c_str(), btnTint);
-            if (c.clicked(btn)) state.page = 6;
-        }
-    }
 
     const draw::Rect close = layout::close();
     if (c.hot(close)) c.rect(close.x, close.y, close.w, close.h, 8.f, draw::rgba(248, 113, 113, 41));
@@ -638,24 +627,44 @@ void rail(Canvas& c, Host& host, State& state)
         c.rect(target.x, barY, 3.f, target.h - 18.f, 1.5f, kAccent);
     }
 
-    // Simple / Advanced switch: two cells at the bottom of the rail. The
-    // choice is saved at once, and a page that simple mode hides falls back
-    // to visuals so the menu never shows an unlisted page.
-    static const char* modes[] = { "simple", "advanced" };
-    const int mode = simpleMode() ? 0 : 1;
-    const draw::Rect track = layout::modeToggle();
-    c.rect(track.x, track.y, track.w, track.h, 7.f, kTrack, kBorder, 1.f);
-    for (int i = 0; i < 2; ++i) {
-        const draw::Rect cell = layout::modeCell(i);
-        if (c.clicked(cell) && mode != i) {
-            app::gSet.uiMode = i;
-            if (!pageVisible(state.page)) state.page = 0;
-            state.status = host.save();
+    // 1.34.0: the update button and the page pager sit at the bottom of the
+    // rail, so the header keeps room for the simple / advanced switch.
+    {
+        const wraith::update::Info info = host.updateInfo();
+        if (info.status == wraith::update::Status::Available) {
+            const bool staged = wraith::update::hasStagedUpdate(info);
+            const std::string label = staged ? std::string("update ready")
+                : "update " + (info.latest.empty() ? std::string("available") : info.latest);
+            const draw::Color btnTint = staged ? kSuccess : kWarning;
+            const draw::Rect btn = layout::updateButton(label);
+            const bool btnHot = c.hot(btn);
+            c.rect(btn.x, btn.y, btn.w, btn.h, 8.f,
+                draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 48 : 24),
+                draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 130 : 80), 1.f);
+            c.circle(btn.x + 12.f, btn.y + 14.f, 3.0f, btnTint);
+            c.text(btn.x + 20.f, btn.y + 7.f, 12.f, elide(label, 12.f, btn.w - 28.f).c_str(), btnTint);
+            if (c.clicked(btn)) {
+                if (!pageVisible(6)) {
+                    app::gSet.uiMode = 1;
+                    state.status = host.save();
+                }
+                state.page = 6;
+            }
         }
-        if (mode == i)
-            c.rect(cell.x + 2.f, cell.y + 2.f, cell.w - 4.f, cell.h - 4.f, 5.f, kAccent);
-        c.centered(cell.x, cell.y, cell.w, cell.h, 13.f, modes[i],
-            mode == i ? kOnAccent : (c.hot(cell) ? kText : kMuted));
+    }
+    {
+        const draw::Rect track = layout::pager();
+        c.rect(track.x, track.y, track.w, track.h, 7.f, kTrack, kBorder, 1.f);
+        for (int i = 0; i < 2; ++i) {
+            const draw::Rect step = layout::pageStep(i ? 1 : -1);
+            const bool stepHot = c.hot(step);
+            if (stepHot) c.rect(step.x + 2.f, step.y + 2.f, step.w - 4.f, step.h - 4.f, 5.f, kHover);
+            iconChevron(c, step.x + step.w * 0.5f, step.y + step.h * 0.5f, 14.f,
+                stepHot ? kText : kMuted, i == 1);
+            if (c.clicked(step)) state.page = stepPage(state.page, i ? 1 : -1);
+        }
+        c.line(track.x + track.w * 0.5f, track.y + 6.f, track.x + track.w * 0.5f,
+            track.y + track.h - 6.f, kRowLine, 1.f);
     }
 
     char fps[32]{};
@@ -1443,7 +1452,12 @@ draw::Rect layout::quit()
 
 draw::Rect layout::pageStep(int delta)
 {
-    return draw::Rect{ delta < 0 ? 326.f : 356.f, 13.f, 28.f, 28.f };
+    return draw::Rect{ delta < 0 ? 12.f : 79.f, kHeight - 76.f, 67.f, 28.f };
+}
+
+draw::Rect layout::pager()
+{
+    return draw::Rect{ 12.f, kHeight - 76.f, 134.f, 28.f };
 }
 
 draw::Rect layout::releaseCheck()
@@ -1463,7 +1477,7 @@ draw::Rect layout::releaseInstall()
 
 draw::Rect layout::modeToggle()
 {
-    return draw::Rect{ 12.f, kHeight - 76.f, 134.f, 28.f };
+    return draw::Rect{ 286.f, 13.f, 110.f, 28.f };
 }
 
 draw::Rect layout::modeCell(int index)
@@ -1475,11 +1489,11 @@ draw::Rect layout::modeCell(int index)
 
 draw::Rect layout::updateButton(const std::string& label)
 {
-    // The header arrows sit at 326..384 and the status pill starts at 414, so the
-    // update button lives right after the brand block, left of the arrows. Long
-    // labels are capped so the button can never cover them.
-    const float w = std::min(250.f, textWidth(label.c_str(), 15.f) + 30.f);
-    return draw::Rect{ 330.f - w, 30.f, w, 18.f };
+    // 1.34.0: the update button sits in the rail above the divider, so the
+    // header keeps room for the simple / advanced switch. The label is elided
+    // to the button width when it is drawn.
+    (void)label;
+    return draw::Rect{ 12.f, kHeight - 124.f, 134.f, 28.f };
 }
 
 draw::Rect layout::statusPill(bool live)
