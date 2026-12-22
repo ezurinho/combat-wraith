@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.32.0 - 2026-12-22
+
+- **Panic hide**: a `panic key` (default `END`, saved as `panic_key`) hides the overlay window, closes the menu and stops aim and trigger on one press; the next press shows the window again and restores the overlay draw state. The config page gains a fifth key chip (`panic key`, capture slot 4) and the binds page lists `panic hide`. `--settings-check` prints the panic key and reports a shared key with it. Pure state in `src/panic.hpp` (`wraith::panic::press`, `hidesDraw`, `blocksInput`); `Overlay::setVisible` hides the window and `fitToGame` keeps it hidden.
+- **Aim max step and deadzone**: the aim page (advanced mode) gains `max step` (0..200 px, saved as `aim_max_step`, 0 = off) and `deadzone` (0..20 px, saved as `aim_deadzone`, 0 = off). `wraith::aimStepPixels` in `src/aim_curve.hpp` divides each axis by its smoothing value, holds still inside the deadzone and caps the length of the whole step. The aim card now uses 28 px rows (nine rows, ends at 470) and the trigger card ends at 618.
+- **Aim toggle latch reset**: opening the menu, panic hide or turning the aimbot off drops the toggle latch, so closing the menu never resumes an aim the user did not ask for.
+- **HUD match rule**: the HUD line uses `matchVisible` (a player or two raw roots), the same rule as `--verify --wait` and `--trace --wait`.
+- **Small fixes**: the simple visuals crosshair preview is 104 px tall so the status toast never covers it; the config keys card note moved into the card hint; the `saveSettings` brace line; the update helper keeps the saved restart args when it starts the old exe again (old process still running or rollback).
+- **Tests**: `tests.cpp` adds `testAimCurve` and `testPanic`, the panic key conflict pairs and the three new settings (clamp, save, load); `src/menu_test.cpp` adds the panic chip, the binds row, the two aim sliders, the preview panel and appearance card fit checks; `src/update_test.cpp` checks the restart args in the helper script; `tools/check_settings_check.py` checks the panic key line and a shared panic key. Research in `docs/RESEARCH-R80.md`.
+
 ## 1.31.0 - 2026-12-22
 
 - **`--check-updates` exit codes**: the command now exits 0 when the build is current, 1 when a newer release exists and 2 when the answer is unknown, as the README and the 1.2.47 changelog already said. The rule lives in `wraith::update::checkExitCode` and is tested for all three states.

@@ -291,7 +291,8 @@ inline std::string buildApplyScript(const ApplyPlan& plan, unsigned long waitPid
     s += "    }\n";
     s += "    if (Get-Process -Id $waitPid -ErrorAction SilentlyContinue) {\n";
     s += "      Write-Log 'old process still running; stop'\n";
-    s += "      Start-Process -FilePath $exe -WindowStyle Hidden | Out-Null\n";
+    s += "      if ($restart) { Start-Process -FilePath $exe -ArgumentList $restart -WindowStyle Hidden | Out-Null }\n";
+    s += "      else { Start-Process -FilePath $exe -WindowStyle Hidden | Out-Null }\n";
     s += "      exit 2\n";
     s += "    }\n";
     s += "  }\n";
@@ -338,7 +339,8 @@ inline std::string buildApplyScript(const ApplyPlan& plan, unsigned long waitPid
     s += "  if ($replaced -and (Test-Path -LiteralPath $backup)) {\n";
     s += "    Copy-Item -LiteralPath $backup -Destination $exe -Force\n";
     s += "    Write-Log 'rollback: old exe restored'\n";
-    s += "    Start-Process -FilePath $exe -WindowStyle Hidden | Out-Null\n";
+    s += "    if ($restart) { Start-Process -FilePath $exe -ArgumentList $restart -WindowStyle Hidden | Out-Null }\n";
+    s += "    else { Start-Process -FilePath $exe -WindowStyle Hidden | Out-Null }\n";
     s += "  }\n";
     s += "  Remove-Item -LiteralPath $staged -Recurse -Force -ErrorAction SilentlyContinue\n";
     s += "  exit 1\n";

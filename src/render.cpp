@@ -160,6 +160,7 @@ void pollKeyCapture()
                 else if (state.slot == 1) gSet.aimKey = vk;
                 else if (state.slot == 2) gSet.triggerKey = vk;
                 else if (state.slot == 3) gSet.overlayKey = vk;
+                else if (state.slot == 4) gSet.panicKey = vk;
             }
             state.slot = -1;
         }
@@ -195,7 +196,9 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
     }
     if (!gSet.hud.load()) return;
 
-    const bool inMatch = roots > 0 || players > 0;
+    // Same rule as --verify --wait and --trace --wait: one raw root is the
+    // menu's own profile object, not a match.
+    const bool inMatch = matchVisible(players, roots);
     const std::string patches = patchProgressText(patchesApplied, patchesTotal);
     char text[224]{};
     std::snprintf(text, sizeof(text),

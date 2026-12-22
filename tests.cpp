@@ -2,6 +2,7 @@
 // the game or the overlay. Exit code 0 means everything passed.
 
 #include "accent.hpp"
+#include "aim_curve.hpp"
 #include "app.hpp"
 #include "esp_shape.hpp"
 #include "fileio.hpp"
@@ -10,6 +11,7 @@
 #include "memory.hpp"
 #include "offscreen.hpp"
 #include "offsets_default_embedded.hpp"
+#include "panic.hpp"
 #include "sdk.hpp"
 #include "targetinfo.hpp"
 #include "xhair.hpp"
@@ -574,9 +576,22 @@ void testKeyConflicts()
 {
     check(app::gSet.overlayKey.load() == app::key::f8,
         "keys: the overlay toggle defaults to F8");
+    check(app::gSet.panicKey.load() == app::key::end,
+        "keys: the panic key defaults to END");
     check(app::keyConflictReport(app::key::insert, app::key::mouseRight,
-            app::key::mouse5, app::key::f8).empty(),
+            app::key::mouse5, app::key::f8, app::key::end).empty(),
         "keys: the defaults do not share a key");
+    const std::string panicMenu = app::keyConflictReport(
+        app::key::insert, app::key::mouseRight, app::key::mouse5, app::key::f8, app::key::insert);
+    check(panicMenu.find("menu_key and panic_key share 0x2D") != std::string::npos,
+        "keys: the panic key names a shared menu key");
+    const std::string panicOverlay = app::keyConflictReport(
+        app::key::insert, app::key::mouseRight, app::key::mouse5, app::key::f8, app::key::f8);
+    check(panicOverlay.find("overlay_key and panic_key share 0x77") != std::string::npos,
+        "keys: the panic key names a shared overlay key");
+    check(app::keyConflictReport(app::key::insert, app::key::mouseRight,
+            app::key::mouse5, app::key::f8, 0).empty(),
+        "keys: an unset panic key is not a conflict");
     const std::string overlayMenu = app::keyConflictReport(
         app::key::insert, app::key::mouseRight, app::key::mouse5, app::key::insert);
     check(overlayMenu.find("menu_key and overlay_key share 0x2D") != std::string::npos,
@@ -1382,6 +1397,9 @@ void testNewFeatureSettings()
     namespace fs = std::filesystem;
     app::gSet.aimPriority = 0;
     app::gSet.offscreen = false;
+    app::gSet.panicKey = app::key::end;
+    app::gSet.aimMaxStep = 0.f;
+    app::gSet.aimDeadzone = 0.f;
     const nlohmann::json j = { { "settings", { { "aim_priority", 9 }, { "offscreen", true } } } };
     std::string report;
     app::loadSettings(j, &report);
@@ -1393,12 +1411,31 @@ void testNewFeatureSettings()
     app::loadSettings(nlohmann::json{ { "settings", { { "aim_priority", -3 } } } }, &report);
     check(app::gSet.aimPriority.load() == 0, "aim priority: a negative value clamps to crosshair");
 
+    // 1.32.0: panic key and the two aim limits clamp to their ranges.
+    const nlohmann::json limits = { { "settings", {
+        { "panic_key", 0 }, { "aim_max_step", 999.0 }, { "aim_deadzone", -5.0 } } } };
+    report.clear();
+    app::loadSettings(limits, &report);
+    check(app::gSet.panicKey.load() == 1, "panic key: a key below 1 clamps to 1");
+    check(app::gSet.aimMaxStep.load() == 200.f, "aim max step: a huge value clamps to 200 px");
+    check(app::gSet.aimDeadzone.load() == 0.f, "aim deadzone: a negative value clamps to 0 px");
+    check(report.find("panic_key") != std::string::npos
+            && report.find("aim_max_step") != std::string::npos
+            && report.find("aim_deadzone") != std::string::npos,
+        "feature settings: the clamp report names the three new keys");
+    check(app::unknownSettingKeys(limits).empty(), "feature settings: the three new keys are known");
+    app::loadSettings(nlohmann::json{ { "settings", { { "panic_key", 300 } } } }, &report);
+    check(app::gSet.panicKey.load() == 255, "panic key: a key above 255 clamps to 255");
+
     const fs::path dir = fs::temp_directory_path() / "combat-wraith-feature-settings";
     std::error_code ec;
     fs::remove_all(dir, ec);
     fs::create_directories(dir, ec);
     app::gSet.aimPriority = 1;
     app::gSet.offscreen = true;
+    app::gSet.panicKey = 0x24;
+    app::gSet.aimMaxStep = 45.f;
+    app::gSet.aimDeadzone = 6.f;
     const std::string file = (dir / "settings.json").string();
     check(app::saveSettings(file), "feature settings: the file saves");
     nlohmann::json saved;
@@ -1408,15 +1445,107 @@ void testNewFeatureSettings()
         "feature settings: the saved file carries aim_priority");
     check(block.is_object() && block.contains("offscreen") && block["offscreen"] == true,
         "feature settings: the saved file carries offscreen");
+    check(block.is_object() && block.contains("panic_key") && block["panic_key"] == 0x24,
+        "feature settings: the saved file carries panic_key");
+    check(block.is_object() && block.contains("aim_max_step") && block["aim_max_step"] == 45.f,
+        "feature settings: the saved file carries aim_max_step");
+    check(block.is_object() && block.contains("aim_deadzone") && block["aim_deadzone"] == 6.f,
+        "feature settings: the saved file carries aim_deadzone");
     check(app::unknownSettingKeys(saved).empty(), "feature settings: a fresh save has no unknown key");
     app::gSet.aimPriority = 0;
     app::gSet.offscreen = false;
+    app::gSet.panicKey = app::key::end;
+    app::gSet.aimMaxStep = 0.f;
+    app::gSet.aimDeadzone = 0.f;
     app::loadSettings(saved);
     check(app::gSet.aimPriority.load() == 1 && app::gSet.offscreen.load(),
         "feature settings: both keys load back");
+    check(app::gSet.panicKey.load() == 0x24 && app::gSet.aimMaxStep.load() == 45.f
+            && app::gSet.aimDeadzone.load() == 6.f,
+        "feature settings: panic key and the aim limits load back");
     app::gSet.aimPriority = 0;
     app::gSet.offscreen = false;
+    app::gSet.panicKey = app::key::end;
+    app::gSet.aimMaxStep = 0.f;
+    app::gSet.aimDeadzone = 0.f;
     fs::remove_all(dir, ec);
+}
+
+void testAimCurve()
+{
+    // No limits: each axis moves error / smooth, the rule before 1.32.0.
+    const wraith::AimStep plain = wraith::aimStepPixels(80.f, -40.f, 8.f, 4.f, 0.f, 0.f);
+    check(approx(plain.dx, 10.f) && approx(plain.dy, -10.f),
+        "aim curve: each axis divides the error by its smoothing");
+    const wraith::AimStep snap = wraith::aimStepPixels(12.f, 6.f, 1.f, 1.f, 0.f, 0.f);
+    check(approx(snap.dx, 12.f) && approx(snap.dy, 6.f),
+        "aim curve: smoothing 1 moves the whole error");
+    const wraith::AimStep low = wraith::aimStepPixels(12.f, 6.f, 0.2f, -3.f, 0.f, 0.f);
+    check(approx(low.dx, 12.f) && approx(low.dy, 6.f),
+        "aim curve: a smoothing value below 1 counts as 1");
+
+    // Max step caps the length of the whole step, not each axis.
+    const wraith::AimStep capped = wraith::aimStepPixels(300.f, 400.f, 1.f, 1.f, 50.f, 0.f);
+    const float length = std::sqrt(capped.dx * capped.dx + capped.dy * capped.dy);
+    check(approx(length, 50.f, 0.01f), "aim curve: max step caps the step length");
+    check(approx(capped.dx, 30.f, 0.01f) && approx(capped.dy, 40.f, 0.01f),
+        "aim curve: the capped step keeps its direction");
+    const wraith::AimStep under = wraith::aimStepPixels(30.f, 40.f, 1.f, 1.f, 50.f, 0.f);
+    check(approx(under.dx, 30.f) && approx(under.dy, 40.f),
+        "aim curve: a step under the cap is not changed");
+    const wraith::AimStep cappedSmooth = wraith::aimStepPixels(400.f, 0.f, 8.f, 8.f, 10.f, 0.f);
+    check(approx(cappedSmooth.dx, 10.f) && approx(cappedSmooth.dy, 0.f),
+        "aim curve: max step applies after smoothing");
+
+    // Deadzone holds still inside the radius and moves at or past it.
+    const wraith::AimStep inside = wraith::aimStepPixels(3.f, 4.f, 1.f, 1.f, 0.f, 6.f);
+    check(inside.dx == 0.f && inside.dy == 0.f,
+        "aim curve: a target inside the deadzone does not move the aim");
+    const wraith::AimStep edge = wraith::aimStepPixels(6.f, 0.f, 1.f, 1.f, 0.f, 6.f);
+    check(approx(edge.dx, 6.f), "aim curve: a target on the deadzone edge still moves");
+    const wraith::AimStep outside = wraith::aimStepPixels(0.f, -10.f, 2.f, 2.f, 0.f, 6.f);
+    check(approx(outside.dx, 0.f) && approx(outside.dy, -5.f),
+        "aim curve: a target outside the deadzone moves as before");
+
+    // Junk input never produces a move.
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const wraith::AimStep bad = wraith::aimStepPixels(nan, 10.f, 1.f, 1.f, 0.f, 0.f);
+    check(bad.dx == 0.f && bad.dy == 0.f, "aim curve: a NaN error does not move the aim");
+    const wraith::AimStep badSmooth = wraith::aimStepPixels(10.f, 10.f, nan, 1.f, 0.f, 0.f);
+    check(badSmooth.dx == 0.f && badSmooth.dy == 0.f,
+        "aim curve: a NaN smoothing value does not move the aim");
+    const wraith::AimStep badLimits = wraith::aimStepPixels(10.f, 0.f, 1.f, 1.f, nan, nan);
+    check(approx(badLimits.dx, 10.f), "aim curve: NaN limits count as off");
+}
+
+void testPanic()
+{
+    wraith::panic::State state;
+    check(!state.active && !wraith::panic::hidesDraw(state, false)
+            && !wraith::panic::blocksInput(state),
+        "panic: starts off and draws normally");
+
+    // First press: on, remembers that the overlay draw was hidden.
+    check(wraith::panic::press(state, true), "panic: the first press turns panic on");
+    check(state.active && state.overlayHiddenBefore,
+        "panic: it remembers the overlay draw was hidden");
+    check(wraith::panic::hidesDraw(state, false) && wraith::panic::blocksInput(state),
+        "panic: it hides the draw and blocks aim and trigger");
+
+    // Second press: off, the overlay draw stays hidden the way it was.
+    check(!wraith::panic::press(state, false), "panic: the second press turns panic off");
+    check(!state.active && state.overlayHiddenBefore,
+        "panic: turning off keeps the remembered overlay state");
+    check(wraith::panic::hidesDraw(state, state.overlayHiddenBefore),
+        "panic: the overlay stays hidden when it was hidden before");
+    check(!wraith::panic::blocksInput(state), "panic: aim and trigger work again");
+
+    // A press while the overlay was visible restores it visible.
+    check(wraith::panic::press(state, false), "panic: a press with the overlay visible turns it on");
+    check(!state.overlayHiddenBefore, "panic: it remembers the overlay draw was visible");
+    check(!wraith::panic::press(state, false), "panic: the next press turns it off again");
+    check(!wraith::panic::hidesDraw(state, state.overlayHiddenBefore),
+        "panic: the overlay comes back visible");
 }
 
 void testCrosshairSettings()
@@ -1572,6 +1701,10 @@ int main(int argc, char** argv)
     testAimPick();
     std::printf("[feature settings]\n");
     testNewFeatureSettings();
+    std::printf("[aim curve]\n");
+    testAimCurve();
+    std::printf("[panic hide]\n");
+    testPanic();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

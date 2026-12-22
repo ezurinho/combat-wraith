@@ -24,6 +24,10 @@ inline constexpr float aimFovMin = 10.f;
 inline constexpr float aimFovMax = 600.f;
 inline constexpr float aimSmoothMin = 1.f;
 inline constexpr float aimSmoothMax = 30.f;
+inline constexpr float aimMaxStepMin = 0.f;
+inline constexpr float aimMaxStepMax = 200.f;
+inline constexpr float aimDeadzoneMin = 0.f;
+inline constexpr float aimDeadzoneMax = 20.f;
 inline constexpr float maxDistanceMin = 0.f;
 inline constexpr float maxDistanceMax = 1000.f;
 inline constexpr float triggerRadiusMin = 1.f;
@@ -64,6 +68,7 @@ inline constexpr int mouse4 = 0x05;
 inline constexpr int mouse5 = 0x06;
 inline constexpr int escape = 0x1B;
 inline constexpr int insert = 0x2D;
+inline constexpr int end = 0x23;
 inline constexpr int f8 = 0x77;
 } // namespace key
 
@@ -74,6 +79,9 @@ struct Settings {
     // Toggles the whole overlay draw (boxes, radar, HUD) without closing it.
     // The default sits away from the other three so a fresh file never clashes.
     std::atomic<int> overlayKey{ key::f8 };
+    // 1.32.0: panic hide. One press hides the window, closes the menu and
+    // stops aim and trigger; the next press brings the overlay back.
+    std::atomic<int> panicKey{ key::end };
     std::atomic<bool> esp{ true };
     std::atomic<bool> box{ true };
     std::atomic<bool> healthBar{ true };
@@ -94,6 +102,11 @@ struct Settings {
     std::atomic<float> aimFov{ 140.f };
     std::atomic<float> aimSmooth{ 8.f };
     std::atomic<float> aimSmoothY{ 8.f };
+    // 1.32.0: aim limits. max step caps one tick in pixels (0 = no cap) and
+    // deadzone stops the move when the target is closer than that to the
+    // centre (0 = off).
+    std::atomic<float> aimMaxStep{ 0.f };
+    std::atomic<float> aimDeadzone{ 0.f };
     std::atomic<int> boxStyle{ 0 }; // 0 full box, 1 corner brackets
     std::atomic<bool> boxFilled{ false };
     std::atomic<float> maxDistance{ 400.f };

@@ -18,6 +18,7 @@ std::atomic<int> gScreenHeight{ 0 };
 std::atomic<uintptr_t> gAimTarget{ 0 };
 std::atomic<bool> gCameraMatrix{ false };
 std::atomic<bool> gMenuOpen{ false };
+std::atomic<bool> gPanic{ false };
 
 Snapshot gSnapshot;
 std::vector<Patch> gPatches;
@@ -74,6 +75,7 @@ nlohmann::json settingsMap()
         { "aim_key", gSet.aimKey.load() },
         { "trigger_key", gSet.triggerKey.load() },
         { "overlay_key", gSet.overlayKey.load() },
+        { "panic_key", gSet.panicKey.load() },
         { "esp_enabled", gSet.esp.load() },
         { "box", gSet.box.load() },
         { "box_style", gSet.boxStyle.load() },
@@ -90,6 +92,8 @@ nlohmann::json settingsMap()
         { "aim_fov", gSet.aimFov.load() },
         { "aim_smooth", gSet.aimSmooth.load() },
         { "aim_smooth_y", gSet.aimSmoothY.load() },
+        { "aim_max_step", gSet.aimMaxStep.load() },
+        { "aim_deadzone", gSet.aimDeadzone.load() },
         { "max_distance", gSet.maxDistance.load() },
         { "triggerbot", gSet.triggerbot.load() },
         { "trigger_radius", gSet.triggerRadius.load() },
@@ -125,10 +129,11 @@ nlohmann::json settingsMap()
 std::string unknownSettingKeys(const nlohmann::json& j)
 {
     static constexpr const char* known[] = {
-        "menu_key", "aim_key", "trigger_key", "overlay_key", "esp_enabled", "box", "health_bar",
-        "distance", "snaplines", "team_check", "offscreen", "aimbot", "aimbot_method",
-        "aim_priority", "aim_toggle", "aim_fov",
-        "aim_smooth", "aim_smooth_y", "max_distance", "triggerbot", "trigger_radius", "radar",
+        "menu_key", "aim_key", "trigger_key", "overlay_key", "panic_key", "esp_enabled", "box",
+        "health_bar", "distance", "snaplines", "team_check", "offscreen", "aimbot",
+        "aimbot_method", "aim_priority", "aim_toggle", "aim_fov",
+        "aim_smooth", "aim_smooth_y", "aim_max_step", "aim_deadzone", "max_distance",
+        "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "fov_circle", "trigger_delay_ms",
         "hud", "dark", "accent", "box_style", "box_filled", "ui_mode",
         "crosshair", "crosshair_style", "crosshair_length", "crosshair_gap",
@@ -206,6 +211,7 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadInt("aim_key", "aim_key", gSet.aimKey, limits::keyMin, limits::keyMax);
     loadInt("trigger_key", "trigger_key", gSet.triggerKey, limits::keyMin, limits::keyMax);
     loadInt("overlay_key", "overlay_key", gSet.overlayKey, limits::keyMin, limits::keyMax);
+    loadInt("panic_key", "panic_key", gSet.panicKey, limits::keyMin, limits::keyMax);
     loadBool("esp_enabled", "esp_enabled", gSet.esp);
     loadBool("box", "box", gSet.box);
     loadBool("health_bar", "health_bar", gSet.healthBar);
@@ -224,6 +230,10 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
         limits::aimSmoothMin, limits::aimSmoothMax);
     loadFloat("aim_smooth_y", "aim_smooth_y", gSet.aimSmoothY,
         limits::aimSmoothMin, limits::aimSmoothMax);
+    loadFloat("aim_max_step", "aim_max_step", gSet.aimMaxStep,
+        limits::aimMaxStepMin, limits::aimMaxStepMax);
+    loadFloat("aim_deadzone", "aim_deadzone", gSet.aimDeadzone,
+        limits::aimDeadzoneMin, limits::aimDeadzoneMax);
     loadInt("box_style", "box_style", gSet.boxStyle,
         limits::boxStyleMin, limits::boxStyleMax);
     loadBool("box_filled", "box_filled", gSet.boxFilled);
@@ -269,7 +279,8 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
 }
 
 bool saveSettings(const std::string& path)
-{    // Settings live beside offsets.json, not inside it: extracting a release
+{
+    // Settings live beside offsets.json, not inside it: extracting a release
     // over the folder must not take the user's keys and sliders with it. A
     // missing file is the first save, not an error.
     nlohmann::json j = nlohmann::json::object();
@@ -348,7 +359,8 @@ bool importSettingsFromFile(const std::string& path, std::string& status)
     return true;
 }
 
-std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overlayKey)
+std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overlayKey,
+    int panicKey)
 {
     std::string out;
     char line[128]{};
@@ -364,6 +376,10 @@ std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overl
     note("menu_key", menuKey, "overlay_key", overlayKey);
     note("aim_key", aimKey, "overlay_key", overlayKey);
     note("trigger_key", triggerKey, "overlay_key", overlayKey);
+    note("menu_key", menuKey, "panic_key", panicKey);
+    note("aim_key", aimKey, "panic_key", panicKey);
+    note("trigger_key", triggerKey, "panic_key", panicKey);
+    note("overlay_key", overlayKey, "panic_key", panicKey);
     return out;
 }
 

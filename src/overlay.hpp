@@ -83,6 +83,7 @@ public:
 
         ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
         UpdateWindow(hwnd_);
+        visible_ = true;
 
         // Keeps the overlay out of screenshots, recordings and stream captures.
         // --capturable turns it off so the overlay can be diagnosed on screen.
@@ -141,6 +142,7 @@ public:
 
         ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
         UpdateWindow(hwnd_);
+        visible_ = true;
         if (!capturable) SetWindowDisplayAffinity(hwnd_, WDA_EXCLUDEFROMCAPTURE);
 
         imguiReady_ = true;
@@ -263,6 +265,17 @@ public:
     }
 
     bool interactive() const { return interactive_; }
+
+    // Panic hide: a hidden window draws nothing and stays out of captures.
+    // The frame loop keeps running so the panic key can bring it back.
+    void setVisible(bool visible)
+    {
+        if (!hwnd_) return;
+        visible_ = visible;
+        ShowWindow(hwnd_, visible ? SW_SHOWNOACTIVATE : SW_HIDE);
+    }
+
+    bool visible() const { return visible_; }
 
 private:
     struct EnumCtx {
@@ -416,8 +429,10 @@ private:
         }
         // UpdateLayeredWindow positions the surface; this only keeps the window
         // topmost and the right size for hit-testing when the menu is open.
+        // A hidden window (panic hide) must stay hidden, so SWP_SHOWWINDOW is
+        // only passed while it is visible.
         SetWindowPos(hwnd_, HWND_TOPMOST, origin.x, origin.y, w, h,
-            SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            SWP_NOACTIVATE | (visible_ ? SWP_SHOWWINDOW : 0));
     }
 
     static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -447,6 +462,7 @@ private:
     int surfaceW_ = 0;
     int surfaceH_ = 0;
     bool interactive_ = false;
+    bool visible_ = false;
     bool imguiReady_ = false;
     bool solid_ = false;
     bool layerReported_ = false;
