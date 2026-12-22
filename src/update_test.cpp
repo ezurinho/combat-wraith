@@ -978,6 +978,9 @@ int main(int argc, char** argv)
     const Info unknown = classify("dev", "v1.2.43", release.releaseUrl);
     check(unknown.status == Status::Unknown, "an unparsable installed version stays unknown");
     check(statusLabel(unknown.status) == std::string("unknown"), "unknown has a visible label");
+    check(checkExitCode(Status::Current) == 0, "--check-updates exits 0 when current");
+    check(checkExitCode(Status::Available) == 1, "--check-updates exits 1 when a newer release exists");
+    check(checkExitCode(Status::Unknown) == 2, "--check-updates exits 2 when the answer is unknown");
 
     const Info noAssets = classify("1.2.42", "v1.2.43", release.releaseUrl);
     check(noAssets.status == Status::Available, "a release without assets is still compared");

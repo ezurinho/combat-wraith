@@ -49,6 +49,14 @@ struct Snapshot {
 
 extern Snapshot gSnapshot;
 
+// A match is visible when the resolved list has a player or the raw list has
+// at least two roots. The raw count covers a fresh install whose transform
+// offsets are not calibrated yet.
+inline bool matchVisible(std::size_t players, std::size_t roots)
+{
+    return players > 0 || roots >= 2;
+}
+
 // ---- patches ---------------------------------------------------------------
 
 struct Patch {

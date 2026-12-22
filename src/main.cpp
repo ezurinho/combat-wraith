@@ -135,7 +135,7 @@ bool waitForMatch(wraith::Game& game, double maxSeconds)
         // calibrated, which is exactly what a prepare run is here to fix. Match
         // detection therefore watches the raw all_players entries.
         const app::State st = app::readState(game);
-        if (!st.players.empty() || st.roots >= 2) {
+        if (app::matchVisible(st.players.size(), st.roots)) {
             std::printf("[wait] match found: %zu players, %zu raw roots\n",
                 st.players.size(), st.roots);
             return true;
@@ -449,7 +449,7 @@ int main(int argc, char** argv)
         std::printf("[update] %s\n", wraith::update::consoleLine(info).c_str());
         if (info.status == wraith::update::Status::Available)
             std::printf("[update] open the page, or start the overlay and use the update page\n");
-        return 0;
+        return wraith::update::checkExitCode(info.status);
     }
 
     const std::string configPath = app::exeDir() + "offsets.json";

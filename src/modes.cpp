@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "fileio.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -250,28 +251,34 @@ bool writeCalibration(const std::string& path, const wraith::Calibration& cal)
         return false;
     }
     in.close();
+    if (!j.is_object()) return false;
+
+    const auto block = [&j](const char* name) -> nlohmann::json& {
+        if (!j.contains(name) || !j[name].is_object()) j[name] = nlohmann::json::object();
+        return j[name];
+    };
 
     if (cal.transform) {
-        j["transform"]["local_rotation"] = cal.layout.rotation;
-        j["transform"]["local_position"] = cal.layout.position;
-        j["transform"]["local_scale"] = cal.layout.scale;
-        j["transform"]["father"] = cal.layout.father;
+        nlohmann::json& transform = block("transform");
+        transform["local_rotation"] = cal.layout.rotation;
+        transform["local_position"] = cal.layout.position;
+        transform["local_scale"] = cal.layout.scale;
+        transform["father"] = cal.layout.father;
     }
     if (cal.health) {
-        j["player"]["player_health"] = cal.healthField;
-        j["player"]["health_value"] = cal.healthValueOffset;
+        nlohmann::json& player = block("player");
+        player["player_health"] = cal.healthField;
+        player["health_value"] = cal.healthValueOffset;
     }
-    if (cal.team) j["player"]["team_id"] = cal.teamOffset;
+    if (cal.team) block("player")["team_id"] = cal.teamOffset;
     if (cal.camera) {
-        j["camera"]["controller_field"] = cal.cameraControllerField;
-        j["camera"]["object_field"] = cal.cameraObjectField;
-        j["camera"]["view_matrix"] = cal.cameraMatrix;
+        nlohmann::json& camera = block("camera");
+        camera["controller_field"] = cal.cameraControllerField;
+        camera["object_field"] = cal.cameraObjectField;
+        camera["view_matrix"] = cal.cameraMatrix;
     }
 
-    std::ofstream out(path);
-    if (!out) return false;
-    out << j.dump(2);
-    return true;
+    return writeFileAtomic(path, j.dump(2));
 }
 
 // Grows an ambiguous hit into a window that matches exactly once, printed ready

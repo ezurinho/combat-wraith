@@ -23,6 +23,7 @@ struct Answers {
     wraith::Vec3 cameraOrigin{};
     wraith::Vec3 localHead{};
     size_t players = 0;
+    uint32_t patchRva = 0;
 };
 
 // Same numbers for both sides: the child lays memory out with these and the

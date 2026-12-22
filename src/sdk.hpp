@@ -62,6 +62,7 @@ inline bool isOrthonormalBasis(const Vec3& r, const Vec3& u, const Vec3& f, floa
     if (std::fabs(length(f) - 1.f) > tolerance) return false;
     if (std::fabs(dot(r, u)) > tolerance) return false;
     if (std::fabs(dot(r, f)) > tolerance) return false;
+    if (std::fabs(dot(u, f)) > tolerance) return false;
     return true;
 }
 
@@ -525,10 +526,7 @@ public:
         const Vec3 r{ rows[0], rows[1], rows[2] };
         const Vec3 u{ rows[4], rows[5], rows[6] };
         const Vec3 f{ rows[8], rows[9], rows[10] };
-        if (!finite(r) || !finite(u) || !finite(f)) return false;
-        if (!(std::fabs(length(r) - 1.f) < 0.05f)) return false;
-        if (!(std::fabs(length(u) - 1.f) < 0.05f)) return false;
-        if (!(std::fabs(length(f) - 1.f) < 0.05f)) return false;
+        if (!isOrthonormalBasis(r, u, f, 0.05f)) return false;
 
         cam.source = 1;
         cam.origin = cameraOriginFromRows(rows);
@@ -863,6 +861,43 @@ public:
         // the same on-demand path applyPatch uses.
         if (!process_.enableWrite()) return false;
         return process_.writeT(node + chain.back(), value);
+    }
+
+    // Writes yaw and pitch together. Both chains must resolve before the
+    // handle escalates to write access, so a half-configured offsets.json
+    // never writes one angle and leaves the other behind. If the second write
+    // fails, the first value is put back.
+    bool writeAngles(const std::vector<uint32_t>& yawChain,
+        const std::vector<uint32_t>& pitchChain, uintptr_t root, float yaw, float pitch) const
+    {
+        if (yawChain.empty() || pitchChain.empty()) return false;
+        if (!std::isfinite(yaw) || !std::isfinite(pitch)) return false;
+
+        uintptr_t yawNode = root;
+        for (size_t i = 0; i + 1 < yawChain.size(); ++i) {
+            yawNode = process_.readOr<uintptr_t>(yawNode + yawChain[i], 0);
+            if (!Process::plausible(yawNode)) return false;
+        }
+        uintptr_t pitchNode = root;
+        for (size_t i = 0; i + 1 < pitchChain.size(); ++i) {
+            pitchNode = process_.readOr<uintptr_t>(pitchNode + pitchChain[i], 0);
+            if (!Process::plausible(pitchNode)) return false;
+        }
+
+        const uintptr_t yawAt = yawNode + yawChain.back();
+        const uintptr_t pitchAt = pitchNode + pitchChain.back();
+        if (yawAt == pitchAt) return false;
+
+        float oldYaw = 0.f;
+        float oldPitch = 0.f;
+        if (!process_.readT(yawAt, oldYaw) || !process_.readT(pitchAt, oldPitch)) return false;
+        if (!process_.enableWrite()) return false;
+        if (!process_.writeT(yawAt, yaw)) return false;
+        if (!process_.writeT(pitchAt, pitch)) {
+            process_.writeT(yawAt, oldYaw);
+            return false;
+        }
+        return true;
     }
 
     bool worldPosition(uintptr_t owner, uint32_t fieldOffset, Vec3& out) const
