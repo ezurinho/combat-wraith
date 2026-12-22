@@ -27,10 +27,6 @@
 #define WRAITH_VERSION "dev"
 #endif
 
-#ifndef WRAITH_VERSION
-#define WRAITH_VERSION "dev"
-#endif
-
 namespace app {
 
 int gMenuPage = 0;
@@ -38,9 +34,6 @@ int gMenuPage = 0;
 namespace {
 
 constexpr int kVkCount = 256;
-
-// Aim method labels, shared by the menu combo.
-const char* kMethods[] = { "mouse", "angle write" };
 
 struct KeyCapture {
     int slot = -1; // 0 menu, 1 aim, 2 trigger, 3 overlay toggle
@@ -486,23 +479,6 @@ void drawRadar()
 // The live adapter for menu::Host. The menu itself never sees these types.
 namespace {
 
-// One small, bounded GitHub read. The menu never installs by itself: the
-// release page is opened in the browser, where the user downloads the asset.
-// A 2 s connect and 3 s receive cap keep a dead network from freezing the
-// overlay for the default 30 s.
-bool newerRelease(const std::string& latest, const std::string& installed)
-{
-    int a[4]{}, b[4]{};
-    const char* remote = latest.c_str();
-    if (*remote == 'v' || *remote == 'V') ++remote;
-    std::sscanf(remote, "%d.%d.%d.%d", &a[0], &a[1], &a[2], &a[3]);
-    std::sscanf(installed.c_str(), "%d.%d.%d.%d", &b[0], &b[1], &b[2], &b[3]);
-    for (int i = 0; i < 4; ++i) {
-        if (a[i] != b[i]) return a[i] > b[i];
-    }
-    return false;
-}
-
 struct WinHost : menu::Host {
     wraith::Process& process;
     wraith::Game& game;
@@ -583,6 +559,7 @@ struct WinHost : menu::Host {
     void startKeyCapture(int slot) override { capture().slot = slot; }
     int preset() const override { return app::detectPreset(); }
     void applyPreset(int preset) override { app::applyPreset(preset); }
+    bool angleWriteReady() const override { return game.offsets().hasWriteChains(); }
     float animationTime() const override { return theme::animationTime(); }
     std::string exportConfig() override
     {

@@ -125,7 +125,10 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
 
     if (gSet.aimMethod.load() == 1) {
         const auto& offsets = game.offsets();
-        if (game.writeAngle(offsets.writeYawChain, me, desiredYaw)
+        // Both chains must exist before either write, so a half-configured
+        // offsets.json never writes yaw and then falls back to the mouse.
+        if (offsets.hasWriteChains()
+            && game.writeAngle(offsets.writeYawChain, me, desiredYaw)
             && game.writeAngle(offsets.writePitchChain, me, desiredPitch)) {
             return;
         }

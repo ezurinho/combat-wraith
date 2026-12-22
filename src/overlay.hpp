@@ -361,10 +361,19 @@ private:
     {
         if (!hwnd_ || !dib_ || !dibBits_) return;
 
-        RECT client{};
-        GetClientRect(target_, &client);
-        POINT origin{ client.left, client.top };
-        ClientToScreen(target_, &origin);
+        // A preview has no game window: keep the overlay where it was created
+        // instead of asking GetClientRect(nullptr) and moving it to 0,0.
+        POINT origin{ 0, 0 };
+        if (target_) {
+            RECT client{};
+            GetClientRect(target_, &client);
+            origin = POINT{ client.left, client.top };
+            ClientToScreen(target_, &origin);
+        } else {
+            RECT window{};
+            GetWindowRect(hwnd_, &window);
+            origin = POINT{ window.left, window.top };
+        }
 
         const HDC screen = GetDC(nullptr);
         const HDC memory = CreateCompatibleDC(screen);

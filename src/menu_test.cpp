@@ -18,6 +18,7 @@ struct TestHost : menu::Host {
     int exported = 0;
     int imported = 0;
     int saves = 0;
+    bool writeReady = false;
     wraith::update::Info info;
 
     bool live() const override { return false; }
@@ -42,6 +43,7 @@ struct TestHost : menu::Host {
     void startKeyCapture(int slot) override { startedCapture = slot; }
     int preset() const override { return -1; }
     void applyPreset(int preset) override { appliedPreset = preset; }
+    bool angleWriteReady() const override { return writeReady; }
     bool refreshUpdate() override
     {
         updateChecked = true;
@@ -281,6 +283,106 @@ int main()
         menu::build(host, fromUpdate, draw::Input{}, list);
         check(fromUpdate.page == 0, "switching to simple from update lands on visuals");
         app::gSet.uiMode = 1;
+    }
+
+    // The angle-write aim method needs both chains in offsets.json; while they
+    // are missing the aim card says so instead of offering a dead option.
+    {
+        app::gSet.uiMode = 1;
+        app::gSet.aimMethod = 1;
+        host.writeReady = false;
+        menu::State state;
+        state.page = 1;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawHint = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == "needs write chains") sawHint = true;
+        check(sawHint, "aim: angle write without chains shows the hint");
+        host.writeReady = true;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawHintReady = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == "needs write chains") sawHintReady = true;
+        check(!sawHintReady, "aim: angle write with chains hides the hint");
+        host.writeReady = false;
+        app::gSet.aimMethod = 0;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawHintMouse = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == "needs write chains") sawHintMouse = true;
+        check(!sawHintMouse, "aim: the mouse method never shows the write-chain hint");
+    }
+
+    // The appearance card in simple mode holds the save buttons: its height
+    // must cover row 3, not stop at row 2.
+    {
+        app::gSet.uiMode = 0;
+        menu::State state;
+        state.page = 4;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        const draw::Text* title = nullptr;
+        const draw::Text* save = nullptr;
+        const draw::Text* clip = nullptr;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "appearance") title = &text;
+            if (text.text == "save settings") save = &text;
+            if (text.text == "save highlight clip") clip = &text;
+        }
+        check(title && save && clip,
+            "simple config: the appearance card and both save buttons are drawn");
+        if (title && save && clip) {
+            const draw::Rect* card = nullptr;
+            for (const draw::Rect& r : list.rects) {
+                if (r.x == 178.f && r.w == 374.f && r.y <= title->y
+                    && r.y + r.h >= title->y + title->size) {
+                    card = &r;
+                    break;
+                }
+            }
+            check(card != nullptr, "simple config: the appearance card rectangle is found");
+            if (card) {
+                check(save->y + save->size <= card->y + card->h,
+                    "simple config: the save settings button sits inside the card");
+                check(clip->y + clip->size <= card->y + card->h,
+                    "simple config: the save clip button sits inside the card");
+            }
+        }
+        app::gSet.uiMode = 1;
+    }
+
+    // The patch table reserves its note row, so the empty-state note stays
+    // inside the card instead of hanging below its bottom edge.
+    {
+        app::gSet.uiMode = 1;
+        menu::State state;
+        state.page = 3;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        const draw::Text* title = nullptr;
+        const draw::Text* note = nullptr;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "patch table") title = &text;
+            if (text.text == "no patches in offsets.json") note = &text;
+        }
+        check(title && note, "patches: the empty table draws its note");
+        if (title && note) {
+            const draw::Rect* card = nullptr;
+            for (const draw::Rect& r : list.rects) {
+                if (r.x == 178.f && r.w == 374.f && r.y <= title->y
+                    && r.y + r.h >= title->y + title->size) {
+                    card = &r;
+                    break;
+                }
+            }
+            check(card != nullptr, "patches: the patch table card rectangle is found");
+            if (card)
+                check(note->y + note->size <= card->y + card->h,
+                    "patches: the empty-state note sits inside the card");
+        }
     }
 
     // 1.8.0: the page fade runs for 180 ms while the host clock advances and

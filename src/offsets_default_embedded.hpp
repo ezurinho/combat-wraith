@@ -64,36 +64,7 @@ inline constexpr const char* kEmbeddedOffsetsJson = R"WRAITH_OFFSETS({
     "note": "controller_field 0x48 (_cameraController) and object_field 0x20 (_renderCamera) come from the dump; view_matrix is filled by --calibrate. While it is 0 the ESP falls back to the head-rotation approximation."
   },
 
-  "patches": [
-    {
-      "name": "infinite_ammo",
-      "signature": "42 89 7C C2 20",
-      "original": "42 89 7C C2 20",
-      "patched": "90 90 90 90 90",
-      "note": "UNRESOLVED: 5-byte window from the 2024 dump, 4 matches on this build."
-    },
-    {
-      "name": "infinite_grenades",
-      "signature": "89 7C C2 20",
-      "original": "89 7C C2 20",
-      "patched": "90 90 90 90",
-      "note": "UNRESOLVED: 4-byte window, 175 matches, never unique."
-    },
-    {
-      "name": "posec_ammo",
-      "signature": "89 7C C2 20",
-      "original": "89 7C C2 20",
-      "patched": "90 90 90 90",
-      "note": "UNRESOLVED: identical to grenades, needs a different anchor."
-    },
-    {
-      "name": "no_recoil_headbob",
-      "signature": "44 89 77 54",
-      "original": "44 89 77 54",
-      "patched": "90 90 90 90",
-      "note": "UNRESOLVED: no match on this build; the call site moved."
-    }
-  ],
+  "patches": [],
 
   "settings": {
     "menu_key": 45,

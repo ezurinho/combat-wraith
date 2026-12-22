@@ -251,6 +251,19 @@ int serve(const std::string& handshakePath, bool farCamera)
     for (size_t i = 0; i < 3; ++i)
         pokePtr(array + ofs.arrayData + sizeof(uintptr_t) * i, roots[i]);
 
+    // PlayerMovement fallback: pitch in radians and a yaw-90 head quaternion,
+    // plus the PlayerRoot position field, so the camera can resolve without a
+    // matrix or a transform chain.
+    const uintptr_t movement = allocBlock(0x100);
+    if (!movement) return 2;
+    pokePtr(roots[0] + ofs.playerMovement, movement);
+    pokeF32(movement + ofs.movementPitch, 0.2f);
+    pokeF32(movement + ofs.movementHead, 0.f);
+    pokeF32(movement + ofs.movementHead + 4, 0.70710678f);
+    pokeF32(movement + ofs.movementHead + 8, 0.f);
+    pokeF32(movement + ofs.movementHead + 12, 0.70710678f);
+    pokeVec(roots[0] + 0x110, { 10.f, 0.f, 10.f });
+
     const uintptr_t controller = allocBlock(0x100);
     const uintptr_t camera = allocBlock(kArenaBlock);
     if (!controller || !camera) return 2;

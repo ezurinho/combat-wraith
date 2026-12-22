@@ -732,9 +732,10 @@ void pageAim(Canvas& c, Host& host, State& state)
     if (host.preset() < 0) c.text(178.f, 156.f, 13.f,
         "custom: the sliders match no preset", kDim);
 
-    Card aim = card(c, 178.f, 180.f, 374.f, 6.f, "aim", 1);
-    bool aimbot = app::gSet.aimbot.load();
     int method = app::gSet.aimMethod.load();
+    const char* methodHint = (method == 1 && !host.angleWriteReady()) ? "needs write chains" : nullptr;
+    Card aim = card(c, 178.f, 180.f, 374.f, 6.f, "aim", 1, methodHint);
+    bool aimbot = app::gSet.aimbot.load();
     bool aimToggle = app::gSet.aimToggle.load();
     float fov = app::gSet.aimFov.load();
     float smooth = app::gSet.aimSmooth.load();
@@ -828,7 +829,7 @@ void pagePatches(Canvas& c, Host& host, State& state)
 
     const float cardY = y + 58.f;
     Card table = card(c, 178.f, cardY, 374.f, static_cast<float>(host.patchCount()),
-        "patch table", 3);
+        "patch table", 3, nullptr, true);
     if (host.patchCount() == 0) cardNote(c, table, "no patches in offsets.json");
     // One band per patch row. A click at a shared edge belongs to the lower
     // row only, so one click cannot toggle two patches at 100% or 150%.
@@ -892,7 +893,7 @@ void pageConfig(Canvas& c, Host& host, State& state)
     if (pressed) { host.startKeyCapture(3); state.status = "press a key for the overlay toggle"; }
     cardNote(c, keys, "click a chip, then press the key you want");
 
-    Card save = card(c, 178.f, keys.y + keys.h + 12.f, 374.f, simpleMode() ? 3.f : 5.f,
+    Card save = card(c, 178.f, keys.y + keys.h + 12.f, 374.f, simpleMode() ? 4.f : 5.f,
         "appearance", 5, nullptr, !simpleMode());
     bool dark = app::gSet.dark.load();
     if (toggleRow(c, save, 0.f, "dark theme", dark)) {

@@ -175,6 +175,7 @@ bool runTrace(wraith::Process& process, wraith::Game& game, double seconds,
     if (waitForMatch) {
         const auto waitStart = std::chrono::steady_clock::now();
         std::printf("[trace] waiting for a match (up to %.0fs)...\n", kMatchWaitSeconds);
+        int announcedWait = -1;
         for (;;) {
             const State probe = readState(game);
             if (!probe.players.empty()) break;
@@ -184,8 +185,12 @@ bool runTrace(wraith::Process& process, wraith::Game& game, double seconds,
                 std::printf("[trace] no match appeared in %.0fs, nothing recorded\n", waited);
                 return false;
             }
-            if (static_cast<int>(waited) % 10 == 0 && static_cast<int>(waited) > 0)
+            // The poll runs twice a second; announce each ten-second mark once.
+            const int slot = static_cast<int>(waited / 10.0);
+            if (slot > 0 && slot != announcedWait) {
+                announcedWait = slot;
                 std::fprintf(stderr, "[trace] still waiting %.0fs\n", waited);
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(kWaitPollMs));
         }
         std::printf("[trace] match detected after %.1fs, recording\n", waited);

@@ -1,7 +1,7 @@
 # combat wraith
 
 combat wraith is an external ESP and aim overlay for Combat Master on Windows.
-It opens a handle, reads memory and draws in its own layered window. It does not inject a DLL, hook the target process or patch game files.
+It opens a handle, reads memory and draws in its own layered window. It writes to game memory only when you apply a patch from `offsets.json` or turn on the `angle write` aim method; it does not inject a DLL, hook the target process or patch game files on disk.
 
 [![Download the latest release](https://img.shields.io/github/v/release/ezurinho/combat-wraith?style=for-the-badge&label=Download&color=2ea44f&logo=github)](https://github.com/ezurinho/combat-wraith/releases/latest)
 
@@ -110,7 +110,8 @@ The page draws a top-down map, health bars, a timeline, an event list, a per-fra
 
 - ESP boxes with health, distance, a team filter and a radar.
 - A custom crosshair overlay with four shapes, six colours plus an RGB wheel (three speeds), length, gap, thickness, centre dot, outline px, shadow, breathe and opacity.
-- Aim and trigger with presets, bindable keys, a menu key, an overlay toggle key, an aim key toggle mode and a saved config.
+- Aim and trigger with presets, bindable keys, a menu key, an overlay toggle key, an aim key toggle mode and a saved config. The `angle write` aim method writes the yaw and pitch chains named by `write_yaw_chain` and `write_pitch_chain` in `offsets.json`; while either chain is empty it falls back to mouse movement and the aim card reads `needs write chains`.
+- A patch table read from `patches` in `offsets.json`: a patch applies only after its signature matches exactly once and its original bytes still match. The shipped `offsets.json` carries an empty list because the four 2024-dump signatures no longer resolve on the current build; add your own entries there.
 - A closest-enemy HUD line.
 - A replay page with cards for damage, lead, half health, time in lead, longest lead, comebacks, death recap, biggest drop, worst streak, longest quiet gap, event stepping, playback speed, a filtered event list, a per-frame player roster, loop playback, bookmarks, movement trails, a JSON manifest export, a CSV roster export, a PNG snapshot export, a closest-fight card, a movement card, a top zone card, a themes panel, a key list and an animated RGB accent.
 - A setup check that names the trace, the release and the last error.

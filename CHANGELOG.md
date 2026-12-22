@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Angle write actually writes**: `Game::writeAngle` resolves the chain first and then escalates the process handle to write access on demand (the same path patches use), so the `angle write` aim method writes the view angles when `write_yaw_chain` and `write_pitch_chain` are set in `offsets.json` instead of always falling back to the mouse. The aim card reads `needs write chains` while the shipped chains are empty, and the mouse fallback is used when either chain is missing.
+- **Shipped offsets carry no dead patches**: the four 2024-dump patch entries that resolved to 0, 4 or 175 matches on the current build are removed from `offsets.json` and the built-in copy (`patches: []`). The patch table still reads custom entries from `offsets.json`, and the patches page explains the empty list.
+- **Preview window stays at 80,80**: `Overlay::present` uses the overlay window's own rect when there is no game window, instead of `GetClientRect(nullptr)` moving the preview to 0,0.
+- **Re-attach closes the old handle**: `Process::open` closes the previous handle before storing the new one.
+- **Camera source diagnostic**: the movement-angle fallback is reported as `movement` again (`source = 3` was overwritten by `source = 2`), and a failed player-list read clears the root count instead of leaving the previous one.
+- **Menu layout**: the appearance card in simple mode has four rows so the save buttons sit inside it; the patch table card reserves its note row.
+- **Cleanup**: removed the duplicate `WRAITH_VERSION` block and the unused `kMethods` and `newerRelease` in `render.cpp`; the trace wait loop prints `still waiting` once per ten seconds instead of twice.
+- Tests: fixture integration covers `writeAngle` (read-only start, empty chain refused, writable escalation, values read back), re-attach handle count, movement-angle camera source and a failed list read clearing the root count; menu tests cover the angle-write hint, the simple config card and the patch note; embedded offsets test checks the shipped JSON parses and carries no patches or write chains.
+
 ## 1.28.0 - 2026-12-22
 
 - Crosshair opacity: the shape card on the crosshair page (advanced mode) gains a tenth row, `opacity` (20..100 %, default 100). One slider scales the alpha of the fill, the dark outline and the drop shadow together (`xhair::clampOpacity`, `xhair::opacityAlpha`), so the sight can sit quieter over a bright scene without changing its shape, colour or size; presets leave it alone. Shape rows are 28 px high (was 30) so the ten-row card still ends at 620 px, above the footer hints. Saved as `crosshair_opacity`, carried by export/import and known to `--settings-check`; research in `docs/RESEARCH-R75.md`.
