@@ -373,6 +373,8 @@ Card card(Canvas& c, float x, float y, float w, float rows, const char* title, i
     c.text(x + (iconKind >= 0 ? 36.f : pad), y + pad + 2.f, 15.f, title, kText, true);
     if (hint) c.text(x + (iconKind >= 0 ? 36.f + textWidth(title, 15.f) + 10.f : pad + textWidth(title, 15.f) + 10.f),
         y + pad + 3.f, 13.f, hint, kDim);
+    // 1.33.0: a hairline under the header groups the title apart from the rows.
+    c.line(x + 13.f, y + pad + titleH - 0.5f, x + w - 13.f, y + pad + titleH - 0.5f, kRowLine, 1.f);
     return Card{ x, y, w, h, y + pad + titleH, y + pad + titleH + rows * rowH, rowH };
 }
 
@@ -418,6 +420,25 @@ bool valueRow(Canvas& c, const Card& card, float row, const char* label, const c
     return false;
 }
 
+// 1.33.0: a value row whose right side is a small pill with a dot, so a state
+// reads at a glance (checking, up to date, update available, unknown).
+bool badgeRow(Canvas& c, const Card& card, float row, const char* label, const char* value,
+    draw::Color tint)
+{
+    const float y = card.rowY + row * card.rowH;
+    c.text(card.x + 13.f, y + 8.f, 15.f, label, kText);
+    const float textW = textWidth(value, 13.f);
+    const float w = textW + 30.f;
+    const float x = card.x + card.w - 13.f - w;
+    const float by = y + (card.rowH - 22.f) * 0.5f;
+    c.rect(x, by, w, 22.f, 11.f, draw::rgba(tint.r, tint.g, tint.b, 24),
+        draw::rgba(tint.r, tint.g, tint.b, 80), 1.f);
+    c.circle(x + 11.f, by + 11.f, 3.2f, tint);
+    c.text(x + 18.f, by + 3.f, 13.f, value, tint);
+    rowLine(c, card, y);
+    return false;
+}
+
 void sliderRow(Canvas& c, const Card& card, float row, const char* label, float& value,
     float low, float high, const char* suffix, int decimals)
 {
@@ -429,7 +450,8 @@ void sliderRow(Canvas& c, const Card& card, float row, const char* label, float&
     const float trackX = card.x + 13.f + 112.f;
     const float trackW = card.w - 13.f * 2.f - 112.f - chipW - 10.f;
     const draw::Rect track{ trackX, y + (card.rowH - 6.f) * 0.5f, trackW, 6.f };
-    if (c.input().down && c.hot(track)) {
+    const bool dragging = c.input().down && c.hot(track);
+    if (dragging) {
         // `hot` converts window pixels to design pixels. The value must use
         // the same point; a 150% window used to jump to the far end.
         const float mouseX = c.input().mouseX / c.scale();
@@ -440,25 +462,30 @@ void sliderRow(Canvas& c, const Card& card, float row, const char* label, float&
     c.rect(track.x, track.y, track.w, track.h, 3.f, kTrack);
     c.rect(track.x, track.y, track.w * t, track.h, 3.f, kAccent);
     const float knobX = track.x + track.w * t;
-    c.circle(knobX, track.y + track.h * 0.5f, 6.5f, kAccent);
-    c.circle(knobX, track.y + track.h * 0.5f, 4.2f, kText);
+    // 1.33.0: the knob grows a little while the slider is held.
+    c.circle(knobX, track.y + track.h * 0.5f, dragging ? 7.4f : 6.5f, kAccent);
+    c.circle(knobX, track.y + track.h * 0.5f, dragging ? 4.8f : 4.2f, kText);
     char text[40]{};
     if (decimals > 0) std::snprintf(text, sizeof(text), "%.*f%s", decimals, value, suffix ? suffix : "");
     else std::snprintf(text, sizeof(text), "%.0f%s", value, suffix ? suffix : "");
-    c.rect(card.x + card.w - 13.f - chipW, y + (card.rowH - 24.f) * 0.5f, chipW, 24.f, 6.f, kSurface, kBorder, 1.f);
-    c.centered(card.x + card.w - 13.f - chipW, y + (card.rowH - 24.f) * 0.5f, chipW, 24.f, 15.f, text, kText);
+    const float chipX = card.x + card.w - 13.f - chipW;
+    const float chipY = y + (card.rowH - 24.f) * 0.5f;
+    c.rect(chipX, chipY, chipW, 24.f, 6.f, kSurface, dragging ? kAccent : kBorder, 1.f);
+    c.centered(chipX, chipY, chipW, 24.f, 15.f, text, kText);
     rowLine(c, card, y);
 }
 
-bool segment(Canvas& c, Card& card, const char* const* items, int count, int& current, float width)
+bool segment(Canvas& c, Card& card, const char* const* items, int count, int& current, float width,
+    float x = -1.f)
 {
     const float y = card.rowY;
     const float h = 28.f;
-    c.rect(card.x + 13.f, y, width, h, 7.f, kTrack, kBorder, 1.f);
+    const float left = x < 0.f ? card.x + 13.f : x;
+    c.rect(left, y, width, h, 7.f, kTrack, kBorder, 1.f);
     const float cell = width / static_cast<float>(count);
     bool changed = false;
     for (int i = 0; i < count; ++i) {
-        const draw::Rect hit{ card.x + 13.f + cell * i, y, cell, h };
+        const draw::Rect hit{ left + cell * i, y, cell, h };
         if (c.clicked(hit)) { current = i; changed = true; }
         const bool selected = current == i;
         if (selected)
@@ -474,8 +501,10 @@ bool accentButton(Canvas& c, float x, float y, float w, float h, const char* lab
 {
     const draw::Rect hit{ x, y, w, h };
     const bool pressed = c.clicked(hit);
-    c.rect(x, y, w, h, 7.f, c.hot(hit) ? kAccentBright : kAccent, kAccentLine, 1.f);
-    c.centered(x, y, w, h, 15.f, label, kOnAccent, true);
+    // 1.33.0: a hovered button lifts one pixel; the hit box stays put.
+    const float lift = c.hot(hit) ? -1.f : 0.f;
+    c.rect(x, y + lift, w, h, 7.f, c.hot(hit) ? kAccentBright : kAccent, kAccentLine, 1.f);
+    c.centered(x, y + lift, w, h, 15.f, label, kOnAccent, true);
     return pressed;
 }
 
@@ -483,9 +512,10 @@ bool ghostButton(Canvas& c, float x, float y, float w, float h, const char* labe
 {
     const draw::Rect hit{ x, y, w, h };
     const bool pressed = c.clicked(hit);
-    c.rect(x, y, w, h, 7.f, c.hot(hit) ? kHover : kSurface,
+    const float lift = c.hot(hit) ? -1.f : 0.f;
+    c.rect(x, y + lift, w, h, 7.f, c.hot(hit) ? kHover : kSurface,
         c.hot(hit) ? kBorderStrong : kBorder, 1.f);
-    c.centered(x, y, w, h, 15.f, label, c.hot(hit) ? kText : kMuted);
+    c.centered(x, y + lift, w, h, 15.f, label, c.hot(hit) ? kText : kMuted);
     return pressed;
 }
 
@@ -572,6 +602,10 @@ void rail(Canvas& c, Host& host, State& state)
 {
     c.rect(0, kHeader, kRail, kHeight - kHeader, 0.f, kRailBg);
     c.rect(kRail - 1.f, kHeader, 1.f, kHeight - kHeader, 0.f, kBorder);
+    // 1.33.0: a small label names the list and a hairline separates the page
+    // list from the simple / advanced switch.
+    c.text(16.f, 57.f, 11.f, "pages", kDim);
+    c.line(12.f, kHeight - 84.f, kRail - 12.f, kHeight - 84.f, kBorder, 1.f);
     const int slots = visibleCount();
     for (int i = 0; i < slots; ++i) {
         const int page = slotPage(i);
@@ -804,10 +838,13 @@ void pageVisuals(Canvas& c, float clock)
     int style = app::gSet.boxStyle.load();
     toggleRow(c, elements, 0.f, "esp master", esp);
     toggleRow(c, elements, 1.f, "boxes", box);
-    c.text(elements.x + 13.f, elements.rowY + 68.f + 8.f, 15.f, "box style", kText);
+    // 1.33.0: the label sits on the left and the two-cell segment on the
+    // right, like the method row. The old full-width segment covered the label.
+    c.text(elements.x + 13.f, elements.rowY + 2.f * 34.f + 8.f, 15.f, "box style", kText);
     Card styleCard = elements;
     styleCard.rowY = elements.rowY + 2.f * 34.f;
-    if (segment(c, styleCard, boxStyles, 2, style, 348.f)) app::gSet.boxStyle = style;
+    if (segment(c, styleCard, boxStyles, 2, style, 236.f, elements.x + 13.f + 112.f))
+        app::gSet.boxStyle = style;
     toggleRow(c, elements, 3.f, "box fill", boxFilled);
     toggleRow(c, elements, 4.f, "health bars", health);
     toggleRow(c, elements, 5.f, "distance", distance);
@@ -1136,7 +1173,8 @@ void pageUpdate(Canvas& c, Host& host, State& state)
     if (info.checking) tint = kMuted;
     else if (info.status == wraith::update::Status::Current) tint = kSuccess;
     else if (info.status == wraith::update::Status::Available) tint = kWarning;
-    valueRow(c, release, 2.f, "status", verdict.c_str(), tint);
+    // 1.33.0: the status is a pill with a dot, so the state reads at a glance.
+    badgeRow(c, release, 2.f, "status", verdict.c_str(), tint);
 
     const std::string pageUrl = info.releaseUrl.empty()
         ? std::string(wraith::update::kReleasePage) : info.releaseUrl;
@@ -1179,9 +1217,17 @@ void pageUpdate(Canvas& c, Host& host, State& state)
                 info.staged == "staging" ? "unpacking the zip and checking the new exe"
                                          : "downloading the zip, then the sha256 check",
                 kMuted);
+            // 1.33.0: a moving bar shows the download or unpack step is running.
+            const float barY = actionY + 30.f;
+            const float barW = 374.f;
+            const float segW = barW * 0.3f;
+            const float clock = host.animationTime();
+            const float t = clock > 0.f ? std::fmod(clock * 0.55f, 1.f) : 0.35f;
+            c.rect(178.f, barY, barW, 4.f, 2.f, kTrack);
+            c.rect(178.f + (barW - segW) * t, barY, segW, 4.f, 2.f, kAccent);
         } else if (staged) {
             c.text(178.f, actionY + 7.f, 13.f, "the zip is verified and staged", kMuted);
-        } else if (ghostButton(c, 178.f, actionY, 374.f, 32.f, "Download zip + verify sha256")) {
+        } else if (accentButton(c, 178.f, actionY, 374.f, 32.f, "Download zip + verify sha256")) {
             state.status = host.downloadUpdate();
         }
         const draw::Rect install = layout::releaseInstall();
@@ -1224,6 +1270,42 @@ void pageUpdate(Canvas& c, Host& host, State& state)
             info.checking ? "the button waits for the first answer"
                           : "no zip asset with a checksum list to download",
             kDim);
+    }
+
+    // 1.33.0: three steps show where the update is: check, verify, install.
+    // The dot colour is the state: green done, amber running, red failed, dim waiting.
+    {
+        enum StepState { stepWaiting, stepActive, stepDone, stepFailed };
+        StepState checkState = stepWaiting;
+        if (info.checking) checkState = stepActive;
+        else if (info.status == wraith::update::Status::Current
+            || info.status == wraith::update::Status::Available) checkState = stepDone;
+        else checkState = stepFailed;
+        StepState verifyState = stepWaiting;
+        if (info.download == "failed" || info.staged == "failed") verifyState = stepFailed;
+        else if (info.download == "downloading" || info.staged == "staging") verifyState = stepActive;
+        else if (info.download == "verified" || info.staged == "ready" || applying) verifyState = stepDone;
+        StepState installState = stepWaiting;
+        if (info.apply == "failed") installState = stepFailed;
+        else if (applying) installState = stepDone;
+        else if (info.staged == "ready") installState = stepActive;
+
+        const char* labels[3] = { "1 check", "2 verify", "3 install" };
+        const StepState states[3] = { checkState, verifyState, installState };
+        const float stripY = 516.f;
+        c.rect(178.f, stripY, 374.f, 44.f, 8.f, kCard, kBorder, 1.f);
+        const float cell = 374.f / 3.f;
+        for (int i = 0; i < 3; ++i) {
+            const float x = 178.f + cell * static_cast<float>(i);
+            draw::Color dot = kDim;
+            draw::Color label = kDim;
+            if (states[i] == stepDone) { dot = kSuccess; label = kText; }
+            else if (states[i] == stepActive) { dot = kWarning; label = kText; }
+            else if (states[i] == stepFailed) { dot = kDanger; label = kDanger; }
+            c.circle(x + 18.f, stripY + 22.f, 4.f, dot);
+            c.text(x + 28.f, stripY + 13.f, 13.f, labels[i], label);
+            if (i > 0) c.line(x, stripY + 10.f, x, stripY + 34.f, kRowLine, 1.f);
+        }
     }
 }
 
@@ -1500,6 +1582,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // Footer shortcuts as keycaps: the key reads as a key, the action as a
     // label, so the three binds scan in one pass. They share the signature
     // line so the crosshair page keeps its full height above the footer.
+    // 1.33.0: a hairline separates the page body from the footer.
+    c.line(178.f, kHeight - 32.f, kWidth - 20.f, kHeight - 32.f, kBorder, 1.f);
     {
         const char* actions[3] = { "menu", "aim", "trigger" };
         const char* labels[3] = { keys::label(app::gSet.menuKey.load()),

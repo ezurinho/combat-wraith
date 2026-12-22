@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.33.0 - 2026-12-22
+
+- **Menu polish**: the menu cards gain a hairline under the card header, the rail gains a small `pages` label and a hairline above the simple / advanced switch, and the footer gains a hairline above the keycaps. Hovered buttons lift one pixel, a dragged slider knob grows, and the update status is a pill with a dot (`checking...`, `up to date`, `update available`, `unknown`).
+- **Update page**: the download button is now the accent button, a busy download or unpack draws a moving progress bar, and a three-step strip (`1 check`, `2 verify`, `3 install`) shows where the update is with a green, amber, red or dim dot.
+- **Visuals fix**: the `box style` label no longer sits under the segment; the label is on the left and the two-cell segment is right-aligned, like the method row.
+- **Tests**: `src/menu_test.cpp` updates the box style cell rects and adds checks for the rail label, the two hairlines, the status pill, the steps strip, the busy bar, the hover lift and the dragged knob. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R81.md`.
+
 ## 1.32.0 - 2026-12-22
 
 - **Panic hide**: a `panic key` (default `END`, saved as `panic_key`) hides the overlay window, closes the menu and stops aim and trigger on one press; the next press shows the window again and restores the overlay draw state. The config page gains a fifth key chip (`panic key`, capture slot 4) and the binds page lists `panic hide`. `--settings-check` prints the panic key and reports a shared key with it. Pure state in `src/panic.hpp` (`wraith::panic::press`, `hidesDraw`, `blocksInput`); `Overlay::setVisible` hides the window and `fitToGame` keeps it hidden.
