@@ -2412,8 +2412,13 @@ std::string replayHtml(const nlohmann::json& trace)
     const std::string doctorCause = count == 0
         ? std::string("Open a saved trace with at least one frame.")
         : std::string("none");
+    // 1.34.0: simple mode hides the deep cards, the setup check and the drill
+    // plan. Advanced mode shows everything.
+    const auto advOnly = [](const std::string& block) {
+        return "<div class=\"adv-only\">" + block + "</div>";
+    };
     std::ostringstream html;
-    html << "<!doctype html>\n<html lang=\"en\" data-rgb=\"1\" data-accent=\"rgb\" data-speed=\"1\"><head><meta charset=\"utf-8\">"
+    html << "<!doctype html>\n<html lang=\"en\" data-rgb=\"1\" data-accent=\"rgb\" data-speed=\"1\" data-mode=\"simple\"><head><meta charset=\"utf-8\">"
          << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
          << "<meta name=\"color-scheme\" content=\"dark\">"
          << "<meta name=\"theme-color\" content=\"#0a0d12\">"
@@ -2651,6 +2656,11 @@ std::string replayHtml(const nlohmann::json& trace)
          << ".kicker{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;margin-bottom:10px}"
          << ".kicker::before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;background:currentColor}"
          << ".byline{border:1px solid var(--line2);background:var(--panel);border-radius:999px;padding:6px 12px;font-size:12px;letter-spacing:.02em;text-transform:none;color:var(--muted)}"
+         << ".head-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}"
+         << ".mode-switch{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line2);border-radius:999px;background:var(--panel)}"
+         << ".mode-switch button{border:0;background:transparent;border-radius:999px;padding:4px 11px;min-height:28px;font-size:12px;color:var(--muted)}"
+         << ".mode-switch button[aria-pressed=\"true\"]{background:var(--panel2);color:var(--text)}"
+         << "html[data-mode=\"simple\"] .adv-only{display:none}"
          << ".toc{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0}"
          << ".toc a{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);font-size:13px;text-decoration:none;transition:background-color .16s ease,color .16s ease,border-color .16s ease}"
          << ".toc a:hover{color:var(--text);border-color:var(--line2);background:var(--panel2)}"
@@ -2732,8 +2742,11 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<header><div><span class=\"kicker\">combat wraith / saved fight</span>"
          << "<h1>Fight replay</h1>"
          << "<p data-replay=\"" << count << "\">" << count << " frames from a real trace, captured "
-         << captured << ".</p></div><span class=\"byline\">made by ezur</span></header>"
-         << "<nav class=\"toc\" aria-label=\"Sections\"><a href=\"#stage\">replay</a><a href=\"#dps\">damage</a><a href=\"#team-health\">health</a><a href=\"#damage-lead\">lead</a><a href=\"#event-list\">events</a><a href=\"#roster\">roster</a><a href=\"#drill-plan\">drills</a><a href=\"#doctor-open\">setup</a></nav>"
+         << captured << ".</p></div><div class=\"head-tools\"><div class=\"mode-switch\" role=\"group\" aria-label=\"View mode\">"
+         << "<button id=\"mode-simple\" type=\"button\" aria-pressed=\"true\">simple</button>"
+         << "<button id=\"mode-advanced\" type=\"button\" aria-pressed=\"false\">advanced</button></div>"
+         << "<span class=\"byline\">made by ezur</span></div></header>"
+         << "<nav class=\"toc\" aria-label=\"Sections\"><a href=\"#stage\">replay</a><a href=\"#dps\">damage</a><a href=\"#team-health\">health</a><a class=\"adv-only\" href=\"#damage-lead\">lead</a><a href=\"#event-list\">events</a><a href=\"#roster\">roster</a><a class=\"adv-only\" href=\"#drill-plan\">drills</a><a class=\"adv-only\" href=\"#doctor-open\">setup</a></nav>"
          << (count == 0
                 ? std::string("<div class=\"notice\" role=\"alert\"><b>No frames in this trace.</b> Record a new trace with <code>--trace</code> and make the replay again.</div>")
                 : std::string(""))
@@ -2742,7 +2755,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div><span>frames</span><b>" << count << "</b></div>"
          << "<div><span>peak damage</span><b>" << hpText(dpsPeak) << " hp/s</b></div>"
          << "<div><span>map control</span><b>" << mapFact << "</b></div></div>"
-         << "<div class=\"doctor-bar\"><button id=\"doctor-open\" type=\"button\" aria-expanded=\"false\" aria-controls=\"doctor\">Check my setup</button></div>"
+         << "<div class=\"adv-only\"><div class=\"doctor-bar\"><button id=\"doctor-open\" type=\"button\" aria-expanded=\"false\" aria-controls=\"doctor\">Check my setup</button></div>"
          << "<section class=\"doctor\" id=\"doctor\" hidden role=\"region\" aria-labelledby=\"doctor-title\" aria-busy=\"false\">"
          << "<h2 id=\"doctor-title\">Check my setup</h2>"
          << "<div class=\"doctor-row\"><span>installed version</span><b id=\"doctor-version\">" << WRAITH_VERSION << "</b></div>"
@@ -2782,7 +2795,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << "<div class=\"doctor-row\"><span>last error</span><b id=\"doctor-error\">" << traceError << "</b></div>"
          << "<p class=\"doctor-cause\" id=\"doctor-cause\">Cause: " << doctorCause << "</p>"
          << "<div class=\"doctor-actions\"><button id=\"doctor-close\" type=\"button\">Close</button>"
-         << "<button id=\"doctor-retry\" type=\"button\" hidden>Retry</button></div></section>"
+         << "<button id=\"doctor-retry\" type=\"button\" hidden>Retry</button></div></section></div>"
          << "<canvas id=\"stage\" width=\"920\" height=\"560\" tabindex=\"0\" aria-label=\"Top-down replay stage. Use Left and Right to step, Home and End to jump, bracket keys to jump between events, Space to play or pause, M to show map cells, H to toggle the damage heatmap, C to toggle RGB.\" aria-describedby=\"shortcuts\">Replay stage. The charts and data tables below give the same values as text.</canvas>"
          << "<div class=\"bar\">"
          << "<span class=\"bar-group\" role=\"group\" aria-label=\"Playback\"><button id=\"play\" type=\"button\" aria-pressed=\"false\">Play</button>"
@@ -2856,43 +2869,43 @@ std::string replayHtml(const nlohmann::json& trace)
          << "\" aria-label=\"Damage per second, peak " << hpText(dpsPeak) << " hp per second\">"
          << "<div class=\"dps-head\"><span>damage per second</span><b>peak " << hpText(dpsPeak) << " hp/s</b></div>"
          << "<div class=\"dps-bars\">" << dpsBars << "</div></div>"
-         << controlBlock
+         << advOnly(controlBlock)
          << healthBlock
-         << aliveBlock
+         << advOnly(aliveBlock)
          << "<h2 class=\"section-title\"><span>02</span> space</h2>"
-         << spreadBlock
-         << pressureBlock
+         << advOnly(spreadBlock)
+         << advOnly(pressureBlock)
          << mapBlock
-         << closestBlock
-         << moveBlock
-         << zoneBlock
-         << drillBlock
+         << advOnly(closestBlock)
+         << advOnly(moveBlock)
+         << advOnly(zoneBlock)
+         << advOnly(drillBlock)
          << "<h2 class=\"section-title\"><span>03</span> damage</h2>"
-         << leadBlock
-         << swingBlock
-         << leadTimeBlock
-         << longestBlock
-         << comebackBlock
-         << halfBlock
-         << firstHitBlock
-         << lowBlock
-         << firstDownBlock
+         << advOnly(leadBlock)
+         << advOnly(swingBlock)
+         << advOnly(leadTimeBlock)
+         << advOnly(longestBlock)
+         << advOnly(comebackBlock)
+         << advOnly(halfBlock)
+         << advOnly(firstHitBlock)
+         << advOnly(lowBlock)
+         << advOnly(firstDownBlock)
          << recapBlock
-         << dropBlock
-         << streakBlock
-         << gapBlock
-         << rhythmBlock
-         << burstBlock
-         << firstBlock
-         << distanceBlock
-         << hitStreakBlock
-         << sessionBlock
-         << taBlock
-         << dpBlock
-         << fbBlock
-         << hitRhythmBlock
-         << downCountBlock
-         << advantageBlock
+         << advOnly(dropBlock)
+         << advOnly(streakBlock)
+         << advOnly(gapBlock)
+         << advOnly(rhythmBlock)
+         << advOnly(burstBlock)
+         << advOnly(firstBlock)
+         << advOnly(distanceBlock)
+         << advOnly(hitStreakBlock)
+         << advOnly(sessionBlock)
+         << advOnly(taBlock)
+         << advOnly(dpBlock)
+         << advOnly(fbBlock)
+         << advOnly(hitRhythmBlock)
+         << advOnly(downCountBlock)
+         << advOnly(advantageBlock)
          << "<div class=\"share\" id=\"damage-share\" data-total=\"" << hpText(dealtTotal)
          << "\" aria-label=\"Damage dealt, total " << hpText(dealtTotal) << " hp: blue "
          << hpText(dealt[0]) << " hp, " << sharePct[0] << "%; red " << hpText(dealt[1])
@@ -2901,7 +2914,7 @@ std::string replayHtml(const nlohmann::json& trace)
          << " hp</b></div>" << shareRows << "</div>"
          << tradeBlock
          << scoreBlock
-         << "<div class=\"marks\" id=\"marks\" aria-label=\"Time marks\"></div>"
+         << advOnly("<div class=\"marks\" id=\"marks\" aria-label=\"Time marks\"></div>")
          << "<section class=\"themes-help\" id=\"themes-help\" hidden role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"themes-title\">"
          << "<div class=\"themes-card\"><h2 id=\"themes-title\">themes</h2>"
          << "<p class=\"themes-note\">Pick an accent for the replay. RGB cycles the hue; reduce-motion holds it still.</p>"
@@ -2966,6 +2979,10 @@ std::string replayHtml(const nlohmann::json& trace)
          << "function setLoop(next){loop=!!next;if(loopBtn)loopBtn.setAttribute('aria-pressed',String(loop));try{localStorage.setItem(loopKey,loop?'1':'0');}catch{}}"
          << "try{loop=localStorage.getItem(loopKey)==='1';}catch{loop=false;}if(loopBtn)loopBtn.setAttribute('aria-pressed',String(loop));"
          << "try{const savedSpeed=Number(localStorage.getItem(speedKey));if([0.5,1,2,4].includes(savedSpeed)){speed=savedSpeed;if(speedSel)speedSel.value=String(savedSpeed);document.documentElement.dataset.speed=String(savedSpeed);}}catch{}"
+         << "const modeKey='cw-mode';"
+         << "function setMode(next){const adv=next==='advanced';document.documentElement.dataset.mode=adv?'advanced':'simple';const s=document.getElementById('mode-simple'),a=document.getElementById('mode-advanced');if(s)s.setAttribute('aria-pressed',String(!adv));if(a)a.setAttribute('aria-pressed',String(adv));try{localStorage.setItem(modeKey,adv?'advanced':'simple');}catch{}}"
+         << "try{setMode(localStorage.getItem(modeKey)==='advanced'?'advanced':'simple');}catch{setMode('simple');}"
+         << "const modeSimple=document.getElementById('mode-simple'),modeAdvanced=document.getElementById('mode-advanced');if(modeSimple)modeSimple.onclick=()=>setMode('simple');if(modeAdvanced)modeAdvanced.onclick=()=>setMode('advanced');"
          << "if(loopBtn)loopBtn.onclick=()=>setLoop(!loop);"
          << "const trailsBtn=document.getElementById('trails');if(trailsBtn)trailsBtn.onclick=()=>{showTrails=!showTrails;trailsBtn.setAttribute('aria-pressed',String(showTrails));draw();};"
          << "if(heatBtn)heatBtn.onclick=()=>{showHeat=!showHeat;heatBtn.setAttribute('aria-pressed',String(showHeat));draw();};"

@@ -1419,7 +1419,7 @@ int main(int argc, char** argv)
     check(html.find("box-shadow") == std::string::npos && html.find("gradient") == std::string::npos,
           "the death recap adds no shadow or gradient");
 
-    check(html.find("<html lang=\"en\" data-rgb=\"1\" data-accent=\"rgb\" data-speed=\"1\">") != std::string::npos,
+    check(html.find("<html lang=\"en\" data-rgb=\"1\" data-accent=\"rgb\" data-speed=\"1\" data-mode=\"simple\">") != std::string::npos,
           "the page opens on the rgb accent");
     check(html.find("id=\"themes-open\" type=\"button\" aria-expanded=\"false\" aria-controls=\"themes-help\" title=\"Pick an accent theme\">themes</button>") != std::string::npos,
           "the themes button is present in lowercase");
@@ -1812,6 +1812,34 @@ int main(int argc, char** argv)
               "ui: player dots draw a dark ring on the stage");
         check(html.find("gradient") == std::string::npos && html.find("box-shadow") == std::string::npos,
               "ui: the refresh adds no gradient or shadow");
+    }
+
+    // 1.34.0: simple / advanced view mode in the header, saved in localStorage.
+    {
+        check(html.find("data-mode=\"simple\"") != std::string::npos,
+              "mode: the page opens in simple mode");
+        check(html.find("<div class=\"mode-switch\" role=\"group\" aria-label=\"View mode\">") != std::string::npos,
+              "mode: the header has a simple / advanced switch");
+        check(html.find("<button id=\"mode-simple\" type=\"button\" aria-pressed=\"true\">simple</button>") != std::string::npos
+                  && html.find("<button id=\"mode-advanced\" type=\"button\" aria-pressed=\"false\">advanced</button>") != std::string::npos,
+              "mode: the switch names both modes");
+        check(html.find("html[data-mode=\"simple\"] .adv-only{display:none}") != std::string::npos,
+              "mode: simple mode hides the advanced blocks");
+        check(html.find("const modeKey='cw-mode'") != std::string::npos
+                  && html.find("localStorage.setItem(modeKey") != std::string::npos,
+              "mode: the choice is saved in localStorage");
+        check(html.find("<div class=\"adv-only\"><div class=\"doctor-bar\">") != std::string::npos,
+              "mode: the setup check is advanced only");
+        check(html.find("<div class=\"adv-only\"><div class=\"swing\" id=\"swing\"") != std::string::npos
+                  && html.find("<div class=\"adv-only\"><div class=\"closest\" id=\"movement\"") != std::string::npos
+                  && html.find("<div class=\"adv-only\"><section class=\"closest drill-plan\" id=\"drill-plan\"") != std::string::npos,
+              "mode: the deep cards and the drill plan are advanced only");
+        check(html.find("<div class=\"dps\" id=\"dps\"") != std::string::npos
+                  && html.find("<div class=\"share\" id=\"damage-share\"") != std::string::npos
+                  && html.find("<section class=\"scoreboard\" id=\"scoreboard\"") != std::string::npos,
+              "mode: the basic cards stay in the page");
+        check(html.find("<a class=\"adv-only\" href=\"#drill-plan\">drills</a>") != std::string::npos,
+              "mode: the nav hides the advanced links in simple mode");
     }
 
     std::printf("[replay-test] all checks passed\n");

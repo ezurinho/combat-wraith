@@ -126,8 +126,9 @@ int main()
     {
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect next = menu::layout::pageStep(1);
-        check(btn.x + btn.w <= next.x, "the update button never overlaps the page arrows");
-        check(btn.y >= 0.f && btn.y + btn.h <= menu::kHeader, "the update button stays in the header");
+        check(btn.y + btn.h <= next.y, "the update button sits above the page pager");
+        check(btn.x >= 0.f && btn.x + btn.w <= menu::kRail && btn.y + btn.h <= menu::kHeight,
+            "the update button lives in the rail");
     }
 
     {
@@ -152,14 +153,14 @@ int main()
         const draw::Rect btn = menu::layout::updateButton("update 1.4.0");
         const draw::Rect pill = menu::layout::statusPill(false);
         check(btn.x + btn.w <= pill.x, "the update button stays left of the status pill");
-        check(btn.x > 0.f, "the update button lives in the header");
+        check(btn.x > 0.f, "the update button lives in the rail");
         host.info = wraith::update::Info{};
         host.info.status = wraith::update::Status::Available;
         host.info.latest = "1.4.0";
         menu::State state;
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::updateButton("update 1.4.0")), list);
-        check(state.page == 6, "the header update button opens the update page");
+        check(state.page == 6, "the update button opens the update page");
         bool sawUpdate = false;
         for (const draw::Text& text : list.texts)
             if (text.text == "update 1.4.0") sawUpdate = true;
@@ -169,7 +170,7 @@ int main()
         state.page = 0;
         list.clear();
         menu::build(host, state, clickAt(menu::layout::updateButton("update 1.4.0")), list);
-        check(state.page == 0, "up to date: the header update button does nothing");
+        check(state.page == 0, "up to date: the update button does nothing");
         bool sawCurrent = false;
         for (const draw::Text& text : list.texts)
             if (text.text == "up to date" || text.text == "check update") sawCurrent = true;
@@ -179,7 +180,7 @@ int main()
         host.info.error = "network down";
         list.clear();
         menu::build(host, state, clickAt(menu::layout::updateButton("update 1.4.0")), list);
-        check(state.page == 0, "a failed check: the header update button does nothing");
+        check(state.page == 0, "a failed check: the update button does nothing");
         bool sawRetry = false;
         for (const draw::Text& text : list.texts)
             if (text.text == "retry update" || text.text == "checking") sawRetry = true;
@@ -692,8 +693,8 @@ int main()
         check(sawPanic, "the binds page lists the panic hide key");
         check(sawSpace && sawHeat, "the binds page lists the replay keys");
         const draw::Rect last = menu::layout::nav(7);
-        const draw::Rect mode = menu::layout::modeToggle();
-        check(last.y + last.h <= mode.y, "the eighth rail slot stays above the mode switch");
+        const draw::Rect pager = menu::layout::pager();
+        check(last.y + last.h <= pager.y, "the eighth rail slot stays above the page pager");
         for (const draw::Text& text : list.texts)
             check(text.y + text.size <= menu::kHeight, "binds: a label left the panel");
     }
@@ -1442,6 +1443,43 @@ int main()
             if (r.y == 410.f && r.h == 4.f && r.w > 100.f && r.w < 120.f) x1 = r.x;
         check(x0 >= 178.f && x1 > x0, "update: the progress bar moves with the clock");
         host.info = wraith::update::Info{};
+    }
+
+    // 1.34.0: the simple / advanced switch lives in the header, the page pager
+    // and the update button live in the rail, and the choice is saved.
+    {
+        app::gSet.uiMode = 1;
+        const draw::Rect mode = menu::layout::modeToggle();
+        const draw::Rect pill = menu::layout::statusPill(false);
+        const draw::Rect pager = menu::layout::pager();
+        check(mode.y >= 0.f && mode.y + mode.h <= menu::kHeader, "mode: the switch lives in the header");
+        check(mode.x + mode.w <= pill.x, "mode: the switch stays left of the status pill");
+        check(pager.y >= menu::kHeader && pager.y + pager.h <= menu::kHeight, "pager: the arrows live in the rail");
+        menu::State state;
+        state.page = 0;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawSimple = false, sawAdvanced = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "simple" && t.y >= 13.f && t.y <= 41.f) sawSimple = true;
+            if (t.text == "advanced" && t.y >= 13.f && t.y <= 41.f) sawAdvanced = true;
+        }
+        check(sawSimple && sawAdvanced, "mode: the header paints both mode cells");
+
+        app::gSet.uiMode = 0;
+        host.info = wraith::update::Info{};
+        host.info.status = wraith::update::Status::Available;
+        host.info.latest = "v9.9.9";
+        const int savesBefore = host.saves;
+        menu::State simple;
+        simple.page = 0;
+        list.clear();
+        menu::build(host, simple, clickAt(menu::layout::updateButton("update v9.9.9")), list);
+        check(app::gSet.uiMode.load() == 1, "update: the rail button turns advanced mode on from simple");
+        check(simple.page == 6, "update: the rail button opens the update page from simple");
+        check(host.saves == savesBefore + 1, "update: the mode switch saves at once");
+        host.info = wraith::update::Info{};
+        app::gSet.uiMode = 1;
     }
 
     if (failures) {

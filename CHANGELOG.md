@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.34.0 - 2026-12-22
+
+- **Simple / Advanced in every UI**: the menu's simple / advanced switch moves from the bottom of the rail to the header, so the mode is visible on every page. The page arrows move to a pager at the bottom of the rail, and the update button moves to the rail above the divider; in simple mode the update button turns advanced mode on and opens the update page. The choice is still saved as `ui_mode`.
+- **Replay view mode**: the replay page gains a simple / advanced switch in the header, saved in `localStorage` as `cw-mode`. Simple mode is the default and keeps the stage, playback, events, roster, damage per second, team health, map control, death recap, damage share, damage trade and scoreboard; it hides the setup check, the drill plan, the deep analysis cards and the advanced nav links. Advanced mode shows everything.
+- **Tests**: `src/menu_test.cpp` updates the update button and pager checks and adds the header switch and the simple-mode update button checks; `src/replay_test.cpp` adds checks for the mode switch, the saved key and the advanced-only blocks; `tools/replay_browser_test.js` checks simple hides the setup check and drill plan, advanced shows them and the choice survives a reload. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R82.md`.
+
 ## 1.33.0 - 2026-12-22
 
 - **Menu polish**: the menu cards gain a hairline under the card header, the rail gains a small `pages` label and a hairline above the simple / advanced switch, and the footer gains a hairline above the keycaps. Hovered buttons lift one pixel, a dragged slider knob grows, and the update status is a pill with a dot (`checking...`, `up to date`, `update available`, `unknown`).
