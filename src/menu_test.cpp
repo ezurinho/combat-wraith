@@ -587,13 +587,20 @@ int main()
             "slider: a 150% drag lands at the same fraction as 100%");
     }
 
-    // Box style segment on the visuals page: the second cell picks corners.
+    // Box style segment on the visuals page: the label sits on the left and
+    // the two-cell segment on the right, so the label stays readable.
     {
         app::gSet.boxStyle = 0;
         menu::State state;
-        menu::build(host, state, clickAt(draw::Rect{ 440.f, 229.f, 80.f, 28.f }), list);
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawLabel = false;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "box style" && t.x == 191.f) sawLabel = true;
+        check(sawLabel, "visuals: the box style label sits on the left");
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 229.f, 118.f, 28.f }), list);
         check(app::gSet.boxStyle.load() == 1, "visuals: the corners cell sets box style 1");
-        menu::build(host, state, clickAt(draw::Rect{ 250.f, 229.f, 80.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 229.f, 118.f, 28.f }), list);
         check(app::gSet.boxStyle.load() == 0, "visuals: the full cell sets box style 0");
     }
 
@@ -1308,6 +1315,133 @@ int main()
         app::gSet.crosshairBreathe = false;
         app::gSet.crosshairColor = 0;
         app::gSet.uiMode = 1;
+    }
+
+    // 1.33.0 UI polish: the rail label, the dividers, the status pill, the
+    // update steps, the busy bar, the hover lift and the slider knob. All of
+    // this is visual; the logic stays the same.
+    {
+        app::gSet.uiMode = 1;
+        menu::State state;
+        state.page = 0;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool pagesLabel = false, railLine = false, footerLine = false;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "pages" && t.x == 16.f && t.y == 57.f && t.size == 11.f) pagesLabel = true;
+        for (const draw::Line& l : list.lines) {
+            if (l.y1 == 580.f && l.y2 == 580.f && l.x1 == 12.f && l.x2 == 146.f) railLine = true;
+            if (l.y1 == 632.f && l.y2 == 632.f && l.x1 == 178.f && l.x2 == 552.f) footerLine = true;
+        }
+        check(pagesLabel, "rail: a small label names the page list");
+        check(railLine, "rail: a hairline separates the list from the mode switch");
+        check(footerLine, "footer: a hairline separates the body from the footer");
+    }
+
+    {
+        app::gSet.uiMode = 1;
+        menu::State state;
+        state.page = 0;
+        draw::Input drag;
+        drag.mouseX = 385.f;
+        drag.mouseY = 545.f;
+        drag.down = true;
+        list.clear();
+        menu::build(host, state, drag, list);
+        bool bigKnob = false;
+        for (const draw::Circle& dot : list.circles)
+            if (dot.radius == 7.4f) bigKnob = true;
+        check(bigKnob, "slider: the knob grows while it is dragged");
+    }
+
+    {
+        app::gSet.uiMode = 1;
+        menu::State state;
+        state.page = 6;
+        host.info = wraith::update::Info{};
+        host.info.installed = "1.0.0";
+        host.info.latest = "v9.9.9";
+        host.info.status = wraith::update::Status::Available;
+        host.info.assetName = "CombatWraith-9.9.9-windows-x64.zip";
+        host.info.assetUrl = "https://github.com/ezurinho/combat-wraith/releases/download/v9.9.9/CombatWraith-9.9.9-windows-x64.zip";
+        host.info.sumsUrl = "https://github.com/ezurinho/combat-wraith/releases/download/v9.9.9/SHA256SUMS.txt";
+        host.info.staged = "ready";
+        host.info.stagedDir = "C:\\Temp\\staging\\9.9.9";
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+
+        bool sawPill = false, sawCheck = false, sawVerify = false, sawInstall = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "update available" && t.size == 13.f) sawPill = true;
+            if (t.text == "1 check") sawCheck = true;
+            if (t.text == "2 verify") sawVerify = true;
+            if (t.text == "3 install") sawInstall = true;
+        }
+        check(sawPill, "update: the status is a pill with a dot");
+        check(sawCheck && sawVerify && sawInstall, "update: the steps strip names the three steps");
+
+        bool pillRect = false;
+        for (const draw::Rect& r : list.rects)
+            if (r.radius == 11.f && r.h == 22.f && r.y > 180.f && r.y < 260.f) pillRect = true;
+        check(pillRect, "update: the status pill draws a rounded chip");
+
+        bool headerLine = false;
+        for (const draw::Line& l : list.lines)
+            if (l.y1 == 160.5f && l.y2 == 160.5f && l.x1 == 191.f && l.x2 == 539.f) headerLine = true;
+        check(headerLine, "cards: a hairline sits under the card header");
+
+        int greenDots = 0, amberDots = 0;
+        for (const draw::Circle& dot : list.circles) {
+            if (dot.y != 538.f || dot.radius != 4.f) continue;
+            if (dot.color.r == 74 && dot.color.g == 222 && dot.color.b == 128) ++greenDots;
+            if (dot.color.r == 245 && dot.color.g == 185 && dot.color.b == 66) ++amberDots;
+        }
+        check(greenDots == 2 && amberDots == 1, "update: the steps strip colors done and next steps");
+
+        const draw::Rect install = menu::layout::releaseInstall();
+        draw::Input hover;
+        hover.mouseX = install.x + install.w * 0.5f;
+        hover.mouseY = install.y + install.h * 0.5f;
+        list.clear();
+        menu::build(host, state, hover, list);
+        bool lifted = false;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == install.x && r.w == install.w && r.h == install.h && r.y == install.y - 1.f)
+                lifted = true;
+        check(lifted, "buttons: a hovered button lifts one pixel");
+
+        host.info.staged = "";
+        host.info.stagedDir = "";
+        host.info.download = "downloading";
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool barTrack = false, barSeg = false;
+        for (const draw::Rect& r : list.rects) {
+            if (r.y == 410.f && r.h == 4.f && r.w == 374.f) barTrack = true;
+            if (r.y == 410.f && r.h == 4.f && r.w > 100.f && r.w < 120.f) barSeg = true;
+        }
+        check(barTrack && barSeg, "update: a busy download draws the progress bar");
+
+        struct BarClock : TestHost {
+            float t = 0.f;
+            float animationTime() const override { return t; }
+        };
+        BarClock barHost;
+        barHost.info = host.info;
+        barHost.t = 0.f;
+        list.clear();
+        menu::build(barHost, state, draw::Input{}, list);
+        float x0 = -1.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.y == 410.f && r.h == 4.f && r.w > 100.f && r.w < 120.f) x0 = r.x;
+        barHost.t = 0.9f;
+        list.clear();
+        menu::build(barHost, state, draw::Input{}, list);
+        float x1 = -1.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.y == 410.f && r.h == 4.f && r.w > 100.f && r.w < 120.f) x1 = r.x;
+        check(x0 >= 178.f && x1 > x0, "update: the progress bar moves with the clock");
+        host.info = wraith::update::Info{};
     }
 
     if (failures) {

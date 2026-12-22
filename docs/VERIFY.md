@@ -311,3 +311,11 @@ The movement sum counts a step only when both frames hold the same number of pla
 6. Scroll down: the scrubber bar with the frame, clock and status stays at the top. The button bar is split into playback, jump, view, export and help groups, and `Play` is the white primary button.
 7. The footer ends with a `back to top` link. The page still fits 360 px with no sideways scroll.
 8. In the overlay, the HUD pill has a status edge bar, the aim FOV circle is a segmented ring, the radar has two range rings and dark rings around player dots, and the ESP boxes and distance text have dark edges.
+
+## Menu polish (1.33.0)
+
+1. Open the menu. Every card has a hairline under its header row, the rail has a small `pages` label at the top and a hairline above the simple / advanced switch, and the footer has a hairline above the keycaps.
+2. Hover a button: it lifts one pixel while the click area stays the same. Hold a slider: the knob grows and the value chip border turns to the accent color.
+3. Open the update page. The `status` row is a pill with a dot and a short word (`checking...`, `up to date`, `update available` or `unknown`). The download button is the accent button. While a download or unpack runs, a moving bar shows under the text. The three-step strip at the bottom reads `1 check`, `2 verify`, `3 install`, with a green dot for done, amber for running, red for failed and dim for waiting.
+4. Open the visuals page in advanced mode. The `box style` label sits on the left and the `full` / `corners` segment sits on the right, so the label is readable.
+5. Run `combat-wraith.exe --shot menu.png --page 6` and `--page 0`: the PNGs match the new look.
