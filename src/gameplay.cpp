@@ -1,3 +1,4 @@
+#include "aim_curve.hpp"
 #include "app.hpp"
 #include "targetinfo.hpp"
 
@@ -61,18 +62,25 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const std::vector<wraith::Player>& players)
 {
     gAimTarget = 0;
-    if (gMenuOpen.load()) return;
-    if (!gSet.aimbot.load()) return;
+    static bool aimLatched = false;
+    static bool aimKeyWasDown = false;
     const bool aimKeyDown = keyDown(gSet.aimKey.load());
+    // The menu, panic hide and the aimbot switch all drop the toggle latch,
+    // so closing the menu never resumes an aim the user did not ask for. The
+    // key state keeps tracking, so a held key does not count as a new press.
+    if (gMenuOpen.load() || gPanic.load() || !gSet.aimbot.load()) {
+        aimLatched = false;
+        aimKeyWasDown = aimKeyDown;
+        return;
+    }
     if (gSet.aimToggle.load()) {
         // Toggle mode: each press flips the aim latch, the key does not need
         // to stay down while the mouse moves.
-        static bool aimLatched = false;
-        static bool aimKeyWasDown = false;
         if (aimKeyDown && !aimKeyWasDown) aimLatched = !aimLatched;
         aimKeyWasDown = aimKeyDown;
         if (!aimLatched) return;
     } else {
+        aimKeyWasDown = aimKeyDown;
         if (!aimKeyDown) return;
     }
 
@@ -107,19 +115,21 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const float smoothX = gSet.aimSmooth.load() < 1.f ? 1.f : gSet.aimSmooth.load();
     const float smoothY = gSet.aimSmoothY.load() < 1.f ? 1.f : gSet.aimSmoothY.load();
 
-    const float px = std::tan(wrapDegrees(desiredYaw - cam.yaw) * 3.14159265f / 180.f)
-        / tanHalfX * (static_cast<float>(cam.width) * 0.5f) / smoothX;
-    const float py = std::tan(wrapDegrees(desiredPitch - cam.pitch) * 3.14159265f / 180.f)
-        / tanHalfY * (static_cast<float>(cam.height) * 0.5f) / smoothY;
+    const float errorX = std::tan(wrapDegrees(desiredYaw - cam.yaw) * 3.14159265f / 180.f)
+        / tanHalfX * (static_cast<float>(cam.width) * 0.5f);
+    const float errorY = std::tan(wrapDegrees(desiredPitch - cam.pitch) * 3.14159265f / 180.f)
+        / tanHalfY * (static_cast<float>(cam.height) * 0.5f);
+    const wraith::AimStep step = wraith::aimStepPixels(errorX, errorY, smoothX, smoothY,
+        gSet.aimMaxStep.load(), gSet.aimDeadzone.load());
 
-    const int dx = static_cast<int>(std::lround(px));
-    const int dy = static_cast<int>(std::lround(py));
+    const int dx = static_cast<int>(std::lround(step.dx));
+    const int dy = static_cast<int>(std::lround(step.dy));
     if (dx != 0 || dy != 0) moveMouse(dx, dy);
 }
 
 void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Player>& players)
 {
-    if (gMenuOpen.load()) return;
+    if (gMenuOpen.load() || gPanic.load()) return;
     if (!gSet.triggerbot.load() || !keyDown(gSet.triggerKey.load())) return;
 
     cam.width = gScreenWidth.load();

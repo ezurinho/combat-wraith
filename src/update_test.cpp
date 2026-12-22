@@ -373,6 +373,11 @@ void testApplyHelpers()
         "script: the staged exe hash is checked again through .NET SHA-256");
     check(script.find("--version") != std::string::npos, "script: the new exe version is checked");
     check(script.find("rollback: old exe restored") != std::string::npos, "script: a failed start rolls back");
+    size_t restartStarts = 0;
+    for (size_t at = script.find("ArgumentList $restart"); at != std::string::npos;
+         at = script.find("ArgumentList $restart", at + 1)) ++restartStarts;
+    check(restartStarts >= 3,
+        "script: the new exe and both fallback starts keep the saved args");
     check(script.find("Remove-Item -LiteralPath $pending") != std::string::npos,
         "script: the pending record is removed before the new exe starts");
     check(script.find("'offsets.json'") == std::string::npos && script.find("settings.json") == std::string::npos,

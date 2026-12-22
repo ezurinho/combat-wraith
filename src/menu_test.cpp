@@ -537,7 +537,7 @@ int main()
         check(menu::rowAt(rows, 3, 150.f, 0.f) == -1, "rows: no scale is not a valid hit");
     }
 
-    // The Method row holds a 24 px combo but the row is 34 px high. At 150% a
+    // The Method row holds a 24 px combo but the row is 28 px high. At 150% a
     // click on the label must still flip the method once, and the neighbor
     // rows must stay put. This is the hit band that used to be dead.
     {
@@ -546,15 +546,15 @@ int main()
         const int before = app::gSet.aimMethod.load();
         const bool espBefore = app::gSet.esp.load();
         const bool radarBefore = app::gSet.radar.load();
-        menu::build(host, state, clickAt(draw::Rect{ 180.f, 253.f, 120.f, 34.f }, 1.5f), list, 1.5f);
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 233.f, 120.f, 28.f }, 1.5f), list, 1.5f);
         check(app::gSet.aimMethod.load() == (before + 1) % 2,
             "aim: a click on the Method label flips the method once at 150%");
         check(app::gSet.esp.load() == espBefore && app::gSet.radar.load() == radarBefore,
             "aim: the Method click leaves the other rows alone");
-        menu::build(host, state, clickAt(draw::Rect{ 180.f, 287.f, 120.f, 34.f }, 1.5f), list, 1.5f);
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 261.f, 120.f, 28.f }, 1.5f), list, 1.5f);
         check(app::gSet.aimMethod.load() == (before + 1) % 2,
             "aim: a click on the FOV row does not flip the method");
-        menu::build(host, state, clickAt(draw::Rect{ 407.f, 253.f, 132.f, 34.f }, 1.5f), list, 1.5f);
+        menu::build(host, state, clickAt(draw::Rect{ 407.f, 233.f, 132.f, 28.f }, 1.5f), list, 1.5f);
         check(app::gSet.aimMethod.load() == before,
             "aim: the combo flips the method once, not twice");
     }
@@ -564,9 +564,9 @@ int main()
         app::gSet.aimToggle = false;
         menu::State state;
         menu::build(host, state, clickAt(menu::layout::nav(1)), list);
-        menu::build(host, state, clickAt(draw::Rect{ 180.f, 389.f, 120.f, 34.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 401.f, 120.f, 28.f }), list);
         check(app::gSet.aimToggle.load(), "aim: the aim toggle row turns the toggle mode on");
-        menu::build(host, state, clickAt(draw::Rect{ 180.f, 389.f, 120.f, 34.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 401.f, 120.f, 28.f }), list);
         check(!app::gSet.aimToggle.load(), "aim: a second click turns the toggle mode off");
     }
 
@@ -603,14 +603,19 @@ int main()
         menu::State state;
         menu::build(host, state, clickAt(menu::layout::nav(4)), list);
         const int savesBefore = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 250.f, 449.f, 50.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 250.f, 459.f, 50.f, 28.f }), list);
         check(app::gSet.accent.load() == 1, "config: the amber cell sets accent 1");
-        menu::build(host, state, clickAt(draw::Rect{ 500.f, 449.f, 30.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 500.f, 459.f, 30.f, 28.f }), list);
         check(app::gSet.accent.load() == 5, "config: the rgb cell sets accent 5");
-        menu::build(host, state, clickAt(draw::Rect{ 191.f, 519.f, 170.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 529.f, 170.f, 28.f }), list);
         check(host.exported == 1 && state.status == "exported config", "config: export config calls the host");
-        menu::build(host, state, clickAt(draw::Rect{ 369.f, 519.f, 170.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 369.f, 529.f, 170.f, 28.f }), list);
         check(host.imported == 1 && state.status.find("imported") == 0, "config: import config calls the host");
+        float appearanceBottom = 0.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.y == 352.f) appearanceBottom = r.y + r.h;
+        check(appearanceBottom > 0.f && appearanceBottom <= 596.f,
+            "config: the appearance card ends above the status toast");
         app::gSet.accent = 0;
         (void)savesBefore;
     }
@@ -641,6 +646,11 @@ int main()
         check(host.startedCapture == 3, "the overlay key chip starts the fourth capture slot");
         check(state.status.find("overlay toggle") != std::string::npos,
             "the overlay key chip names the overlay toggle");
+        host.startedCapture = -1;
+        menu::build(host, state, clickAt(draw::Rect{ 401.f, 302.f, 132.f, 24.f }), list);
+        check(host.startedCapture == 4, "the panic key chip starts the fifth capture slot");
+        check(state.status.find("panic") != std::string::npos,
+            "the panic key chip names panic hide");
     }
 
     {
@@ -662,15 +672,17 @@ int main()
         list.clear();
         menu::build(host, state, clickAt(menu::layout::nav(7)), list);
         check(state.page == 7, "the rail switches to binds");
-        bool sawTitle = false, sawOverlayKey = false, sawSpace = false, sawHeat = false;
+        bool sawTitle = false, sawOverlayKey = false, sawPanic = false, sawSpace = false, sawHeat = false;
         for (const draw::Text& text : list.texts) {
             if (text.text == "binds") sawTitle = true;
             if (text.text == "overlay toggle") sawOverlayKey = true;
+            if (text.text == "panic hide") sawPanic = true;
             if (text.text == "Space") sawSpace = true;
             if (text.text == "damage heatmap") sawHeat = true;
         }
         check(sawTitle, "the binds page paints its title");
         check(sawOverlayKey, "the binds page lists the overlay toggle key");
+        check(sawPanic, "the binds page lists the panic hide key");
         check(sawSpace && sawHeat, "the binds page lists the replay keys");
         const draw::Rect last = menu::layout::nav(7);
         const draw::Rect mode = menu::layout::modeToggle();
@@ -1107,12 +1119,12 @@ int main()
             if (r.x == 178.f && r.w == 374.f && r.h > 100.f && r.y + r.h > bottom)
                 bottom = r.y + r.h;
         check(bottom <= 640.f, "aim: the aim and trigger cards end above the footer");
-        // Priority segment row 6: x 191..539, three cells of 116; y 409..437.
-        menu::build(host, state, clickAt(draw::Rect{ 307.f, 409.f, 116.f, 28.f }), list);
+        // Priority segment row 8: x 191..539, three cells of 116; y 429..457.
+        menu::build(host, state, clickAt(draw::Rect{ 307.f, 429.f, 116.f, 28.f }), list);
         check(app::gSet.aimPriority.load() == 1, "aim: the nearest cell picks priority 1");
-        menu::build(host, state, clickAt(draw::Rect{ 423.f, 409.f, 116.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 423.f, 429.f, 116.f, 28.f }), list);
         check(app::gSet.aimPriority.load() == 2, "aim: the health cell picks priority 2");
-        menu::build(host, state, clickAt(draw::Rect{ 191.f, 409.f, 116.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 429.f, 116.f, 28.f }), list);
         check(app::gSet.aimPriority.load() == 0, "aim: the crosshair cell picks priority 0");
 
         app::gSet.uiMode = 0;
@@ -1127,6 +1139,38 @@ int main()
         check(app::gSet.aimPriority.load() == 2, "simple aim: the health cell picks priority 2");
         app::gSet.aimPriority = 0;
         app::gSet.uiMode = 1;
+    }
+
+    // 1.32.0: aim max step and deadzone sliders on the aim page (advanced).
+    {
+        app::gSet.uiMode = 1;
+        app::gSet.aimMaxStep = 0.f;
+        app::gSet.aimDeadzone = 0.f;
+        menu::State state;
+        state.page = 1;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawStep = false, sawZone = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "max step") sawStep = true;
+            if (text.text == "deadzone") sawZone = true;
+        }
+        check(sawStep && sawZone, "aim: the max step and deadzone rows are drawn");
+        // Row 5 track: x 303..467, y 356..362. Half way is 100 px.
+        draw::Input drag;
+        drag.mouseX = 385.f;
+        drag.mouseY = 359.f;
+        drag.down = true;
+        menu::build(host, state, drag, list);
+        check(app::gSet.aimMaxStep.load() > 90.f && app::gSet.aimMaxStep.load() < 110.f,
+            "aim: a drag on the max step track sets the cap");
+        // Row 6 track: y 384..390. Half way is 10 px.
+        drag.mouseY = 387.f;
+        menu::build(host, state, drag, list);
+        check(app::gSet.aimDeadzone.load() > 9.f && app::gSet.aimDeadzone.load() < 11.f,
+            "aim: a drag on the deadzone track sets the radius");
+        app::gSet.aimMaxStep = 0.f;
+        app::gSet.aimDeadzone = 0.f;
     }
 
     // 1.30.0: live crosshair preview. It draws the sight in the simple visuals
@@ -1174,6 +1218,11 @@ int main()
         check(redArms >= 4, "preview: the simple visuals page draws all four red arms");
         check(redDots >= 1, "preview: the centre dot follows the colour");
         check(label, "preview: the simple visuals page names the panel");
+        bool panelFits = false;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.y == 488.f && r.h == 104.f)
+                panelFits = r.y + r.h <= 596.f;
+        check(panelFits, "preview: the simple visuals panel ends above the status toast");
 
         // Opacity scales the preview alpha the same way the overlay does.
         app::gSet.crosshairOpacity = 20.f;

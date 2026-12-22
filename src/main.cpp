@@ -2,6 +2,7 @@
 #include "flags.hpp"
 #include "offsets_default_embedded.hpp"
 #include "overlay.hpp"
+#include "panic.hpp"
 #include "replay.hpp"
 #include "update.hpp"
 
@@ -270,6 +271,10 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
     // menu key still brings the panel back.
     bool overlayHidden = false;
     bool overlayWasDown = false;
+    // Panic hide: one press hides the window, closes the menu and stops aim
+    // and trigger. The next press brings the overlay back the way it was.
+    wraith::panic::State panic;
+    bool panicWasDown = false;
     bool clipWasDown = false;
     HWND lastForeground = GetForegroundWindow();
     overlay.setInteractive(menuOpen);
@@ -309,6 +314,20 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         if (overlayDown && !overlayWasDown) overlayHidden = !overlayHidden;
         overlayWasDown = overlayDown;
 
+        const bool panicDown = app::keyDown(app::gSet.panicKey.load());
+        if (panicDown && !panicWasDown) {
+            if (wraith::panic::press(panic, overlayHidden)) {
+                menuOpen = false;
+                overlay.setInteractive(false);
+                overlay.setVisible(false);
+            } else {
+                overlayHidden = panic.overlayHiddenBefore;
+                overlay.setVisible(true);
+            }
+        }
+        panicWasDown = panicDown;
+        app::gPanic = wraith::panic::blocksInput(panic);
+
         // The game hides its cursor, so the menu draws its own and input stops
         // reaching the aim and trigger paths while it is open.
         ImGui::GetIO().MouseDrawCursor = menuOpen;
@@ -330,14 +349,15 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         }
         for (const auto& patch : app::gPatches) if (patch.state == 1) ++patchesApplied;
 
-        if (!idle && !overlayHidden) {
+        const bool drawHidden = wraith::panic::hidesDraw(panic, overlayHidden);
+        if (!idle && !drawHidden) {
             app::drawHud(playerCount, rootCount, cameraValid || app::gCameraMatrix.load(),
                 patchesApplied, app::gPatches.size());
             app::drawEsp();
             app::drawRadar();
         }
-        if (!overlayHidden) app::drawCrosshair();
-        if (testTarget && !overlayHidden) drawTestTargets();
+        if (!drawHidden) app::drawCrosshair();
+        if (testTarget && !drawHidden) drawTestTargets();
         app::drawMenu(process, game, settingsPath, menuOpen, quit);
 
         overlay.endFrame();
@@ -421,9 +441,9 @@ int main(int argc, char** argv)
             std::printf("[settings] %d value(s) ignored for the wrong type:\n%s",
                 fields, ignored.c_str());
         }
-        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X · overlay 0x%02X\n",
+        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X · overlay 0x%02X · panic 0x%02X\n",
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load(),
-            app::gSet.overlayKey.load());
+            app::gSet.overlayKey.load(), app::gSet.panicKey.load());
         const std::string why = app::presetCustomReason();
         std::printf("[settings] preset: %s%s\n", app::presetName(app::detectPreset()),
             why.empty() ? "" : (" (" + why + ")").c_str());
@@ -435,7 +455,7 @@ int main(int argc, char** argv)
         }
         const std::string conflicts = app::keyConflictReport(
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load(),
-            app::gSet.overlayKey.load());
+            app::gSet.overlayKey.load(), app::gSet.panicKey.load());
         if (!conflicts.empty()) {
             std::printf("[settings] keys that do two things:\n%s", conflicts.c_str());
             return 6;

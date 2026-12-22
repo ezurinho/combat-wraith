@@ -42,6 +42,7 @@ def main() -> int:
         assert done.returncode == 0, f"clean file should exit 0, got {done.returncode}: {out}"
         assert "every value is inside the range the menu offers" in out, out
         assert "overlay 0x77" in out, f"the key line did not name the overlay toggle: {out}"
+        assert "panic 0x23" in out, f"the key line did not name the panic key: {out}"
         assert "preset:" in out, out
         assert "[update]" not in out, f"the check fell through into the overlay path: {out}"
 
@@ -59,6 +60,13 @@ def main() -> int:
         out = done.stdout + done.stderr
         assert done.returncode == 6, f"a shared key should exit 6, got {done.returncode}: {out}"
         assert "menu_key and overlay_key share 0x2D" in out, out
+
+        panic_conflict = folder / "panic-conflict.json"
+        panic_conflict.write_text(json.dumps({"settings": {"panic_key": 45}}), encoding="utf-8")
+        done = run(exe, panic_conflict)
+        out = done.stdout + done.stderr
+        assert done.returncode == 6, f"a shared panic key should exit 6, got {done.returncode}: {out}"
+        assert "menu_key and panic_key share 0x2D" in out, out
 
         unknown = folder / "unknown.json"
         unknown.write_text(json.dumps({"settings": {"overlay_ky": 119}}), encoding="utf-8")

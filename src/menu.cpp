@@ -784,8 +784,10 @@ void pageVisuals(Canvas& c, float clock)
 
         // 1.30.0: live preview under the card, so the sight can be tuned
         // without hiding the game behind the menu.
+        // 1.32.0: 104 px tall, so the panel ends at 592 and the status toast
+        // (596..622) never covers its bottom edge.
         const float previewY = cross.y + cross.h + 12.f;
-        const float scale = crosshairPreview(c, 178.f, previewY, 374.f, 120.f, clock);
+        const float scale = crosshairPreview(c, 178.f, previewY, 374.f, 104.f, clock);
         c.text(190.f, previewY + 9.f, 12.f,
             scale < 1.f ? "preview · scaled to fit" : "preview · 1:1", kDim);
         return;
@@ -866,24 +868,29 @@ void pageAim(Canvas& c, Host& host, State& state)
 
     int method = app::gSet.aimMethod.load();
     const char* methodHint = (method == 1 && !host.angleWriteReady()) ? "needs write chains" : nullptr;
-    // 1.30.0: the old custom line moved into the card hint, so the seven-row
-    // aim card and the trigger card still end above the footer.
+    // 1.30.0: the old custom line moved into the card hint.
+    // 1.32.0: nine rows at 28 px: aimbot, method, fov, smooth x, smooth y,
+    // max step, deadzone, aim toggle and priority. The card ends at 470 and
+    // the trigger card at 618, above the footer.
     const char* aimHint = methodHint ? methodHint
         : (host.preset() < 0 ? "custom: no preset" : nullptr);
-    Card aim = card(c, 178.f, 166.f, 374.f, 7.f, "aim", 1, aimHint);
+    Card aim = card(c, 178.f, 166.f, 374.f, 9.f, "aim", 1, aimHint, false, 28.f);
     bool aimbot = app::gSet.aimbot.load();
     bool aimToggle = app::gSet.aimToggle.load();
     float fov = app::gSet.aimFov.load();
     float smooth = app::gSet.aimSmooth.load();
     float smoothY = app::gSet.aimSmoothY.load();
+    float maxStep = app::gSet.aimMaxStep.load();
+    float deadzone = app::gSet.aimDeadzone.load();
     toggleRow(c, aim, 0.f, "aimbot", aimbot);
     // The Method row is one hit area. Its combo is only 24 px tall, so a click
     // on the label or on the row above the combo did nothing. One click on the
     // row flips the method once, the same as every toggle row.
-    const draw::Rect methodRow{ aim.x, aim.rowY + 34.f, aim.w, 34.f };
+    const draw::Rect methodRow{ aim.x, aim.rowY + aim.rowH, aim.w, aim.rowH };
     if (c.hot(methodRow)) c.rect(methodRow.x, methodRow.y, methodRow.w, methodRow.h, 4.f, kHover);
-    c.text(aim.x + 13.f, aim.rowY + 34.f + 8.f, 15.f, "method", kText);
-    const draw::Rect combo{ aim.x + aim.w - 13.f - 132.f, aim.rowY + 34.f + 5.f, 132.f, 24.f };
+    c.text(aim.x + 13.f, methodRow.y + 8.f, 15.f, "method", kText);
+    const draw::Rect combo{ aim.x + aim.w - 13.f - 132.f,
+        methodRow.y + (aim.rowH - 24.f) * 0.5f, 132.f, 24.f };
     c.rect(combo.x, combo.y, combo.w, combo.h, 6.f, kSurface, kBorder, 1.f);
     c.text(combo.x + 10.f, combo.y + 4.f, 15.f, method == 0 ? "mouse" : "angle write", kText);
     c.line(combo.x + combo.w - 18.f, combo.y + 10.f, combo.x + combo.w - 14.f, combo.y + 14.f, kDim, 1.3f);
@@ -892,22 +899,30 @@ void pageAim(Canvas& c, Host& host, State& state)
     sliderRow(c, aim, 2.f, "fov", fov, 10.f, 600.f, " px", 0);
     sliderRow(c, aim, 3.f, "smooth x", smooth, 1.f, 30.f, "", 0);
     sliderRow(c, aim, 4.f, "smooth y", smoothY, 1.f, 30.f, "", 0);
-    toggleRow(c, aim, 5.f, "aim toggle", aimToggle);
+    // 1.32.0: max step caps one tick in pixels; deadzone holds still when the
+    // target is closer than that to the centre. 0 turns each one off.
+    sliderRow(c, aim, 5.f, "max step", maxStep, app::limits::aimMaxStepMin,
+        app::limits::aimMaxStepMax, " px", 0);
+    sliderRow(c, aim, 6.f, "deadzone", deadzone, app::limits::aimDeadzoneMin,
+        app::limits::aimDeadzoneMax, " px", 0);
+    toggleRow(c, aim, 7.f, "aim toggle", aimToggle);
     app::gSet.aimbot = aimbot;
     app::gSet.aimMethod = method;
     app::gSet.aimToggle = aimToggle;
     app::gSet.aimFov = fov;
     app::gSet.aimSmooth = smooth;
     app::gSet.aimSmoothY = smoothY;
-    // 1.30.0: row 6 picks the aim target: closest to the crosshair (the old
+    app::gSet.aimMaxStep = maxStep;
+    app::gSet.aimDeadzone = deadzone;
+    // 1.30.0: row 8 picks the aim target: closest to the crosshair (the old
     // rule), nearest in the world or lowest health.
     Card priorityCard = aim;
-    priorityCard.rowY = aim.rowY + 6.f * 34.f;
+    priorityCard.rowY = aim.rowY + 8.f * aim.rowH;
     int priority = app::gSet.aimPriority.load();
     if (segment(c, priorityCard, priorities, 3, priority, 348.f))
         app::gSet.aimPriority = priority;
 
-    Card trigger = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 3.f, "trigger", 6);
+    Card trigger = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 3.f, "trigger", 6, nullptr, false, 28.f);
     bool triggerbot = app::gSet.triggerbot.load();
     float radius = app::gSet.triggerRadius.load();
     int delay = app::gSet.triggerDelay.load();
@@ -915,11 +930,12 @@ void pageAim(Canvas& c, Host& host, State& state)
     sliderRow(c, trigger, 1.f, "pixel radius", radius, 1.f, 40.f, " px", 0);
     // Integer delay: the draw list helper takes a float view.
     float delayValue = static_cast<float>(delay);
-    c.text(trigger.x + 13.f, trigger.rowY + 68.f + 8.f, 15.f, "delay", kText);
+    const float delayY = trigger.rowY + 2.f * trigger.rowH;
+    c.text(trigger.x + 13.f, delayY + 8.f, 15.f, "delay", kText);
     const float chipW = 62.f;
     const float trackX = trigger.x + 13.f + 112.f;
     const float trackW = trigger.w - 13.f * 2.f - 112.f - chipW - 10.f;
-    const draw::Rect track{ trackX, trigger.rowY + 68.f + 14.f, trackW, 6.f };
+    const draw::Rect track{ trackX, delayY + (trigger.rowH - 6.f) * 0.5f, trackW, 6.f };
     if (c.input().down && c.hot(track)) {
         const float t = std::clamp((c.input().mouseX - track.x) / track.w, 0.f, 1.f);
         delayValue = 1000.f * t;
@@ -932,8 +948,9 @@ void pageAim(Canvas& c, Host& host, State& state)
     c.circle(delayKnob, track.y + 3.f, 3.8f, kText);
     char delayText[32]{};
     std::snprintf(delayText, sizeof(delayText), "%.0f ms", delayValue);
-    c.rect(trigger.x + trigger.w - 13.f - chipW, trigger.rowY + 68.f + 5.f, chipW, 24.f, 6.f, kSurface, kBorder, 1.f);
-    c.centered(trigger.x + trigger.w - 13.f - chipW, trigger.rowY + 68.f + 5.f, chipW, 24.f, 15.f, delayText, kText);
+    const float delayChipY = delayY + (trigger.rowH - 24.f) * 0.5f;
+    c.rect(trigger.x + trigger.w - 13.f - chipW, delayChipY, chipW, 24.f, 6.f, kSurface, kBorder, 1.f);
+    c.centered(trigger.x + trigger.w - 13.f - chipW, delayChipY, chipW, 24.f, 15.f, delayText, kText);
     delay = static_cast<int>(std::lround(delayValue));
     app::gSet.triggerbot = triggerbot;
     app::gSet.triggerRadius = radius;
@@ -1022,7 +1039,9 @@ void pagePatches(Canvas& c, Host& host, State& state)
 
 void pageConfig(Canvas& c, Host& host, State& state)
 {
-    Card keys = card(c, 178.f, 122.f, 374.f, 4.f, "keys", 4, nullptr, true);
+    // 1.32.0: five keys (panic hide added). The note moved into the card hint
+    // so the appearance card still ends at 594, above the status toast.
+    Card keys = card(c, 178.f, 122.f, 374.f, 5.f, "keys", 4, "click a chip, then press a key");
     bool pressed = false;
     keyChip(c, keys, 0.f, "menu key", keys::label(app::gSet.menuKey.load()),
         host.captureSlot() == 0, pressed);
@@ -1036,9 +1055,11 @@ void pageConfig(Canvas& c, Host& host, State& state)
     keyChip(c, keys, 3.f, "overlay key", keys::label(app::gSet.overlayKey.load()),
         host.captureSlot() == 3, pressed);
     if (pressed) { host.startKeyCapture(3); state.status = "press a key for the overlay toggle"; }
-    cardNote(c, keys, "click a chip, then press the key you want");
+    keyChip(c, keys, 4.f, "panic key", keys::label(app::gSet.panicKey.load()),
+        host.captureSlot() == 4, pressed);
+    if (pressed) { host.startKeyCapture(4); state.status = "press a key for panic hide"; }
 
-    Card save = card(c, 178.f, keys.y + keys.h + 12.f, 374.f, simpleMode() ? 4.f : 5.f,
+    Card save = card(c, 178.f, keys.y + keys.h + 8.f, 374.f, simpleMode() ? 4.f : 5.f,
         "appearance", 5, nullptr, !simpleMode());
     bool dark = app::gSet.dark.load();
     if (toggleRow(c, save, 0.f, "dark theme", dark)) {
@@ -1300,14 +1321,15 @@ void pageCrosshair(Canvas& c, float clock)
 
 void pageBinds(Canvas& c)
 {
-    // Every key in one place: the four overlay binds saved in settings.json
+    // Every key in one place: the five overlay binds saved in settings.json
     // and the replay keys a viewer reaches for first. The replay page keeps
     // the full list behind its keys button (?).
-    Card overlay = card(c, 178.f, 122.f, 374.f, 4.f, "overlay", 4, "saved in settings.json");
+    Card overlay = card(c, 178.f, 122.f, 374.f, 5.f, "overlay", 4, "saved in settings.json");
     valueRow(c, overlay, 0.f, "menu", keys::label(app::gSet.menuKey.load()), kAccent);
     valueRow(c, overlay, 1.f, "aim", keys::label(app::gSet.aimKey.load()), kAccent);
     valueRow(c, overlay, 2.f, "trigger", keys::label(app::gSet.triggerKey.load()), kAccent);
     valueRow(c, overlay, 3.f, "overlay toggle", keys::label(app::gSet.overlayKey.load()), kAccent);
+    valueRow(c, overlay, 4.f, "panic hide", keys::label(app::gSet.panicKey.load()), kAccent);
 
     Card replay = card(c, 178.f, overlay.y + overlay.h + 12.f, 374.f, 6.f, "replay", 7,
         "in the replay page", true);

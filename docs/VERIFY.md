@@ -1,7 +1,31 @@
 # Check Combat Wraith
 
-The current version is `1.31.0`. These steps use a saved trace, so they need no
+The current version is `1.32.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Fixes 1.32.0
+
+1. Open the config page (advanced mode). The keys card has five chips: menu,
+   aim, trigger, overlay and `panic key` (default `END`). Click the panic chip
+   and press a key; the chip shows the new key.
+2. Run `combat-wraith.exe --settings-check`. The key line names `panic 0x23`
+   (or the key you picked). A file with `"panic_key": 45` exits 6 and prints
+   `menu_key and panic_key share 0x2D`.
+3. Start the overlay and press the panic key. The window hides, the menu
+   closes and aim and trigger stop. Press it again: the window comes back and
+   the overlay draw returns to the state it had before.
+4. Open the aim page (advanced mode). The aim card has nine rows, including
+   `max step` (0..200 px) and `deadzone` (0..20 px). Both start at 0, which
+   keeps the old rule: each axis moves the error divided by its smoothing.
+5. Set `max step` to 40 and `deadzone` to 4. Save and run
+   `--settings-check`: the file carries `aim_max_step` and `aim_deadzone` and
+   the check names no clamped value.
+6. Open the binds page (advanced mode). The overlay card lists `panic hide`.
+7. Open the simple visuals page and click `save settings`. The status toast
+   sits below the crosshair preview panel and does not cover it.
+8. `combat-wraith-tests` covers `aimStepPixels` (smoothing, max step, deadzone,
+   junk input), the panic state machine, the panic key conflict pairs and the
+   three new settings.
 
 ## Fixes 1.31.0
 
@@ -34,7 +58,7 @@ game and no account.
 
 ## See these numbers
 
-- `installed version`: `1.30.0`.
+- `installed version`: `1.32.0`.
 - `newer release`: `up to date`, or a newer tag.
 - `browser`: `this page is open`.
 - `account or trace`: `trace loaded, no account needed`.

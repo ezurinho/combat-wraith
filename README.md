@@ -5,7 +5,9 @@ It opens a handle, reads memory and draws in its own layered window. It writes t
 
 [![Download the latest release](https://img.shields.io/github/v/release/ezurinho/combat-wraith?style=for-the-badge&label=Download&color=2ea44f&logo=github)](https://github.com/ezurinho/combat-wraith/releases/latest)
 
-Release [1.31.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.31.0) carries `combat-wraith.exe`, `CombatWraith-1.31.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip carries `combat-wraith.exe` plus `offsets.default.json`; the single exe also works alone because the default offsets are built in.
+Release [1.32.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.32.0) carries `combat-wraith.exe`, `CombatWraith-1.32.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip carries `combat-wraith.exe` plus `offsets.default.json`; the single exe also works alone because the default offsets are built in.
+
+- **Panic hide, aim max step and deadzone 1.32.0**: a `panic key` (default `END`, saved as `panic_key`) hides the overlay window, closes the menu and stops aim and trigger on one press; the next press shows the window again and restores the overlay draw state. The config page gains a `panic key` chip and the binds page lists `panic hide`. The aim page (advanced mode) gains `max step` (0..200 px, saved as `aim_max_step`, 0 = off) and `deadzone` (0..20 px, saved as `aim_deadzone`, 0 = off): the aim holds still inside the deadzone and one tick never moves more than the cap. The aim toggle latch resets when the menu opens, panic is on or the aimbot is off. The HUD match line uses the same rule as `--verify --wait`. The simple visuals crosshair preview ends above the status toast. Research in `docs/RESEARCH-R80.md`.
 
 - **Fixes 1.31.0**: `--check-updates` now exits 0 when current, 1 when a newer release exists and 2 when the answer is unknown. `--calibrate --write` and `--prepare` write `offsets.json` in one safe step, keep unknown keys and refuse a file that is not a JSON object. `--trace --wait` sees a match from the raw player roots, like `--verify --wait`, so it records before the transform offsets are calibrated. The `angle write` aim method checks both chains before it asks for write access and writes yaw and pitch together; a bad chain writes nothing and a failed pitch write puts the old yaw back. The camera matrix check now tests that the rows are unit length and at right angles, not just unit length. Research in `docs/RESEARCH-R79.md`.
 
@@ -104,7 +106,7 @@ cmake --build build --config Release
 
 ## Use
 
-Open the menu with `INSERT`. Aim and trigger only fire while the menu is closed. Press the overlay key (default `F8`) to hide or show the whole overlay draw while it stays attached. Settings save on exit and from the Config tab.
+Open the menu with `INSERT`. Aim and trigger only fire while the menu is closed. Press the overlay key (default `F8`) to hide or show the whole overlay draw while it stays attached. Press the panic key (default `END`) to hide the window, close the menu and stop aim and trigger at once; press it again to bring the overlay back. Settings save on exit and from the Config tab.
 The menu has an update page. It reads the public release feed once with a six-hour cache, shows the first two bullets of the release body as a short changelog and downloads a newer zip on its own. The zip is checked against `SHA256SUMS.txt` and the GitHub asset digest (resuming a partial `.part` with `Range` and retrying transient failures up to 4 times), unpacked, and the new exe must match its hash and report the new version with `--version`. A staged build installs on the next start; the hidden helper keeps `combat-wraith.exe.bak`, swaps the exe and data files, and rolls back when the new exe fails. The update page also has `Install now and restart`. `--check-updates` prints the same answer and exits 0, 1 or 2. `--settings-check` prints the saved values, the four keys and every clamped field, and exits 0 on a clean file (6 for a shared key, 7 for an unknown key).
 The replay reads a recorded trace and needs no game:
 
@@ -118,7 +120,7 @@ The page draws a top-down map, health bars, a timeline, an event list, a per-fra
 
 - ESP boxes with health, distance, a team filter and a radar.
 - A custom crosshair overlay with four shapes, six colours plus an RGB wheel (three speeds), length, gap, thickness, centre dot, outline px, shadow, breathe and opacity.
-- Aim and trigger with presets, bindable keys, a menu key, an overlay toggle key, an aim key toggle mode and a saved config. The `angle write` aim method writes the yaw and pitch chains named by `write_yaw_chain` and `write_pitch_chain` in `offsets.json`; while either chain is empty it falls back to mouse movement and the aim card reads `needs write chains`.
+- Aim and trigger with presets, bindable keys, a menu key, an overlay toggle key, a panic key, an aim key toggle mode, per-axis smoothing with a max step and a deadzone, and a saved config. The `angle write` aim method writes the yaw and pitch chains named by `write_yaw_chain` and `write_pitch_chain` in `offsets.json`; while either chain is empty it falls back to mouse movement and the aim card reads `needs write chains`.
 - A patch table read from `patches` in `offsets.json`: a patch applies only after its signature matches exactly once and its original bytes still match. The shipped `offsets.json` carries an empty list because the four 2024-dump signatures no longer resolve on the current build; add your own entries there.
 - A closest-enemy HUD line.
 - A replay page with cards for damage, lead, half health, time in lead, longest lead, comebacks, death recap, biggest drop, worst streak, longest quiet gap, event stepping, playback speed, a filtered event list, a per-frame player roster, loop playback, bookmarks, movement trails, a JSON manifest export, a CSV roster export, a PNG snapshot export, a closest-fight card, a movement card, a top zone card, a themes panel, a key list and an animated RGB accent.
@@ -129,7 +131,7 @@ The page draws a top-down map, health bars, a timeline, an event list, a per-fra
 
 `--help`, `--version`, `--verify`, `--dump`, `--dump-classes`, `--prepare`, `--calibrate`, `--scan-patches`, `--trace`, `--replay`, `--replay-summary`, `--out`, `--wait`, `--write`, `--menu`, `--preview`, `--test-overlay`, `--capturable`, `--solid`, `--shot`, `--page`, `--shot-size`, `--check-updates`, `--selftest`, `--settings-check`, `--settings-file`.
 
-`--shot menu.png` renders the menu without the game. `--preview` opens it in a plain window and `--test-overlay` draws over a test screen. `--settings-check` prints the saved settings and names every value the loader clamped or ignored.
+`--shot menu.png` renders the menu without the game. `--preview` opens it in a plain window and `--test-overlay` draws over a test screen. `--settings-check` prints the saved settings and names every value the loader clamped or ignored, plus the five keys and any shared key.
 
 ## Usage notice
 

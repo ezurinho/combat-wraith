@@ -27,6 +27,10 @@ extern std::atomic<bool> gCameraMatrix;
 // Set while the menu is open so input never leaks into aim or trigger.
 extern std::atomic<bool> gMenuOpen;
 
+// Set while panic hide is on: the overlay draws nothing and aim and trigger
+// stay off until the panic key is pressed again.
+extern std::atomic<bool> gPanic;
+
 extern Settings gSet;
 
 // ---- game state ------------------------------------------------------------
@@ -100,9 +104,10 @@ bool importSettingsFromFile(const std::string& path, std::string& status);
 
 // Two actions on one key do both at once: opening the menu while aiming, or
 // aiming while the trigger fires. Return one line per pair, or an empty string.
-// overlayKey is optional so an older caller still compiles; 0 means unset.
+// overlayKey and panicKey are optional so an older caller still compiles;
+// 0 means unset.
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey,
-    int overlayKey = 0);
+    int overlayKey = 0, int panicKey = 0);
 // 0 legit, 1 semi-rage, 2 rage: rewrites the aim/trigger/ESP sliders in one go
 // and saves them straight away. -1 means the sliders match no preset.
 void applyPreset(int preset);
