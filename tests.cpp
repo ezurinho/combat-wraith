@@ -8,6 +8,7 @@
 #include "fixture.hpp"
 #include "jsonfields.hpp"
 #include "memory.hpp"
+#include "offscreen.hpp"
 #include "offsets_default_embedded.hpp"
 #include "sdk.hpp"
 #include "targetinfo.hpp"
@@ -1039,6 +1040,239 @@ void testCrosshair()
         "crosshair: opacity scales the fill, outline and shadow alpha");
     check(xhair::opacityAlpha(255, 20) == 51 && xhair::opacityAlpha(255, 500) == 255,
         "crosshair: the lowest opacity keeps 20 percent and junk clamps");
+    // 1.30.0: preview fit keeps 1:1 while the sight fits and scales down after.
+    check(approx(xhair::previewScale(8.f, 4.f, 2.f, 2, 50.f), 1.f),
+        "crosshair: the default sight fits the preview at 1:1");
+    check(approx(xhair::previewScale(30.f, 20.f, 6.f, 6, 24.f), 24.f / 56.f),
+        "crosshair: a large sight scales down to the preview height");
+    check(approx(xhair::previewScale(8.f, 4.f, 2.f, 2, 14.f), 1.f),
+        "crosshair: a sight that exactly fills the preview keeps 1:1");
+    check(approx(xhair::previewScale(-5.f, -2.f, 0.f, 2, 20.f), 1.f),
+        "crosshair: junk sizes keep the preview at 1:1");
+    check(approx(xhair::previewScale(8.f, 4.f, 2.f, 2, 0.f), 1.f),
+        "crosshair: a zero preview height keeps 1:1");
+}
+
+void testOffscreen()
+{
+    const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+
+    // On screen: the ESP box already shows the enemy, so no edge arrow.
+    check(!wraith::edgeMarker(cam, { 0.f, 0.f, 10.f }).visible,
+        "offscreen: a point on screen draws no arrow");
+    check(!wraith::edgeMarker(cam, { 0.f, 4.f, 10.f }).visible,
+        "offscreen: a point near the top that is still inside stays on screen");
+
+    // Enemy straight to the right: right edge, half way down.
+    const wraith::EdgeMarker right = wraith::edgeMarker(cam, { 50.f, 0.f, 0.f });
+    check(right.visible, "offscreen: a point to the right draws an arrow");
+    check(approx(right.x, 1920.f - 28.f, 0.5f) && approx(right.y, 540.f, 0.5f),
+        "offscreen: the right arrow sits on the right edge");
+    check(approx(right.dirX, 1.f, 0.001f) && approx(right.dirY, 0.f, 0.001f),
+        "offscreen: the right arrow points right");
+
+    // Enemy behind: bottom edge, pointing down.
+    const wraith::EdgeMarker behind = wraith::edgeMarker(cam, { 0.f, 0.f, -50.f });
+    check(behind.visible && approx(behind.x, 960.f, 0.5f) && approx(behind.y, 1080.f - 28.f, 0.5f),
+        "offscreen: an enemy behind sits on the bottom edge");
+    check(approx(behind.dirX, 0.f, 0.001f) && approx(behind.dirY, 1.f, 0.001f),
+        "offscreen: an enemy behind points down");
+
+    // Enemy behind and to the right: bottom right corner.
+    const wraith::EdgeMarker backRight = wraith::edgeMarker(cam, { 50.f, 0.f, -50.f });
+    check(backRight.visible && backRight.dirX > 0.6f && backRight.dirY > 0.6f,
+        "offscreen: an enemy behind right points to the bottom right");
+    check(approx(backRight.x, 960.f + 512.f, 0.5f) && approx(backRight.y, 1080.f - 28.f, 0.5f),
+        "offscreen: the bottom right arrow lands on the inset edge");
+
+    // Enemy far above: top edge, pointing up.
+    const wraith::EdgeMarker above = wraith::edgeMarker(cam, { 0.f, 50.f, 10.f });
+    check(above.visible && approx(above.x, 960.f, 0.5f) && approx(above.y, 28.f, 0.5f),
+        "offscreen: an enemy above sits on the top edge");
+    check(approx(above.dirX, 0.f, 0.001f) && approx(above.dirY, -1.f, 0.001f),
+        "offscreen: an enemy above points up");
+
+    // An enemy just outside the horizontal field of view maps to the right edge.
+    const wraith::EdgeMarker off = wraith::edgeMarker(cam, { 20.f, 0.f, 10.f });
+    check(off.visible && approx(off.x, 1920.f - 28.f, 0.5f) && approx(off.dirY, 0.f, 0.001f),
+        "offscreen: an enemy outside the field of view maps to the side edge");
+
+    // Bad input draws nothing.
+    wraith::Camera bad = cam;
+    bad.valid = false;
+    check(!wraith::edgeMarker(bad, { 50.f, 0.f, 0.f }).visible,
+        "offscreen: an invalid camera draws nothing");
+    check(!wraith::edgeMarker(cam, { 0.f, 0.f, 0.f }).visible,
+        "offscreen: a point at the camera draws nothing");
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    check(!wraith::edgeMarker(cam, { nan, 0.f, 0.f }).visible,
+        "offscreen: a NaN point draws nothing");
+
+    // A tiny screen keeps the margin inside the panel.
+    const wraith::Camera small = makeCamera(0.f, 0.f, 40, 30);
+    const wraith::EdgeMarker tiny = wraith::edgeMarker(small, { 50.f, 0.f, 0.f }, 28.f);
+    check(tiny.visible && tiny.x >= 0.f && tiny.x <= 40.f && tiny.y >= 0.f && tiny.y <= 30.f,
+        "offscreen: a small screen keeps the arrow inside");
+
+    // Arrow triangle: the tip is one size along the direction, the base behind.
+    const wraith::ArrowShape arrow = wraith::arrowShape(100.f, 200.f, 1.f, 0.f, 10.f);
+    check(approx(arrow.x[0], 110.f, 0.01f) && approx(arrow.y[0], 200.f, 0.01f),
+        "offscreen: the arrow tip points along the direction");
+    check(arrow.x[1] < 100.f && arrow.x[2] < 100.f && arrow.y[1] != arrow.y[2],
+        "offscreen: the arrow base sits behind the tip");
+    const wraith::ArrowShape flat = wraith::arrowShape(0.f, 0.f, 0.f, 0.f, 1.f);
+    check(flat.y[0] < 0.f, "offscreen: a zero direction still draws a valid arrow");
+}
+
+wraith::Player makePlayer(uintptr_t root, int team, float health, float distance,
+    wraith::Vec3 point, bool head = true)
+{
+    wraith::Player p{};
+    p.root = root;
+    p.team = team;
+    p.health = health;
+    p.distance = distance;
+    if (head) {
+        p.head = point;
+        p.hasHead = true;
+        p.body = { point.x, point.y - 1.f, point.z };
+        p.hasBody = true;
+    } else {
+        p.body = point;
+        p.hasBody = true;
+    }
+    return p;
+}
+
+void testAimPick()
+{
+    const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+    // Team 1 is mine. Player 2 sits closest to the crosshair, player 3 is
+    // nearest and has the lowest health, player 4 is a mate and 5 is downed.
+    const std::vector<wraith::Player> players = {
+        makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+        makePlayer(2, 2, 80.f, 30.f, { 2.f, 0.f, 10.f }),
+        makePlayer(3, 2, 20.f, 10.f, { 6.f, 0.f, 10.f }),
+        makePlayer(4, 1, 100.f, 5.f, { 0.f, 0.f, 8.f }),
+        makePlayer(5, 2, 0.f, 3.f, { 0.f, 0.f, 9.f }),
+    };
+    const int myTeam = 1;
+
+    const wraith::AimPick cross = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, myTeam,
+        wraith::aimCrosshair);
+    check(cross.found && cross.root == 2, "aim pick: crosshair rule picks the player nearest the centre");
+    check(approx(cross.point.x, 2.f) && approx(cross.point.z, 10.f),
+        "aim pick: the pick carries the head point");
+
+    const wraith::AimPick pickNear = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, myTeam,
+        wraith::aimNearest);
+    check(pickNear.found && pickNear.root == 3,
+        "aim pick: nearest rule picks the closest enemy in the world");
+
+    const wraith::AimPick pickWeak = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, myTeam,
+        wraith::aimLowestHealth);
+    check(pickWeak.found && pickWeak.root == 3, "aim pick: lowest health rule picks the weakest enemy");
+
+    // Downed enemies are skipped when health is readable (the list holds a
+    // player above zero) and the mate is skipped when a team is passed in.
+    bool skippedDead = true;
+    for (const wraith::AimPick& pick : { cross, pickNear, pickWeak }) {
+        if (!pick.found || pick.root == 5 || pick.root == 4) skippedDead = false;
+    }
+    check(skippedDead, "aim pick: a downed enemy and a mate are skipped");
+
+    // With no team filter the mate counts; nearest picks it at 5 m.
+    const wraith::AimPick pickAnyTeam = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 0,
+        wraith::aimNearest);
+    check(pickAnyTeam.found && pickAnyTeam.root == 4,
+        "aim pick: no team filter lets the mate count");
+
+    // Max distance cuts the far player.
+    const wraith::AimPick pickLimit = wraith::pickAimTarget(players, cam, 1, 600.f, 20.f, myTeam,
+        wraith::aimNearest);
+    check(pickLimit.found && pickLimit.root == 3, "aim pick: max distance drops the far player");
+
+    // Screen radius cuts the player far from the centre.
+    const wraith::AimPick pickNarrow = wraith::pickAimTarget(players, cam, 1, 300.f, 0.f, myTeam,
+        wraith::aimCrosshair);
+    check(pickNarrow.found && pickNarrow.root == 2,
+        "aim pick: the screen radius keeps only the near centre");
+
+    // A player with no head point aims at the body point.
+    const std::vector<wraith::Player> bodyOnly = {
+        makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+        makePlayer(7, 2, 100.f, 12.f, { 0.f, -1.f, 10.f }, false),
+    };
+    const wraith::AimPick body = wraith::pickAimTarget(bodyOnly, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair);
+    check(body.found && body.root == 7 && approx(body.point.y, -1.f),
+        "aim pick: a player with no head aims at the body point");
+
+    // When health reads zero for everyone the health offset is unknown, so
+    // the downed player is not dropped and ties break on the crosshair.
+    const std::vector<wraith::Player> noHealth = {
+        makePlayer(1, 1, 0.f, 0.f, { 0.f, 0.f, 0.f }),
+        makePlayer(8, 2, 0.f, 20.f, { 2.f, 0.f, 10.f }),
+        makePlayer(9, 2, 0.f, 10.f, { 6.f, 0.f, 10.f }),
+    };
+    const wraith::AimPick unknown = wraith::pickAimTarget(noHealth, cam, 1, 600.f, 0.f, 1,
+        wraith::aimLowestHealth);
+    check(unknown.found && unknown.root == 8,
+        "aim pick: zero health everywhere keeps the player and ties break on the crosshair");
+
+    // Nothing in range returns no target.
+    const wraith::AimPick none = wraith::pickAimTarget(players, cam, 1, 2.f, 0.f, myTeam,
+        wraith::aimCrosshair);
+    check(!none.found, "aim pick: an empty radius returns no target");
+
+    check(std::string(wraith::aimPriorityName(0)) == "crosshair"
+            && std::string(wraith::aimPriorityName(1)) == "nearest"
+            && std::string(wraith::aimPriorityName(2)) == "health"
+            && std::string(wraith::aimPriorityName(99)) == "health"
+            && wraith::clampAimPriority(-3) == 0,
+        "aim pick: priority names and clamps");
+}
+
+void testNewFeatureSettings()
+{
+    namespace fs = std::filesystem;
+    app::gSet.aimPriority = 0;
+    app::gSet.offscreen = false;
+    const nlohmann::json j = { { "settings", { { "aim_priority", 9 }, { "offscreen", true } } } };
+    std::string report;
+    app::loadSettings(j, &report);
+    check(app::gSet.aimPriority.load() == 2, "aim priority: a value above 2 clamps to health");
+    check(report.find("aim_priority") != std::string::npos,
+        "aim priority: the clamp report names aim_priority");
+    check(app::gSet.offscreen.load(), "offscreen: the arrows switch loads");
+    check(app::unknownSettingKeys(j).empty(), "feature settings: both new keys are known");
+    app::loadSettings(nlohmann::json{ { "settings", { { "aim_priority", -3 } } } }, &report);
+    check(app::gSet.aimPriority.load() == 0, "aim priority: a negative value clamps to crosshair");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-feature-settings";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    app::gSet.aimPriority = 1;
+    app::gSet.offscreen = true;
+    const std::string file = (dir / "settings.json").string();
+    check(app::saveSettings(file), "feature settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("aim_priority") && block["aim_priority"] == 1,
+        "feature settings: the saved file carries aim_priority");
+    check(block.is_object() && block.contains("offscreen") && block["offscreen"] == true,
+        "feature settings: the saved file carries offscreen");
+    check(app::unknownSettingKeys(saved).empty(), "feature settings: a fresh save has no unknown key");
+    app::gSet.aimPriority = 0;
+    app::gSet.offscreen = false;
+    app::loadSettings(saved);
+    check(app::gSet.aimPriority.load() == 1 && app::gSet.offscreen.load(),
+        "feature settings: both keys load back");
+    app::gSet.aimPriority = 0;
+    app::gSet.offscreen = false;
+    fs::remove_all(dir, ec);
 }
 
 void testCrosshairSettings()
@@ -1184,6 +1418,12 @@ int main(int argc, char** argv)
     testCrosshair();
     std::printf("[crosshair settings]\n");
     testCrosshairSettings();
+    std::printf("[offscreen arrows]\n");
+    testOffscreen();
+    std::printf("[aim pick]\n");
+    testAimPick();
+    std::printf("[feature settings]\n");
+    testNewFeatureSettings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

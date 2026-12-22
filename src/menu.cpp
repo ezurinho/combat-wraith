@@ -667,7 +667,77 @@ std::string crosshairHint(Canvas& c, float cardY, const char* idle)
     return std::string("rgb speed: ") + xhair::rgbSpeedName(preview.speed) + " (click rgb)";
 }
 
-void pageVisuals(Canvas& c)
+// 1.30.0: live crosshair preview. It draws the same shape, colour, outline,
+// drop shade, opacity, breathe and rgb speed the overlay uses, on a flat dark
+// panel with a bright band in the middle so the outline stays readable. The
+// sight scales down only when it does not fit the panel; a normal sight draws
+// at 1:1. Returns the scale so the caller can name a shrunk preview.
+float crosshairPreview(Canvas& c, float x, float y, float w, float h, float clock)
+{
+    c.rect(x, y, w, h, 8.f, kCard, kBorder, 1.f);
+    const float bandW = w * 0.34f;
+    c.rect(x + (w - bandW) * 0.5f, y + 5.f, bandW, h - 10.f, 4.f,
+        draw::rgba(214, 220, 230, 255));
+
+    const float length = app::gSet.crosshairLength.load();
+    const float gap = app::gSet.crosshairGap.load();
+    const float thickness = app::gSet.crosshairThickness.load() > 0.f
+        ? app::gSet.crosshairThickness.load() : 1.f;
+    const int edge = xhair::clampEdge(app::gSet.crosshairEdge.load());
+    const float scale = xhair::previewScale(length, gap, thickness, edge, h * 0.5f - 10.f);
+    const float cx = x + w * 0.5f;
+    const float cy = y + h * 0.5f;
+
+    if (!app::gSet.crosshair.load()) {
+        c.centered(cx - 20.f, cy - 8.f, 40.f, 16.f, 13.f, "off", kDim);
+        return scale;
+    }
+
+    const xhair::Shape s = app::gSet.crosshairBreathe.load()
+        ? xhair::breathed(app::gSet.crosshairStyle.load(), length, gap, thickness,
+            app::gSet.crosshairDot.load(), clock)
+        : xhair::shape(app::gSet.crosshairStyle.load(), length, gap, thickness,
+            app::gSet.crosshairDot.load());
+    const xhair::Rgb rgb = xhair::colorAt(app::gSet.crosshairColor.load(), clock,
+        xhair::huePeriod(app::gSet.crosshairRgbSpeed.load()));
+    const int opacity = xhair::clampOpacity(
+        static_cast<int>(app::gSet.crosshairOpacity.load() + 0.5f));
+    const draw::Color tint = draw::rgba(rgb.r, rgb.g, rgb.b, xhair::opacityAlpha(255, opacity));
+    const draw::Color edgeColor = draw::rgba(0, 0, 0, xhair::opacityAlpha(190, opacity));
+    const draw::Color shade = draw::rgba(0, 0, 0, xhair::opacityAlpha(xhair::shadowAlpha, opacity));
+    const bool outline = app::gSet.crosshairOutline.load();
+    const bool shadow = app::gSet.crosshairShadow.load();
+    const float armW = thickness * scale;
+    const float edgeW = xhair::outlineWidth(thickness, edge) * scale;
+    const float shadowW = xhair::shadowWidth(thickness, edge) * scale;
+    const float shift = xhair::shadowShift * scale;
+
+    for (int i = 0; i < s.count; ++i) {
+        const xhair::Segment& seg = s.seg[i];
+        const float x1 = cx + seg.x1 * scale;
+        const float y1 = cy + seg.y1 * scale;
+        const float x2 = cx + seg.x2 * scale;
+        const float y2 = cy + seg.y2 * scale;
+        if (shadow) c.line(x1 + shift, y1 + shift, x2 + shift, y2 + shift, shade, shadowW);
+        if (outline) c.line(x1, y1, x2, y2, edgeColor, edgeW);
+        c.line(x1, y1, x2, y2, tint, armW);
+    }
+    if (s.ring) {
+        const float r = s.ringRadius * scale;
+        if (shadow) c.circle(cx + shift, cy + shift, r, shade, false);
+        if (outline) c.circle(cx, cy, r + edgeW * 0.5f, edgeColor, false);
+        c.circle(cx, cy, r, tint, false);
+    }
+    if (s.dot) {
+        const float r = s.dotRadius * scale;
+        if (shadow) c.circle(cx + shift, cy + shift, r + 1.f + xhair::shadowSpread * scale, shade);
+        if (outline) c.circle(cx, cy, r + 1.f, edgeColor);
+        c.circle(cx, cy, r, tint);
+    }
+    return scale;
+}
+
+void pageVisuals(Canvas& c, float clock)
 {
     static const char* boxStyles[] = { "full", "corners" };
     if (simpleMode()) {
@@ -711,9 +781,16 @@ void pageVisuals(Canvas& c)
         if (tint == 6 && prevTint == 6 && c.clicked(rgbCellRect(crossY)))
             rgbSpeed = xhair::rgbSpeedNext(rgbSpeed);
         app::gSet.crosshairRgbSpeed = rgbSpeed;
+
+        // 1.30.0: live preview under the card, so the sight can be tuned
+        // without hiding the game behind the menu.
+        const float previewY = cross.y + cross.h + 12.f;
+        const float scale = crosshairPreview(c, 178.f, previewY, 374.f, 120.f, clock);
+        c.text(190.f, previewY + 9.f, 12.f,
+            scale < 1.f ? "preview · scaled to fit" : "preview · 1:1", kDim);
         return;
     }
-    Card elements = card(c, 178.f, 122.f, 374.f, 8.f, "elements", 0, "per-player drawing");
+    Card elements = card(c, 178.f, 122.f, 374.f, 9.f, "elements", 0, "per-player drawing");
     bool esp = app::gSet.esp.load();
     bool box = app::gSet.box.load();
     bool boxFilled = app::gSet.boxFilled.load();
@@ -721,6 +798,7 @@ void pageVisuals(Canvas& c)
     bool distance = app::gSet.distance.load();
     bool snaplines = app::gSet.snaplines.load();
     bool team = app::gSet.teamCheck.load();
+    bool offscreen = app::gSet.offscreen.load();
     int style = app::gSet.boxStyle.load();
     toggleRow(c, elements, 0.f, "esp master", esp);
     toggleRow(c, elements, 1.f, "boxes", box);
@@ -733,6 +811,7 @@ void pageVisuals(Canvas& c)
     toggleRow(c, elements, 5.f, "distance", distance);
     toggleRow(c, elements, 6.f, "snaplines", snaplines);
     toggleRow(c, elements, 7.f, "team filter", team);
+    toggleRow(c, elements, 8.f, "offscreen arrows", offscreen);
     app::gSet.esp = esp;
     app::gSet.box = box;
     app::gSet.boxFilled = boxFilled;
@@ -740,6 +819,7 @@ void pageVisuals(Canvas& c)
     app::gSet.distance = distance;
     app::gSet.snaplines = snaplines;
     app::gSet.teamCheck = team;
+    app::gSet.offscreen = offscreen;
 
     Card limits = card(c, 178.f, elements.y + elements.h + 12.f, 374.f, 1.f, "limits", 4, nullptr, true);
     float maxDistance = app::gSet.maxDistance.load();
@@ -750,10 +830,11 @@ void pageVisuals(Canvas& c)
 
 void pageAim(Canvas& c, Host& host, State& state)
 {
+    static const char* priorities[] = { "crosshair", "nearest", "health" };
     if (simpleMode()) {
-        // Simple: aim on/off, fov, smoothing and the toggle mode. Presets and
-        // the trigger card stay in advanced mode.
-        Card aim = card(c, 178.f, 122.f, 374.f, 4.f, "aim", 1);
+        // Simple: aim on/off, fov, smoothing, the toggle mode and the target
+        // pick. Presets and the trigger card stay in advanced mode.
+        Card aim = card(c, 178.f, 122.f, 374.f, 5.f, "aim", 1);
         bool aimbot = app::gSet.aimbot.load();
         bool aimToggle = app::gSet.aimToggle.load();
         float fov = app::gSet.aimFov.load();
@@ -767,6 +848,12 @@ void pageAim(Canvas& c, Host& host, State& state)
         app::gSet.aimFov = fov;
         app::gSet.aimSmooth = smooth;
         app::gSet.aimSmoothY = smooth;
+        // 1.30.0: row 4 picks the aim target.
+        Card priorityCard = aim;
+        priorityCard.rowY = aim.rowY + 4.f * 34.f;
+        int priority = app::gSet.aimPriority.load();
+        if (segment(c, priorityCard, priorities, 3, priority, 348.f))
+            app::gSet.aimPriority = priority;
         return;
     }
     static const char* presets[] = { "legit", "semi-rage", "rage" };
@@ -776,12 +863,14 @@ void pageAim(Canvas& c, Host& host, State& state)
         host.applyPreset(current);
         state.status = std::string("preset applied: ") + presets[current];
     }
-    if (host.preset() < 0) c.text(178.f, 156.f, 13.f,
-        "custom: the sliders match no preset", kDim);
 
     int method = app::gSet.aimMethod.load();
     const char* methodHint = (method == 1 && !host.angleWriteReady()) ? "needs write chains" : nullptr;
-    Card aim = card(c, 178.f, 180.f, 374.f, 6.f, "aim", 1, methodHint);
+    // 1.30.0: the old custom line moved into the card hint, so the seven-row
+    // aim card and the trigger card still end above the footer.
+    const char* aimHint = methodHint ? methodHint
+        : (host.preset() < 0 ? "custom: no preset" : nullptr);
+    Card aim = card(c, 178.f, 166.f, 374.f, 7.f, "aim", 1, aimHint);
     bool aimbot = app::gSet.aimbot.load();
     bool aimToggle = app::gSet.aimToggle.load();
     float fov = app::gSet.aimFov.load();
@@ -810,6 +899,13 @@ void pageAim(Canvas& c, Host& host, State& state)
     app::gSet.aimFov = fov;
     app::gSet.aimSmooth = smooth;
     app::gSet.aimSmoothY = smoothY;
+    // 1.30.0: row 6 picks the aim target: closest to the crosshair (the old
+    // rule), nearest in the world or lowest health.
+    Card priorityCard = aim;
+    priorityCard.rowY = aim.rowY + 6.f * 34.f;
+    int priority = app::gSet.aimPriority.load();
+    if (segment(c, priorityCard, priorities, 3, priority, 348.f))
+        app::gSet.aimPriority = priority;
 
     Card trigger = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 3.f, "trigger", 6);
     bool triggerbot = app::gSet.triggerbot.load();
@@ -1110,10 +1206,14 @@ void pageUpdate(Canvas& c, Host& host, State& state)
     }
 }
 
-void pageCrosshair(Canvas& c)
+void pageCrosshair(Canvas& c, float clock)
 {
     static const char* styles[] = { "cross", "dot", "circle", "T" };
     static const char* colors[] = { "white", "green", "cyan", "red", "pink", "yellow", "rgb" };
+    // 1.30.0: live preview in the header band, right of the title and hint, so
+    // every shape slider shows its effect on the same frame.
+    crosshairPreview(c, 404.f, 60.f, 148.f, 58.f, clock);
+    c.text(411.f, 64.f, 11.f, "preview", kDim);
     // 1.26.0: with the rgb colour armed the card hint names the cycle speed,
     // so the hidden-on-demand control is readable without opening anything.
     // 1.27.0: the hint previews this same frame's click, so arming rgb reads
@@ -1337,7 +1437,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     const size_t c0 = list.circles.size();
     const size_t t0 = list.texts.size();
     switch (state.page) {
-    case 0: pageVisuals(c); break;
+    case 0: pageVisuals(c, clock); break;
     case 1: pageAim(c, host, state); break;
     case 2: pageRadar(c); break;
     case 3: pagePatches(c, host, state); break;
@@ -1345,7 +1445,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 5: pageInfo(c, host); break;
     case 6: pageUpdate(c, host, state); break;
     case 7: pageBinds(c); break;
-    case 8: pageCrosshair(c); break;
+    case 8: pageCrosshair(c, clock); break;
     default: pageBinds(c); break;
     }
     if (state.pageFade < 1.f) {

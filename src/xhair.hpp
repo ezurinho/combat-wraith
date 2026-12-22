@@ -218,6 +218,20 @@ inline float shadowWidth(float thickness, int edge)
     return outlineWidth(thickness, edge) + 2.f * shadowSpread;
 }
 
+// Preview fit (1.30.0): the menu draws the sight in a small panel. Half of the
+// sight's span from the centre is the arm length plus the gap plus half the
+// outline edge. A sight that fits the panel keeps 1:1; a larger one scales
+// down so it never leaves the panel. A junk half height keeps 1:1.
+inline float previewScale(float length, float gap, float thickness, int edge, float halfHeight)
+{
+    const float len = length > 0.f ? length : 0.f;
+    const float gp = gap > 0.f ? gap : 0.f;
+    const float arm = thickness > 0.f ? thickness : 1.f;
+    const float halfSpan = len + gp + outlineWidth(arm, edge) * 0.5f;
+    if (!(halfHeight > 0.f) || !(halfSpan > 0.f)) return 1.f;
+    return halfSpan <= halfHeight ? 1.f : halfHeight / halfSpan;
+}
+
 // Opacity (1.28.0): percent of full strength, 20..100, default 100. Every
 // crosshair tool compares here ships an opacity slider (Crosshair EDGE Lite,
 // HudSight, CrossOver, Crosshair X), so the sight can sit quieter over a
