@@ -368,7 +368,9 @@ void testApplyHelpers()
 
     const std::string script = buildApplyScript(plan, 4242);
     check(script.find("$waitPid = 4242") != std::string::npos, "script: the old pid is embedded");
-    check(script.find("Get-FileHash") != std::string::npos, "script: the staged exe hash is checked again");
+    check(script.find("Get-Sha256") != std::string::npos
+        && script.find("System.Security.Cryptography.SHA256") != std::string::npos,
+        "script: the staged exe hash is checked again through .NET SHA-256");
     check(script.find("--version") != std::string::npos, "script: the new exe version is checked");
     check(script.find("rollback: old exe restored") != std::string::npos, "script: a failed start rolls back");
     check(script.find("Remove-Item -LiteralPath $pending") != std::string::npos,

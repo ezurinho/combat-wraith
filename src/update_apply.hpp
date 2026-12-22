@@ -262,6 +262,14 @@ inline std::string buildApplyScript(const ApplyPlan& plan, unsigned long waitPid
     s += "  $stamp = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')\n";
     s += "  Add-Content -LiteralPath $log -Value ($stamp + ' ' + $line) -Encoding UTF8\n";
     s += "}\n";
+    s += "function Get-Sha256([string]$path) {\n";
+    s += "  $sha = [System.Security.Cryptography.SHA256]::Create()\n";
+    s += "  try {\n";
+    s += "    $stream = [System.IO.File]::OpenRead($path)\n";
+    s += "    try { $bytes = $sha.ComputeHash($stream) } finally { $stream.Dispose() }\n";
+    s += "    return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLower()\n";
+    s += "  } finally { $sha.Dispose() }\n";
+    s += "}\n";
     s += "$version = " + psQuote(plan.version) + "\n";
     s += "$staged = " + psQuote(plan.stagedDir) + "\n";
     s += "$install = " + psQuote(plan.installDir) + "\n";
@@ -288,7 +296,7 @@ inline std::string buildApplyScript(const ApplyPlan& plan, unsigned long waitPid
     s += "    }\n";
     s += "  }\n";
     s += "  if (-not (Test-Path -LiteralPath $newExe)) { throw 'staged exe is missing' }\n";
-    s += "  $hash = (Get-FileHash -LiteralPath $newExe -Algorithm SHA256).Hash.ToLower()\n";
+    s += "  $hash = Get-Sha256 $newExe\n";
     s += "  if ($hash -ne $expected) { throw ('staged exe hash mismatch: ' + $hash) }\n";
     s += "  if (Test-Path -LiteralPath $exe) {\n";
     s += "    Copy-Item -LiteralPath $exe -Destination $backup -Force\n";
