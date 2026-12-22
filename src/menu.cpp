@@ -541,14 +541,16 @@ void header(Canvas& c, const Host& host, State& state)
     if (c.clicked(pill)) state.page = 5;
 
     // Update button: shown in the header only when a newer release truly
-    // exists. Up to date, checking or a failed check draw nothing here; the
+    // exists. A staged build that only waits for the restart reads "update
+    // ready". Up to date, checking or a failed check draw nothing here; the
     // update page in advanced mode still offers Check now.
     {
         const wraith::update::Info info = host.updateInfo();
         if (info.status == wraith::update::Status::Available) {
-            const std::string label = "update "
-                + (info.latest.empty() ? std::string("available") : info.latest);
-            const draw::Color btnTint = kWarning;
+            const bool staged = wraith::update::hasStagedUpdate(info);
+            const std::string label = staged ? std::string("update ready")
+                : "update " + (info.latest.empty() ? std::string("available") : info.latest);
+            const draw::Color btnTint = staged ? kSuccess : kWarning;
             const draw::Rect btn = layout::updateButton(label);
             const bool btnHot = c.hot(btn);
             c.rect(btn.x, btn.y, btn.w, btn.h, 9.f,
@@ -1004,6 +1006,8 @@ void pageUpdate(Canvas& c, Host& host, State& state)
 {
     const wraith::update::Info info = host.updateInfo();
     const bool offer = wraith::update::hasVerifiedDownloadOffer(info);
+    const bool staged = wraith::update::hasStagedUpdate(info);
+    const bool applying = info.apply == "applying";
 
     Card release = card(c, 178.f, 122.f, 374.f, 4.f, "release", 6, nullptr, true);
     valueRow(c, release, 0.f, "installed", WRAITH_VERSION, kText);
@@ -1024,13 +1028,17 @@ void pageUpdate(Canvas& c, Host& host, State& state)
 
     std::string note = "this build is the newest release";
     if (info.checking) note = "asking api.github.com, 8 s budget";
-    else if (info.status == wraith::update::Status::Available) note = "a newer tag exists; download below";
+    else if (applying) note = "installing the update; the app restarts now";
+    else if (staged) note = "update ready: restart to finish";
+    else if (info.status == wraith::update::Status::Available)
+        note = "a newer tag exists; the update downloads on its own";
     else if (info.status == wraith::update::Status::Unknown)
         note = info.error.empty() ? "release check failed; the game still runs" : info.error;
     // The release body carries the short changelog: show its first bullets
     // only when a newer release truly exists. Up to date, checking or a failed
     // check shows no changelog line.
-    if (!info.checking && info.status == wraith::update::Status::Available && !info.notes.empty()) {
+    if (!info.checking && !staged && !applying
+        && info.status == wraith::update::Status::Available && !info.notes.empty()) {
         note = "what's new · " + info.notes;
     }
     cardNote(c, release, elide(note, 13.f, 348.f).c_str());
@@ -1048,23 +1056,52 @@ void pageUpdate(Canvas& c, Host& host, State& state)
 
     const float actionY = rowY + 40.f;
     if (offer) {
-        const bool busy = info.download == "downloading";
+        const bool busy = info.download == "downloading" || info.staged == "staging";
         if (busy) {
-            c.text(178.f, actionY + 7.f, 13.f, "downloading the zip, then the sha256 check",
+            c.text(178.f, actionY + 7.f, 13.f,
+                info.staged == "staging" ? "unpacking the zip and checking the new exe"
+                                         : "downloading the zip, then the sha256 check",
                 kMuted);
+        } else if (staged) {
+            c.text(178.f, actionY + 7.f, 13.f, "the zip is verified and staged", kMuted);
         } else if (ghostButton(c, 178.f, actionY, 374.f, 32.f, "Download zip + verify sha256")) {
             state.status = host.downloadUpdate();
         }
-        const std::string line = busy ? ""
-            : info.download == "verified"
-                ? "verified " + info.downloadAsset + " -> " + info.downloadFile
-                : info.download == "failed" ? "failed: " + info.downloadError
-                : "same zip named by the release; the exe is never run or replaced";
-        if (!line.empty()) {
-            c.text(178.f, actionY + 44.f, 13.f, elide(line, 13.f, 374.f),
-                info.download == "failed" ? kDanger
-                    : info.download == "verified" ? kSuccess : kDim);
+        const draw::Rect install = layout::releaseInstall();
+        if (staged && !applying) {
+            if (accentButton(c, install.x, install.y, install.w, install.h, "Install now and restart")) {
+                state.status = host.installUpdate();
+            }
         }
+        std::string line;
+        draw::Color lineTint = kDim;
+        if (applying) {
+            line = "installing; the app restarts now";
+        } else if (info.apply == "failed") {
+            line = "install failed: " + info.applyError;
+            lineTint = kDanger;
+        } else if (staged) {
+            line = "ready: " + info.stagedDir;
+            lineTint = kSuccess;
+        } else if (info.staged == "failed") {
+            line = "stage failed: " + info.stagedError;
+            lineTint = kDanger;
+        } else if (info.download == "verified") {
+            line = "verified " + info.downloadAsset;
+            lineTint = kSuccess;
+        } else if (info.download == "failed") {
+            line = "failed: " + info.downloadError;
+            lineTint = kDanger;
+        } else {
+            line = "the zip is checked against SHA256SUMS.txt and the GitHub digest";
+        }
+        if (!line.empty()) {
+            c.text(178.f, actionY + 88.f, 13.f, elide(line, 13.f, 374.f), lineTint);
+        }
+        c.text(178.f, actionY + 108.f, 13.f,
+            elide("the old exe stays as combat-wraith.exe.bak; offsets.json is never touched",
+                13.f, 374.f),
+            kDim);
     } else {
         c.text(178.f, actionY + 7.f, 13.f,
             info.checking ? "the button waits for the first answer"
@@ -1213,6 +1250,11 @@ draw::Rect layout::releaseCheck()
 draw::Rect layout::releaseOpen()
 {
     return draw::Rect{ 370.f, 340.f, 182.f, 30.f };
+}
+
+draw::Rect layout::releaseInstall()
+{
+    return draw::Rect{ 178.f, 422.f, 374.f, 34.f };
 }
 
 draw::Rect layout::modeToggle()

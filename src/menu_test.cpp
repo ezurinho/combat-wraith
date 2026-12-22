@@ -15,6 +15,7 @@ struct TestHost : menu::Host {
     int appliedPreset = -1;
     bool updateChecked = false;
     bool releaseOpened = false;
+    bool installCalled = false;
     int exported = 0;
     int imported = 0;
     int saves = 0;
@@ -50,6 +51,7 @@ struct TestHost : menu::Host {
         return true;
     }
     void openReleasePage() override { releaseOpened = true; }
+    std::string installUpdate() override { installCalled = true; return "installing"; }
     std::string exportConfig() override { ++exported; return "exported config"; }
     std::string importConfig() override { ++imported; return "imported, 1 clamped"; }
 };
@@ -411,8 +413,9 @@ int main()
         check(still.pageFade == 1.f, "a host with no clock snaps the fade to the end");
     }
 
-    // The update page reads GitHub only on demand and never installs behind
-    // the user's back; the open button hands the page to the browser.
+    // The update page checks GitHub on click, shows the staged build and
+    // only installs when the user presses the button; the open button hands
+    // the page to the browser.
     {
         menu::State state;
         state.page = 6;
@@ -431,6 +434,52 @@ int main()
         const draw::Rect openRect = menu::layout::releaseOpen();
         check(checkRect.x + checkRect.w <= openRect.x,
             "the update controls do not overlap");
+
+        // A staged build shows the install button and the ready note. A click
+        // on the button calls the host; the page never installs without it.
+        host.info = wraith::update::Info{};
+        host.info.installed = "1.0.0";
+        host.info.latest = "v9.9.9";
+        host.info.status = wraith::update::Status::Available;
+        host.info.assetName = "CombatWraith-9.9.9-windows-x64.zip";
+        host.info.assetUrl = "https://github.com/ezurinho/combat-wraith/releases/download/v9.9.9/CombatWraith-9.9.9-windows-x64.zip";
+        host.info.sumsUrl = "https://github.com/ezurinho/combat-wraith/releases/download/v9.9.9/SHA256SUMS.txt";
+        host.info.staged = "ready";
+        host.info.stagedDir = "C:\\Temp\\staging\\9.9.9";
+        bool sawReady = false, sawInstall = false;
+        menu::build(host, state, draw::Input{}, list);
+        for (const draw::Text& text : list.texts) {
+            if (text.text.find("update ready") != std::string::npos) sawReady = true;
+            if (text.text == "Install now and restart") sawInstall = true;
+        }
+        check(sawReady, "a staged update paints the ready note");
+        check(sawInstall, "a staged update paints the install button");
+        check(!host.installCalled, "the update page does not install without a click");
+        const draw::Rect installRect = menu::layout::releaseInstall();
+        const draw::Rect downloadRect{ 178.f, 380.f, 374.f, 32.f };
+        check(installRect.y >= downloadRect.y + downloadRect.h,
+            "the install button sits under the download button");
+        menu::build(host, state, clickAt(installRect), list);
+        check(host.installCalled, "the install button asks the host to install");
+        host.info = wraith::update::Info{};
+    }
+
+    // A staged build turns the header button into "update ready" and still
+    // opens the update page from any page.
+    {
+        menu::State state;
+        host.info.status = wraith::update::Status::Available;
+        host.info.latest = "v9.9.9";
+        host.info.staged = "ready";
+        host.info.stagedDir = "C:\\Temp\\staging\\9.9.9";
+        menu::build(host, state, clickAt(menu::layout::updateButton("update ready")), list);
+        check(state.page == 6, "the ready update button opens the update page");
+        bool sawReady = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "update ready") sawReady = true;
+        }
+        check(sawReady, "a staged build paints update ready in the header");
+        host.info = wraith::update::Info{};
     }
 
     {

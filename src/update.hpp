@@ -5,6 +5,8 @@
 // lives in update.cpp and the tests in update_test.cpp include this header on
 // any platform.
 
+#include "update_apply.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <cctype>
@@ -64,6 +66,15 @@ struct Info {
     std::string downloadAsset; // asset file name that was downloaded
     std::string downloadError;
     std::string notes;         // short changelog of the latest release, empty when none
+    std::string assetDigest;   // sha256 hex from the GitHub zip digest, empty when absent
+    std::string exeDigest;     // sha256 hex from the GitHub exe digest, empty when absent
+    std::string exeSha256;     // sha256 hex for the exe from SHA256SUMS.txt
+    std::string defaultOffsetsSha256; // sha256 hex for offsets.default.json
+    std::string staged;        // empty, staging, ready, failed
+    std::string stagedDir;     // staging folder after a verified unpack
+    std::string stagedError;
+    std::string apply;         // empty, applying, failed
+    std::string applyError;
 };
 
 inline std::string trimmed(const std::string& text)
@@ -85,6 +96,18 @@ inline std::string lowered(std::string text)
         if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
     }
     return text;
+}
+
+inline bool validSha256(const std::string& text)
+{
+    if (text.size() != 64) return false;
+    for (char c : text) {
+        const bool digit = c >= '0' && c <= '9';
+        const bool lower = c >= 'a' && c <= 'f';
+        const bool upper = c >= 'A' && c <= 'F';
+        if (!digit && !lower && !upper) return false;
+    }
+    return true;
 }
 
 // Accepts "1.2.42", "v1.2.42" and nothing else. Leading zeros, signs, spaces
@@ -116,6 +139,17 @@ inline bool parseVersion(const std::string& raw, std::vector<int>& parts)
     return !parts.empty();
 }
 
+// The version part of a release tag: "v1.29.0" -> "1.29.0". Empty when the
+// tag is not a version.
+inline std::string tagVersion(const std::string& tag)
+{
+    const std::string text = trimmed(tag);
+    if (text.empty()) return {};
+    std::vector<int> parts;
+    if (!parseVersion(text, parts)) return {};
+    return text[0] == 'v' || text[0] == 'V' ? text.substr(1) : text;
+}
+
 // Missing trailing parts count as zero: 1.2 == 1.2.0. -1, 0, 1 for older,
 // equal, newer.
 inline int compareVersions(const std::string& left, const std::string& right, bool& ok)
@@ -141,6 +175,8 @@ struct ReleaseInfo {
     std::string releaseUrl = kReleasePage;
     std::string assetName;
     std::string assetUrl;
+    std::string assetDigest; // GitHub zip digest as lowercase sha256 hex
+    std::string exeDigest;   // GitHub exe digest as lowercase sha256 hex
     std::string sumsUrl;
     std::string notes;   // first bullets of the release body, one short line
     std::string error;
@@ -246,8 +282,18 @@ inline ReleaseInfo parseRelease(const std::string& body)
             const std::string name = nameIt->get<std::string>();
             const std::string link = linkIt->get<std::string>();
             if (!urlStartsWith(link, kDownloadPrefix)) continue;
-            if (name == out.assetName) out.assetUrl = link;
-            else if (name == "SHA256SUMS.txt") out.sumsUrl = link;
+            std::string digest;
+            const auto digestIt = asset.find("digest");
+            if (digestIt != asset.end() && digestIt->is_string())
+                digest = parseDigest(digestIt->get<std::string>());
+            if (name == out.assetName) {
+                out.assetUrl = link;
+                out.assetDigest = digest;
+            } else if (name == "SHA256SUMS.txt") {
+                out.sumsUrl = link;
+            } else if (name == kExeName) {
+                out.exeDigest = digest;
+            }
         }
         out.ok = true;
         return out;
@@ -260,7 +306,8 @@ inline ReleaseInfo parseRelease(const std::string& body)
 inline Info classify(const std::string& installed, const std::string& latestTag,
     const std::string& releaseUrl, const std::string& assetName = {},
     const std::string& assetUrl = {}, const std::string& sumsUrl = {},
-    const std::string& notes = {})
+    const std::string& notes = {}, const std::string& assetDigest = {},
+    const std::string& exeDigest = {})
 {
     Info info;
     info.installed = installed;
@@ -270,6 +317,8 @@ inline Info classify(const std::string& installed, const std::string& latestTag,
     info.assetUrl = urlStartsWith(assetUrl, kDownloadPrefix) ? assetUrl : std::string();
     info.sumsUrl = urlStartsWith(sumsUrl, kDownloadPrefix) ? sumsUrl : std::string();
     info.notes = notes;
+    if (validSha256(assetDigest)) info.assetDigest = lowered(assetDigest);
+    if (validSha256(exeDigest)) info.exeDigest = lowered(exeDigest);
 
     bool ok = false;
     compareVersions(installed, info.latest, ok);
@@ -316,16 +365,9 @@ inline bool hasVerifiedDownloadOffer(const Info& info)
         && urlStartsWith(info.sumsUrl, kDownloadPrefix);
 }
 
-inline bool validSha256(const std::string& text)
+inline bool hasStagedUpdate(const Info& info)
 {
-    if (text.size() != 64) return false;
-    for (char c : text) {
-        const bool digit = c >= '0' && c <= '9';
-        const bool lower = c >= 'a' && c <= 'f';
-        const bool upper = c >= 'A' && c <= 'F';
-        if (!digit && !lower && !upper) return false;
-    }
-    return true;
+    return info.status == Status::Available && info.staged == "ready" && !info.stagedDir.empty();
 }
 
 // Looks up one asset in a SHA256SUMS.txt body. Lines are "<64 hex>  <name>"
@@ -373,8 +415,9 @@ struct Cache {
 };
 
 // Cache JSON: {checked_at, installed, latest, release_url, asset_name,
-// asset_url, sums_url}. A record from another installed version, a future
-// timestamp or one older than the TTL is rejected so the caller re-checks.
+// asset_url, sums_url, asset_digest, exe_digest}. A record from another
+// installed version, a future timestamp or one older than the TTL is rejected
+// so the caller re-checks.
 inline std::string serializeCache(const Info& info, long long now)
 {
     nlohmann::json doc;
@@ -385,6 +428,8 @@ inline std::string serializeCache(const Info& info, long long now)
     doc["asset_name"] = info.assetName;
     doc["asset_url"] = info.assetUrl;
     doc["sums_url"] = info.sumsUrl;
+    doc["asset_digest"] = info.assetDigest;
+    doc["exe_digest"] = info.exeDigest;
     return doc.dump(2);
 }
 
@@ -410,7 +455,8 @@ inline Cache parseCache(const std::string& text, const std::string& installed, l
             return it != doc.end() && it->is_string() ? it->get<std::string>() : std::string();
         };
         const Info info = classify(installed, latestIt->get<std::string>(), stringOr("release_url"),
-            stringOr("asset_name"), stringOr("asset_url"), stringOr("sums_url"));
+            stringOr("asset_name"), stringOr("asset_url"), stringOr("sums_url"), {},
+            stringOr("asset_digest"), stringOr("exe_digest"));
         if (info.status == Status::Unknown) return out;
         out.ok = true;
         out.checkedAt = checkedAt;
@@ -425,8 +471,11 @@ inline Cache parseCache(const std::string& text, const std::string& installed, l
 
 // Start the background startup check once. Reuses the six-hour cache: a fresh
 // record prints immediately without a socket; a stale or missing one starts a
-// bounded WinHTTP request on a detached thread.
-void start(const std::string& installed);
+// bounded WinHTTP request on a detached thread. With autoDownload the newest
+// release is downloaded, checked and staged on its own. restartArgs are passed
+// to the new exe when the staged update is installed.
+void start(const std::string& installed, const std::string& restartArgs = {},
+    bool autoDownload = false);
 
 // Force a fresh release lookup in the background, ignoring the cache. A click
 // on "check now"; refuses while a check is already running.
@@ -445,12 +494,47 @@ Info checkNow(const std::string& installed);
 // Copy of the shared state: the last known Info plus checking/download state.
 Info snapshot();
 
-// Download the offered zip asset and verify its SHA-256 against the published
-// SHA256SUMS.txt before naming the file. Never replaces the running exe.
+// Download the offered zip asset, verify its SHA-256 against SHA256SUMS.txt
+// and the GitHub digest, unpack it, check the new exe and stage it. Never
+// replaces the running exe.
 std::string download();
+
+// Install the staged update: launch the hidden helper for this process and ask
+// the overlay loop to exit. Returns a short status line.
+std::string installNow(const std::string& installDir);
+
+// True after installNow launched the helper; the overlay loop must exit.
+bool exitRequested();
+
+// Apply a staged update before the overlay starts. Returns true when the
+// helper was launched and this process must exit now.
+bool applyPendingAtStartup(const std::string& installDir, const std::string& restartArgs);
 
 // Open the release page, or the latest releases page when the URL is not a
 // release URL for this repository.
 bool openReleasePage(const std::string& url);
+
+// ---- Windows install steps (update.cpp, used by the tests) -----------------
+
+// Lowercase hex SHA-256 of a file through BCrypt.
+bool sha256FileHex(const std::string& path, std::string& hex, std::string& error);
+
+// List the entry names of a zip file through PowerShell.
+bool listZip(const std::string& zipPath, std::vector<std::string>& names, std::string& error);
+
+// Unpack a zip file into an empty folder through PowerShell.
+bool extractZip(const std::string& zipPath, const std::string& destDir, std::string& error);
+
+// Unpack the verified zip, check the exe and offsets.default.json hashes, run
+// the new exe with --version and write the pending update record.
+bool stageVerified(const Info& info, const std::string& zipPath, const std::string& sumsText,
+    const std::string& restartArgs, std::string& stagedDir, std::string& error);
+
+// Read the pending update record and check the staged exe hash.
+bool prepareApply(const std::string& installDir, const std::string& dataDir, ApplyPlan& plan,
+    std::string& error);
+
+// Write the helper script and start it hidden. waitPid 0 skips the wait.
+bool launchApply(const ApplyPlan& plan, unsigned long waitPid, std::string& error);
 
 } // namespace wraith::update

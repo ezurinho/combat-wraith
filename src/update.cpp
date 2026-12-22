@@ -13,6 +13,7 @@
 #include <shellapi.h>
 #include <winhttp.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -283,6 +284,31 @@ std::string readSmallFile(const std::filesystem::path& path, size_t maxBytes)
     return text;
 }
 
+bool writeSmallFile(const std::filesystem::path& path, const std::string& text)
+{
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    if (ec) return false;
+    std::filesystem::path temp = path;
+    temp += L".tmp";
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        if (!out) {
+            out.close();
+            std::filesystem::remove(temp, ec);
+            return false;
+        }
+    }
+    if (!MoveFileExW(temp.c_str(), path.c_str(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        std::filesystem::remove(temp, ec);
+        return false;
+    }
+    return true;
+}
+
 long long nowSeconds()
 {
     return std::chrono::duration_cast<std::chrono::seconds>(
@@ -291,27 +317,31 @@ long long nowSeconds()
 
 void writeCache(const Info& info, long long now)
 {
-    const std::filesystem::path path = cachePath();
+    writeSmallFile(cachePath(), serializeCache(info, now));
+}
+
+void appendUpdateLog(const std::string& line)
+{
+    const std::filesystem::path path = localDataDir() / widen(kUpdateLogName);
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
-    if (ec) return;
-    std::filesystem::path temp = path;
-    temp += L".tmp";
-    const std::string text = serializeCache(info, now);
-    {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out) return;
-        out.write(text.data(), static_cast<std::streamsize>(text.size()));
-        if (!out) {
-            out.close();
-            std::filesystem::remove(temp, ec);
-            return;
-        }
-    }
-    if (!MoveFileExW(temp.c_str(), path.c_str(),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        std::filesystem::remove(temp, ec);
-    }
+    std::ofstream out(path, std::ios::binary | std::ios::app);
+    if (!out) return;
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    char stamp[32]{};
+    std::snprintf(stamp, sizeof(stamp), "%04u-%02u-%02u %02u:%02u:%02u ",
+        st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    out << stamp << line << "\n";
+}
+
+void markFailed(const std::string& version)
+{
+    if (version.empty()) return;
+    FailedUpdate failed;
+    failed.version = version;
+    failed.at = nowSeconds();
+    writeSmallFile(localDataDir() / widen(kFailedName), serializeFailed(failed));
 }
 
 Info fetchFresh(const std::string& installed)
@@ -331,7 +361,7 @@ Info fetchFresh(const std::string& installed)
         return info;
     }
     return classify(installed, release.tag, release.releaseUrl, release.assetName,
-        release.assetUrl, release.sumsUrl, release.notes);
+        release.assetUrl, release.sumsUrl, release.notes, release.assetDigest, release.exeDigest);
 }
 
 bool sha256File(const std::filesystem::path& path, std::string& hex, std::string& error)
@@ -411,7 +441,14 @@ bool safeAssetName(const std::string& name)
     return true;
 }
 
-bool downloadVerified(const Info& info, std::string& finalPath, std::string& error)
+struct VerifiedDownload {
+    std::string path;
+    std::string sumsText;
+    std::string exeSha256;
+    std::string defaultOffsetsSha256;
+};
+
+bool downloadVerified(const Info& info, VerifiedDownload& out, std::string& error)
 {
     if (!safeAssetName(info.assetName)) {
         error = "asset name is not a plain file name";
@@ -436,6 +473,24 @@ bool downloadVerified(const Info& info, std::string& finalPath, std::string& err
     std::string expected;
     if (!sha256For(sums, info.assetName, expected)) {
         error = "SHA256SUMS.txt does not list a valid hash for " + info.assetName;
+        return false;
+    }
+    if (!info.assetDigest.empty() && info.assetDigest != expected) {
+        error = "SHA256SUMS.txt and the GitHub digest disagree for the zip";
+        return false;
+    }
+    std::string exeSha;
+    if (!sha256For(sums, kExeName, exeSha)) {
+        error = std::string("SHA256SUMS.txt does not list a valid hash for ") + kExeName;
+        return false;
+    }
+    if (!info.exeDigest.empty() && info.exeDigest != exeSha) {
+        error = "SHA256SUMS.txt and the GitHub digest disagree for the exe";
+        return false;
+    }
+    std::string defaultSha;
+    if (!sha256For(sums, kDefaultOffsetsName, defaultSha)) {
+        error = std::string("SHA256SUMS.txt does not list a valid hash for ") + kDefaultOffsetsName;
         return false;
     }
 
@@ -477,8 +532,111 @@ bool downloadVerified(const Info& info, std::string& finalPath, std::string& err
         std::filesystem::remove(part, ec);
         return false;
     }
-    finalPath = narrow(final.wstring());
+    out.path = narrow(final.wstring());
+    out.sumsText = sums;
+    out.exeSha256 = exeSha;
+    out.defaultOffsetsSha256 = defaultSha;
     return true;
+}
+
+std::wstring powershellPath()
+{
+    const std::wstring root = environmentValue(L"SystemRoot");
+    if (!root.empty()) {
+        const std::wstring full = root + L"\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+        if (GetFileAttributesW(full.c_str()) != INVALID_FILE_ATTRIBUTES) return full;
+    }
+    return L"powershell.exe";
+}
+
+// Run one hidden process with stdout and stderr captured to temp files. The
+// window is never shown: CREATE_NO_WINDOW and SW_HIDE.
+bool runHidden(const std::wstring& commandLine, DWORD timeoutMs, std::string& output,
+    int& exitCode, std::string& error)
+{
+    output.clear();
+    exitCode = -1;
+    const std::filesystem::path dir = localDataDir();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    static std::atomic<unsigned> counter{ 0 };
+    const std::wstring tag = std::to_wstring(GetCurrentProcessId()) + L"-"
+        + std::to_wstring(++counter);
+    const std::filesystem::path outPath = dir / (L"step-" + tag + L".out");
+    const std::filesystem::path errPath = dir / (L"step-" + tag + L".err");
+    SECURITY_ATTRIBUTES sa{};
+    sa.nLength = sizeof(sa);
+    sa.bInheritHandle = TRUE;
+    HANDLE outHandle = CreateFileW(outPath.c_str(), GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE errHandle = CreateFileW(errPath.c_str(), GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (outHandle == INVALID_HANDLE_VALUE || errHandle == INVALID_HANDLE_VALUE) {
+        if (outHandle != INVALID_HANDLE_VALUE) CloseHandle(outHandle);
+        if (errHandle != INVALID_HANDLE_VALUE) CloseHandle(errHandle);
+        error = "cannot create the step log files";
+        return false;
+    }
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
+    si.wShowWindow = SW_HIDE;
+    si.hStdOutput = outHandle;
+    si.hStdError = errHandle;
+    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    PROCESS_INFORMATION pi{};
+    std::wstring cmd = commandLine;
+    const BOOL started = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE,
+        CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+    CloseHandle(outHandle);
+    CloseHandle(errHandle);
+    if (!started) {
+        error = "cannot start the helper (" + std::to_string(GetLastError()) + ")";
+        std::filesystem::remove(outPath, ec);
+        std::filesystem::remove(errPath, ec);
+        return false;
+    }
+    const DWORD waited = WaitForSingleObject(pi.hProcess, timeoutMs);
+    if (waited == WAIT_TIMEOUT) {
+        TerminateProcess(pi.hProcess, 1);
+        WaitForSingleObject(pi.hProcess, 2000);
+        error = "the helper timed out";
+    }
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    exitCode = static_cast<int>(code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    output = readSmallFile(outPath, 256u * 1024u);
+    const std::string errText = readSmallFile(errPath, 256u * 1024u);
+    if (!errText.empty()) {
+        if (!output.empty() && output.back() != '\n') output += "\n";
+        output += errText;
+    }
+    std::filesystem::remove(outPath, ec);
+    std::filesystem::remove(errPath, ec);
+    if (waited == WAIT_TIMEOUT) return false;
+    return true;
+}
+
+bool runPowerShell(const std::string& scriptText, DWORD timeoutMs, std::string& output,
+    int& exitCode, std::string& error)
+{
+    static std::atomic<unsigned> counter{ 0 };
+    const std::filesystem::path scriptPath = localDataDir()
+        / (L"update-step-" + std::to_wstring(GetCurrentProcessId()) + L"-"
+            + std::to_wstring(++counter) + L".ps1");
+    if (!writeSmallFile(scriptPath, scriptText)) {
+        error = "cannot write the update step script";
+        return false;
+    }
+    const std::wstring cmd = L"\"" + powershellPath()
+        + L"\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \""
+        + scriptPath.wstring() + L"\"";
+    const bool ok = runHidden(cmd, timeoutMs, output, exitCode, error);
+    std::error_code ec;
+    std::filesystem::remove(scriptPath, ec);
+    return ok;
 }
 
 struct UpdateState {
@@ -487,7 +645,11 @@ struct UpdateState {
     bool started = false;
     bool checking = false;
     bool downloading = false;
+    bool autoDownload = false;
+    std::string autoDownloadVersion;
+    std::string restartArgs;
     long long lastAutoCheck = 0;
+    std::atomic<bool> exitRequested{ false };
 };
 
 std::shared_ptr<UpdateState> sharedState()
@@ -502,29 +664,359 @@ void printInfo(const Info& info)
     std::fflush(stdout);
 }
 
+void beginDownload(const std::shared_ptr<UpdateState>& state);
+
+void maybeAutoDownload(const std::shared_ptr<UpdateState>& state, const Info& info)
+{
+    bool startNow = false;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        if (!state->autoDownload || state->downloading) return;
+        if (info.status != Status::Available || !hasVerifiedDownloadOffer(info)) return;
+        if (info.staged == "ready" || info.staged == "staging") return;
+        if (state->autoDownloadVersion == info.latest) return;
+        const std::string version = tagVersion(info.latest);
+        const std::string failedText = readSmallFile(localDataDir() / widen(kFailedName), kMaxCacheBytes);
+        state->autoDownloadVersion = info.latest;
+        if (failedRecently(failedText, version, nowSeconds())) return;
+        startNow = true;
+    }
+    if (startNow) beginDownload(state);
+}
+
 void finishCheck(const std::shared_ptr<UpdateState>& state, const Info& fresh)
 {
     if (fresh.status != Status::Unknown) writeCache(fresh, nowSeconds());
+    Info result = fresh;
     {
         std::lock_guard<std::mutex> lock(state->mutex);
-        const std::string download = state->info.download;
-        const std::string downloadFile = state->info.downloadFile;
-        const std::string downloadAsset = state->info.downloadAsset;
-        const std::string downloadError = state->info.downloadError;
-        state->info = fresh;
-        state->info.download = download;
-        state->info.downloadFile = downloadFile;
-        state->info.downloadAsset = downloadAsset;
-        state->info.downloadError = downloadError;
+        if (fresh.status == Status::Unknown && state->info.status != Status::Unknown) {
+            // A failed re-check keeps the last known answer and any staged
+            // update; only the error line changes.
+            result = state->info;
+            result.error = fresh.error;
+        } else if (!state->info.latest.empty() && state->info.latest == fresh.latest) {
+            result.download = state->info.download;
+            result.downloadFile = state->info.downloadFile;
+            result.downloadAsset = state->info.downloadAsset;
+            result.downloadError = state->info.downloadError;
+            result.exeSha256 = state->info.exeSha256;
+            result.defaultOffsetsSha256 = state->info.defaultOffsetsSha256;
+            result.staged = state->info.staged;
+            result.stagedDir = state->info.stagedDir;
+            result.stagedError = state->info.stagedError;
+            result.apply = state->info.apply;
+            result.applyError = state->info.applyError;
+        }
+        state->info = result;
         state->checking = false;
         state->info.checking = false;
     }
-    printInfo(fresh);
+    printInfo(result);
+    maybeAutoDownload(state, result);
+}
+
+void beginDownload(const std::shared_ptr<UpdateState>& state)
+{
+    Info base;
+    std::string restartArgs;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        if (state->downloading) return;
+        base = state->info;
+        if (base.status == Status::Current) return;
+        if (base.status != Status::Available) return;
+        if (!hasVerifiedDownloadOffer(base)) return;
+        if (base.staged == "ready" || base.staged == "staging") return;
+        state->downloading = true;
+        state->info.download = "downloading";
+        state->info.downloadAsset = base.assetName;
+        state->info.downloadFile.clear();
+        state->info.downloadError.clear();
+        state->info.staged.clear();
+        state->info.stagedDir.clear();
+        state->info.stagedError.clear();
+        state->info.apply.clear();
+        state->info.applyError.clear();
+        restartArgs = state->restartArgs;
+    }
+    std::printf("[update] downloading %s; SHA256SUMS.txt and the GitHub digest are checked\n",
+        base.assetName.c_str());
+    std::fflush(stdout);
+    std::thread([state, base, restartArgs]() {
+        VerifiedDownload verified;
+        std::string error;
+        if (!downloadVerified(base, verified, error)) {
+            {
+                std::lock_guard<std::mutex> lock(state->mutex);
+                state->downloading = false;
+                state->info.download = "failed";
+                state->info.downloadFile.clear();
+                state->info.downloadError = error;
+                state->info.staged.clear();
+            }
+            std::printf("[update] download failed: %s\n", error.c_str());
+            std::fflush(stdout);
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            state->info.download = "verified";
+            state->info.downloadFile = verified.path;
+            state->info.downloadAsset = base.assetName;
+            state->info.downloadError.clear();
+            state->info.exeSha256 = verified.exeSha256;
+            state->info.defaultOffsetsSha256 = verified.defaultOffsetsSha256;
+            state->info.staged = "staging";
+            state->info.stagedError.clear();
+        }
+        std::printf("[update] verified %s sha256 against SHA256SUMS.txt and the GitHub digest -> %s\n",
+            base.assetName.c_str(), verified.path.c_str());
+        std::fflush(stdout);
+
+        std::string stagedDir;
+        std::string stageError;
+        const bool staged = stageVerified(base, verified.path, verified.sumsText, restartArgs,
+            stagedDir, stageError);
+        {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            state->downloading = false;
+            if (staged) {
+                state->info.staged = "ready";
+                state->info.stagedDir = stagedDir;
+                state->info.stagedError.clear();
+            } else {
+                state->info.staged = "failed";
+                state->info.stagedDir.clear();
+                state->info.stagedError = stageError;
+            }
+        }
+        if (staged) {
+            std::printf("[update] staged %s in %s; it installs on the next start\n",
+                base.latest.c_str(), stagedDir.c_str());
+        } else {
+            std::printf("[update] stage failed: %s\n", stageError.c_str());
+            markFailed(tagVersion(base.latest));
+        }
+        std::fflush(stdout);
+    }).detach();
 }
 
 } // namespace
 
-void start(const std::string& installed)
+bool sha256FileHex(const std::string& path, std::string& hex, std::string& error)
+{
+    return sha256File(std::filesystem::path(widen(path)), hex, error);
+}
+
+bool listZip(const std::string& zipPath, std::vector<std::string>& names, std::string& error)
+{
+    names.clear();
+    const std::string script =
+        "$ErrorActionPreference = 'Stop'\n"
+        "Add-Type -AssemblyName System.IO.Compression.FileSystem\n"
+        "$zip = [System.IO.Compression.ZipFile]::OpenRead(" + psQuote(zipPath) + ")\n"
+        "try { foreach ($e in $zip.Entries) { Write-Output $e.FullName } } finally { $zip.Dispose() }\n";
+    std::string output;
+    int code = -1;
+    if (!runPowerShell(script, 30000, output, code, error)) return false;
+    if (code != 0) {
+        error = "cannot read the zip: " + trimmed(output);
+        return false;
+    }
+    size_t start = 0;
+    while (start <= output.size()) {
+        const size_t end = output.find('\n', start);
+        std::string line = output.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+            line.pop_back();
+        if (!line.empty()) names.push_back(line);
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    if (names.empty()) {
+        error = "the zip is empty";
+        return false;
+    }
+    return true;
+}
+
+bool extractZip(const std::string& zipPath, const std::string& destDir, std::string& error)
+{
+    const std::string script =
+        "$ErrorActionPreference = 'Stop'\n"
+        "Add-Type -AssemblyName System.IO.Compression.FileSystem\n"
+        "$dest = " + psQuote(destDir) + "\n"
+        "if (-not (Test-Path -LiteralPath $dest)) { New-Item -ItemType Directory -Force -Path $dest | Out-Null }\n"
+        "[System.IO.Compression.ZipFile]::ExtractToDirectory(" + psQuote(zipPath) + ", $dest)\n";
+    std::string output;
+    int code = -1;
+    if (!runPowerShell(script, 60000, output, code, error)) return false;
+    if (code != 0) {
+        error = "cannot unpack the zip: " + trimmed(output);
+        return false;
+    }
+    return true;
+}
+
+bool stageVerified(const Info& info, const std::string& zipPath, const std::string& sumsText,
+    const std::string& restartArgs, std::string& stagedDir, std::string& error)
+{
+    stagedDir.clear();
+    const std::string version = tagVersion(info.latest);
+    if (version.empty()) {
+        error = "release tag is not a version";
+        return false;
+    }
+    std::string exeSha;
+    std::string defaultSha;
+    if (!sha256For(sumsText, kExeName, exeSha)) {
+        error = std::string("SHA256SUMS.txt does not list a valid hash for ") + kExeName;
+        return false;
+    }
+    if (!sha256For(sumsText, kDefaultOffsetsName, defaultSha)) {
+        error = std::string("SHA256SUMS.txt does not list a valid hash for ") + kDefaultOffsetsName;
+        return false;
+    }
+    if (!info.exeDigest.empty() && info.exeDigest != exeSha) {
+        error = "SHA256SUMS.txt and the GitHub digest disagree for the exe";
+        return false;
+    }
+
+    const std::filesystem::path dir = localDataDir() / L"staging" / widen(version);
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir, ec);
+    if (ec) {
+        error = "cannot create the staging folder";
+        return false;
+    }
+    const std::string dirText = narrow(dir.wstring());
+    std::vector<std::string> names;
+    if (!listZip(zipPath, names, error)) return false;
+    const std::string bad = validateZipEntries(names);
+    if (!bad.empty()) {
+        error = bad;
+        return false;
+    }
+    if (!extractZip(zipPath, dirText, error)) return false;
+
+    std::string hex;
+    std::string hashError;
+    if (!sha256File(dir / widen(kExeName), hex, hashError)) {
+        error = "cannot hash the staged exe: " + hashError;
+        return false;
+    }
+    if (hex != exeSha) {
+        error = "the staged exe does not match SHA256SUMS.txt";
+        return false;
+    }
+    if (!sha256File(dir / widen(kDefaultOffsetsName), hex, hashError)) {
+        error = "cannot hash the staged offsets.default.json: " + hashError;
+        return false;
+    }
+    if (hex != defaultSha) {
+        error = "the staged offsets.default.json does not match SHA256SUMS.txt";
+        return false;
+    }
+
+    const std::filesystem::path stagedExe = dir / widen(kExeName);
+    const std::wstring cmd = L"\"" + stagedExe.wstring() + L"\" --version";
+    std::string output;
+    int code = -1;
+    if (!runHidden(cmd, 15000, output, code, error)) return false;
+    if (code != 0 || !versionOutputMatches(output, version)) {
+        error = "the new exe did not report version " + version;
+        return false;
+    }
+
+    PendingUpdate pending;
+    pending.version = version;
+    pending.stagedDir = dirText;
+    pending.exeSha256 = exeSha;
+    pending.restartArgs = restartArgs;
+    pending.stagedAt = nowSeconds();
+    if (!writeSmallFile(localDataDir() / widen(kPendingName), serializePending(pending))) {
+        error = "cannot write the pending update record";
+        return false;
+    }
+    stagedDir = dirText;
+    return true;
+}
+
+bool prepareApply(const std::string& installDir, const std::string& dataDir, ApplyPlan& plan,
+    std::string& error)
+{
+    const std::filesystem::path dataPath = std::filesystem::path(widen(dataDir));
+    const std::filesystem::path pendingPath = dataPath / widen(kPendingName);
+    const std::string text = readSmallFile(pendingPath, kMaxCacheBytes);
+    PendingUpdate pending;
+    if (!parsePending(text, pending)) {
+        std::error_code ec;
+        if (!text.empty()) std::filesystem::remove(pendingPath, ec);
+        error = text.empty() ? "no pending update" : "the pending update record is not valid";
+        return false;
+    }
+    std::error_code ec;
+    const std::filesystem::path staged = std::filesystem::path(widen(pending.stagedDir));
+    const std::filesystem::path root = dataPath / L"staging";
+    const std::string stagedAbs = lowered(narrow(std::filesystem::weakly_canonical(staged, ec).wstring()));
+    if (ec) {
+        std::filesystem::remove(pendingPath, ec);
+        error = "the staged folder is not valid";
+        return false;
+    }
+    const std::string rootAbs = lowered(narrow(std::filesystem::weakly_canonical(root, ec).wstring()));
+    if (ec || stagedAbs.size() <= rootAbs.size() || stagedAbs.compare(0, rootAbs.size(), rootAbs) != 0
+        || stagedAbs[rootAbs.size()] != '\\') {
+        std::filesystem::remove(pendingPath, ec);
+        error = "the staged folder is outside the update folder";
+        return false;
+    }
+    const std::filesystem::path stagedExe = staged / widen(kExeName);
+    std::string hex;
+    std::string hashError;
+    if (!sha256File(stagedExe, hex, hashError)) {
+        std::filesystem::remove(pendingPath, ec);
+        error = "the staged exe is missing";
+        return false;
+    }
+    if (hex != pending.exeSha256) {
+        std::filesystem::remove(pendingPath, ec);
+        error = "the staged exe does not match the pending record";
+        return false;
+    }
+    plan = makeApplyPlan(installDir, dataDir, pending);
+    return true;
+}
+
+bool launchApply(const ApplyPlan& plan, unsigned long waitPid, std::string& error)
+{
+    const std::string script = buildApplyScript(plan, waitPid);
+    if (!writeSmallFile(std::filesystem::path(widen(plan.scriptPath)), script)) {
+        error = "cannot write the apply script";
+        return false;
+    }
+    const std::wstring cmd = L"\"" + powershellPath()
+        + L"\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \""
+        + widen(plan.scriptPath) + L"\"";
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    PROCESS_INFORMATION pi{};
+    std::wstring mutableCmd = cmd;
+    if (!CreateProcessW(nullptr, mutableCmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+            nullptr, nullptr, &si, &pi)) {
+        error = "cannot start the apply helper (" + std::to_string(GetLastError()) + ")";
+        return false;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+
+void start(const std::string& installed, const std::string& restartArgs, bool autoDownload)
 {
     const auto state = sharedState();
     bool cached = false;
@@ -533,6 +1025,8 @@ void start(const std::string& installed)
         std::lock_guard<std::mutex> lock(state->mutex);
         if (state->started) return;
         state->started = true;
+        state->restartArgs = restartArgs;
+        state->autoDownload = autoDownload;
         // The startup lookup counts as the last automatic check, so the first
         // ten-minute tick cannot double-fetch right after opening.
         state->lastAutoCheck = nowSeconds();
@@ -551,6 +1045,7 @@ void start(const std::string& installed)
     }
     if (cached) {
         printInfo(cachedInfo);
+        maybeAutoDownload(state, cachedInfo);
         return;
     }
 
@@ -574,6 +1069,7 @@ void refresh(const std::string& installed)
         state->checking = true;
         state->info.checking = true;
         state->lastAutoCheck = nowSeconds();
+        state->autoDownloadVersion.clear();
         if (!installed.empty()) state->info.installed = installed;
         if (state->info.installed.empty()) state->info.installed = "dev";
         version = state->info.installed;
@@ -629,50 +1125,79 @@ Info snapshot()
 std::string download()
 {
     const auto state = sharedState();
-    Info base;
     {
         std::lock_guard<std::mutex> lock(state->mutex);
         if (state->downloading) return "download already in progress";
-        base = state->info;
-        if (base.status == Status::Current) return "already up to date";
-        if (base.status != Status::Available) return "update check has not answered";
-        if (!hasVerifiedDownloadOffer(base)) return "release has no zip asset with a checksum list";
-        state->downloading = true;
-        state->info.download = "downloading";
-        state->info.downloadAsset = base.assetName;
-        state->info.downloadFile.clear();
-        state->info.downloadError.clear();
+        if (state->info.staged == "ready") return "update already staged";
+        if (state->info.status == Status::Current) return "already up to date";
+        if (state->info.status != Status::Available) return "update check has not answered";
+        if (!hasVerifiedDownloadOffer(state->info)) return "release has no zip asset with a checksum list";
     }
-    std::printf("[update] downloading %s; SHA256SUMS.txt is checked after the download\n",
-        base.assetName.c_str());
-    std::fflush(stdout);
-    std::thread([state, base]() {
-        std::string finalPath;
-        std::string error;
-        const bool ok = downloadVerified(base, finalPath, error);
-        {
-            std::lock_guard<std::mutex> lock(state->mutex);
-            state->downloading = false;
-            state->info.downloadAsset = base.assetName;
-            if (ok) {
-                state->info.download = "verified";
-                state->info.downloadFile = finalPath;
-                state->info.downloadError.clear();
-            } else {
-                state->info.download = "failed";
-                state->info.downloadFile.clear();
-                state->info.downloadError = error;
-            }
-        }
-        if (ok) {
-            std::printf("[update] verified %s sha256 against SHA256SUMS.txt -> %s\n",
-                base.assetName.c_str(), finalPath.c_str());
-        } else {
-            std::printf("[update] download failed: %s\n", error.c_str());
-        }
-        std::fflush(stdout);
-    }).detach();
-    return "downloading " + base.assetName;
+    std::error_code ec;
+    std::filesystem::remove(localDataDir() / widen(kFailedName), ec);
+    beginDownload(state);
+    return "downloading " + snapshot().downloadAsset;
+}
+
+std::string installNow(const std::string& installDir)
+{
+    const auto state = sharedState();
+    std::string restartArgs;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        if (state->info.staged != "ready" || state->info.stagedDir.empty()) return "no staged update";
+        if (state->info.apply == "applying") return "install already running";
+        restartArgs = state->restartArgs;
+    }
+    const std::string dataDir = narrow(localDataDir().wstring());
+    ApplyPlan plan;
+    std::string error;
+    if (!prepareApply(installDir, dataDir, plan, error)) {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        state->info.apply = "failed";
+        state->info.applyError = error;
+        return "install failed: " + error;
+    }
+    plan.restartArgs = restartArgs;
+    if (!launchApply(plan, GetCurrentProcessId(), error)) {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        state->info.apply = "failed";
+        state->info.applyError = error;
+        return "install failed: " + error;
+    }
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        state->info.apply = "applying";
+        state->info.applyError.clear();
+    }
+    state->exitRequested = true;
+    return "installing update; the app restarts now";
+}
+
+bool exitRequested()
+{
+    return sharedState()->exitRequested.load();
+}
+
+bool applyPendingAtStartup(const std::string& installDir, const std::string& restartArgs)
+{
+    const std::string dataDir = narrow(localDataDir().wstring());
+    std::error_code ec;
+    if (!std::filesystem::exists(std::filesystem::path(widen(dataDir)) / widen(kPendingName), ec))
+        return false;
+    ApplyPlan plan;
+    std::string error;
+    if (!prepareApply(installDir, dataDir, plan, error)) {
+        appendUpdateLog("pending update skipped: " + error);
+        return false;
+    }
+    plan.restartArgs = restartArgs;
+    if (!launchApply(plan, GetCurrentProcessId(), error)) {
+        appendUpdateLog("cannot start the apply helper: " + error);
+        return false;
+    }
+    appendUpdateLog("apply helper started for " + plan.version);
+    return true;
 }
 
 bool openReleasePage(const std::string& url)
