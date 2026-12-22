@@ -257,3 +257,14 @@ The movement sum counts a step only when both frames hold the same number of pla
 4. **copy plan** copies the profile and drill rows to the clipboard and reports `plan copied · N drills`; a failed copy says `copy failed`.
 5. A trace with no supporting metric shows `No drill plan yet` and **Check my setup** shows `missing: no drills`.
 6. The card must fit 390 px and 360 px with no sideways scroll.
+
+## Look and layout
+
+1. Open the menu. The top edge has a 3 px accent strip, the brand tile shows a W mark, and the page title is 24 px with a small accent tick on its left.
+2. The selected rail row has a soft accent fill and a 3 px accent bar. Switch pages: the bar slides to the new row while the page body fades in over 180 ms.
+3. A selected segment cell, the primary button and an on switch use the accent fill with dark text. Off switches use a dark track with a muted knob.
+4. The footer shows the three binds as keycaps on the same line as `made by ezur`: `INSERT menu`, `MOUSE2 aim`, `MOUSE5 trigger`. On the crosshair page the shape card ends above this line.
+5. Open the replay page. The section nav links jump to replay, damage, health, lead, events, roster, drills and setup. The skip link appears on the first Tab press.
+6. Scroll down: the scrubber bar with the frame, clock and status stays at the top. The button bar is split into playback, jump, view, export and help groups, and `Play` is the white primary button.
+7. The footer ends with a `back to top` link. The page still fits 360 px with no sideways scroll.
+8. In the overlay, the HUD pill has a status edge bar, the aim FOV circle is a segmented ring, the radar has two range rings and dark rings around player dots, and the ESP boxes and distance text have dark edges.

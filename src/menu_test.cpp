@@ -917,6 +917,102 @@ int main()
         app::gSet.uiMode = 1;
     }
 
+    // UI refresh: keycap footer, 24 px page title, accent selected state,
+    // card top edge, brand mark, solid toast and the sliding rail bar.
+    {
+        app::gSet.uiMode = 1;
+        app::gSet.dark = true;
+        app::gSet.accent = 0;
+        app::gSet.crosshair = true;
+        app::gSet.crosshairStyle = 0;
+        app::gSet.crosshairColor = 0;
+        app::gSet.crosshairRgbSpeed = 0;
+        menu::State state;
+        state.page = 8;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+
+        bool sawTitle24 = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == "crosshair" && text.size == 24.f) sawTitle24 = true;
+        check(sawTitle24, "ui: the page title uses the 24 px step");
+
+        bool sawKeycapMenu = false, sawKeycapAim = false, sawKeycapTrigger = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "menu" && text.y >= menu::kHeight - 24.f) sawKeycapMenu = true;
+            if (text.text == "aim" && text.y >= menu::kHeight - 24.f) sawKeycapAim = true;
+            if (text.text == "trigger" && text.y >= menu::kHeight - 24.f) sawKeycapTrigger = true;
+        }
+        check(sawKeycapMenu && sawKeycapAim && sawKeycapTrigger,
+            "ui: the footer paints the three keycap labels");
+
+        bool darkSelected = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == "cross" && text.color.r < 40 && text.color.g < 40 && text.color.b < 40)
+                darkSelected = true;
+        check(darkSelected, "ui: the selected segment uses dark ink on the accent fill");
+
+        bool accentCell = false;
+        for (const draw::Rect& r : list.rects)
+            if (r.fill.r == 203 && r.fill.g == 213 && r.fill.b == 225 && r.h == 24.f)
+                accentCell = true;
+        check(accentCell, "ui: the selected segment cell is filled with the accent");
+
+        bool topEdge = false;
+        for (const draw::Line& l : list.lines)
+            if (l.y1 == 123.5f && l.y2 == 123.5f && l.x1 == 188.f) topEdge = true;
+        check(topEdge, "ui: cards draw the one pixel top edge");
+
+        int brandLines = 0;
+        for (const draw::Line& l : list.lines) {
+            if (l.x1 >= 20.f && l.x1 <= 44.f && l.x2 >= 20.f && l.x2 <= 44.f
+                && l.y1 >= 15.f && l.y1 <= 39.f && l.y2 >= 15.f && l.y2 <= 39.f)
+                ++brandLines;
+        }
+        check(brandLines >= 4, "ui: the brand tile draws the W mark");
+
+        state.status = "settings saved";
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool solidToast = false;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.y == menu::kHeight - 68.f && r.fill.a == 255) solidToast = true;
+        check(solidToast, "ui: the status toast is opaque over a card");
+
+        struct RailClock : TestHost {
+            float t = 0.f;
+            float animationTime() const override { return t; }
+        };
+        RailClock clock;
+        const auto barY = [](const draw::List& l) {
+            for (const draw::Rect& r : l.rects)
+                if (r.x == 12.f && r.w == 3.f && r.h == 16.f) return r.y;
+            return -1.f;
+        };
+        clock.t = 10.f;
+        menu::State railState;
+        railState.page = 0;
+        list.clear();
+        menu::build(clock, railState, draw::Input{}, list);
+        const float atVisuals = barY(list);
+        railState.page = 1;
+        list.clear();
+        menu::build(clock, railState, draw::Input{}, list);
+        const float start = barY(list);
+        clock.t = 10.09f;
+        list.clear();
+        menu::build(clock, railState, draw::Input{}, list);
+        const float mid = barY(list);
+        clock.t = 10.2f;
+        list.clear();
+        menu::build(clock, railState, draw::Input{}, list);
+        const float end = barY(list);
+        check(atVisuals == menu::layout::nav(0).y + 9.f, "ui: the rail bar starts on visuals");
+        check(start == menu::layout::nav(0).y + 9.f, "ui: the rail bar leaves from the old slot");
+        check(mid > start && mid < end, "ui: the rail bar slides between slots");
+        check(end == menu::layout::nav(1).y + 9.f, "ui: the rail bar lands on the new slot");
+    }
+
     if (failures) {
         std::printf("%d menu test(s) failed\n", failures);
         return 1;

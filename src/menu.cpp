@@ -58,24 +58,30 @@ int stepPage(int page, int delta)
 // overlay's theme.hpp cannot be included here (no ImGui in this file). The
 // values below are the dark default; `applyPalette` rewrites them from the
 // saved setting before every frame.
-draw::Color kText = draw::rgba(236, 237, 242);
-draw::Color kMuted = draw::rgba(154, 160, 180);
-draw::Color kDim = draw::rgba(128, 135, 158);
+draw::Color kText = draw::rgba(240, 242, 247);
+draw::Color kMuted = draw::rgba(158, 168, 188);
+draw::Color kDim = draw::rgba(122, 133, 156);
 draw::Color kAccent = draw::rgba(203, 213, 225);
 draw::Color kAccentDeep = draw::rgba(71, 85, 105);
 draw::Color kAccentBright = draw::rgba(241, 245, 249);
 draw::Color kAccentLine = draw::rgba(203, 213, 225, 71);
+draw::Color kAccentSoft = draw::rgba(203, 213, 225, 30);
+draw::Color kOnAccent = draw::rgba(10, 13, 19);
 draw::Color kLive = draw::rgba(94, 214, 234);
 draw::Color kWarning = draw::rgba(245, 185, 66);
 draw::Color kDanger = draw::rgba(248, 113, 113);
 draw::Color kSuccess = draw::rgba(74, 222, 128);
-draw::Color kWindow = draw::rgba(12, 13, 17, 251);
-draw::Color kRailBg = draw::rgba(6, 7, 10, 210);
-draw::Color kSurface = draw::rgba(255, 255, 255, 9);
-draw::Color kHover = draw::rgba(255, 255, 255, 16);
-draw::Color kBorder = draw::rgba(255, 255, 255, 18);
-draw::Color kTrack = draw::rgba(0, 0, 0, 87);
-draw::Color kRowLine = draw::rgba(255, 255, 255, 10);
+draw::Color kWindow = draw::rgba(11, 14, 20, 252);
+draw::Color kHeaderBg = draw::rgba(255, 255, 255, 6);
+draw::Color kRailBg = draw::rgba(7, 9, 14, 255);
+draw::Color kCard = draw::rgba(18, 23, 32, 255);
+draw::Color kSurface = draw::rgba(255, 255, 255, 10);
+draw::Color kHover = draw::rgba(255, 255, 255, 18);
+draw::Color kBorder = draw::rgba(148, 163, 184, 36);
+draw::Color kBorderStrong = draw::rgba(148, 163, 184, 66);
+draw::Color kTrack = draw::rgba(0, 0, 0, 110);
+draw::Color kRowLine = draw::rgba(148, 163, 184, 20);
+draw::Color kHighlight = draw::rgba(255, 255, 255, 14);
 
 void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
 {
@@ -84,22 +90,29 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     kAccentDeep = draw::rgba(a.deep.r, a.deep.g, a.deep.b);
     kAccentBright = draw::rgba(a.bright.r, a.bright.g, a.bright.b);
     kAccentLine = draw::rgba(a.accent.r, a.accent.g, a.accent.b, a.lineAlpha);
+    kAccentSoft = draw::rgba(a.accent.r, a.accent.g, a.accent.b, dark ? 30 : 24);
     if (dark) {
-        kText = draw::rgba(236, 237, 242);
-        kMuted = draw::rgba(154, 160, 180);
-        kDim = draw::rgba(128, 135, 158);
+        kOnAccent = draw::rgba(10, 13, 19);
+        kText = draw::rgba(240, 242, 247);
+        kMuted = draw::rgba(158, 168, 188);
+        kDim = draw::rgba(122, 133, 156);
         kLive = draw::rgba(94, 214, 234);
         kWarning = draw::rgba(245, 185, 66);
         kDanger = draw::rgba(248, 113, 113);
         kSuccess = draw::rgba(74, 222, 128);
-        kWindow = draw::rgba(12, 13, 17, 251);
-        kRailBg = draw::rgba(6, 7, 10, 210);
-        kSurface = draw::rgba(255, 255, 255, 9);
-        kHover = draw::rgba(255, 255, 255, 16);
-        kBorder = draw::rgba(255, 255, 255, 18);
-        kTrack = draw::rgba(0, 0, 0, 87);
-        kRowLine = draw::rgba(255, 255, 255, 10);
+        kWindow = draw::rgba(11, 14, 20, 252);
+        kHeaderBg = draw::rgba(255, 255, 255, 6);
+        kRailBg = draw::rgba(7, 9, 14, 255);
+        kCard = draw::rgba(18, 23, 32, 255);
+        kSurface = draw::rgba(255, 255, 255, 10);
+        kHover = draw::rgba(255, 255, 255, 18);
+        kBorder = draw::rgba(148, 163, 184, 36);
+        kBorderStrong = draw::rgba(148, 163, 184, 66);
+        kTrack = draw::rgba(0, 0, 0, 110);
+        kRowLine = draw::rgba(148, 163, 184, 20);
+        kHighlight = draw::rgba(255, 255, 255, 14);
     } else {
+        kOnAccent = draw::rgba(255, 255, 255);
         kText = draw::rgba(24, 26, 34);
         kMuted = draw::rgba(84, 90, 108);
         kDim = draw::rgba(108, 114, 132);
@@ -107,13 +120,17 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
         kWarning = draw::rgba(150, 100, 10);
         kDanger = draw::rgba(190, 40, 40);
         kSuccess = draw::rgba(22, 140, 60);
-        kWindow = draw::rgba(246, 247, 250, 252);
-        kRailBg = draw::rgba(238, 239, 244, 235);
-        kSurface = draw::rgba(0, 0, 0, 9);
-        kHover = draw::rgba(0, 0, 0, 15);
-        kBorder = draw::rgba(0, 0, 0, 23);
-        kTrack = draw::rgba(0, 0, 0, 18);
-        kRowLine = draw::rgba(0, 0, 0, 12);
+        kWindow = draw::rgba(244, 245, 248, 252);
+        kHeaderBg = draw::rgba(0, 0, 0, 6);
+        kRailBg = draw::rgba(234, 236, 241, 255);
+        kCard = draw::rgba(255, 255, 255, 255);
+        kSurface = draw::rgba(15, 23, 42, 10);
+        kHover = draw::rgba(15, 23, 42, 18);
+        kBorder = draw::rgba(15, 23, 42, 28);
+        kBorderStrong = draw::rgba(15, 23, 42, 52);
+        kTrack = draw::rgba(15, 23, 42, 24);
+        kRowLine = draw::rgba(15, 23, 42, 16);
+        kHighlight = draw::rgba(15, 23, 42, 10);
     }
 }
 
@@ -199,6 +216,18 @@ void iconBolt(Canvas& c, float cx, float cy, float size, draw::Color color)
     for (int i = 0; i < 6; ++i)
         c.line(cx + (pts[i][0] - 8.f) * u, cy + (pts[i][1] - 8.f) * u,
             cx + (pts[i + 1][0] - 8.f) * u, cy + (pts[i + 1][1] - 8.f) * u, color, 1.6f);
+}
+
+// The brand mark: a compact W drawn as one polyline, so the header reads as
+// "combat wraith" before the name is read.
+void iconWraith(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float u = size / 16.f;
+    const float pts[][2] = { { 2.6f, 3.4f }, { 5.2f, 12.2f }, { 8.f, 7.4f },
+        { 10.8f, 12.2f }, { 13.4f, 3.4f } };
+    for (int i = 0; i < 4; ++i)
+        c.line(cx + (pts[i][0] - 8.f) * u, cy + (pts[i][1] - 8.f) * u,
+            cx + (pts[i + 1][0] - 8.f) * u, cy + (pts[i + 1][1] - 8.f) * u, color, 1.8f);
 }
 
 void iconEye(Canvas& c, float cx, float cy, float size, draw::Color color)
@@ -338,7 +367,8 @@ Card card(Canvas& c, float x, float y, float w, float rows, const char* title, i
     constexpr float pad = 13.f;
     constexpr float titleH = 26.f;
     const float h = pad * 2.f + titleH + rows * rowH + (note ? 20.f : 0.f);
-    c.rect(x, y, w, h, 6.f, draw::rgba(255, 255, 255, 9), kBorder, 1.f);
+    c.rect(x, y, w, h, 8.f, kCard, kBorder, 1.f);
+    c.line(x + 10.f, y + 1.5f, x + w - 10.f, y + 1.5f, kHighlight, 1.f);
     if (iconKind >= 0) icon(c, iconKind, x + 22.f, y + pad + 10.f, 14.f, kAccent);
     c.text(x + (iconKind >= 0 ? 36.f : pad), y + pad + 2.f, 15.f, title, kText, true);
     if (hint) c.text(x + (iconKind >= 0 ? 36.f + textWidth(title, 15.f) + 10.f : pad + textWidth(title, 15.f) + 10.f),
@@ -362,17 +392,17 @@ bool toggleRow(Canvas& c, const Card& card, float row, const char* label, bool& 
     const float y = card.rowY + row * card.rowH;
     const draw::Rect rowHit{ card.x, y, card.w, card.rowH };
     const bool rowHot = c.hot(rowHit);
-    if (rowHot) c.rect(rowHit.x, rowHit.y, rowHit.w, rowHit.h, 4.f, kHover);
+    if (rowHot) c.rect(rowHit.x + 4.f, rowHit.y + 1.f, rowHit.w - 8.f, rowHit.h - 2.f, 6.f, kHover);
     c.text(card.x + 13.f, y + 8.f, 15.f, label, kText);
     const draw::Rect hit{ card.x + card.w - 13.f - 38.f, y + (card.rowH - 21.f) * 0.5f, 38.f, 21.f };
     const bool pressed = c.clicked(rowHit);
     if (pressed) value = !value;
     const bool hot = c.hot(hit);
     const float on = value ? 1.f : 0.f;
-    const draw::Color fill = value ? kAccent : (hot ? kHover : kSurface);
+    const draw::Color fill = value ? kAccent : (hot ? kHover : kTrack);
     c.rect(hit.x, hit.y, hit.w, hit.h, 10.5f, fill, value ? kAccentLine : kBorder, 1.f);
     const float knobX = hit.x + 10.5f + (hit.w - 21.f) * on;
-    c.circle(knobX, hit.y + 10.5f, 7.f, value ? kText : kMuted);
+    c.circle(knobX, hit.y + 10.5f, 7.f, value ? kOnAccent : (hot ? kText : kMuted));
     rowLine(c, card, y);
     return pressed;
 }
@@ -393,7 +423,7 @@ void sliderRow(Canvas& c, const Card& card, float row, const char* label, float&
 {
     const float y = card.rowY + row * card.rowH;
     if (c.hot(draw::Rect{ card.x, y, card.w, card.rowH }))
-        c.rect(card.x, y, card.w, card.rowH, 4.f, kHover);
+        c.rect(card.x + 4.f, y + 1.f, card.w - 8.f, card.rowH - 2.f, 6.f, kHover);
     c.text(card.x + 13.f, y + 8.f, 15.f, label, kText);
     const float chipW = 62.f;
     const float trackX = card.x + 13.f + 112.f;
@@ -409,11 +439,13 @@ void sliderRow(Canvas& c, const Card& card, float row, const char* label, float&
     const float t = std::clamp((value - low) / (high - low), 0.f, 1.f);
     c.rect(track.x, track.y, track.w, track.h, 3.f, kTrack);
     c.rect(track.x, track.y, track.w * t, track.h, 3.f, kAccent);
-    c.circle(track.x + track.w * t, track.y + track.h * 0.5f, 5.f, kText);
+    const float knobX = track.x + track.w * t;
+    c.circle(knobX, track.y + track.h * 0.5f, 6.5f, kAccent);
+    c.circle(knobX, track.y + track.h * 0.5f, 4.2f, kText);
     char text[40]{};
     if (decimals > 0) std::snprintf(text, sizeof(text), "%.*f%s", decimals, value, suffix ? suffix : "");
     else std::snprintf(text, sizeof(text), "%.0f%s", value, suffix ? suffix : "");
-    c.rect(card.x + card.w - 13.f - chipW, y + (card.rowH - 24.f) * 0.5f, chipW, 24.f, 5.f, kSurface, kBorder, 1.f);
+    c.rect(card.x + card.w - 13.f - chipW, y + (card.rowH - 24.f) * 0.5f, chipW, 24.f, 6.f, kSurface, kBorder, 1.f);
     c.centered(card.x + card.w - 13.f - chipW, y + (card.rowH - 24.f) * 0.5f, chipW, 24.f, 15.f, text, kText);
     rowLine(c, card, y);
 }
@@ -422,7 +454,7 @@ bool segment(Canvas& c, Card& card, const char* const* items, int count, int& cu
 {
     const float y = card.rowY;
     const float h = 28.f;
-    c.rect(card.x + 13.f, y, width, h, 5.f, kTrack);
+    c.rect(card.x + 13.f, y, width, h, 7.f, kTrack, kBorder, 1.f);
     const float cell = width / static_cast<float>(count);
     bool changed = false;
     for (int i = 0; i < count; ++i) {
@@ -430,10 +462,9 @@ bool segment(Canvas& c, Card& card, const char* const* items, int count, int& cu
         if (c.clicked(hit)) { current = i; changed = true; }
         const bool selected = current == i;
         if (selected)
-            c.rect(hit.x + 2.f, hit.y + 2.f, hit.w - 4.f, hit.h - 4.f, 4.f,
-                kAccentDeep, kAccentLine, 1.f);
+            c.rect(hit.x + 2.f, hit.y + 2.f, hit.w - 4.f, hit.h - 4.f, 5.f, kAccent);
         c.centered(hit.x, hit.y, hit.w, hit.h, 15.f, items[i],
-            selected ? kText : (c.hot(hit) ? kMuted : kDim));
+            selected ? kOnAccent : (c.hot(hit) ? kText : kMuted));
     }
     card.rowY += 34.f;
     return changed;
@@ -443,9 +474,8 @@ bool accentButton(Canvas& c, float x, float y, float w, float h, const char* lab
 {
     const draw::Rect hit{ x, y, w, h };
     const bool pressed = c.clicked(hit);
-    c.rect(x, y, w, h, 5.f, c.hot(hit) ? kAccentBright : kAccentDeep,
-        kAccentLine, 1.f);
-    c.centered(x, y, w, h, 15.f, label, kText, true);
+    c.rect(x, y, w, h, 7.f, c.hot(hit) ? kAccentBright : kAccent, kAccentLine, 1.f);
+    c.centered(x, y, w, h, 15.f, label, kOnAccent, true);
     return pressed;
 }
 
@@ -453,7 +483,8 @@ bool ghostButton(Canvas& c, float x, float y, float w, float h, const char* labe
 {
     const draw::Rect hit{ x, y, w, h };
     const bool pressed = c.clicked(hit);
-    c.rect(x, y, w, h, 5.f, c.hot(hit) ? kHover : kSurface, kBorder, 1.f);
+    c.rect(x, y, w, h, 7.f, c.hot(hit) ? kHover : kSurface,
+        c.hot(hit) ? kBorderStrong : kBorder, 1.f);
     c.centered(x, y, w, h, 15.f, label, c.hot(hit) ? kText : kMuted);
     return pressed;
 }
@@ -465,21 +496,22 @@ void keyChip(Canvas& c, const Card& card, float row, const char* label, const ch
     c.text(card.x + 13.f, y + 8.f, 15.f, label, kText);
     const draw::Rect hit{ card.x + card.w - 13.f - 132.f, y + 5.f, 132.f, 24.f };
     if (c.hot(draw::Rect{ card.x, y, card.w, 34.f }))
-        c.rect(card.x, y, card.w, 34.f, 4.f, kHover);
+        c.rect(card.x + 4.f, y + 1.f, card.w - 8.f, 32.f, 6.f, kHover);
     pressed = c.clicked(hit);
-    c.rect(hit.x, hit.y, hit.w, hit.h, 5.f, kSurface, waiting ? kAccent : kBorder, waiting ? 1.5f : 1.f);
+    c.rect(hit.x, hit.y, hit.w, hit.h, 6.f, kSurface, waiting ? kAccent : kBorder, waiting ? 1.5f : 1.f);
     c.centered(hit.x, hit.y, hit.w, hit.h, 15.f, waiting ? "press a key" : key,
         waiting ? kAccent : kText);
 }
 
 void header(Canvas& c, const Host& host, State& state)
 {
-    c.rect(0, 0, kWidth, kHeader, 0.f, draw::rgba(255, 255, 255, 5));
+    c.rect(0, 0, kWidth, kHeader, 0.f, kHeaderBg);
     c.rect(0, kHeader - 1.f, kWidth, 1.f, 0.f, kBorder);
+    c.rect(12.f, 0.f, kWidth - 24.f, 3.f, 1.5f, kAccent);
 
-    c.rect(18.f, 14.f, 26.f, 26.f, 7.f, kAccentDeep, kAccentLine, 1.f);
-    iconBolt(c, 31.f, 27.f, 15.f, draw::rgba(255, 255, 255));
-    c.text(54.f, 8.f, 21.f, "combat wraith", kText, true);
+    c.rect(18.f, 13.f, 28.f, 28.f, 8.f, kAccentDeep, kAccentLine, 1.f);
+    iconWraith(c, 32.f, 27.f, 16.f, kText);
+    c.text(54.f, 7.f, 21.f, "combat wraith", kText, true);
     c.text(54.f, 31.f, 15.f, std::string("external overlay  |  v") + WRAITH_VERSION, kDim);
 
     // Two quiet arrows move one page at a time without leaving the header.
@@ -488,9 +520,9 @@ void header(Canvas& c, const Host& host, State& state)
     for (int i = 0; i < 2; ++i) {
         const draw::Rect step = layout::pageStep(i ? 1 : -1);
         const bool stepHot = c.hot(step);
-        if (stepHot) c.rect(step.x, step.y, step.w, step.h, 6.f, kHover);
+        if (stepHot) c.rect(step.x, step.y, step.w, step.h, 7.f, kHover);
         iconChevron(c, step.x + step.w * 0.5f, step.y + step.h * 0.5f, 14.f,
-            stepHot ? kText : kDim, i == 1);
+            stepHot ? kText : kMuted, i == 1);
         if (c.clicked(step)) state.page = stepPage(state.page, i ? 1 : -1);
     }
 
@@ -501,9 +533,9 @@ void header(Canvas& c, const Host& host, State& state)
     // The status is also the shortest way to the process page: one click on
     // the pill answers "what is it reading?" from any page.
     const bool hot = c.hot(pill);
-    c.rect(pill.x, pill.y, pill.w, pill.h, 4.f,
-        draw::rgba(tint.r, tint.g, tint.b, hot ? 55 : 31),
-        draw::rgba(tint.r, tint.g, tint.b, hot ? 110 : 70), 1.f);
+    c.rect(pill.x, pill.y, pill.w, pill.h, 10.f,
+        draw::rgba(tint.r, tint.g, tint.b, hot ? 46 : 24),
+        draw::rgba(tint.r, tint.g, tint.b, hot ? 130 : 76), 1.f);
     c.circle(pill.x + 11.f, pill.y + 10.f, 3.2f, tint);
     c.text(pill.x + 18.f, pill.y + 4.f, 15.f, stateText, tint);
     if (c.clicked(pill)) state.page = 5;
@@ -519,9 +551,9 @@ void header(Canvas& c, const Host& host, State& state)
             const draw::Color btnTint = kWarning;
             const draw::Rect btn = layout::updateButton(label);
             const bool btnHot = c.hot(btn);
-            c.rect(btn.x, btn.y, btn.w, btn.h, 5.f,
-                draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 46 : 22),
-                draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 120 : 70), 1.f);
+            c.rect(btn.x, btn.y, btn.w, btn.h, 9.f,
+                draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 48 : 24),
+                draw::rgba(btnTint.r, btnTint.g, btnTint.b, btnHot ? 130 : 80), 1.f);
             c.circle(btn.x + 11.f, btn.y + 13.f, 3.0f, btnTint);
             c.text(btn.x + 18.f, btn.y + 4.f, 15.f, label.c_str(), btnTint);
             if (c.clicked(btn)) state.page = 6;
@@ -531,7 +563,7 @@ void header(Canvas& c, const Host& host, State& state)
     const draw::Rect close = layout::close();
     if (c.hot(close)) c.rect(close.x, close.y, close.w, close.h, 8.f, draw::rgba(248, 113, 113, 41));
     iconClose(c, close.x + close.w * 0.5f, close.y + close.h * 0.5f, 12.f,
-        c.hot(close) ? kDanger : kDim);
+        c.hot(close) ? kDanger : kMuted);
 }
 
 void rail(Canvas& c, Host& host, State& state)
@@ -545,15 +577,29 @@ void rail(Canvas& c, Host& host, State& state)
         const bool selected = state.page == page;
         if (c.clicked(hit)) state.page = page;
         if (selected) {
-            c.rect(hit.x, hit.y, hit.w, hit.h, 5.f, kSurface, kBorder, 1.f);
-            c.rect(hit.x, hit.y + 9.f, 2.5f, hit.h - 18.f, 2.f, kAccent);
+            c.rect(hit.x, hit.y, hit.w, hit.h, 7.f, kAccentSoft, kAccentLine, 1.f);
         } else if (c.hot(hit)) {
-            c.rect(hit.x, hit.y, hit.w, hit.h, 5.f, kHover);
+            c.rect(hit.x, hit.y, hit.w, hit.h, 7.f, kHover);
         }
         icon(c, page, hit.x + 19.f, hit.y + 17.f, 15.f,
             selected ? kAccent : (c.hot(hit) ? kText : kMuted));
         c.text(hit.x + 35.f, hit.y + 9.f, 15.f, kPages[page],
             selected ? kText : (c.hot(hit) ? kText : kMuted));
+    }
+
+    // The accent bar glides from the previous slot to the new one while the
+    // page fades in. A host with no clock snaps it to the target slot.
+    {
+        const draw::Rect target = layout::nav(pageSlot(state.page));
+        float barY = target.y + 9.f;
+        if (state.prevPage >= 0 && state.prevPage != state.page
+            && pageVisible(state.prevPage) && state.pageFade < 1.f) {
+            const draw::Rect from = layout::nav(pageSlot(state.prevPage));
+            const float t = std::clamp(state.pageFade, 0.f, 1.f);
+            const float eased = 1.f - (1.f - t) * (1.f - t);
+            barY = (from.y + 9.f) + ((target.y + 9.f) - (from.y + 9.f)) * eased;
+        }
+        c.rect(target.x, barY, 3.f, target.h - 18.f, 1.5f, kAccent);
     }
 
     // Simple / Advanced switch: two cells at the bottom of the rail. The
@@ -562,7 +608,7 @@ void rail(Canvas& c, Host& host, State& state)
     static const char* modes[] = { "simple", "advanced" };
     const int mode = simpleMode() ? 0 : 1;
     const draw::Rect track = layout::modeToggle();
-    c.rect(track.x, track.y, track.w, track.h, 5.f, kTrack);
+    c.rect(track.x, track.y, track.w, track.h, 7.f, kTrack, kBorder, 1.f);
     for (int i = 0; i < 2; ++i) {
         const draw::Rect cell = layout::modeCell(i);
         if (c.clicked(cell) && mode != i) {
@@ -571,10 +617,9 @@ void rail(Canvas& c, Host& host, State& state)
             state.status = host.save();
         }
         if (mode == i)
-            c.rect(cell.x + 2.f, cell.y + 2.f, cell.w - 4.f, cell.h - 4.f, 4.f,
-                kAccentDeep, kAccentLine, 1.f);
+            c.rect(cell.x + 2.f, cell.y + 2.f, cell.w - 4.f, cell.h - 4.f, 5.f, kAccent);
         c.centered(cell.x, cell.y, cell.w, cell.h, 13.f, modes[i],
-            mode == i ? kText : (c.hot(cell) ? kMuted : kDim));
+            mode == i ? kOnAccent : (c.hot(cell) ? kText : kMuted));
     }
 
     char fps[32]{};
@@ -748,7 +793,7 @@ void pageAim(Canvas& c, Host& host, State& state)
     if (c.hot(methodRow)) c.rect(methodRow.x, methodRow.y, methodRow.w, methodRow.h, 4.f, kHover);
     c.text(aim.x + 13.f, aim.rowY + 34.f + 8.f, 15.f, "method", kText);
     const draw::Rect combo{ aim.x + aim.w - 13.f - 132.f, aim.rowY + 34.f + 5.f, 132.f, 24.f };
-    c.rect(combo.x, combo.y, combo.w, combo.h, 7.f, kSurface, kBorder, 1.f);
+    c.rect(combo.x, combo.y, combo.w, combo.h, 6.f, kSurface, kBorder, 1.f);
     c.text(combo.x + 10.f, combo.y + 4.f, 15.f, method == 0 ? "mouse" : "angle write", kText);
     c.line(combo.x + combo.w - 18.f, combo.y + 10.f, combo.x + combo.w - 14.f, combo.y + 14.f, kDim, 1.3f);
     c.line(combo.x + combo.w - 14.f, combo.y + 14.f, combo.x + combo.w - 10.f, combo.y + 10.f, kDim, 1.3f);
@@ -784,10 +829,12 @@ void pageAim(Canvas& c, Host& host, State& state)
     const float t = std::clamp(delayValue / 1000.f, 0.f, 1.f);
     c.rect(track.x, track.y, track.w, track.h, 3.f, kTrack);
     c.rect(track.x, track.y, track.w * t, track.h, 3.f, kAccent);
-    c.circle(track.x + track.w * t, track.y + 3.f, 4.f, kText);
+    const float delayKnob = track.x + track.w * t;
+    c.circle(delayKnob, track.y + 3.f, 6.f, kAccent);
+    c.circle(delayKnob, track.y + 3.f, 3.8f, kText);
     char delayText[32]{};
     std::snprintf(delayText, sizeof(delayText), "%.0f ms", delayValue);
-    c.rect(trigger.x + trigger.w - 13.f - chipW, trigger.rowY + 68.f + 5.f, chipW, 24.f, 7.f, kSurface, kBorder, 1.f);
+    c.rect(trigger.x + trigger.w - 13.f - chipW, trigger.rowY + 68.f + 5.f, chipW, 24.f, 6.f, kSurface, kBorder, 1.f);
     c.centered(trigger.x + trigger.w - 13.f - chipW, trigger.rowY + 68.f + 5.f, chipW, 24.f, 15.f, delayText, kText);
     delay = static_cast<int>(std::lround(delayValue));
     app::gSet.triggerbot = triggerbot;
@@ -852,10 +899,10 @@ void pagePatches(Canvas& c, Host& host, State& state)
         const draw::Rect hit{ table.x + table.w - 13.f - 38.f, ry + 6.5f, 38.f, 21.f };
         const bool pressed = c.clicked(rowHit) && picked == static_cast<int>(i) && row.canToggle;
         const bool on = row.enabled;
-        c.rect(hit.x, hit.y, hit.w, hit.h, 10.5f, on ? kAccent : kSurface,
+        c.rect(hit.x, hit.y, hit.w, hit.h, 10.5f, on ? kAccent : kTrack,
             on ? kAccentLine : kBorder, 1.f);
         c.circle(hit.x + 10.5f + (pressed ? 17.f : (on ? 17.f : 0.f)), hit.y + 10.5f, 7.f,
-            on ? kText : kMuted);
+            on ? kOnAccent : kMuted);
         rowLine(c, table, ry);
         if (pressed) state.status = host.togglePatch(i, !on);
     }
@@ -1222,6 +1269,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // Page fade: 180 ms when the host clock advances. A host with no clock
     // (previews, tests, reduced motion) snaps straight to the end state.
     if (state.page != state.lastPage) {
+        state.prevPage = state.lastPage;
         state.lastPage = state.page;
         state.lastTime = clock;
         state.pageFade = clock > 0.f ? 0.f : 1.f;
@@ -1238,8 +1286,9 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     if (c.clicked(layout::close())) state.open = false;
     rail(c, host, state);
 
-    c.text(178.f, 70.f, 21.f, kPages[state.page], kText, true);
-    c.text(178.f, 97.f, 15.f, kHints[state.page], kDim);
+    c.rect(166.f, 73.f, 3.f, 16.f, 1.5f, kAccent);
+    c.text(178.f, 68.f, 24.f, kPages[state.page], kText, true);
+    c.text(178.f, 98.f, 14.f, kHints[state.page], kMuted);
 
     const size_t r0 = list.rects.size();
     const size_t l0 = list.lines.size();
@@ -1284,20 +1333,39 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
         }
     }
 
-    char hints[96]{};
-    std::snprintf(hints, sizeof(hints), "%s menu   %s aim   %s trigger",
-        keys::label(app::gSet.menuKey.load()), keys::label(app::gSet.aimKey.load()),
-        keys::label(app::gSet.triggerKey.load()));
-    const float hintW = textWidth(hints, 15.f);
-    c.text(kWidth - 20.f - hintW, kHeight - 40.f, 15.f, hints, kDim);
-    c.text(178.f, kHeight - 22.f, 13.f, "made by ezur", kDim);
+    // Footer shortcuts as keycaps: the key reads as a key, the action as a
+    // label, so the three binds scan in one pass. They share the signature
+    // line so the crosshair page keeps its full height above the footer.
+    {
+        const char* actions[3] = { "menu", "aim", "trigger" };
+        const char* labels[3] = { keys::label(app::gSet.menuKey.load()),
+            keys::label(app::gSet.aimKey.load()), keys::label(app::gSet.triggerKey.load()) };
+        float keyW[3]{};
+        float labelW[3]{};
+        float total = 0.f;
+        for (int i = 0; i < 3; ++i) {
+            keyW[i] = textWidth(labels[i], 12.f) + 12.f;
+            labelW[i] = textWidth(actions[i], 12.f);
+            total += keyW[i] + 5.f + labelW[i] + (i < 2 ? 12.f : 0.f);
+        }
+        float hx = kWidth - 20.f - total;
+        const float hy = kHeight - 23.f;
+        for (int i = 0; i < 3; ++i) {
+            c.rect(hx, hy, keyW[i], 18.f, 5.f, kSurface, kBorderStrong, 1.f);
+            c.centered(hx, hy, keyW[i], 18.f, 12.f, labels[i], kText);
+            c.text(hx + keyW[i] + 5.f, hy + 3.f, 12.f, actions[i], kMuted);
+            hx += keyW[i] + 5.f + labelW[i] + 12.f;
+        }
+    }
+    c.text(178.f, kHeight - 21.f, 13.f, "made by ezur", kDim);
 
     if (!state.status.empty()) {
         const std::string shown = state.status.size() > 42 ? state.status.substr(0, 42) : state.status;
-        c.rect(178.f, kHeight - 68.f, textWidth(shown.c_str(), 15.f) + 40.f, 26.f, 8.f,
-            draw::rgba(kAccent.r, kAccent.g, kAccent.b, 26), kAccentLine, 1.f);
-        iconBolt(c, 193.f, kHeight - 55.f, 12.f, kAccent);
-        c.text(205.f, kHeight - 61.f, 15.f, shown, kText);
+        const float toastW = textWidth(shown.c_str(), 15.f) + 42.f;
+        c.rect(178.f, kHeight - 68.f, toastW, 26.f, 8.f, kCard, kAccentLine, 1.f);
+        c.rect(178.f, kHeight - 64.f, 3.f, 18.f, 1.5f, kAccent);
+        iconBolt(c, 196.f, kHeight - 55.f, 12.f, kAccent);
+        c.text(208.f, kHeight - 61.f, 15.f, shown, kText);
     }
 }
 
