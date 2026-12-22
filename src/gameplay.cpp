@@ -95,8 +95,8 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         // Both chains must exist before either write, so a half-configured
         // offsets.json never writes yaw and then falls back to the mouse.
         if (offsets.hasWriteChains()
-            && game.writeAngle(offsets.writeYawChain, me, desiredYaw)
-            && game.writeAngle(offsets.writePitchChain, me, desiredPitch)) {
+            && game.writeAngles(offsets.writeYawChain, offsets.writePitchChain, me,
+                desiredYaw, desiredPitch)) {
             return;
         }
     }

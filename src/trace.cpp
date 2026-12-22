@@ -178,7 +178,7 @@ bool runTrace(wraith::Process& process, wraith::Game& game, double seconds,
         int announcedWait = -1;
         for (;;) {
             const State probe = readState(game);
-            if (!probe.players.empty()) break;
+            if (matchVisible(probe.players.size(), probe.roots)) break;
 
             waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - waitStart).count();
             if (waited >= kMatchWaitSeconds) {

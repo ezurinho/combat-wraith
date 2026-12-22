@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.31.0 - 2026-12-22
+
+- **`--check-updates` exit codes**: the command now exits 0 when the build is current, 1 when a newer release exists and 2 when the answer is unknown, as the README and the 1.2.47 changelog already said. The rule lives in `wraith::update::checkExitCode` and is tested for all three states.
+- **Safe calibration write**: `--calibrate --write` and `--prepare` now write `offsets.json` in one safe step, keep unknown keys, replace a block that is not an object and refuse a file whose root is not a JSON object. A failed write leaves the old file whole.
+- **Trace wait sees a match before calibration**: `--trace --wait` now uses the same rule as `--verify --wait` (`app::matchVisible`): a resolved player or two raw roots count, so recording starts on a fresh install whose transform offsets are not solved yet.
+- **Paired angle write**: `Game::writeAngles` checks both chains before it asks for write access, writes yaw and pitch together and puts the old yaw back when the pitch write fails. The `angle write` aim method uses it, so a half-configured `offsets.json` writes nothing and falls back to the mouse.
+- **Full camera basis check**: `cameraBasis` now calls `isOrthonormalBasis` (lengths and all three dot products), and `isOrthonormalBasis` checks the up and forward dot product too, so a matrix with unit-length but skewed rows is rejected.
+- **Tests**: `tests.cpp` adds checks for `matchVisible`, `writeCalibration` (atomic write, unknown keys, non-object file, missing file), paired angle write, the skewed matrix rejection, the up/forward dot product and a real patch resolve, apply, refuse and restore against the fixture process; `src/update_test.cpp` adds the three exit codes. Research in `docs/RESEARCH-R79.md`.
+
 ## 1.30.0 - 2026-12-22
 
 - **Offscreen arrows**: an `offscreen arrows` row on the visuals page (advanced mode, saved as `offscreen`, off by default). An enemy outside the view draws a small arrow on the screen edge in the direction to turn, with its distance text; enemies behind the camera sit on the bottom edge on their side; the nearest eight show, the locked target in gold and the rest in their team colour. Pure geometry lives in `src/offscreen.hpp` (`wraith::edgeMarker`, `wraith::arrowShape`), drawn in `drawEsp`.

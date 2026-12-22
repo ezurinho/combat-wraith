@@ -340,6 +340,17 @@ inline const char* statusLabel(Status status)
     }
 }
 
+// Exit code for --check-updates: 0 when the build is current, 1 when a newer
+// release exists and 2 when the answer is unknown.
+inline int checkExitCode(Status status)
+{
+    switch (status) {
+    case Status::Current: return 0;
+    case Status::Available: return 1;
+    default: return 2;
+    }
+}
+
 inline std::string statusText(const Info& info)
 {
     if (info.checking) return "checking...";

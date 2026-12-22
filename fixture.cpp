@@ -23,6 +23,14 @@ uint64_t g_klass_slot = 0;
 // image so bootstrap can read it as base + rva.
 uintptr_t g_static_block = 0;
 
+// A known byte window the parent finds in the module image and patches through
+// the real Process write path. The bytes are unusual on purpose so the
+// signature matches once.
+uint8_t g_patch_bytes[16] = {
+    0xDE, 0xAD, 0xBE, 0xEF, 0x13, 0x37, 0xC0, 0xDE,
+    0x42, 0x99, 0x5A, 0xA5, 0x7E, 0xE7, 0x3C, 0xC3
+};
+
 constexpr size_t kArenaBlock = 0x200;
 constexpr size_t kProbeTimeoutMs = 20000;
 constexpr size_t kChildLifeSeconds = 120;
@@ -306,6 +314,9 @@ int serve(const std::string& handshakePath, bool farCamera)
     handshake << "camera_origin=" << origin.x << " " << origin.y << " " << origin.z << "\n";
     handshake << "local_head=" << specs[0].head.x << " " << specs[0].head.y << " "
               << specs[0].head.z << "\n";
+    handshake << "patch_rva="
+              << static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&g_patch_bytes[0]) - base)
+              << "\n";
     handshake << "players=3\n";
     handshake << "ready=1\n";
     handshake.close();
@@ -379,6 +390,7 @@ bool start(FixtureProcess& arena, const std::string& tag, bool farCamera)
     arena.answers.cameraObject = parseHex(values, "camera_object");
     arena.answers.healthObject = parseHex(values, "health_object");
     arena.answers.players = static_cast<size_t>(std::strtoul(values["players"].c_str(), nullptr, 10));
+    arena.answers.patchRva = static_cast<uint32_t>(parseHex(values, "patch_rva"));
     parseVec(values, "camera_origin", arena.answers.cameraOrigin);
     parseVec(values, "local_head", arena.answers.localHead);
 

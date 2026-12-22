@@ -1,7 +1,26 @@
 # Check Combat Wraith
 
-The current version is `1.30.0`. These steps use a saved trace, so they need no
+The current version is `1.31.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Fixes 1.31.0
+
+1. Run `combat-wraith.exe --check-updates`. It prints the installed and latest
+   versions. The exit code is 0 when the build is current, 1 when a newer
+   release exists and 2 when the answer is unknown.
+2. Run `combat-wraith.exe --calibrate --write` in a match. `offsets.json` keeps
+   its unknown keys and is replaced in one step. A file whose root is not a JSON
+   object is refused and left alone.
+3. Run `combat-wraith.exe --trace 10 --wait` on a fresh install before
+   calibration. Recording starts when two raw player roots appear, not only
+   after the transform offsets resolve.
+4. Set `write_yaw_chain` and `write_pitch_chain` in `offsets.json` and pick the
+   `angle write` aim method. Both chains must resolve before the handle asks
+   for write access; a bad chain writes nothing and the aim falls back to the
+   mouse.
+5. `combat-wraith-tests` covers the new exit codes, the calibration write, the
+   match rule, the paired angle write, the skewed matrix rejection and a real
+   patch resolve, apply, refuse and restore against the fixture process.
 
 ## Open
 

@@ -142,6 +142,10 @@ void testPredicates()
     const wraith::Vec3 skewed{ 0.7f, 0.7f, 0.f };
     check(!wraith::isOrthonormalBasis(r, skewed, f), "isOrthonormalBasis: non-orthogonal row rejected");
 
+    const wraith::Vec3 tilted{ 0.f, 0.5f, 0.8660254f };
+    check(!wraith::isOrthonormalBasis(r, u, tilted),
+        "isOrthonormalBasis: up and forward must be orthogonal");
+
     check(wraith::plausibleCameraOrigin({ 0.f, 0.f, 2.f }, { 0.f, 0.f, 0.f }),
         "plausibleCameraOrigin: near origin accepted");
     check(!wraith::plausibleCameraOrigin({ 0.f, 0.f, 900.f }, { 0.f, 0.f, 0.f }),
@@ -312,6 +316,72 @@ void testFixtureIntegration()
     check(writeOffsets.hasWriteChains(), "hasWriteChains: both chains count as ready");
     writeOffsets.writePitchChain.clear();
     check(!writeOffsets.hasWriteChains(), "hasWriteChains: one missing chain is not ready");
+
+    // Paired angle write: a bad chain writes nothing, and a good pair lands
+    // both values in one call.
+    const std::vector<uint32_t> badPitchChain{ 0x1F8, 0x10 };
+    check(!game.writeAngles(yawChain, badPitchChain, fake_game.answers.local, 44.f, 5.f),
+        "writeAngles: a bad pitch chain is refused");
+    check(fake_game.process.readT<float>(fake_game.answers.local + 0x1F0, yawWritten)
+            && approx(yawWritten, 12.5f),
+        "writeAngles: a bad pitch chain leaves the yaw value alone");
+    check(game.writeAngles(yawChain, pitchChain, fake_game.answers.local, 33.f, -7.f),
+        "writeAngles: both chains write together");
+    check(fake_game.process.readT<float>(fake_game.answers.local + 0x1F0, yawWritten)
+            && approx(yawWritten, 33.f)
+            && fake_game.process.readT<float>(fake_game.answers.local + 0x1F8, pitchWritten)
+            && approx(pitchWritten, -7.f),
+        "writeAngles: yaw and pitch read back from the fixture");
+    check(!game.writeAngles({}, pitchChain, fake_game.answers.local, 1.f, 2.f),
+        "writeAngles: an empty chain is refused");
+
+    // A matrix with unit-length rows that are not orthogonal is not a camera.
+    float rows[12]{};
+    const uintptr_t matrixAt = fake_game.answers.cameraObject + fake_game.offsets.cameraMatrix;
+    check(fake_game.process.read(matrixAt, rows, sizeof(rows)),
+        "cameraBasis: the fixture matrix is readable");
+    float skewedRows[12]{};
+    std::memcpy(skewedRows, rows, sizeof(rows));
+    skewedRows[4] = 0.f;
+    skewedRows[5] = 0.5f;
+    skewedRows[6] = 0.8660254f;
+    check(fake_game.process.write(matrixAt, skewedRows, sizeof(skewedRows)),
+        "cameraBasis: the fixture matrix can be skewed for the probe");
+    wraith::Camera skewedCam{};
+    check(!game.cameraBasis(skewedCam), "cameraBasis: a non-orthogonal matrix is rejected");
+    check(fake_game.process.write(matrixAt, rows, sizeof(rows)),
+        "cameraBasis: the fixture matrix is restored");
+
+    // Patch resolve, apply, refuse and restore through the real write path.
+    app::Patch patch;
+    patch.name = "fixture patch";
+    patch.signature = "DE AD BE EF 13 37 C0 DE 42 99 5A A5 7E E7 3C C3";
+    patch.original = wraith::parseBytes(patch.signature);
+    patch.patched = wraith::parseBytes("90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90");
+    check(app::resolvePatch(fake_game.process, image, patch),
+        "patch: the signature resolves once in the module image");
+    check(patch.rva == fake_game.answers.patchRva,
+        "patch: the resolved rva matches the fixture global");
+    app::Patch byRva;
+    byRva.name = "fixture rva";
+    byRva.rva = fake_game.answers.patchRva;
+    byRva.original = patch.original;
+    byRva.patched = patch.patched;
+    check(app::resolvePatch(fake_game.process, image, byRva) && byRva.status == "rva verified",
+        "patch: a lone rva verifies the original bytes");
+    check(app::applyPatch(fake_game.process, patch, true),
+        "patch: apply writes the patched bytes");
+    std::vector<uint8_t> after(16);
+    check(fake_game.process.read(fake_game.process.base() + patch.rva, after.data(), after.size())
+            && after == patch.patched,
+        "patch: the patched bytes read back from the fixture");
+    check(!app::applyPatch(fake_game.process, patch, true),
+        "patch: a second apply is refused after the bytes changed");
+    check(app::applyPatch(fake_game.process, patch, false),
+        "patch: restore writes the original bytes");
+    check(fake_game.process.read(fake_game.process.base() + patch.rva, after.data(), after.size())
+            && after == patch.original,
+        "patch: the original bytes read back after restore");
 
     // A failed list read must not leave the previous root count behind.
     uintptr_t listPtr = 0;
@@ -580,6 +650,80 @@ void testAtomicWrite()
     fs::create_directories(blocked);
     check(!app::writeFileAtomic(blocked.string(), "x"), "atomic: a directory target fails");
     check(!fs::exists(blocked.string() + ".tmp"), "atomic: a failed write leaves no temporary");
+    std::error_code cleanup;
+    fs::remove_all(dir, cleanup);
+}
+
+void testMatchVisible()
+{
+    check(app::matchVisible(1, 0), "match: a resolved player counts");
+    check(app::matchVisible(0, 2), "match: two raw roots count before calibration");
+    check(!app::matchVisible(0, 1), "match: one raw root is not a match");
+    check(!app::matchVisible(0, 0), "match: an empty list is not a match");
+}
+
+void testCalibrationWrite()
+{
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-calibration-test";
+    {
+        std::error_code cleanup;
+        fs::remove_all(dir, cleanup);
+    }
+    fs::create_directories(dir);
+    const fs::path file = dir / "offsets.json";
+    {
+        std::ofstream out(file);
+        out << "{\"meta\":{\"module\":\"GameAssembly.dll\"},\"extra\":7,"
+               "\"transform\":{\"local_rotation\":1},\"player\":\"old\",\"camera\":{}}";
+    }
+
+    wraith::Calibration cal;
+    cal.transform = true;
+    cal.layout.rotation = 0x40;
+    cal.layout.position = 0x50;
+    cal.layout.scale = 0x5C;
+    cal.layout.father = 0x70;
+    cal.health = true;
+    cal.healthField = 0xB8;
+    cal.healthValueOffset = 0x10;
+    cal.team = true;
+    cal.teamOffset = 0xE0;
+    cal.camera = true;
+    cal.cameraControllerField = 0x48;
+    cal.cameraObjectField = 0x18;
+    cal.cameraMatrix = 0x180;
+
+    check(app::writeCalibration(file.string(), cal), "calibration: a valid file is updated");
+    nlohmann::json saved;
+    {
+        std::ifstream in(file);
+        in >> saved;
+    }
+    check(saved["extra"] == 7, "calibration: an unknown top-level key survives");
+    check(saved["meta"]["module"] == "GameAssembly.dll", "calibration: the meta block survives");
+    check(saved["transform"]["local_rotation"] == 0x40 && saved["transform"]["father"] == 0x70,
+        "calibration: the transform block is written");
+    check(saved["player"].is_object() && saved["player"]["player_health"] == 0xB8
+            && saved["player"]["health_value"] == 0x10 && saved["player"]["team_id"] == 0xE0,
+        "calibration: a non-object player block is replaced with the solved values");
+    check(saved["camera"]["controller_field"] == 0x48 && saved["camera"]["view_matrix"] == 0x180,
+        "calibration: the camera block is written");
+    check(!fs::exists(file.string() + ".tmp"), "calibration: no temporary is left behind");
+
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << "[1,2,3]";
+    }
+    check(!app::writeCalibration(file.string(), cal), "calibration: a non-object file is refused");
+    std::string text;
+    {
+        std::ifstream in(file);
+        text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    check(text == "[1,2,3]", "calibration: a refused write leaves the file alone");
+    check(!app::writeCalibration((dir / "missing.json").string(), cal),
+        "calibration: a missing file is refused");
     std::error_code cleanup;
     fs::remove_all(dir, cleanup);
 }
@@ -1398,6 +1542,10 @@ int main(int argc, char** argv)
     testJsonFields();
     std::printf("[atomic write]\n");
     testAtomicWrite();
+    std::printf("[match visible]\n");
+    testMatchVisible();
+    std::printf("[calibration write]\n");
+    testCalibrationWrite();
     std::printf("[settings clamp]\n");
     testSettingsClamp();
     std::printf("[settings types]\n");
