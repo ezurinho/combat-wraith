@@ -64,6 +64,7 @@ public:
     virtual bool refreshUpdate() { return false; }
     virtual void openReleasePage() {}
     virtual std::string downloadUpdate() { return "no download offer"; }
+    virtual std::string installUpdate() { return "no staged update"; }
 
     // Saves the last 30 s highlight clip (F9 does the same from the overlay).
     virtual std::string saveClip() { return "clips unavailable"; }
@@ -101,9 +102,11 @@ draw::Rect pageStep(int delta);
 // Visible update button in the header (outside the rail): shows the newest release
 // state from any page and opens the update page.
 draw::Rect updateButton(const std::string& label);
-// Release page controls: check GitHub and open the release page.
+// Release page controls: check GitHub, open the release page and install the
+// staged update.
 draw::Rect releaseCheck();
 draw::Rect releaseOpen();
+draw::Rect releaseInstall();
 // Simple / Advanced switch at the bottom of the rail. Cell 0 is simple, 1 is
 // advanced; the whole track is the union of the two cells.
 draw::Rect modeToggle();

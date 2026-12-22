@@ -274,7 +274,8 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
     HWND lastForeground = GetForegroundWindow();
     overlay.setInteractive(menuOpen);
 
-    while (!quit && !app::gStop.load() && overlay.running()) {
+    while (!quit && !app::gStop.load() && overlay.running()
+        && !wraith::update::exitRequested()) {
         if (!overlay.beginFrame()) break;
 
         // Automatic release check: the startup lookup ran before this loop;
@@ -572,7 +573,20 @@ int main(int argc, char** argv)
 
     // Interactive modes get one release check at startup: a cached answer is
     // printed at once, a fresh one arrives on a worker with an 8 s budget.
-    wraith::update::start(WRAITH_VERSION);
+    // A staged update installs before the overlay starts; the hidden helper
+    // waits for this process to exit, swaps the exe and starts the new build.
+    const bool interactive = !(flags.verify || flags.dump || flags.classes || flags.calibrate
+        || flags.prepare || flags.trace || flags.scanPatches || flags.preview || flags.testOverlay);
+    std::string restartArgs;
+    if (flags.openMenu) restartArgs += " --menu";
+    if (flags.capturable) restartArgs += " --capturable";
+    if (flags.solid) restartArgs += " --solid";
+    if (!restartArgs.empty()) restartArgs.erase(0, 1);
+    if (interactive && wraith::update::applyPendingAtStartup(app::exeDir(), restartArgs)) {
+        std::printf("[update] installing the staged update; the app restarts now\n");
+        return 0;
+    }
+    wraith::update::start(WRAITH_VERSION, restartArgs, interactive);
 
     startupLog("mode: preview");
     if (flags.preview) {

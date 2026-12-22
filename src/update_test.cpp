@@ -4,18 +4,23 @@
 #include "update.hpp"
 #include "update_download.hpp"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
 #pragma comment(lib, "ws2_32.lib")
 #endif
 
@@ -240,7 +245,506 @@ void testDownloadStateMachine()
     removeQuiet(part);
 }
 
+void testApplyHelpers()
+{
+    using namespace wraith::update;
+
+    // GitHub asset digests: "sha256:<64 hex>" only, lowercase hex.
+    const std::string hexA(64, 'a');
+    const std::string hexB(64, 'b');
+    check(parseDigest("sha256:" + hexA) == hexA, "digest: sha256 hex is accepted");
+    check(parseDigest("sha256:" + std::string(64, 'A')) == hexA, "digest: uppercase hex is lowered");
+    check(parseDigest("sha512:" + hexA).empty(), "digest: another algorithm is dropped");
+    check(parseDigest("sha256:abc").empty(), "digest: a short hash is dropped");
+    check(parseDigest("").empty(), "digest: an empty field is dropped");
+
+    const std::string digestBody =
+        "{\"tag_name\":\"v1.29.0\",\"html_url\":\"https://github.com/ezurinho/combat-wraith/releases/tag/v1.29.0\","
+        "\"assets\":["
+        "{\"name\":\"CombatWraith-1.29.0-windows-x64.zip\",\"browser_download_url\":\"https://github.com/ezurinho/combat-wraith/releases/download/v1.29.0/CombatWraith-1.29.0-windows-x64.zip\",\"digest\":\"sha256:" + hexA + "\"},"
+        "{\"name\":\"combat-wraith.exe\",\"browser_download_url\":\"https://github.com/ezurinho/combat-wraith/releases/download/v1.29.0/combat-wraith.exe\",\"digest\":\"sha256:" + hexB + "\"},"
+        "{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"https://github.com/ezurinho/combat-wraith/releases/download/v1.29.0/SHA256SUMS.txt\"}"
+        "]}";
+    const ReleaseInfo digestRelease = parseRelease(digestBody);
+    check(digestRelease.ok && digestRelease.assetDigest == hexA && digestRelease.exeDigest == hexB,
+        "digest: the release parse keeps the zip and exe digests");
+    const ReleaseInfo badDigestRelease = parseRelease(
+        "{\"tag_name\":\"v1.29.0\",\"assets\":["
+        "{\"name\":\"CombatWraith-1.29.0-windows-x64.zip\",\"browser_download_url\":\"https://github.com/ezurinho/combat-wraith/releases/download/v1.29.0/CombatWraith-1.29.0-windows-x64.zip\",\"digest\":\"sha256:nope\"},"
+        "{\"name\":\"combat-wraith.exe\",\"browser_download_url\":\"https://github.com/ezurinho/combat-wraith/releases/download/v1.29.0/combat-wraith.exe\",\"digest\":\"md5:1234\"}"
+        "]}");
+    check(badDigestRelease.ok && badDigestRelease.assetDigest.empty() && badDigestRelease.exeDigest.empty(),
+        "digest: a malformed digest is ignored, not trusted");
+
+    const Info digestInfo = classify("1.28.0", "v1.29.0", kReleasePage,
+        "CombatWraith-1.29.0-windows-x64.zip",
+        std::string(kDownloadPrefix) + "v1.29.0/CombatWraith-1.29.0-windows-x64.zip",
+        std::string(kDownloadPrefix) + "v1.29.0/SHA256SUMS.txt", {}, hexA, hexB);
+    check(digestInfo.assetDigest == hexA && digestInfo.exeDigest == hexB,
+        "digest: classify keeps valid digests");
+    const Info badDigestInfo = classify("1.28.0", "v1.29.0", kReleasePage, {}, {}, {}, {}, "x", "y");
+    check(badDigestInfo.assetDigest.empty() && badDigestInfo.exeDigest.empty(),
+        "digest: classify drops invalid digests");
+    const long long cacheNow = 2000000;
+    const Cache digestCache = parseCache(serializeCache(digestInfo, cacheNow), "1.28.0", cacheNow);
+    check(digestCache.ok && digestCache.info.assetDigest == hexA && digestCache.info.exeDigest == hexB,
+        "digest: the cache keeps the digests");
+
+    check(tagVersion("v1.29.0") == "1.29.0" && tagVersion("1.29.0") == "1.29.0"
+        && tagVersion("nightly").empty(), "tagVersion strips one leading v and rejects junk");
+
+    // Zip entry rules: four plain root files, never offsets.json or a path.
+    check(validateZipEntries({ kExeName, kDefaultOffsetsName, "README.md", "LICENSE" }).empty(),
+        "zip: the four release files pass");
+    check(validateZipEntries({ kExeName, kDefaultOffsetsName, "RELEASE_NOTES.txt" }).empty(),
+        "zip: RELEASE_NOTES.txt is allowed");
+    check(!validateZipEntries({ kDefaultOffsetsName }).empty(), "zip: a missing exe fails");
+    check(!validateZipEntries({ kExeName }).empty(), "zip: missing offsets.default.json fails");
+    check(!validateZipEntries({ kExeName, kDefaultOffsetsName, "offsets.json" }).empty(),
+        "zip: offsets.json is rejected");
+    check(!validateZipEntries({ kExeName, kDefaultOffsetsName, "settings.json" }).empty(),
+        "zip: settings.json is rejected");
+    check(!validateZipEntries({ kExeName, kDefaultOffsetsName, "../evil.exe" }).empty(),
+        "zip: a ../ entry is rejected");
+    check(!validateZipEntries({ kExeName, kDefaultOffsetsName, "sub/combat-wraith.exe" }).empty(),
+        "zip: a folder entry is rejected");
+    check(!validateZipEntries({ kExeName, kDefaultOffsetsName, "C:\\evil.exe" }).empty(),
+        "zip: a drive path is rejected");
+    check(!validateZipEntries({ kExeName, kDefaultOffsetsName, "a:b" }).empty(),
+        "zip: a colon entry is rejected");
+    check(!safeZipEntry("") && !safeZipEntry("..") && !safeZipEntry("a\nb"),
+        "zip: empty, dot-dot and control characters are unsafe");
+
+    // --version output: one exact line "combat-wraith <version>".
+    check(versionOutputMatches("combat-wraith 1.29.0\n", "1.29.0"), "version output: exact line matches");
+    check(versionOutputMatches("combat-wraith 1.29.0\r\n", "1.29.0"), "version output: CRLF matches");
+    check(versionOutputMatches("noise\ncombat-wraith 1.29.0\n", "1.29.0"), "version output: a later line matches");
+    check(!versionOutputMatches("combat-wraith 1.28.0\n", "1.29.0"), "version output: another version fails");
+    check(!versionOutputMatches("combat-wraith 1.29.0 extra\n", "1.29.0"), "version output: extra text fails");
+    check(!versionOutputMatches("combat-wraith 1.29.0\n", ""), "version output: empty version fails");
+
+    check(psQuote("C:\\it's\\here") == "'C:\\it''s\\here'", "psQuote doubles single quotes");
+
+    // Pending and failed records.
+    PendingUpdate pending;
+    pending.version = "1.29.0";
+    pending.stagedDir = "C:\\Users\\x\\AppData\\Local\\combat-wraith\\staging\\1.29.0";
+    pending.exeSha256 = hexA;
+    pending.restartArgs = "--menu";
+    pending.stagedAt = 1234;
+    PendingUpdate parsedPending;
+    check(parsePending(serializePending(pending), parsedPending) && parsedPending.version == "1.29.0"
+        && parsedPending.stagedDir == pending.stagedDir && parsedPending.exeSha256 == hexA
+        && parsedPending.restartArgs == "--menu" && parsedPending.stagedAt == 1234,
+        "pending: the record round-trips");
+    check(!parsePending("not json", parsedPending), "pending: broken JSON is rejected");
+    check(!parsePending("{\"version\":\"../x\",\"staged_dir\":\"a\",\"exe_sha256\":\"" + hexA + "\"}", parsedPending),
+        "pending: a version with path characters is rejected");
+    check(!parsePending("{\"version\":\"1.29.0\",\"staged_dir\":\"a\",\"exe_sha256\":\"abc\"}", parsedPending),
+        "pending: a short hash is rejected");
+    check(!parsePending("{\"version\":\"1.29.0\"}", parsedPending), "pending: missing fields are rejected");
+
+    FailedUpdate failed;
+    failed.version = "1.29.0";
+    failed.at = 5000;
+    const std::string failedText = serializeFailed(failed);
+    check(failedRecently(failedText, "1.29.0", 5000 + 3600), "failed: the same version is skipped for a day");
+    check(!failedRecently(failedText, "1.29.0", 5000 + kFailedRetrySeconds),
+        "failed: the skip ends after a day");
+    check(!failedRecently(failedText, "1.29.1", 5000 + 60), "failed: another version is not skipped");
+    check(!failedRecently(failedText, "1.29.0", 4000), "failed: a future stamp is not trusted");
+    check(!failedRecently("junk", "1.29.0", 5000), "failed: broken JSON is ignored");
+
+    const ApplyPlan plan = makeApplyPlan("C:\\app", "C:\\data", pending);
+    check(plan.exePath == "C:\\app\\combat-wraith.exe"
+        && plan.stagedExe == pending.stagedDir + "\\combat-wraith.exe"
+        && plan.backupPath == "C:\\app\\combat-wraith.exe.bak"
+        && plan.scriptPath == "C:\\data\\apply-update.ps1"
+        && plan.logPath == "C:\\data\\update.log"
+        && plan.pendingPath == "C:\\data\\pending-update.json"
+        && plan.failedPath == "C:\\data\\failed-update.json"
+        && plan.exeSha256 == hexA && plan.restartArgs == "--menu",
+        "plan: every path sits under the install or data folder");
+
+    const std::string script = buildApplyScript(plan, 4242);
+    check(script.find("$waitPid = 4242") != std::string::npos, "script: the old pid is embedded");
+    check(script.find("Get-FileHash") != std::string::npos, "script: the staged exe hash is checked again");
+    check(script.find("--version") != std::string::npos, "script: the new exe version is checked");
+    check(script.find("rollback: old exe restored") != std::string::npos, "script: a failed start rolls back");
+    check(script.find("Remove-Item -LiteralPath $pending") != std::string::npos,
+        "script: the pending record is removed before the new exe starts");
+    check(script.find("'offsets.json'") == std::string::npos && script.find("settings.json") == std::string::npos,
+        "script: user offsets.json and settings.json are never copied");
+    check(script.find("'offsets.default.json'") != std::string::npos,
+        "script: offsets.default.json is copied");
+    ApplyPlan quoted = plan;
+    quoted.installDir = "C:\\it's\\app";
+    quoted.exePath = "C:\\it's\\app\\combat-wraith.exe";
+    check(buildApplyScript(quoted, 0).find("'C:\\it''s\\app'") != std::string::npos,
+        "script: a single quote in a path is escaped");
+
+    Info stagedInfo = digestInfo;
+    stagedInfo.staged = "ready";
+    stagedInfo.stagedDir = "C:\\data\\staging\\1.29.0";
+    check(hasStagedUpdate(stagedInfo), "staged: ready with a folder is installable");
+    stagedInfo.staged = "staging";
+    check(!hasStagedUpdate(stagedInfo), "staged: a build still unpacking is not installable");
+    stagedInfo.staged = "ready";
+    stagedInfo.status = Status::Current;
+    check(!hasStagedUpdate(stagedInfo), "staged: an up-to-date build is not installable");
+}
+
 #ifdef _WIN32
+unsigned int crc32Of(const std::string& data)
+{
+    static unsigned int table[256];
+    static bool ready = false;
+    if (!ready) {
+        for (unsigned int i = 0; i < 256; ++i) {
+            unsigned int c = i;
+            for (int k = 0; k < 8; ++k) c = (c & 1) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+            table[i] = c;
+        }
+        ready = true;
+    }
+    unsigned int c = 0xFFFFFFFFu;
+    for (unsigned char b : data) c = table[(c ^ b) & 0xFF] ^ (c >> 8);
+    return c ^ 0xFFFFFFFFu;
+}
+
+void put16(std::string& out, unsigned int value)
+{
+    out.push_back(static_cast<char>(value & 0xFF));
+    out.push_back(static_cast<char>((value >> 8) & 0xFF));
+}
+
+void put32(std::string& out, unsigned int value)
+{
+    put16(out, value & 0xFFFF);
+    put16(out, (value >> 16) & 0xFFFF);
+}
+
+// Minimal stored zip writer for the unpack tests: no compression, no extra
+// fields, deterministic bytes.
+std::string makeZip(const std::vector<std::pair<std::string, std::string>>& entries)
+{
+    std::string out;
+    std::string central;
+    for (const auto& entry : entries) {
+        const unsigned int crc = crc32Of(entry.second);
+        const unsigned int offset = static_cast<unsigned int>(out.size());
+        put32(out, 0x04034b50u);
+        put16(out, 20); put16(out, 0); put16(out, 0); put16(out, 0); put16(out, 0);
+        put32(out, crc);
+        put32(out, static_cast<unsigned int>(entry.second.size()));
+        put32(out, static_cast<unsigned int>(entry.second.size()));
+        put16(out, static_cast<unsigned int>(entry.first.size()));
+        put16(out, 0);
+        out += entry.first;
+        out += entry.second;
+        put32(central, 0x02014b50u);
+        put16(central, 20); put16(central, 20); put16(central, 0); put16(central, 0);
+        put16(central, 0); put16(central, 0);
+        put32(central, crc);
+        put32(central, static_cast<unsigned int>(entry.second.size()));
+        put32(central, static_cast<unsigned int>(entry.second.size()));
+        put16(central, static_cast<unsigned int>(entry.first.size()));
+        put16(central, 0); put16(central, 0); put16(central, 0); put16(central, 0);
+        put32(central, 0);
+        put32(central, offset);
+        central += entry.first;
+    }
+    const unsigned int centralOffset = static_cast<unsigned int>(out.size());
+    out += central;
+    put32(out, 0x06054b50u);
+    put16(out, 0); put16(out, 0);
+    put16(out, static_cast<unsigned int>(entries.size()));
+    put16(out, static_cast<unsigned int>(entries.size()));
+    put32(out, static_cast<unsigned int>(central.size()));
+    put32(out, centralOffset);
+    put16(out, 0);
+    return out;
+}
+
+std::string selfPath()
+{
+    wchar_t buffer[MAX_PATH]{};
+    const DWORD got = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
+    return std::filesystem::path(std::wstring(buffer, got)).string();
+}
+
+void setEnv(const char* name, const std::string& value)
+{
+    _putenv_s(name, value.c_str());
+}
+
+void clearEnv(const char* name)
+{
+    _putenv_s(name, "");
+}
+
+bool waitFor(const std::function<bool()>& ready, int timeoutMs)
+{
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (ready()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    }
+    return ready();
+}
+
+void testApplyWindows()
+{
+    using namespace wraith::update;
+    char oldLocalBuffer[1024]{};
+    const DWORD oldLocalSize = GetEnvironmentVariableA("LOCALAPPDATA", oldLocalBuffer, sizeof(oldLocalBuffer));
+    const std::string oldLocal = oldLocalSize > 0 && oldLocalSize < sizeof(oldLocalBuffer)
+        ? std::string(oldLocalBuffer, oldLocalSize) : std::string();
+
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / "cw-update-apply-test";
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    std::filesystem::create_directories(root, ec);
+    const std::string installDir = (root / "install").string();
+    const std::string appData = (root / "local" / "combat-wraith").string();
+    std::filesystem::create_directories(installDir, ec);
+    std::filesystem::create_directories(appData, ec);
+    setEnv("LOCALAPPDATA", (root / "local").string());
+    setEnv("CW_FAKE_APP", "1");
+    setEnv("CW_FAKE_VERSION", "9.9.9");
+    clearEnv("CW_FAKE_BROKEN");
+    clearEnv("CW_FAKE_MARKER");
+
+    const std::string self = selfPath();
+    const std::string oldExe = (std::filesystem::path(installDir) / kExeName).string();
+    std::filesystem::copy_file(self, oldExe, std::filesystem::copy_options::overwrite_existing, ec);
+    const std::string newExe = (root / "new-exe.bin").string();
+    {
+        std::string data = readBytes(self);
+        if (data.size() > 0x80) data[0x40] = static_cast<char>(data[0x40] ^ 0x01);
+        writeBytes(newExe, data, false);
+    }
+    std::string oldSha, newSha, hashError;
+    check(sha256FileHex(oldExe, oldSha, hashError), "apply: the old exe hashes");
+    check(sha256FileHex(newExe, newSha, hashError), "apply: the new exe hashes");
+    check(oldSha != newSha, "apply: the patched exe has a different hash");
+
+    const std::string defaultText = "{\"default\":true}\n";
+    const std::string defaultFile = (root / "offsets.default.json").string();
+    writeBytes(defaultFile, defaultText, false);
+    std::string defaultSha;
+    check(sha256FileHex(defaultFile, defaultSha, hashError), "apply: offsets.default.json hashes");
+
+    const std::string zipPath = (root / "good.zip").string();
+    writeBytes(zipPath, makeZip({
+        { kExeName, readBytes(newExe) },
+        { kDefaultOffsetsName, defaultText },
+        { "README.md", "# readme\n" },
+        { "LICENSE", "MIT\n" },
+    }), false);
+    std::vector<std::string> names;
+    std::string error;
+    check(listZip(zipPath, names, error) && names.size() == 4, "apply: listZip reads the four entries");
+    check(validateZipEntries(names).empty(), "apply: the release zip entries pass the allowlist");
+    const std::string extractDir = (root / "extract").string();
+    check(extractZip(zipPath, extractDir, error), "apply: extractZip unpacks the zip");
+    check(readBytes((std::filesystem::path(extractDir) / kExeName).string()) == readBytes(newExe),
+        "apply: the unpacked exe matches the zip bytes");
+
+    const std::string slipZip = (root / "slip.zip").string();
+    writeBytes(slipZip, makeZip({
+        { "../evil.txt", "bad" },
+        { kExeName, "x" },
+        { kDefaultOffsetsName, "y" },
+    }), false);
+    std::vector<std::string> slipNames;
+    check(listZip(slipZip, slipNames, error), "apply: listZip reads the slip zip");
+    check(!validateZipEntries(slipNames).empty(), "apply: a ../ entry fails the allowlist");
+    const std::string slipDir = (root / "slip-out").string();
+    std::string slipError;
+    const bool slipExtracted = extractZip(slipZip, slipDir, slipError);
+    check(!slipExtracted && !std::filesystem::exists(root / "evil.txt"),
+        "apply: extractZip refuses a ../ entry and writes nothing outside");
+
+    Info info;
+    info.installed = "1.0.0";
+    info.latest = "v9.9.9";
+    info.status = Status::Available;
+    info.assetName = "CombatWraith-9.9.9-windows-x64.zip";
+    info.assetUrl = "https://github.com/ezurinho/combat-wraith/releases/download/v9.9.9/CombatWraith-9.9.9-windows-x64.zip";
+    info.sumsUrl = "https://github.com/ezurinho/combat-wraith/releases/download/v9.9.9/SHA256SUMS.txt";
+    info.exeDigest = newSha;
+    const std::string sums = newSha + "  " + kExeName + "\n"
+        + std::string(64, 'a') + "  CombatWraith-9.9.9-windows-x64.zip\n"
+        + defaultSha + "  " + kDefaultOffsetsName + "\n";
+
+    std::string stagedDir;
+    check(stageVerified(info, zipPath, sums, "--menu", stagedDir, error),
+        "apply: stageVerified unpacks, checks hashes and runs --version");
+    check(!stagedDir.empty() && std::filesystem::exists(std::filesystem::path(stagedDir) / kExeName),
+        "apply: the staged folder holds the new exe");
+    check(std::filesystem::exists(std::filesystem::path(appData) / kPendingName),
+        "apply: stageVerified writes the pending record");
+
+    Info noDigest = info;
+    noDigest.exeDigest.clear();
+    std::string badSums = sums;
+    badSums.replace(0, 64, std::string(64, 'c'));
+    std::string badDir;
+    check(!stageVerified(noDigest, zipPath, badSums, "", badDir, error)
+        && error.find("does not match") != std::string::npos,
+        "apply: a staged exe with the wrong hash is refused");
+
+    Info wrongVersion = info;
+    wrongVersion.latest = "v9.9.8";
+    wrongVersion.exeDigest.clear();
+    std::string wrongDir;
+    check(!stageVerified(wrongVersion, zipPath, sums, "", wrongDir, error)
+        && error.find("did not report version") != std::string::npos,
+        "apply: a new exe that reports another version is refused");
+
+    const std::string badZip = (root / "bad.zip").string();
+    writeBytes(badZip, makeZip({
+        { kExeName, readBytes(newExe) },
+        { kDefaultOffsetsName, defaultText },
+        { "offsets.json", "{}" },
+    }), false);
+    std::string badZipDir;
+    check(!stageVerified(info, badZip, sums, "", badZipDir, error)
+        && error.find("unexpected file") != std::string::npos,
+        "apply: a zip that carries offsets.json is refused");
+
+    // A staged folder outside the update folder and a tampered staged exe are
+    // both refused, and the bad pending record is removed.
+    {
+        PendingUpdate pending;
+        pending.version = "9.9.9";
+        pending.stagedDir = (root / "outside").string();
+        pending.exeSha256 = newSha;
+        writeBytes((std::filesystem::path(appData) / kPendingName).string(), serializePending(pending), false);
+        ApplyPlan plan;
+        check(!prepareApply(installDir, appData, plan, error) && error.find("outside") != std::string::npos,
+            "apply: a staged folder outside the update folder is refused");
+        check(!std::filesystem::exists(std::filesystem::path(appData) / kPendingName),
+            "apply: a bad pending record is removed");
+    }
+    {
+        const std::string stageDir = (std::filesystem::path(appData) / "staging" / "9.9.9").string();
+        std::filesystem::create_directories(stageDir, ec);
+        std::filesystem::copy_file(newExe, std::filesystem::path(stageDir) / kExeName,
+            std::filesystem::copy_options::overwrite_existing, ec);
+        writeBytes((std::filesystem::path(stageDir) / kExeName).string(), "x", true);
+        PendingUpdate pending;
+        pending.version = "9.9.9";
+        pending.stagedDir = stageDir;
+        pending.exeSha256 = newSha;
+        writeBytes((std::filesystem::path(appData) / kPendingName).string(), serializePending(pending), false);
+        ApplyPlan plan;
+        check(!prepareApply(installDir, appData, plan, error) && error.find("does not match") != std::string::npos,
+            "apply: a tampered staged exe is refused");
+        check(!std::filesystem::exists(std::filesystem::path(appData) / kPendingName),
+            "apply: the tampered pending record is removed");
+    }
+
+    // Success path: the hidden helper swaps the exe, keeps the backup, leaves
+    // user files alone and starts the new build.
+    {
+        std::filesystem::remove_all(std::filesystem::path(appData) / "staging", ec);
+        std::filesystem::remove(std::filesystem::path(appData) / kPendingName, ec);
+        std::filesystem::remove(std::filesystem::path(appData) / kFailedName, ec);
+        std::filesystem::remove(std::filesystem::path(appData) / kUpdateLogName, ec);
+        std::filesystem::copy_file(self, oldExe, std::filesystem::copy_options::overwrite_existing, ec);
+        const std::string userOffsets = (std::filesystem::path(installDir) / "offsets.json").string();
+        const std::string userSettings = (std::filesystem::path(installDir) / "settings.json").string();
+        writeBytes(userOffsets, "{\"user\":true}\n", false);
+        writeBytes(userSettings, "{\"menuKey\":1}\n", false);
+        const std::string stageDir = (std::filesystem::path(appData) / "staging" / "9.9.9").string();
+        std::filesystem::create_directories(stageDir, ec);
+        std::filesystem::copy_file(newExe, std::filesystem::path(stageDir) / kExeName,
+            std::filesystem::copy_options::overwrite_existing, ec);
+        writeBytes((std::filesystem::path(stageDir) / kDefaultOffsetsName).string(), defaultText, false);
+        writeBytes((std::filesystem::path(stageDir) / "README.md").string(), "# readme\n", false);
+        PendingUpdate pending;
+        pending.version = "9.9.9";
+        pending.stagedDir = stageDir;
+        pending.exeSha256 = newSha;
+        pending.stagedAt = 1000;
+        writeBytes((std::filesystem::path(appData) / kPendingName).string(), serializePending(pending), false);
+        ApplyPlan plan;
+        check(prepareApply(installDir, appData, plan, error), "apply: prepareApply accepts the staged record");
+        const std::string marker = (root / "started.txt").string();
+        setEnv("CW_FAKE_MARKER", marker);
+        clearEnv("CW_FAKE_BROKEN");
+        check(launchApply(plan, 0, error), "apply: launchApply starts the hidden helper");
+        const bool done = waitFor([&]() {
+            const std::string log = readBytes((std::filesystem::path(appData) / kUpdateLogName).string());
+            return log.find("apply ok") != std::string::npos || log.find("apply failed") != std::string::npos;
+        }, 20000);
+        check(done, "apply: the helper finishes");
+        std::string installedSha;
+        sha256FileHex(oldExe, installedSha, hashError);
+        check(installedSha == newSha, "apply: the new exe is in place");
+        std::string backupSha;
+        sha256FileHex((std::filesystem::path(installDir) / kBackupName).string(), backupSha, hashError);
+        check(backupSha == oldSha, "apply: the old exe is kept as the backup");
+        check(readBytes(userOffsets) == "{\"user\":true}\n", "apply: offsets.json is never touched");
+        check(readBytes(userSettings) == "{\"menuKey\":1}\n", "apply: settings.json is never touched");
+        check(readBytes(marker).find("9.9.9") != std::string::npos, "apply: the new exe was started");
+        check(!std::filesystem::exists(std::filesystem::path(appData) / kPendingName),
+            "apply: the pending record is removed");
+        check(!std::filesystem::exists(stageDir), "apply: the staging folder is removed");
+    }
+
+    // Rollback path: a new exe that fails --version is replaced by the backup
+    // and the failed version is recorded.
+    {
+        std::filesystem::remove_all(std::filesystem::path(appData) / "staging", ec);
+        std::filesystem::remove(std::filesystem::path(appData) / kPendingName, ec);
+        std::filesystem::remove(std::filesystem::path(appData) / kFailedName, ec);
+        std::filesystem::remove(std::filesystem::path(appData) / kUpdateLogName, ec);
+        std::filesystem::copy_file(self, oldExe, std::filesystem::copy_options::overwrite_existing, ec);
+        const std::string stageDir = (std::filesystem::path(appData) / "staging" / "9.9.9").string();
+        std::filesystem::create_directories(stageDir, ec);
+        std::filesystem::copy_file(newExe, std::filesystem::path(stageDir) / kExeName,
+            std::filesystem::copy_options::overwrite_existing, ec);
+        writeBytes((std::filesystem::path(stageDir) / kDefaultOffsetsName).string(), defaultText, false);
+        PendingUpdate pending;
+        pending.version = "9.9.9";
+        pending.stagedDir = stageDir;
+        pending.exeSha256 = newSha;
+        pending.stagedAt = 1000;
+        writeBytes((std::filesystem::path(appData) / kPendingName).string(), serializePending(pending), false);
+        ApplyPlan plan;
+        check(prepareApply(installDir, appData, plan, error), "rollback: prepareApply accepts the staged record");
+        setEnv("CW_FAKE_BROKEN", "1");
+        check(launchApply(plan, 0, error), "rollback: launchApply starts the hidden helper");
+        const bool done = waitFor([&]() {
+            const std::string log = readBytes((std::filesystem::path(appData) / kUpdateLogName).string());
+            return log.find("rollback: old exe restored") != std::string::npos
+                && !std::filesystem::exists(stageDir);
+        }, 20000);
+        check(done, "rollback: the helper rolls back a broken new exe");
+        std::string installedSha;
+        sha256FileHex(oldExe, installedSha, hashError);
+        check(installedSha == oldSha, "rollback: the old exe is back in place");
+        const std::string failedText = readBytes((std::filesystem::path(appData) / kFailedName).string());
+        check(failedRecently(failedText, "9.9.9", static_cast<long long>(std::time(nullptr))),
+            "rollback: the failed version is recorded");
+        check(!std::filesystem::exists(std::filesystem::path(appData) / kPendingName),
+            "rollback: the pending record is removed");
+        check(!std::filesystem::exists(stageDir), "rollback: the staging folder is removed");
+        clearEnv("CW_FAKE_BROKEN");
+    }
+
+    clearEnv("CW_FAKE_APP");
+    clearEnv("CW_FAKE_VERSION");
+    clearEnv("CW_FAKE_MARKER");
+    clearEnv("CW_FAKE_BROKEN");
+    if (oldLocal.empty()) clearEnv("LOCALAPPDATA");
+    else setEnv("LOCALAPPDATA", oldLocal);
+    std::filesystem::remove_all(root, ec);
+}
+
 // Loopback HTTP server: first request 503, then honours Range with 206, and a
 // final path that lies about Content-Length to force a short-body retry.
 struct MiniServer {
@@ -357,9 +861,43 @@ void testDownloadLoopback()
 
 } // namespace
 
-int main()
+std::string envValue(const char* name)
+{
+#ifdef _WIN32
+    char* value = nullptr;
+    size_t length = 0;
+    if (_dupenv_s(&value, &length, name) != 0 || !value) return {};
+    std::string out(value);
+    std::free(value);
+    return out;
+#else
+    const char* value = std::getenv(name);
+    return value ? std::string(value) : std::string();
+#endif
+}
+
+int main(int argc, char** argv)
 {
     using namespace wraith::update;
+
+    // The apply tests copy this exe as a stand-in combat-wraith.exe. The env
+    // var keeps the real test run untouched.
+    if (!envValue("CW_FAKE_APP").empty()) {
+        const std::string version = envValue("CW_FAKE_VERSION");
+        const std::string ver = version.empty() ? std::string("9.9.9") : version;
+        if (argc > 1 && std::string(argv[1]) == "--version") {
+            if (!envValue("CW_FAKE_BROKEN").empty()) return 1;
+            std::printf("combat-wraith %s\n", ver.c_str());
+            return 0;
+        }
+        const std::string marker = envValue("CW_FAKE_MARKER");
+        if (!marker.empty()) {
+            std::ofstream out(marker, std::ios::app);
+            out << ver << "\n";
+        }
+        const std::string code = envValue("CW_FAKE_EXIT");
+        return code.empty() ? 0 : std::atoi(code.c_str());
+    }
 
     checkVersion("1.2.42", true);
     checkVersion("v1.2.42", true);
@@ -474,8 +1012,10 @@ int main()
 
     testAutoCheckAndHighlights();
     testDownloadStateMachine();
+    testApplyHelpers();
 #ifdef _WIN32
     testDownloadLoopback();
+    testApplyWindows();
 #endif
     if (failures) {
         std::printf("%d update test(s) failed\n", failures);

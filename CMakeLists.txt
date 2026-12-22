@@ -48,10 +48,16 @@ target_include_directories(combat-wraith-pattern-test PRIVATE src)
 add_executable(combat-wraith-replay-test src/replay_test.cpp)
 target_link_libraries(combat-wraith-replay-test PRIVATE combat-wraith-core)
 
-# Version comparison, release JSON, SHA256SUMS.txt and the six-hour cache. All
-# pure, so the same test runs on Windows and on Linux.
+# Version comparison, release JSON, SHA256SUMS.txt, the six-hour cache, the
+# zip checks and the install script. Pure on every platform; on Windows the
+# test also links update.cpp and runs the real unpack, stage and apply steps
+# against temp folders and a fake exe.
 add_executable(combat-wraith-update-test src/update_test.cpp)
 target_include_directories(combat-wraith-update-test PRIVATE src third_party/json)
+if(WIN32)
+    target_sources(combat-wraith-update-test PRIVATE src/update.cpp)
+    target_link_libraries(combat-wraith-update-test PRIVATE winhttp bcrypt shell32)
+endif()
 
 # Same parser and help text as the overlay, with no game or Windows API. The
 # README truth check runs this on Linux and the full exe on Windows.

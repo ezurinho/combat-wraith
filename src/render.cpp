@@ -623,6 +623,7 @@ struct WinHost : menu::Host {
     }
     void openReleasePage() override { wraith::update::openReleasePage(updateInfo().releaseUrl); }
     std::string downloadUpdate() override { return wraith::update::download(); }
+    std::string installUpdate() override { return wraith::update::installNow(app::exeDir()); }
 };
 
 } // namespace
