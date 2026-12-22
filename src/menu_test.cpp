@@ -2,7 +2,10 @@
 #include "drawlist.h"
 #include "menu.hpp"
 #include "settings.hpp"
+#include "xhair.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -574,9 +577,9 @@ int main()
         menu::State state;
         draw::Input drag;
         drag.mouseX = 385.f * 1.5f;
-        // The limits card sits under eight element rows, so its slider moved
-        // down when box style and box fill were added.
-        drag.mouseY = 511.f * 1.5f;
+        // The limits card sits under nine element rows (offscreen arrows added
+        // in 1.30.0), so its slider moved down again.
+        drag.mouseY = 545.f * 1.5f;
         drag.down = true;
         menu::build(host, state, drag, list, 1.5f);
         const float value = app::gSet.maxDistance.load();
@@ -1060,6 +1063,202 @@ int main()
         check(start == menu::layout::nav(0).y + 9.f, "ui: the rail bar leaves from the old slot");
         check(mid > start && mid < end, "ui: the rail bar slides between slots");
         check(end == menu::layout::nav(1).y + 9.f, "ui: the rail bar lands on the new slot");
+    }
+
+    // 1.30.0: offscreen arrows toggle on the visuals page.
+    {
+        app::gSet.uiMode = 1;
+        app::gSet.offscreen = false;
+        menu::State state;
+        state.page = 0;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawOffscreen = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == "offscreen arrows") sawOffscreen = true;
+        check(sawOffscreen, "visuals: the offscreen arrows row is drawn");
+        menu::build(host, state, clickAt(draw::Rect{ 200.f, 440.f, 120.f, 30.f }), list);
+        check(app::gSet.offscreen.load(), "visuals: the offscreen arrows row turns the arrows on");
+        menu::build(host, state, clickAt(draw::Rect{ 200.f, 440.f, 120.f, 30.f }), list);
+        check(!app::gSet.offscreen.load(), "visuals: a second click turns the arrows off");
+    }
+
+    // 1.30.0: aim priority segment on the aim page, in simple and advanced
+    // mode, and the aim and trigger cards still end above the footer.
+    {
+        app::gSet.uiMode = 1;
+        app::gSet.aimPriority = 0;
+        menu::State state;
+        state.page = 1;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawCross = false, sawNearest = false, sawHealth = false, sawCustom = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "crosshair" && text.size == 15.f && text.y > 400.f) sawCross = true;
+            if (text.text == "nearest") sawNearest = true;
+            if (text.text == "health") sawHealth = true;
+            if (text.text == "custom: no preset") sawCustom = true;
+        }
+        check(sawCross && sawNearest && sawHealth,
+            "aim: the priority segment lists crosshair, nearest and health");
+        check(sawCustom, "aim: the custom preset note sits in the card hint");
+        float bottom = 0.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.h > 100.f && r.y + r.h > bottom)
+                bottom = r.y + r.h;
+        check(bottom <= 640.f, "aim: the aim and trigger cards end above the footer");
+        // Priority segment row 6: x 191..539, three cells of 116; y 409..437.
+        menu::build(host, state, clickAt(draw::Rect{ 307.f, 409.f, 116.f, 28.f }), list);
+        check(app::gSet.aimPriority.load() == 1, "aim: the nearest cell picks priority 1");
+        menu::build(host, state, clickAt(draw::Rect{ 423.f, 409.f, 116.f, 28.f }), list);
+        check(app::gSet.aimPriority.load() == 2, "aim: the health cell picks priority 2");
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 409.f, 116.f, 28.f }), list);
+        check(app::gSet.aimPriority.load() == 0, "aim: the crosshair cell picks priority 0");
+
+        app::gSet.uiMode = 0;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool simpleHealth = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == "health") simpleHealth = true;
+        check(simpleHealth, "simple aim: the priority segment is drawn");
+        // Aim card at 122, row 4 segment at 297..325.
+        menu::build(host, state, clickAt(draw::Rect{ 423.f, 297.f, 116.f, 28.f }), list);
+        check(app::gSet.aimPriority.load() == 2, "simple aim: the health cell picks priority 2");
+        app::gSet.aimPriority = 0;
+        app::gSet.uiMode = 1;
+    }
+
+    // 1.30.0: live crosshair preview. It draws the sight in the simple visuals
+    // panel and in the crosshair page header, with the colour, opacity, drop
+    // shade and breathe the overlay uses.
+    {
+        app::gSet.uiMode = 0;
+        app::gSet.crosshair = true;
+        app::gSet.crosshairStyle = 0;
+        app::gSet.crosshairLength = 8.f;
+        app::gSet.crosshairGap = 4.f;
+        app::gSet.crosshairThickness = 2.f;
+        app::gSet.crosshairDot = true;
+        app::gSet.crosshairOutline = true;
+        app::gSet.crosshairBreathe = false;
+        app::gSet.crosshairShadow = false;
+        app::gSet.crosshairOpacity = 100.f;
+        app::gSet.crosshairRgbSpeed = 0;
+        app::gSet.crosshairColor = 3; // red
+
+        menu::State state;
+        state.page = 0;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool band = false;
+        int redArms = 0;
+        int redDots = 0;
+        bool label = false;
+        for (const draw::Rect& r : list.rects)
+            if (r.fill.r == 214 && r.fill.g == 220 && r.fill.b == 230
+                && r.y >= 488.f && r.y <= 608.f)
+                band = true;
+        for (const draw::Line& l : list.lines) {
+            if (l.y1 < 488.f || l.y1 > 608.f || l.y2 < 488.f || l.y2 > 608.f) continue;
+            if (l.color.r == 255 && l.color.g == 80 && l.color.b == 80 && l.color.a == 255)
+                ++redArms;
+        }
+        for (const draw::Circle& c : list.circles)
+            if (c.filled && c.color.r == 255 && c.color.g == 80 && c.color.b == 80
+                && c.y >= 488.f && c.y <= 608.f)
+                ++redDots;
+        for (const draw::Text& t : list.texts)
+            if (t.y >= 488.f && t.y < 520.f && t.text.rfind("preview", 0) == 0) label = true;
+        check(band, "preview: the simple visuals page draws the bright band");
+        check(redArms >= 4, "preview: the simple visuals page draws all four red arms");
+        check(redDots >= 1, "preview: the centre dot follows the colour");
+        check(label, "preview: the simple visuals page names the panel");
+
+        // Opacity scales the preview alpha the same way the overlay does.
+        app::gSet.crosshairOpacity = 20.f;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        int dimArms = 0;
+        for (const draw::Line& l : list.lines) {
+            if (l.y1 < 488.f || l.y1 > 608.f || l.y2 < 488.f || l.y2 > 608.f) continue;
+            if (l.color.r == 255 && l.color.g == 80 && l.color.b == 80 && l.color.a == 51)
+                ++dimArms;
+        }
+        check(dimArms >= 4, "preview: opacity scales the preview arms");
+        app::gSet.crosshairOpacity = 100.f;
+
+        // Shadow draws a wider dark copy under the arms.
+        app::gSet.crosshairShadow = true;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool shade = false;
+        for (const draw::Line& l : list.lines) {
+            if (l.y1 < 488.f || l.y1 > 608.f || l.y2 < 488.f || l.y2 > 608.f) continue;
+            if (l.color.r == 0 && l.color.g == 0 && l.color.b == 0
+                && l.color.a == xhair::shadowAlpha && l.width > xhair::outlineWidth(2.f, 2))
+                shade = true;
+        }
+        check(shade, "preview: the shadow draws under the arms");
+        app::gSet.crosshairShadow = false;
+
+        // Advanced crosshair page: the same preview sits in the header band.
+        app::gSet.uiMode = 1;
+        state.page = 8;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        int headerArms = 0;
+        bool previewText = false;
+        for (const draw::Line& l : list.lines) {
+            if (l.x1 < 404.f || l.x1 > 552.f || l.x2 < 404.f || l.x2 > 552.f) continue;
+            if (l.y1 < 60.f || l.y1 > 118.f || l.y2 < 60.f || l.y2 > 118.f) continue;
+            if (l.color.r == 255 && l.color.g == 80 && l.color.b == 80 && l.color.a == 255)
+                ++headerArms;
+        }
+        for (const draw::Text& t : list.texts)
+            if (t.text == "preview" && t.x >= 404.f && t.y >= 60.f && t.y <= 118.f)
+                previewText = true;
+        check(headerArms >= 4, "preview: the crosshair page draws the arms in the header");
+        check(previewText, "preview: the crosshair page labels the header preview");
+
+        // Breathe follows the host clock: at the half period the arms are
+        // shorter than at the start.
+        struct PreviewClock : TestHost {
+            float t = 0.f;
+            float animationTime() const override { return t; }
+        };
+        PreviewClock clock;
+        app::gSet.uiMode = 0;
+        state = menu::State{};
+        state.page = 0;
+        app::gSet.crosshairBreathe = true;
+        app::gSet.crosshairColor = 0;
+        clock.t = 10.f;
+        list.clear();
+        menu::build(clock, state, draw::Input{}, list);
+        clock.t = 10.4f; // 10.4 / 1.6 = 6.5 -> shortest arm
+        list.clear();
+        menu::build(clock, state, draw::Input{}, list);
+        float shortArm = 0.f;
+        for (const draw::Line& l : list.lines) {
+            if (l.y1 < 488.f || l.y1 > 608.f || l.y2 < 488.f || l.y2 > 608.f) continue;
+            if (l.color.r == 245 && l.color.g == 245 && l.color.b == 245 && l.color.a == 255)
+                shortArm = std::max(shortArm, std::fabs(l.x2 - l.x1));
+        }
+        clock.t = 11.2f; // 11.2 / 1.6 = 7 -> full arm
+        list.clear();
+        menu::build(clock, state, draw::Input{}, list);
+        float fullArm = 0.f;
+        for (const draw::Line& l : list.lines) {
+            if (l.y1 < 488.f || l.y1 > 608.f || l.y2 < 488.f || l.y2 > 608.f) continue;
+            if (l.color.r == 245 && l.color.g == 245 && l.color.b == 245 && l.color.a == 255)
+                fullArm = std::max(fullArm, std::fabs(l.x2 - l.x1));
+        }
+        check(shortArm > 6.f && shortArm < 7.5f && fullArm > 7.5f && fullArm <= 8.1f,
+            "preview: breathe shortens the preview arms with the clock");
+        app::gSet.crosshairBreathe = false;
+        app::gSet.crosshairColor = 0;
+        app::gSet.uiMode = 1;
     }
 
     if (failures) {

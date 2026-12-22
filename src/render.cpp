@@ -4,6 +4,7 @@
 #include "highlight.hpp"
 #include "menu.hpp"
 #include "menu_imgui.hpp"
+#include "offscreen.hpp"
 #include "targetinfo.hpp"
 #include "theme.hpp"
 #include "widgets.hpp"
@@ -14,6 +15,7 @@
 #include <shellapi.h>
 #include <winhttp.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -22,6 +24,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <vector>
 
 #ifndef WRAITH_VERSION
 #define WRAITH_VERSION "dev"
@@ -363,6 +366,62 @@ void drawEsp()
 
         if (locked && p.hasHead) {
             draw->AddCircle(ImVec2(hx, hy), 4.f, IM_COL32(255, 205, 70, 220), 12, 1.6f);
+        }
+    }
+
+    // 1.30.0: edge arrows for enemies outside the view. The nearest eight stay
+    // so the screen edges never fill up; a locked target shows in gold, the
+    // rest in their team colour. The distance text sits inside the arrow.
+    if (gSet.offscreen.load()) {
+        struct Marker {
+            wraith::EdgeMarker edge;
+            float distance = 0.f;
+            int team = 0;
+            bool locked = false;
+        };
+        std::vector<Marker> markers;
+        for (const auto& p : st.players) {
+            if (p.root == st.me) continue;
+            if (skipMates && p.team != 0 && p.team == myTeam) continue;
+            if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) continue;
+            const wraith::Vec3 point = p.hasHead ? p.head : p.body;
+            const wraith::EdgeMarker m = wraith::edgeMarker(cam, point, 28.f);
+            if (!m.visible) continue;
+            markers.push_back(Marker{ m, p.distance, p.team, target != 0 && p.root == target });
+        }
+        std::sort(markers.begin(), markers.end(),
+            [](const Marker& a, const Marker& b) { return a.distance < b.distance; });
+        if (markers.size() > 8) markers.resize(8);
+
+        ImFont* font = theme::fontSmall;
+        for (const Marker& item : markers) {
+            const ImU32 color = item.locked ? IM_COL32(255, 205, 70, 255) : teamColor(item.team);
+            const ImU32 edge = IM_COL32(0, 0, 0, 190);
+            const wraith::ArrowShape outer = wraith::arrowShape(item.edge.x, item.edge.y,
+                item.edge.dirX, item.edge.dirY, 11.5f);
+            const wraith::ArrowShape inner = wraith::arrowShape(item.edge.x, item.edge.y,
+                item.edge.dirX, item.edge.dirY, 8.5f);
+            draw->AddTriangleFilled(ImVec2(outer.x[0], outer.y[0]),
+                ImVec2(outer.x[1], outer.y[1]), ImVec2(outer.x[2], outer.y[2]), edge);
+            draw->AddTriangleFilled(ImVec2(inner.x[0], inner.y[0]),
+                ImVec2(inner.x[1], inner.y[1]), ImVec2(inner.x[2], inner.y[2]), color);
+
+            char text[32]{};
+            std::snprintf(text, sizeof(text), "%.0f m", item.distance);
+            const float textW = font
+                ? font->CalcTextSizeA(13.f, 100000.f, 0.f, text).x
+                : ImGui::CalcTextSize(text).x;
+            const float textH = 13.f;
+            ImVec2 at(item.edge.x - item.edge.dirX * 22.f - textW * 0.5f,
+                item.edge.y - item.edge.dirY * 22.f - textH * 0.5f);
+            if (at.x < 4.f) at.x = 4.f;
+            if (at.y < 4.f) at.y = 4.f;
+            if (at.x + textW > display.x - 4.f) at.x = display.x - 4.f - textW;
+            if (at.y + textH > display.y - 4.f) at.y = display.y - 4.f - textH;
+            draw->AddText(font, 13.f, ImVec2(at.x + 1.f, at.y + 1.f),
+                IM_COL32(0, 0, 0, 170), text);
+            if (font) draw->AddText(font, 13.f, at, color, text);
+            else draw->AddText(at, color, text);
         }
     }
 }

@@ -16,6 +16,8 @@ inline constexpr int keyMin = 1;
 inline constexpr int keyMax = 255;
 inline constexpr int aimMethodMin = 0;
 inline constexpr int aimMethodMax = 1;
+inline constexpr int aimPriorityMin = 0;
+inline constexpr int aimPriorityMax = 2;
 inline constexpr int triggerDelayMin = 0;
 inline constexpr int triggerDelayMax = 1000;
 inline constexpr float aimFovMin = 10.f;
@@ -81,6 +83,11 @@ struct Settings {
     std::atomic<bool> aimbot{ false };
     std::atomic<bool> triggerbot{ false };
     std::atomic<int> aimMethod{ 0 };
+    // 1.30.0: aim target pick: 0 closest to the crosshair, 1 nearest in the
+    // world, 2 lowest health. Downed players are skipped when health reads.
+    std::atomic<int> aimPriority{ 0 };
+    // 1.30.0: edge arrows for enemies outside the view.
+    std::atomic<bool> offscreen{ false };
     // Aim key mode: false holds the aim while the key is down, true toggles
     // the aim on and off on each key press.
     std::atomic<bool> aimToggle{ false };
