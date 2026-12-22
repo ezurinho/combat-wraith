@@ -79,6 +79,7 @@ struct State {
     // no clock (previews, tests, reduced motion) snaps straight to 1.
     float pageFade = 1.f;
     int lastPage = -1;
+    int prevPage = -1;
     float lastTime = 0.f;
 };
 

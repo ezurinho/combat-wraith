@@ -76,6 +76,30 @@ async function main() {
         'primary replay buttons are 40 px tall');
       assert.ok(await page.locator('.facts span').first().evaluate((node) => parseFloat(getComputedStyle(node).fontSize)) >= 12,
         'small labels stay at 12 px or more');
+      const shell = await page.evaluate(() => {
+        const links = [...document.querySelectorAll('.toc a')];
+        return {
+          count: links.length,
+          missing: links.filter((a) => !document.querySelector(a.getAttribute('href'))).map((a) => a.getAttribute('href')),
+          groups: document.querySelectorAll('.bar-group').length,
+          sticky: getComputedStyle(document.querySelector('.transport')).position,
+          skip: document.querySelector('.skip') ? document.querySelector('.skip').getAttribute('href') : null,
+        };
+      });
+      assert.equal(shell.count, 8, 'the section nav lists eight sections');
+      assert.deepEqual(shell.missing, [], 'every section nav link has a target');
+      assert.equal(shell.groups, 5, 'the button bar has five groups');
+      assert.equal(shell.sticky, 'sticky', 'the transport bar sticks to the top');
+      assert.equal(shell.skip, '#stage', 'the skip link points at the stage');
+      await page.click('.toc a[href="#dps"]');
+      await page.waitForFunction(() => location.hash === '#dps');
+      const dpsTop = await page.locator('#dps').evaluate((node) => node.getBoundingClientRect().top);
+      assert.ok(dpsTop >= 0 && dpsTop < 160, `the damage anchor lands below the sticky bar (top ${dpsTop})`);
+      await page.evaluate(() => window.scrollTo(0, 1800));
+      await page.waitForTimeout(100);
+      const stickyTop = await page.locator('.transport').evaluate((node) => Math.round(node.getBoundingClientRect().top));
+      assert.equal(stickyTop, 0, 'the transport bar stays at the top while scrolling');
+      await page.evaluate(() => window.scrollTo(0, 0));
       await page.goto(`file://${file}?t=2`);
       assert.notEqual(await page.locator('#clock').textContent(), '0.0 s',
         'the ?t= link starts the replay at that second');

@@ -182,11 +182,13 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
         const ImVec2 display = ImGui::GetIO().DisplaySize;
         const float w = size.x + 24.f;
         const ImVec2 at((display.x - w) * 0.5f, display.y - 56.f);
-        fg->AddRectFilled(at, ImVec2(at.x + w, at.y + 30.f), IM_COL32(10, 14, 20, 225), 8.f);
-        fg->AddRect(at, ImVec2(at.x + w, at.y + 30.f), IM_COL32(46, 230, 200, 180), 8.f, 0, 1.f);
-        if (toastFont) fg->AddText(toastFont, 15.f, ImVec2(at.x + 12.f, at.y + 6.f),
+        fg->AddRectFilled(at, ImVec2(at.x + w, at.y + 30.f), IM_COL32(18, 23, 32, 240), 9.f);
+        fg->AddRect(at, ImVec2(at.x + w, at.y + 30.f), IM_COL32(46, 230, 200, 150), 9.f, 0, 1.f);
+        fg->AddRectFilled(ImVec2(at.x + 1.f, at.y + 7.f), ImVec2(at.x + 4.f, at.y + 23.f),
+            IM_COL32(46, 230, 200, 220), 1.5f);
+        if (toastFont) fg->AddText(toastFont, 15.f, ImVec2(at.x + 14.f, at.y + 6.f),
             IM_COL32(220, 240, 238, 245), lineText.c_str());
-        else fg->AddText(ImVec2(at.x + 12.f, at.y + 6.f), IM_COL32(220, 240, 238, 245), lineText.c_str());
+        else fg->AddText(ImVec2(at.x + 14.f, at.y + 6.f), IM_COL32(220, 240, 238, 245), lineText.c_str());
     }
     if (!gSet.hud.load()) return;
 
@@ -231,17 +233,19 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
     const ImVec2 at(20.f, 16.f);
     const float height = line * 2.f + 18.f;
     const ImVec2 pillMin(at.x, at.y);
-    const ImVec2 pillMax(at.x + width + 32.f, at.y + height);
+    const ImVec2 pillMax(at.x + width + 36.f, at.y + height);
 
-    draw->AddRectFilled(pillMin, pillMax, IM_COL32(0, 0, 0, 150), theme::radiusPill);
-    draw->AddRect(pillMin, pillMax, ImGui::GetColorU32(theme::border), theme::radiusPill, 0, 1.f);
-    draw->AddCircleFilled(ImVec2(pillMin.x + 13.f, pillMin.y + 7.f + line * 0.5f), 3.2f, color, 12);
+    draw->AddRectFilled(pillMin, pillMax, IM_COL32(11, 14, 20, 215), 10.f);
+    draw->AddRect(pillMin, pillMax, IM_COL32(148, 163, 184, 60), 10.f, 0, 1.f);
+    draw->AddRectFilled(ImVec2(pillMin.x + 1.f, pillMin.y + 8.f),
+        ImVec2(pillMin.x + 4.f, pillMax.y - 8.f), color, 1.5f);
+    draw->AddCircleFilled(ImVec2(pillMin.x + 15.f, pillMin.y + 7.f + line * 0.5f), 3.2f, color, 12);
     if (font) {
-        draw->AddText(font, textSize, ImVec2(pillMin.x + 23.f, pillMin.y + 7.f), color, text);
-        draw->AddText(font, textSize, ImVec2(pillMin.x + 23.f, pillMin.y + 7.f + line), targetColor, targetLine.c_str());
+        draw->AddText(font, textSize, ImVec2(pillMin.x + 25.f, pillMin.y + 7.f), color, text);
+        draw->AddText(font, textSize, ImVec2(pillMin.x + 25.f, pillMin.y + 7.f + line), targetColor, targetLine.c_str());
     } else {
-        draw->AddText(ImVec2(pillMin.x + 23.f, pillMin.y + 7.f), color, text);
-        draw->AddText(ImVec2(pillMin.x + 23.f, pillMin.y + 7.f + line), targetColor, targetLine.c_str());
+        draw->AddText(ImVec2(pillMin.x + 25.f, pillMin.y + 7.f), color, text);
+        draw->AddText(ImVec2(pillMin.x + 25.f, pillMin.y + 7.f + line), targetColor, targetLine.c_str());
     }
 
     if (*hint) {
@@ -272,8 +276,22 @@ void drawEsp()
     const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
 
     if (gSet.aimbot.load() && gSet.fovCircle.load()) {
-        draw->AddCircle(ImVec2(cx, cy), gSet.aimFov.load(), IM_COL32(255, 200, 60, 55), 64, 1.4f);
-        draw->AddCircleFilled(ImVec2(cx, cy), 2.f, IM_COL32(255, 200, 60, 180));
+        const float fov = gSet.aimFov.load();
+        const ImVec2 center(cx, cy);
+        const int segments = 36;
+        for (int i = 0; i < segments; ++i) {
+            const float a0 = static_cast<float>(i) * 6.2831853f / static_cast<float>(segments) + 0.035f;
+            const float a1 = static_cast<float>(i + 1) * 6.2831853f / static_cast<float>(segments) - 0.035f;
+            draw->PathArcTo(center, fov, a0, a1, 5);
+            draw->PathStroke(IM_COL32(245, 185, 66, 120), 0, 1.6f);
+        }
+        for (int i = 0; i < 4; ++i) {
+            const float a = static_cast<float>(i) * 1.5707963f;
+            const float dx = std::cos(a), dy = std::sin(a);
+            draw->AddLine(ImVec2(cx + dx * (fov - 5.f), cy + dy * (fov - 5.f)),
+                ImVec2(cx + dx * (fov + 5.f), cy + dy * (fov + 5.f)), IM_COL32(245, 185, 66, 190), 1.6f);
+        }
+        draw->AddCircleFilled(center, 2.f, IM_COL32(245, 185, 66, 200));
     }
 
     for (const auto& p : st.players) {
@@ -305,6 +323,11 @@ void drawEsp()
             const esp::BoxLines lines = esp::boxLines(style, left, hy, width, height);
             for (int i = 0; i < lines.count; ++i) {
                 const esp::Seg& seg = lines.segs[i];
+                draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2),
+                    IM_COL32(0, 0, 0, 120), thick + 2.2f);
+            }
+            for (int i = 0; i < lines.count; ++i) {
+                const esp::Seg& seg = lines.segs[i];
                 draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2), color, thick);
             }
             if (style == 0) {
@@ -319,11 +342,11 @@ void drawEsp()
 
         if (gSet.healthBar.load() && p.health >= 0.f) {
             const float hp = p.health > 100.f ? 100.f : p.health;
-            const float barX = hx - width * 0.5f - 7.f;
-            draw->AddRectFilled(ImVec2(barX, hy), ImVec2(barX + 3.f, hy + height),
-                IM_COL32(0, 0, 0, 170));
+            const float barX = hx - width * 0.5f - 8.f;
+            draw->AddRectFilled(ImVec2(barX - 1.f, hy - 1.f), ImVec2(barX + 4.f, hy + height + 1.f),
+                IM_COL32(0, 0, 0, 150), 1.5f);
             draw->AddRectFilled(ImVec2(barX, hy + height * (1.f - hp / 100.f)),
-                ImVec2(barX + 3.f, hy + height), healthColor(hp));
+                ImVec2(barX + 3.f, hy + height), healthColor(hp), 1.f);
         }
 
         if (gSet.snaplines.load()) {
@@ -333,7 +356,9 @@ void drawEsp()
         if (gSet.distance.load()) {
             char text[64]{};
             std::snprintf(text, sizeof(text), "%.0f m", p.distance);
-            draw->AddText(ImVec2(hx - width * 0.5f, hy + height + 3.f), color, text);
+            const ImVec2 at(hx - width * 0.5f, hy + height + 3.f);
+            draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 160), text);
+            draw->AddText(at, color, text);
         }
 
         if (locked && p.hasHead) {
@@ -435,9 +460,16 @@ void drawRadar()
     const ImVec2 center(24.f + radius, display.y - 24.f - radius);
 
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
-    draw->AddCircleFilled(center, radius, IM_COL32(8, 10, 12, 150), 64);
-    draw->AddCircle(center, radius, IM_COL32(235, 235, 235, 70), 64, 1.5f);
-    draw->AddCircle(center, radius * 0.5f, IM_COL32(235, 235, 235, 35), 64, 1.f);
+    draw->AddCircleFilled(center, radius, IM_COL32(11, 14, 20, 190), 64);
+    draw->AddCircle(center, radius, IM_COL32(148, 163, 184, 110), 64, 1.5f);
+    draw->AddCircle(center, radius * 0.66f, IM_COL32(148, 163, 184, 40), 64, 1.f);
+    draw->AddCircle(center, radius * 0.33f, IM_COL32(148, 163, 184, 40), 64, 1.f);
+    for (int i = 0; i < 4; ++i) {
+        const float a = static_cast<float>(i) * 1.5707963f;
+        const float dx = std::cos(a), dy = std::sin(a);
+        draw->AddLine(ImVec2(center.x + dx * (radius - 5.f), center.y + dy * (radius - 5.f)),
+            ImVec2(center.x + dx * radius, center.y + dy * radius), IM_COL32(148, 163, 184, 150), 1.4f);
+    }
 
     if (gSet.radarCone.load() && st.camera.valid && st.camera.fovY > 1.f) {
         const float aspect = display.y > 1.f ? display.x / display.y : 1.6f;
@@ -466,14 +498,19 @@ void drawRadar()
         if (std::fabs(lx) > range || std::fabs(lz) > range) continue;
 
         const bool locked = gAimTarget.load() != 0 && p.root == gAimTarget.load();
-        draw->AddCircleFilled(ImVec2(center.x + lx * scale, center.y - lz * scale),
-            locked ? 5.f : 3.5f, locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team));
+        const ImVec2 dot(center.x + lx * scale, center.y - lz * scale);
+        draw->AddCircleFilled(dot, locked ? 6.5f : 5.f, IM_COL32(11, 14, 20, 220), 16);
+        draw->AddCircleFilled(dot, locked ? 4.5f : 3.2f,
+            locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team), 16);
     }
 
     // Own facing marker, always straight up because the radar is rotated by yaw.
-    draw->AddTriangleFilled(ImVec2(center.x, center.y - 7.f),
-        ImVec2(center.x - 5.f, center.y + 5.f),
-        ImVec2(center.x + 5.f, center.y + 5.f), IM_COL32(255, 255, 255, 220));
+    draw->AddTriangleFilled(ImVec2(center.x, center.y - 9.f),
+        ImVec2(center.x - 6.5f, center.y + 6.f),
+        ImVec2(center.x + 6.5f, center.y + 6.f), IM_COL32(11, 14, 20, 220));
+    draw->AddTriangleFilled(ImVec2(center.x, center.y - 6.5f),
+        ImVec2(center.x - 4.5f, center.y + 4.5f),
+        ImVec2(center.x + 4.5f, center.y + 4.5f), IM_COL32(240, 242, 247, 235));
 }
 
 // The live adapter for menu::Host. The menu itself never sees these types.

@@ -1776,6 +1776,44 @@ int main(int argc, char** argv)
               "an empty trace summarises as zero instead of crashing");
     }
 
+    // UI refresh: skip link, section nav, grouped controls, sticky transport,
+    // ink palette, sentence-case section titles and the player dot ring.
+    {
+        check(html.find("<meta name=\"theme-color\" content=\"#0a0d12\">") != std::string::npos,
+              "ui: the page names the theme colour");
+        check(html.find("<a class=\"skip\" href=\"#stage\">Skip to replay</a>") != std::string::npos,
+              "ui: a skip link jumps to the stage");
+        check(html.find("<nav class=\"toc\" aria-label=\"Sections\">") != std::string::npos,
+              "ui: the page has a section nav");
+        for (const char* target : { "#stage", "#dps", "#team-health", "#damage-lead",
+                 "#event-list", "#roster", "#drill-plan", "#doctor-open" }) {
+            const std::string link = std::string("href=\"") + target + "\"";
+            check(html.find(link) != std::string::npos, "ui: the section nav target exists");
+        }
+        check(html.find("class=\"bar-group\" role=\"group\" aria-label=\"Playback\"") != std::string::npos
+                  && html.find("class=\"bar-group\" role=\"group\" aria-label=\"Jump\"") != std::string::npos
+                  && html.find("class=\"bar-group\" role=\"group\" aria-label=\"View\"") != std::string::npos
+                  && html.find("class=\"bar-group\" role=\"group\" aria-label=\"Export\"") != std::string::npos
+                  && html.find("class=\"bar-group\" role=\"group\" aria-label=\"Help\"") != std::string::npos,
+              "ui: the button bar is split into five named groups");
+        check(html.find("<div class=\"transport\" role=\"group\" aria-label=\"Timeline\"><input id=\"scrub\"") != std::string::npos,
+              "ui: the scrubber sits in the sticky transport bar");
+        check(html.find(".transport{position:sticky;top:0;z-index:7;") != std::string::npos,
+              "ui: the transport bar sticks to the top of the viewport");
+        check(html.find("html{scroll-padding-top:88px}") != std::string::npos,
+              "ui: anchor jumps keep clear of the sticky bar");
+        check(html.find(":root{--bg:#0a0d12;--panel:#11161f;--panel2:#161d29;--line:#1e2735;") != std::string::npos,
+              "ui: the ink palette is in the stylesheet");
+        check(html.find(".section-title{display:flex;align-items:center;gap:10px;margin:44px 0 14px;font-size:22px;line-height:1.15;letter-spacing:-.02em;text-transform:none;color:var(--text);font-weight:700}") != std::string::npos,
+              "ui: section titles use the 22 px sentence-case style");
+        check(html.find("<a class=\"to-top\" href=\"#stage\">back to top</a></footer>") != std::string::npos,
+              "ui: the footer links back to the stage");
+        check(html.find("g.arc(x,z,8.5,0,Math.PI*2)") != std::string::npos,
+              "ui: player dots draw a dark ring on the stage");
+        check(html.find("gradient") == std::string::npos && html.find("box-shadow") == std::string::npos,
+              "ui: the refresh adds no gradient or shadow");
+    }
+
     std::printf("[replay-test] all checks passed\n");
     return 0;
 }

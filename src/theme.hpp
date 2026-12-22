@@ -72,8 +72,8 @@ inline ImVec4 highlight = rgba(255, 255, 255, 0.055f); // 1 px top edge of a car
 // ---- geometry --------------------------------------------------------------
 
 inline constexpr float radiusWindow = 10.f;
-inline constexpr float radiusCard = 6.f;
-inline constexpr float radiusControl = 5.f;
+inline constexpr float radiusCard = 8.f;
+inline constexpr float radiusControl = 6.f;
 inline constexpr float radiusPill = 999.f;
 
 inline constexpr float sidebarWidth = 158.f;
@@ -111,18 +111,18 @@ inline void usePalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
         success = rgba(74, 222, 128);
         warning = rgba(245, 185, 66);
         danger = rgba(248, 113, 113);
-        text = rgba(236, 237, 242);
-        textMuted = rgba(154, 160, 180);
-        textDim = rgba(128, 135, 158);
-        windowBg = rgba(12, 13, 17, 0.985f);
-        headerBg = rgba(255, 255, 255, 0.018f);
-        sidebarBg = rgba(6, 7, 10, 0.45f);
-        surface = rgba(255, 255, 255, 0.034f);
-        surfaceHover = rgba(255, 255, 255, 0.062f);
-        surfaceActive = rgba(255, 255, 255, 0.09f);
-        track = rgba(0, 0, 0, 0.34f);
-        border = rgba(255, 255, 255, 0.07f);
-        borderStrong = rgba(255, 255, 255, 0.13f);
+        text = rgba(240, 242, 247);
+        textMuted = rgba(158, 168, 188);
+        textDim = rgba(122, 133, 156);
+        windowBg = rgba(11, 14, 20, 0.99f);
+        headerBg = rgba(255, 255, 255, 0.024f);
+        sidebarBg = rgba(7, 9, 14, 0.9f);
+        surface = rgba(255, 255, 255, 0.04f);
+        surfaceHover = rgba(255, 255, 255, 0.07f);
+        surfaceActive = rgba(255, 255, 255, 0.1f);
+        track = rgba(0, 0, 0, 0.43f);
+        border = rgba(148, 163, 184, 0.14f);
+        borderStrong = rgba(148, 163, 184, 0.26f);
         highlight = rgba(255, 255, 255, 0.055f);
     } else {
         live = rgba(12, 120, 150);
@@ -132,16 +132,16 @@ inline void usePalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
         text = rgba(24, 26, 34);
         textMuted = rgba(84, 90, 108);
         textDim = rgba(108, 114, 132);
-        windowBg = rgba(246, 247, 250, 0.99f);
-        headerBg = rgba(0, 0, 0, 0.025f);
-        sidebarBg = rgba(0, 0, 0, 0.035f);
-        surface = rgba(0, 0, 0, 0.035f);
-        surfaceHover = rgba(0, 0, 0, 0.06f);
-        surfaceActive = rgba(0, 0, 0, 0.085f);
-        track = rgba(0, 0, 0, 0.07f);
-        border = rgba(0, 0, 0, 0.09f);
-        borderStrong = rgba(0, 0, 0, 0.16f);
-        highlight = rgba(0, 0, 0, 0.05f);
+        windowBg = rgba(244, 245, 248, 0.99f);
+        headerBg = rgba(0, 0, 0, 0.024f);
+        sidebarBg = rgba(234, 236, 241, 0.95f);
+        surface = rgba(15, 23, 42, 0.04f);
+        surfaceHover = rgba(15, 23, 42, 0.07f);
+        surfaceActive = rgba(15, 23, 42, 0.1f);
+        track = rgba(15, 23, 42, 0.09f);
+        border = rgba(15, 23, 42, 0.11f);
+        borderStrong = rgba(15, 23, 42, 0.2f);
+        highlight = rgba(15, 23, 42, 0.04f);
     }
 }
 
