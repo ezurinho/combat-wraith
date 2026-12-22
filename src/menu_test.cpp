@@ -1359,7 +1359,7 @@ int main()
         menu::State state;
         state.page = 6;
         host.info = wraith::update::Info{};
-        host.info.installed = WRAITH_VERSION;
+        host.info.installed = "1.0.0";
         host.info.latest = "v9.9.9";
         host.info.status = wraith::update::Status::Available;
         host.info.assetName = "CombatWraith-9.9.9-windows-x64.zip";
