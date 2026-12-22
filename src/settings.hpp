@@ -50,6 +50,8 @@ inline constexpr int crosshairRgbSpeedMin = 0;
 inline constexpr int crosshairRgbSpeedMax = 2;
 inline constexpr int crosshairEdgeMin = 1;
 inline constexpr int crosshairEdgeMax = 6;
+inline constexpr float crosshairOpacityMin = 20.f;
+inline constexpr float crosshairOpacityMax = 100.f;
 } // namespace limits
 
 namespace key {
@@ -118,6 +120,9 @@ struct Settings {
     std::atomic<int> crosshairEdge{ 2 };
     // 1.25.0: soft dark drop shadow under every arm, the ring and the dot.
     std::atomic<bool> crosshairShadow{ false };
+    // 1.28.0: percent of full strength, 20..100, for the fill, the outline and
+    // the drop shade.
+    std::atomic<float> crosshairOpacity{ 100.f };
     // 1.26.0: rgb colour cycle speed: 0 normal (6 s), 1 fast (3 s), 2 slow (12 s).
     std::atomic<int> crosshairRgbSpeed{ 0 };
     std::atomic<int> crosshairColor{ 0 };

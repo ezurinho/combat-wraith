@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.27.0`. These steps use a saved trace, so they need no
+The current version is `1.28.0`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Open
@@ -15,7 +15,7 @@ game and no account.
 
 ## See these numbers
 
-- `installed version`: `1.27.0`.
+- `installed version`: `1.28.0`.
 - `newer release`: `up to date`, or a newer tag.
 - `browser`: `this page is open`.
 - `account or trace`: `trace loaded, no account needed`.

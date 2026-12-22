@@ -934,6 +934,16 @@ void testCrosshair()
         const xhair::Shape clamped = xhair::breathed(xhair::cross, 10.f, 4.f, 2.f, false, 0.8f);
         check(clamped.seg[0].x2 < full.seg[0].x2, "crosshair: breathed moves the arm end inward");
     }
+    // 1.28.0: opacity scales the fill, outline and shadow alpha; 20..100 clamps.
+    check(xhair::opacityMin == 20 && xhair::opacityMax == 100 && xhair::opacityDefault == 100,
+        "crosshair: opacity runs from 20 to 100 percent with a full default");
+    check(xhair::clampOpacity(5) == 20 && xhair::clampOpacity(150) == 100 && xhair::clampOpacity(55) == 55,
+        "crosshair: opacity clamps to 20..100");
+    check(xhair::opacityAlpha(255, 100) == 255 && xhair::opacityAlpha(255, 50) == 128 &&
+        xhair::opacityAlpha(190, 50) == 95 && xhair::opacityAlpha(110, 50) == 55,
+        "crosshair: opacity scales the fill, outline and shadow alpha");
+    check(xhair::opacityAlpha(255, 20) == 51 && xhair::opacityAlpha(255, 500) == 255,
+        "crosshair: the lowest opacity keeps 20 percent and junk clamps");
 }
 
 void testCrosshairSettings()
@@ -941,12 +951,13 @@ void testCrosshairSettings()
     namespace fs = std::filesystem;
     app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
     app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
-    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairShadow = false; app::gSet.crosshairRgbSpeed = 0; app::gSet.crosshairColor = 0;
+    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairShadow = false; app::gSet.crosshairOpacity = 100.f; app::gSet.crosshairRgbSpeed = 0; app::gSet.crosshairColor = 0;
     const nlohmann::json j = { { "settings", {
         { "crosshair", false }, { "crosshair_style", 9 }, { "crosshair_length", 500.0 },
         { "crosshair_gap", -4.0 }, { "crosshair_thickness", 0.0 }, { "crosshair_dot", false },
         { "crosshair_outline", false }, { "crosshair_breathe", true }, { "crosshair_edge", 12 },
-        { "crosshair_shadow", true }, { "crosshair_rgb_speed", 2 }, { "crosshair_color", 12 },
+        { "crosshair_shadow", true }, { "crosshair_opacity", 5.0 },
+        { "crosshair_rgb_speed", 2 }, { "crosshair_color", 12 },
     } } };
     std::string report;
     app::loadSettings(j, &report);
@@ -961,6 +972,9 @@ void testCrosshairSettings()
     check(app::gSet.crosshairEdge.load() == 6, "crosshair: an edge past 6 clamps to 6");
     check(report.find("crosshair_edge") != std::string::npos, "crosshair: the clamp report names the edge");
     check(app::gSet.crosshairShadow.load(), "crosshair: the shadow flag loads");
+    check(app::gSet.crosshairOpacity.load() == 20.f, "crosshair: an opacity below 20 clamps to 20");
+    check(report.find("crosshair_opacity") != std::string::npos,
+        "crosshair: the clamp report names the opacity");
     check(app::gSet.crosshairRgbSpeed.load() == 2, "crosshair: the rgb speed loads");
     check(app::gSet.crosshairColor.load() == 6, "crosshair: a colour past rgb clamps to rgb");
     check(report.find("crosshair_style") != std::string::npos, "crosshair: the clamp report names the style");
@@ -981,12 +995,13 @@ void testCrosshairSettings()
     bool allKeys = block.is_object();
     for (const char* key : { "crosshair", "crosshair_style", "crosshair_length", "crosshair_gap",
              "crosshair_thickness", "crosshair_dot", "crosshair_outline", "crosshair_breathe",
-             "crosshair_edge", "crosshair_shadow", "crosshair_rgb_speed", "crosshair_color" })
+             "crosshair_edge", "crosshair_shadow", "crosshair_opacity", "crosshair_rgb_speed",
+             "crosshair_color" })
         allKeys = allKeys && block.contains(key);
-    check(allKeys, "crosshair: the saved file carries all twelve keys");
+    check(allKeys, "crosshair: the saved file carries all thirteen keys");
     app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
     app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
-    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairShadow = false; app::gSet.crosshairRgbSpeed = 0; app::gSet.crosshairColor = 0;
+    app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairShadow = false; app::gSet.crosshairOpacity = 100.f; app::gSet.crosshairRgbSpeed = 0; app::gSet.crosshairColor = 0;
     app::loadSettings(saved);
     check(!app::gSet.crosshair.load() && app::gSet.crosshairStyle.load() == 3
             && app::gSet.crosshairLength.load() == 30.f && app::gSet.crosshairColor.load() == 6,
@@ -994,6 +1009,7 @@ void testCrosshairSettings()
     check(app::gSet.crosshairBreathe.load(), "crosshair: the breathe flag round-trips through the file");
     check(app::gSet.crosshairEdge.load() == 6, "crosshair: the outline edge round-trips through the file");
     check(app::gSet.crosshairShadow.load(), "crosshair: the shadow flag round-trips through the file");
+    check(app::gSet.crosshairOpacity.load() == 20.f, "crosshair: the opacity round-trips through the file");
     check(app::gSet.crosshairRgbSpeed.load() == 2, "crosshair: the rgb speed round-trips through the file");
     check(app::unknownSettingKeys(saved).empty(), "crosshair: a fresh save has no unknown key");
 
@@ -1007,7 +1023,7 @@ void testCrosshairSettings()
     app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairLength = 8.f;
     app::gSet.crosshairGap = 4.f; app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true;
     app::gSet.crosshairOutline = true; app::gSet.crosshairBreathe = false; app::gSet.crosshairShadow = false;
-    app::gSet.crosshairEdge = 2; app::gSet.crosshairRgbSpeed = 0; app::gSet.crosshairColor = 0;
+    app::gSet.crosshairEdge = 2; app::gSet.crosshairOpacity = 100.f; app::gSet.crosshairRgbSpeed = 0; app::gSet.crosshairColor = 0;
     app::gSet.aimSmooth = 8.f; app::gSet.aimSmoothY = 8.f;
     app::gSet.boxStyle = 0; app::gSet.boxFilled = false; app::gSet.accent = 0;
     app::gSet.aimToggle = false; app::gSet.aimFov = 140.f; app::gSet.aimSmooth = 8.f;

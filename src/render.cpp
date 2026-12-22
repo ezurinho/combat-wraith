@@ -369,15 +369,18 @@ void drawCrosshair()
     // 1.22.0: colour 6 ("rgb") turns on the hue wheel while the overlay runs.
     const xhair::Rgb rgb = xhair::colorAt(gSet.crosshairColor.load(), clock,
         xhair::huePeriod(gSet.crosshairRgbSpeed.load()));
-    const ImU32 tint = IM_COL32(rgb.r, rgb.g, rgb.b, 255);
-    const ImU32 edge = IM_COL32(0, 0, 0, 190);
+    // 1.28.0: one opacity slider scales the fill, the outline and the shadow.
+    const int opacity = xhair::clampOpacity(
+        static_cast<int>(gSet.crosshairOpacity.load() + 0.5f));
+    const ImU32 tint = IM_COL32(rgb.r, rgb.g, rgb.b, xhair::opacityAlpha(255, opacity));
+    const ImU32 edge = IM_COL32(0, 0, 0, xhair::opacityAlpha(190, opacity));
     const bool outline = gSet.crosshairOutline.load();
     // 1.24.0: the outline edge follows the outline slider (1..6 px).
     const float edgeWidth = xhair::outlineWidth(thickness, gSet.crosshairEdge.load());
     // 1.25.0: an optional soft drop shadow sits under the sight, shifted 1.5 px
     // down-right and wider than the outline, so the outline keeps the crisp edge.
     const bool shadow = gSet.crosshairShadow.load();
-    const ImU32 shade = IM_COL32(0, 0, 0, xhair::shadowAlpha);
+    const ImU32 shade = IM_COL32(0, 0, 0, xhair::opacityAlpha(xhair::shadowAlpha, opacity));
     const float shadowW = xhair::shadowWidth(thickness, gSet.crosshairEdge.load());
     const float cx = display.x * 0.5f;
     const float cy = display.y * 0.5f;

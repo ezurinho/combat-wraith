@@ -5,7 +5,9 @@ It opens a handle, reads memory and draws in its own layered window. It does not
 
 [![Download the latest release](https://img.shields.io/github/v/release/ezurinho/combat-wraith?style=for-the-badge&label=Download&color=2ea44f&logo=github)](https://github.com/ezurinho/combat-wraith/releases/latest)
 
-Release [1.27.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.27.0) carries `combat-wraith.exe`, `CombatWraith-1.27.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip carries `combat-wraith.exe` plus `offsets.default.json`; the single exe also works alone because the default offsets are built in.
+Release [1.28.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.28.0) carries `combat-wraith.exe`, `CombatWraith-1.28.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip carries `combat-wraith.exe` plus `offsets.default.json`; the single exe also works alone because the default offsets are built in.
+
+- **Crosshair opacity 1.28.0**: the shape card on the crosshair page (advanced mode) gains a tenth row, `opacity` (20..100 %, default 100). One slider scales the fill, the outline and the drop shadow together (`xhair::clampOpacity`, `xhair::opacityAlpha`), so the sight can sit quieter without changing its shape or colour; presets leave it alone. Rows are 28 px high so the ten-row card still ends at 620 px, above the footer hints. Saved as `crosshair_opacity`, carried by export/import and known to `--settings-check`; research in `docs/RESEARCH-R75.md`.
 
 - **RGB speed in simple mode and same-frame hint 1.27.0**: the simple visuals crosshair card now cycles the hue speed too when `rgb` is pressed again (normal 6 s -> fast 3 s -> slow 12 s) and names it in the card hint (`rgb speed: fast (click rgb)`); fixed colours leave the speed alone and hide the hint. Both cards build the hint from the colour and speed the click of the same frame leaves armed, so the new state shows on the press frame; this also fixes the Linux `menu-clicks` check that failed on 1.26.0. `src/menu_test.cpp` adds 10 checks, including the RGB cell presses and hints in simple mode; rendering and settings are unchanged (`crosshair_rgb_speed`).
 
@@ -107,6 +109,7 @@ The page draws a top-down map, health bars, a timeline, an event list, a per-fra
 ## Features
 
 - ESP boxes with health, distance, a team filter and a radar.
+- A custom crosshair overlay with four shapes, six colours plus an RGB wheel (three speeds), length, gap, thickness, centre dot, outline px, shadow, breathe and opacity.
 - Aim and trigger with presets, bindable keys, a menu key, an overlay toggle key, an aim key toggle mode and a saved config.
 - A closest-enemy HUD line.
 - A replay page with cards for damage, lead, half health, time in lead, longest lead, comebacks, death recap, biggest drop, worst streak, longest quiet gap, event stepping, playback speed, a filtered event list, a per-frame player roster, loop playback, bookmarks, movement trails, a JSON manifest export, a CSV roster export, a PNG snapshot export, a closest-fight card, a movement card, a top zone card, a themes panel, a key list and an animated RGB accent.

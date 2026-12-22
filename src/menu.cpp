@@ -1051,10 +1051,11 @@ void pageCrosshair(Canvas& c)
         rgbSpeed = xhair::rgbSpeedNext(rgbSpeed);
     app::gSet.crosshairRgbSpeed = rgbSpeed;
 
-    // 1.25.0: the shape card has nine rows (breathe, outline px, shadow). Rows are
-    // 30 px high so the taller card stays above the footer hints at 664 px tall.
-    Card shapeCard = card(c, 178.f, look.y + look.h + 12.f, 374.f, 9.f, "shape", 4,
-        "dot: length is its diameter", false, 30.f);
+    // 1.25.0: the shape card has nine rows (breathe, outline px, shadow).
+    // 1.28.0: the tenth row is opacity; rows are 28 px high (was 30) so the
+    // taller card still ends at 620, above the footer hints at 664 px tall.
+    Card shapeCard = card(c, 178.f, look.y + look.h + 12.f, 374.f, 10.f, "shape", 4,
+        "dot: length is its diameter", false, 28.f);
     float length = app::gSet.crosshairLength.load();
     float gap = app::gSet.crosshairGap.load();
     float thickness = app::gSet.crosshairThickness.load();
@@ -1063,6 +1064,8 @@ void pageCrosshair(Canvas& c)
     bool breathe = app::gSet.crosshairBreathe.load();
     float edge = static_cast<float>(xhair::clampEdge(app::gSet.crosshairEdge.load()));
     bool shadow = app::gSet.crosshairShadow.load();
+    float opacity = static_cast<float>(xhair::clampOpacity(
+        static_cast<int>(app::gSet.crosshairOpacity.load() + 0.5f)));
     sliderRow(c, shapeCard, 0.f, "length", length, app::limits::crosshairLengthMin,
         app::limits::crosshairLengthMax, " px", 0);
     sliderRow(c, shapeCard, 1.f, "gap", gap, app::limits::crosshairGapMin,
@@ -1090,7 +1093,7 @@ void pageCrosshair(Canvas& c)
     {
         static const char* looks[] = { "classic", "precision", "ring", "speed" };
         Card presetRow = shapeCard;
-        presetRow.rowY = shapeCard.rowY + 5.f * 30.f;
+        presetRow.rowY = shapeCard.rowY + 5.f * 28.f;
         int pick = -1;
         if (segment(c, presetRow, looks, xhair::presetCount, pick, 348.f)) {
             const xhair::Preset pr = xhair::preset(pick);
@@ -1103,6 +1106,11 @@ void pageCrosshair(Canvas& c)
             app::gSet.crosshairColor = pr.color;
         }
     }
+    // Row 9: 1.28.0 opacity, 20..100 percent. A preset leaves it alone.
+    sliderRow(c, shapeCard, 9.f, "opacity", opacity,
+        app::limits::crosshairOpacityMin, app::limits::crosshairOpacityMax, " %", 0);
+    app::gSet.crosshairOpacity = static_cast<float>(
+        xhair::clampOpacity(static_cast<int>(opacity + 0.5f)));
 }
 
 void pageBinds(Canvas& c)

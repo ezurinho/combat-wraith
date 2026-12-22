@@ -218,6 +218,28 @@ inline float shadowWidth(float thickness, int edge)
     return outlineWidth(thickness, edge) + 2.f * shadowSpread;
 }
 
+// Opacity (1.28.0): percent of full strength, 20..100, default 100. Every
+// crosshair tool compares here ships an opacity slider (Crosshair EDGE Lite,
+// HudSight, CrossOver, Crosshair X), so the sight can sit quieter over a
+// bright scene without changing its shape. Each base alpha is scaled by the
+// same percentage; a junk value clamps to the range.
+inline constexpr int opacityMin = 20;
+inline constexpr int opacityMax = 100;
+inline constexpr int opacityDefault = 100;
+
+inline int clampOpacity(int percent)
+{
+    return percent < opacityMin ? opacityMin : percent > opacityMax ? opacityMax : percent;
+}
+
+inline unsigned char opacityAlpha(int base, int percent)
+{
+    if (base < 0) base = 0;
+    if (base > 255) base = 255;
+    const int scaled = (base * clampOpacity(percent) + 50) / 100;
+    return static_cast<unsigned char>(scaled > 255 ? 255 : scaled);
+}
+
 // Breathe: the arms breathe in and out once every 1.6 seconds. The scale runs
 // from 1 (full length) down to breatheMin and back, so the sight keeps one
 // readable size while it moves. A negative or junk clock reads as t = 0.

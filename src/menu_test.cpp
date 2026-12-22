@@ -579,20 +579,31 @@ int main()
         app::gSet.crosshairLength = 8.f; app::gSet.crosshairGap = 4.f;
         app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true; app::gSet.crosshairOutline = true;
         app::gSet.crosshairBreathe = false; app::gSet.crosshairEdge = 2;
+        app::gSet.crosshairShadow = false; app::gSet.crosshairOpacity = 100.f;
         menu::State state;
         state.page = 8;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         check(state.page == 8, "crosshair: the crosshair page stays open");
-        bool sawTitle = false, sawLength = false, sawOutline = false, sawStyles = false;
+        bool sawTitle = false, sawLength = false, sawOutline = false, sawStyles = false, sawOpacity = false;
         for (const draw::Text& text : list.texts) {
             if (text.text == "crosshair") sawTitle = true;
             if (text.text == "length") sawLength = true;
             if (text.text == "outline") sawOutline = true;
+            if (text.text == "opacity") sawOpacity = true;
             if (text.text == "circle" && text.y > 190.f && text.y < 225.f) sawStyles = true;
         }
         check(sawTitle && sawLength && sawOutline, "crosshair: the page draws the master and shape cards");
+        check(sawOpacity, "crosshair: the shape card draws the opacity row");
         check(sawStyles, "crosshair: the style segment lists circle in the look card");
+        // 1.28.0: ten shape rows at 28 px end at 620, above the footer hints at 624.
+        float shapeBottom = 0.f;
+        for (const draw::Rect& r : list.rects) {
+            if (r.x == 178.f && r.w == 374.f && r.y >= 280.f && r.y + r.h > shapeBottom)
+                shapeBottom = r.y + r.h;
+        }
+        check(shapeBottom > 600.f && shapeBottom <= 622.f,
+            "crosshair: the shape card keeps ten rows above the footer hints");
         // Rail slot 8 opens the page.
         menu::State fromRail;
         list.clear();
@@ -636,21 +647,23 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 500.f, 234.f, 24.f, 18.f }), list);
         check(app::gSet.crosshairRgbSpeed.load() == 1, "crosshair: the rgb speed can be left on fast");
         app::gSet.crosshairColor = 6; app::gSet.crosshairRgbSpeed = 0;
+        // 1.28.0: the shape card rows are 28 px high starting at y=327; the tenth
+        // row is the opacity slider (row 9, y 579..607).
         // Shape card: drag the length slider to the right end, gap and thickness to the left end.
-        menu::build(host, state, clickAt(draw::Rect{ 452.f, 340.f, 10.f, 5.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 452.f, 338.f, 10.f, 6.f }), list);
         check(app::gSet.crosshairLength.load() > 25.f, "crosshair: dragging the length slider raises the arm length");
-        menu::build(host, state, clickAt(draw::Rect{ 302.f, 371.f, 8.f, 5.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 304.f, 366.f, 6.f, 6.f }), list);
         check(app::gSet.crosshairGap.load() < 1.f, "crosshair: dragging the gap slider lowers the gap");
-        menu::build(host, state, clickAt(draw::Rect{ 302.f, 401.f, 8.f, 5.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 304.f, 394.f, 6.f, 6.f }), list);
         check(app::gSet.crosshairThickness.load() < 1.5f, "crosshair: dragging the thickness slider lowers the thickness");
         // Toggles on rows 3 and 4 of the shape card: the centre dot and the outline.
-        menu::build(host, state, clickAt(draw::Rect{ 190.f, 425.f, 200.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 411.f, 200.f, 28.f }), list);
         check(!app::gSet.crosshairDot.load(), "crosshair: the centre dot row turns the dot off");
-        menu::build(host, state, clickAt(draw::Rect{ 190.f, 455.f, 200.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 439.f, 200.f, 28.f }), list);
         check(!app::gSet.crosshairOutline.load(), "crosshair: the outline row turns the outline off");
 
         // 1.21.0: the preset segment (row 5 of the shape card) sets every value at once.
-        menu::build(host, state, clickAt(draw::Rect{ 375.f, 480.f, 40.f, 18.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 472.f, 46.f, 18.f }), list);
         check(app::gSet.crosshairStyle.load() == 2, "crosshair: the ring preset picks the circle style");
         check(app::gSet.crosshairColor.load() == 2, "crosshair: the ring preset picks cyan");
         check(app::gSet.crosshairLength.load() == 6.f && app::gSet.crosshairGap.load() == 6.f,
@@ -671,9 +684,9 @@ int main()
         }
         check(sawEdge, "crosshair: the shape card draws the outline px row");
         check(app::gSet.crosshairEdge.load() == 2, "crosshair: the outline edge starts at two pixels");
-        menu::build(host, state, clickAt(draw::Rect{ 460.f, 551.f, 10.f, 5.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 452.f, 534.f, 10.f, 6.f }), list);
         check(app::gSet.crosshairEdge.load() >= 5, "crosshair: dragging the outline slider to the right raises the edge");
-        menu::build(host, state, clickAt(draw::Rect{ 306.f, 551.f, 6.f, 5.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 304.f, 534.f, 6.f, 6.f }), list);
         check(app::gSet.crosshairEdge.load() <= 2, "crosshair: dragging the outline slider to the left lowers the edge");
         app::gSet.crosshairEdge = 2;
         // 1.25.0: row 8 of the shape card is the shadow switch; a preset leaves it alone.
@@ -683,14 +696,24 @@ int main()
             if (text.text == "shadow") sawShadow = true;
         }
         check(sawShadow, "crosshair: the shape card draws the shadow row");
-        menu::build(host, state, clickAt(draw::Rect{ 190.f, 575.f, 200.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 551.f, 200.f, 28.f }), list);
         check(app::gSet.crosshairShadow.load(), "crosshair: the shadow row turns the shadow on");
-        menu::build(host, state, clickAt(draw::Rect{ 190.f, 575.f, 200.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 551.f, 200.f, 28.f }), list);
         check(!app::gSet.crosshairShadow.load(), "crosshair: a second click turns the shadow off");
-        menu::build(host, state, clickAt(draw::Rect{ 190.f, 515.f, 200.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 495.f, 200.f, 28.f }), list);
         check(app::gSet.crosshairBreathe.load(), "crosshair: the breathe row turns the breathe on");
-        menu::build(host, state, clickAt(draw::Rect{ 190.f, 515.f, 200.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 190.f, 495.f, 200.f, 28.f }), list);
         check(!app::gSet.crosshairBreathe.load(), "crosshair: a second click turns the breathe off");
+        // 1.28.0: row 9 is the opacity slider, 20..100 percent, 100 by default.
+        check(app::gSet.crosshairOpacity.load() == 100.f, "crosshair: opacity starts at 100 percent");
+        menu::build(host, state, clickAt(draw::Rect{ 304.f, 590.f, 6.f, 6.f }), list);
+        check(app::gSet.crosshairOpacity.load() >= 20.f && app::gSet.crosshairOpacity.load() < 25.f,
+            "crosshair: dragging the opacity slider to the left lowers it to about 20 percent");
+        menu::build(host, state, clickAt(draw::Rect{ 452.f, 590.f, 10.f, 6.f }), list);
+        check(app::gSet.crosshairOpacity.load() > 90.f && app::gSet.crosshairOpacity.load() <= 100.f,
+            "crosshair: dragging the opacity slider to the right raises it near 100 percent");
+        app::gSet.crosshairOpacity = 100.f;
+        check(app::gSet.crosshairOpacity.load() == 100.f, "crosshair: opacity resets to 100 percent");
         // The same edits at 150% must land on the same controls.
         app::gSet.crosshairStyle = 0;
         menu::State zoomed;
@@ -702,7 +725,7 @@ int main()
         app::gSet.crosshair = true; app::gSet.crosshairStyle = 0; app::gSet.crosshairColor = 0;
         app::gSet.crosshairLength = 8.f; app::gSet.crosshairGap = 4.f;
         app::gSet.crosshairThickness = 2.f; app::gSet.crosshairDot = true; app::gSet.crosshairOutline = true;
-        app::gSet.crosshairBreathe = false; app::gSet.crosshairEdge = 2; app::gSet.crosshairShadow = false; app::gSet.crosshairRgbSpeed = 0;
+        app::gSet.crosshairBreathe = false; app::gSet.crosshairEdge = 2; app::gSet.crosshairShadow = false; app::gSet.crosshairOpacity = 100.f; app::gSet.crosshairRgbSpeed = 0;
     }
 
     // 1.20.0: simple mode hides the page but keeps one crosshair card on visuals.

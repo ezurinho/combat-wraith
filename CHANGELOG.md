@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.28.0 - 2026-12-22
+
+- Crosshair opacity: the shape card on the crosshair page (advanced mode) gains a tenth row, `opacity` (20..100 %, default 100). One slider scales the alpha of the fill, the dark outline and the drop shadow together (`xhair::clampOpacity`, `xhair::opacityAlpha`), so the sight can sit quieter over a bright scene without changing its shape, colour or size; presets leave it alone. Shape rows are 28 px high (was 30) so the ten-row card still ends at 620 px, above the footer hints. Saved as `crosshair_opacity`, carried by export/import and known to `--settings-check`; research in `docs/RESEARCH-R75.md`.
+
 ## 1.27.0 - 2026-12-21
 
 - **RGB speed in simple mode**: the crosshair card on the simple visuals page now cycles the hue speed as well when `rgb` is pressed again (normal 6 s -> fast 3 s -> slow 12 s -> normal), the same way the look card on the advanced crosshair page does; fixed colours keep the saved speed and hide the speed hint. The card hint reads `rgb speed: <name> (click rgb)` while `rgb` is armed.
