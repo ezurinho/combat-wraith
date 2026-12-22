@@ -8,6 +8,7 @@
 #include "fixture.hpp"
 #include "jsonfields.hpp"
 #include "memory.hpp"
+#include "offsets_default_embedded.hpp"
 #include "sdk.hpp"
 #include "targetinfo.hpp"
 #include "xhair.hpp"
@@ -283,6 +284,82 @@ void testFixtureIntegration()
             && cal.layout.father == fake_game.offsets.trsFather,
         "detectTransformLayout: recovers quaternion, position, scale and father");
 
+    // Angle write: the handle starts read-only, an empty chain does nothing,
+    // and a configured chain escalates to write access and lands the value.
+    check(!fake_game.process.writable(), "writeAngle: the attach handle starts read-only");
+    check(!game.writeAngle({}, fake_game.answers.local, 1.f),
+        "writeAngle: an empty chain is refused");
+    check(!fake_game.process.writable(), "writeAngle: an empty chain never asks for write access");
+    const std::vector<uint32_t> yawChain{ 0x1F0 };
+    const std::vector<uint32_t> pitchChain{ 0x1F8 };
+    check(game.writeAngle(yawChain, fake_game.answers.local, 12.5f),
+        "writeAngle: a configured chain writes the yaw field");
+    check(fake_game.process.writable(), "writeAngle: the handle escalates to write access on demand");
+    check(game.writeAngle(pitchChain, fake_game.answers.local, -3.25f),
+        "writeAngle: the pitch chain writes too");
+    float yawWritten = 0.f, pitchWritten = 0.f;
+    check(fake_game.process.readT<float>(fake_game.answers.local + 0x1F0, yawWritten)
+            && approx(yawWritten, 12.5f),
+        "writeAngle: the yaw value is readable back from the fixture");
+    check(fake_game.process.readT<float>(fake_game.answers.local + 0x1F8, pitchWritten)
+            && approx(pitchWritten, -3.25f),
+        "writeAngle: the pitch value is readable back from the fixture");
+
+    wraith::Offsets writeOffsets = fake_game.offsets;
+    writeOffsets.writeYawChain = yawChain;
+    writeOffsets.writePitchChain = pitchChain;
+    check(writeOffsets.hasWriteChains(), "hasWriteChains: both chains count as ready");
+    writeOffsets.writePitchChain.clear();
+    check(!writeOffsets.hasWriteChains(), "hasWriteChains: one missing chain is not ready");
+
+    // A failed list read must not leave the previous root count behind.
+    uintptr_t listPtr = 0;
+    check(fake_game.process.readT<uintptr_t>(
+            fake_game.answers.staticBlock + fake_game.offsets.allPlayers, listPtr),
+        "readPlayers: the list pointer is readable before the probe");
+    check(fake_game.process.writeT<uintptr_t>(
+            fake_game.answers.staticBlock + fake_game.offsets.allPlayers, uintptr_t{ 0 }),
+        "readPlayers: the list pointer can be cleared for the probe");
+    std::vector<wraith::Player> broken;
+    check(!game.readPlayers(broken), "readPlayers: a null list is rejected");
+    check(game.rootCount() == 0, "readPlayers: a failed list read clears the root count");
+    check(fake_game.process.writeT<uintptr_t>(
+            fake_game.answers.staticBlock + fake_game.offsets.allPlayers, listPtr),
+        "readPlayers: the list pointer is restored");
+    check(game.readPlayers(broken) && broken.size() == 3,
+        "readPlayers: the list reads again after the restore");
+
+    // Re-attaching to the same pid closes the previous handle instead of
+    // leaking it, and drops the writable handle back to read-only.
+    DWORD handlesBefore = 0, handlesAfter = 0;
+    check(GetProcessHandleCount(GetCurrentProcess(), &handlesBefore) != 0,
+        "process: handle count is readable");
+    check(fake_game.process.attachPid(fake_game.process.pid()),
+        "process: re-attach to the same pid succeeds");
+    check(GetProcessHandleCount(GetCurrentProcess(), &handlesAfter) != 0,
+        "process: handle count is readable after re-attach");
+    check(handlesAfter <= handlesBefore, "process: re-attach closes the previous handle");
+    check(!fake_game.process.writable(), "process: re-attach drops the writable handle");
+
+    // Camera fallback: without a matrix or a transform chain the movement
+    // angles are used and the source says so.
+    wraith::Offsets moveOffsets = fake_game.offsets;
+    moveOffsets.mobView = 0;
+    moveOffsets.headHitbox = 0x100;
+    moveOffsets.cameraObject = 0;
+    moveOffsets.positionField = 0x110;
+    wraith::Game moveGame(fake_game.process, moveOffsets);
+    check(moveGame.bootstrap({}), "camera movement: bootstraps without the matrix");
+    const wraith::Camera moveCam = moveGame.camera(players);
+    check(moveCam.valid, "camera movement: the fallback camera is valid");
+    check(moveCam.source == 3, "camera movement: the source names the movement angles");
+    check(approx(moveCam.yaw, 90.f, 0.01f), "camera movement: yaw comes from the head quaternion");
+    check(approx(moveCam.pitch, 11.459f, 0.01f),
+        "camera movement: pitch comes from the movement field");
+    check(approx(moveCam.origin.x, 10.f, 0.01f) && approx(moveCam.origin.y, 3.3f, 0.01f)
+            && approx(moveCam.origin.z, 10.f, 0.01f),
+        "camera movement: origin comes from the position field plus eye height");
+
     fixture::stop(fake_game);
     check(!fake_game.process.alive(), "fixture: teardown closes the child and the handle");
 
@@ -298,6 +375,24 @@ void testFixtureIntegration()
     const wraith::Calibration farCal = farGame.calibrate(farPlayers);
     check(!farCal.camera, "findCamera: rejects an origin 1.3 km from the local player");
     fixture::stop(distant);
+}
+
+void testEmbeddedOffsets()
+{
+    wraith::Offsets embedded;
+    std::string error;
+    check(embedded.loadFromString(wraith::kEmbeddedOffsetsJson, error),
+        "embedded offsets: the built-in JSON parses");
+    check(!embedded.hasWriteChains(),
+        "embedded offsets: no write chains shipped until calibrated");
+    nlohmann::json doc;
+    try {
+        doc = nlohmann::json::parse(wraith::kEmbeddedOffsetsJson);
+    } catch (const std::exception&) {
+        doc = nlohmann::json::object();
+    }
+    check(!app::loadPatches(doc), "embedded offsets: no unresolved patch entries shipped");
+    check(app::gPatches.empty(), "embedded offsets: the shipped patch table is empty");
 }
 
 void testClosestTarget()
@@ -1061,6 +1156,8 @@ int main(int argc, char** argv)
     testPresetDetection();
     std::printf("[key conflicts]\n");
     testKeyConflicts();
+    std::printf("[embedded offsets]\n");
+    testEmbeddedOffsets();
     std::printf("[fixture integration]\n");
     testFixtureIntegration();
     std::printf("[json fields]\n");

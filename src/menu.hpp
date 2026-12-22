@@ -48,6 +48,9 @@ public:
     virtual void startKeyCapture(int slot) = 0;
     virtual int preset() const = 0;
     virtual void applyPreset(int preset) = 0;
+    // True when offsets.json carries both angle-write chains, so the aim
+    // method can write the view angles instead of falling back to the mouse.
+    virtual bool angleWriteReady() const { return false; }
 
     // RGB accent clock in seconds; 0 holds the hue still (previews, tests,
     // reduced motion).

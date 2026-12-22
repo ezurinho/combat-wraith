@@ -342,6 +342,13 @@ struct Offsets {
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         return loadFromString(text, error);
     }
+
+    // The angle-write aim method needs both chains; with either missing the
+    // overlay keeps the mouse path and never asks for a writable handle.
+    bool hasWriteChains() const
+    {
+        return !writeYawChain.empty() && !writePitchChain.empty();
+    }
 };
 
 class Game {
@@ -409,6 +416,7 @@ public:
     bool readPlayers(std::vector<Player>& out)
     {
         out.clear();
+        lastRoots_ = 0;
         if (!staticBlock_) return false;
 
         const uintptr_t list = process_.readOr<uintptr_t>(staticBlock_ + offsets_.allPlayers, 0);
@@ -469,6 +477,7 @@ public:
         cam.origin = origin;
 
         float yaw = 0.f, pitch = 0.f;
+        int source = 2;
         const bool chainYaw = readAngle(offsets_.yawChain, me, yaw);
         const bool chainPitch = readAngle(offsets_.pitchChain, me, pitch);
         if (!chainYaw || !chainPitch) {
@@ -483,11 +492,11 @@ public:
                 if (!movementAngles(me, movementYaw, movementPitchAngle)) return cam;
                 if (!chainYaw) yaw = movementYaw;
                 if (!chainPitch) pitch = movementPitchAngle;
-                cam.source = 3;
+                source = 3;
             }
         }
 
-        cam.source = 2;
+        cam.source = source;
         cam.yaw = yaw;
         cam.pitch = pitch;
         ensureBasis(cam);
@@ -850,6 +859,9 @@ public:
             node = process_.readOr<uintptr_t>(node + chain[i], 0);
             if (!Process::plausible(node)) return false;
         }
+        // The handle starts read-only; escalate only once the chain resolved,
+        // the same on-demand path applyPatch uses.
+        if (!process_.enableWrite()) return false;
         return process_.writeT(node + chain.back(), value);
     }
 

@@ -169,6 +169,8 @@ private:
     // be applied, so an idle run never holds a writable handle.
     bool open(DWORD pid)
     {
+        // Re-attaching must not leak the handle from the previous attach.
+        close();
         const HANDLE h = OpenProcess(
             PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, pid);
         if (!h) return false;
