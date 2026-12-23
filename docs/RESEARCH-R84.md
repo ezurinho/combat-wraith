@@ -58,3 +58,25 @@ to the radar page.
 - `tests.cpp` adds the aim offset and smooth variation checks and the three
   settings; `src/menu_test.cpp` updates the tuning page checks and moves the
   world row checks to the radar page.
+
+## Update helper fix
+
+The first 1.36.0 release run failed in `combat-wraith-update-test`: the
+rollback helper stopped after `apply failed` and left the staging folder
+behind. The cause was a file lock race. The test polls `update.log` with a
+plain `std::ifstream` handle, and PowerShell `Add-Content` opens the log with
+`FileShare.Read` only, so an append that lands while the test is reading
+fails with "used by another process". The helper runs with
+`$ErrorActionPreference = 'Stop'`, so that log error killed the script in the
+middle of the rollback.
+
+The fix has two parts:
+
+- `src/update_apply.hpp`: `Write-Log` retries the append five times and never
+  throws; the rollback retries the old exe restore and the staging cleanup
+  (`Remove-Stage`); a failed failed-record write or restart start no longer
+  stops the rollback.
+- `src/update_test.cpp`: `readBytes` opens the file with
+  `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`, so polling the log
+  never blocks the helper; the script checks cover the retries and the wait
+  timeouts are 30 seconds.

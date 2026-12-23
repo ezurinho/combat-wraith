@@ -348,3 +348,4 @@ The movement sum counts a step only when both frames hold the same number of pla
 5. Turn on `health text` and turn off `health bar`: the health number still shows above the box.
 6. Open the radar page: the `world` card shows `fov circle`, `fov only aim` and `radar north up`. The tuning page no longer lists the two world rows.
 7. `combat-wraith.exe --shot tuning.png --page 9` renders the tuning page; `--page 2` renders the radar page.
+8. Run `combat-wraith-update-test.exe`: the apply and rollback checks pass while the test polls the helper log, and a busy log file never stops the helper.
