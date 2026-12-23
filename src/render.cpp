@@ -178,6 +178,7 @@ void pollKeyCapture()
                 else if (state.slot == 8) gSet.triggerbotKey = key;
                 else if (state.slot == 9) gSet.radarKey = key;
                 else if (state.slot == 10) gSet.crosshairKey = key;
+                else if (state.slot == 11) gSet.profileKey = key;
             }
             state.slot = -1;
         }
@@ -217,160 +218,241 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
             IM_COL32(220, 240, 238, 245), lineText.c_str());
         else fg->AddText(ImVec2(at.x + 14.f, at.y + 6.f), IM_COL32(220, 240, 238, 245), lineText.c_str());
     }
-    if (!gSet.hud.load()) return;
-
-    // Same rule as --verify --wait and --trace --wait: one raw root is the
-    // menu's own profile object, not a match.
-    const bool inMatch = matchVisible(players, roots);
-    const std::string patches = patchProgressText(patchesApplied, patchesTotal);
-    char text[224]{};
-    std::snprintf(text, sizeof(text),
-        "wraith  players %zu/%zu  camera %s  %s  %.0f fps",
-        players, roots,
-        cameraValid ? (gCameraMatrix.load() ? "matrix" : "transform") : "none",
-        patches.c_str(), ImGui::GetIO().Framerate);
-
-    const ImU32 color = !inMatch ? IM_COL32(255, 190, 80, 235)
-                                 : (cameraValid ? IM_COL32(120, 230, 150, 235)
-                                                : IM_COL32(255, 120, 110, 235));
-    const char* hint = "";
-    if (!inMatch) hint = "waiting for a match";
-    else if (players == 0) hint = "list read, transforms rejected - run --dump-classes";
-    else if (!cameraValid) hint = "camera unresolved - run --calibrate --write";
-
-    const State st = copyState();
-    const bool teamCheck = gSet.teamCheck.load();
-    const int myTeam = teamCheck ? wraith::teamOf(st.players, st.me) : 0;
-    const wraith::ClosestTarget closest = wraith::closestTarget(st.players, st.me,
-        teamCheck, myTeam, gSet.maxDistance.load());
-    const std::string targetLine = wraith::closestTargetText(closest);
-    const ImU32 targetColor = closest.found
-        ? enemyColor(gSet.espColor.load(), closest.team, static_cast<float>(clipClock()))
-        : ImGui::GetColorU32(theme::textDim);
-
-    // 1.48.0: local speed from the local body point on a short clock.
-    float speedMps = 0.f;
-    bool speedKnown = false;
-    if (gSet.hudSpeed.load()) {
-        static bool haveLocal = false;
-        static wraith::Vec3 lastLocal{};
-        static double lastMs = 0.0;
-        const double nowMs = clipClock() * 1000.0;
-        for (const auto& p : st.players) {
-            if (p.root != st.me || !p.hasBody) continue;
-            if (haveLocal) {
-                speedMps = wraith::localSpeedMps(lastLocal.x, lastLocal.y, lastLocal.z,
-                    p.body.x, p.body.y, p.body.z, nowMs - lastMs);
-                speedKnown = true;
-            }
-            lastLocal = p.body;
-            lastMs = nowMs;
-            haveLocal = true;
-            break;
-        }
+    const bool hudOn = gSet.hud.load();
+    // 1.53.0: key list lines. Every bound key shows, so no one has to
+    // remember a key.
+    std::vector<std::string> keyLines;
+    if (gSet.keyList.load()) {
+        const keys::KeyEntry entries[] = {
+            { "menu", gSet.menuKey.load() },
+            { "aim", gSet.aimKey.load() },
+            { "trigger", gSet.triggerKey.load() },
+            { "overlay", gSet.overlayKey.load() },
+            { "panic", gSet.panicKey.load() },
+            { "block", gSet.blockKey.load() },
+            { "esp", gSet.espKey.load() },
+            { "aimbot", gSet.aimbotKey.load() },
+            { "triggerbot", gSet.triggerbotKey.load() },
+            { "radar", gSet.radarKey.load() },
+            { "crosshair", gSet.crosshairKey.load() },
+            { "profile", gSet.profileKey.load() },
+        };
+        keyLines = keys::listLines(entries,
+            static_cast<int>(sizeof(entries) / sizeof(entries[0])));
     }
-
-    // 1.48.0: near alert and the extra HUD lines.
-    const bool nearOn = wraith::nearAlertActive(closest.found, closest.distance,
-        gSet.nearAlert.load());
-    const std::string speedLine = gSet.hudSpeed.load()
-        ? wraith::hudSpeedText(speedMps, speedKnown) : std::string();
-    const std::string nearLine = nearOn ? wraith::hudNearText(closest.distance) : std::string();
-    // 1.50.0: enemy count line, same filter as the ESP shown list.
-    int enemyCount = 0;
-    if (gSet.hudEnemies.load()) {
-        for (const auto& p : st.players) {
-            if (p.root == st.me) continue;
-            const bool mate = teamCheck && p.team != 0 && p.team == myTeam;
-            if (mate && !gSet.teamEsp.load()) continue;
-            if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) continue;
-            if (esp::hideDeadPlayer(p.health, gSet.hideDead.load())) continue;
-            ++enemyCount;
-        }
-    }
-    const std::string enemiesLine = gSet.hudEnemies.load()
-        ? wraith::hudEnemiesText(enemyCount) : std::string();
-    std::string keysLine;
-    if (gSet.hudKeys.load()) {
-        const std::string aimLabel = keys::label(gSet.aimKey.load());
-        const std::string triggerLabel = keys::label(gSet.triggerKey.load());
-        keysLine = wraith::hudKeysText(aimLabel.c_str(), triggerLabel.c_str());
-    }
+    if (!hudOn && keyLines.empty()) return;
 
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
-    // Drawn with an explicit font so the HUD does not depend on PushFont.
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
     ImFont* font = theme::fontSmall;
     const float scale = wraith::hudScaleFactor(gSet.hudScale.load());
-    const float textSize = 15.f * scale;
-    const auto measure = [font, textSize](const char* line) {
-        return font ? font->CalcTextSizeA(textSize, 100000.f, 0.f, line)
-                    : ImGui::CalcTextSize(line);
-    };
-    // 1.48.0: up to five lines: status, target, speed, near alert and keys.
-    // 1.50.0: the enemy count line joins them after the target line.
-    const char* lines[6]{};
-    ImU32 lineColors[6]{};
-    int lineCount = 0;
-    lines[lineCount] = text;
-    lineColors[lineCount++] = color;
-    if (gSet.hudTarget.load()) {
-        lines[lineCount] = targetLine.c_str();
-        lineColors[lineCount++] = targetColor;
-    }
-    if (!enemiesLine.empty()) {
-        lines[lineCount] = enemiesLine.c_str();
-        lineColors[lineCount++] = IM_COL32(220, 226, 236, 235);
-    }
-    if (!speedLine.empty()) {
-        lines[lineCount] = speedLine.c_str();
-        lineColors[lineCount++] = IM_COL32(160, 210, 255, 235);
-    }
-    if (!nearLine.empty()) {
-        lines[lineCount] = nearLine.c_str();
-        lineColors[lineCount++] = IM_COL32(255, 100, 95, 240);
-    }
-    if (!keysLine.empty()) {
-        lines[lineCount] = keysLine.c_str();
-        lineColors[lineCount++] = IM_COL32(148, 163, 184, 235);
-    }
-    float width = 0.f;
-    float line = textSize;
-    for (int i = 0; i < lineCount; ++i) {
-        const ImVec2 size = measure(lines[i]);
-        if (size.x > width) width = size.x;
-        if (i == 0 && size.y > 0.f) line = size.y;
-    }
-    const float padX = 25.f * scale;
-    const float padR = 11.f * scale;
-    const float padY = 9.f * scale;
-    const float height = line * static_cast<float>(lineCount) + padY * 2.f;
-    const ImVec2 display = ImGui::GetIO().DisplaySize;
-    const wraith::HudPoint at = wraith::hudOrigin(gSet.hudCorner.load(), display.x, display.y,
-        width + padX + padR, height, 20.f);
-    const ImVec2 pillMin(at.x, at.y);
-    const ImVec2 pillMax(at.x + width + padX + padR, at.y + height);
-    const ImU32 accent = nearOn ? IM_COL32(255, 100, 95, 240) : color;
-    const ImU32 border = nearOn ? IM_COL32(255, 100, 95, 140) : IM_COL32(148, 163, 184, 60);
+    ImVec2 pillMin(0.f, 0.f);
+    ImVec2 pillMax(0.f, 0.f);
+    bool havePill = false;
+    if (hudOn) {
+        // Same rule as --verify --wait and --trace --wait: one raw root is the
+        // menu's own profile object, not a match.
+        const bool inMatch = matchVisible(players, roots);
+        const std::string patches = patchProgressText(patchesApplied, patchesTotal);
+        char text[224]{};
+        std::snprintf(text, sizeof(text),
+            "wraith  players %zu/%zu  camera %s  %s  %.0f fps",
+            players, roots,
+            cameraValid ? (gCameraMatrix.load() ? "matrix" : "transform") : "none",
+            patches.c_str(), ImGui::GetIO().Framerate);
 
-    draw->AddRectFilled(pillMin, pillMax, IM_COL32(11, 14, 20, 215), 10.f * scale);
-    draw->AddRect(pillMin, pillMax, border, 10.f * scale, 0, 1.f);
-    draw->AddRectFilled(ImVec2(pillMin.x + 1.f, pillMin.y + 8.f * scale),
-        ImVec2(pillMin.x + 4.f, pillMax.y - 8.f * scale), accent, 1.5f);
-    draw->AddCircleFilled(ImVec2(pillMin.x + 15.f * scale, pillMin.y + 7.f * scale + line * 0.5f),
-        3.2f * scale, accent, 12);
-    for (int i = 0; i < lineCount; ++i) {
-        const ImVec2 pos(pillMin.x + padX, pillMin.y + 7.f * scale + line * static_cast<float>(i));
-        if (font) draw->AddText(font, textSize, pos, lineColors[i], lines[i]);
-        else draw->AddText(pos, lineColors[i], lines[i]);
-    }
+        const ImU32 color = !inMatch ? IM_COL32(255, 190, 80, 235)
+                                     : (cameraValid ? IM_COL32(120, 230, 150, 235)
+                                                    : IM_COL32(255, 120, 110, 235));
+        const char* hint = "";
+        if (!inMatch) hint = "waiting for a match";
+        else if (players == 0) hint = "list read, transforms rejected - run --dump-classes";
+        else if (!cameraValid) hint = "camera unresolved - run --calibrate --write";
 
-    if (*hint) {
-        const bool bottom = gSet.hudCorner.load() == 2 || gSet.hudCorner.load() == 3;
-        const ImVec2 hintAt(pillMin.x + 2.f,
-            bottom ? pillMin.y - line - 5.f : pillMax.y + 5.f);
-        if (font) draw->AddText(font, textSize, hintAt, ImGui::GetColorU32(theme::textDim), hint);
-        else draw->AddText(hintAt, ImGui::GetColorU32(theme::textDim), hint);
+        const State st = copyState();
+        const bool teamCheck = gSet.teamCheck.load();
+        const int myTeam = teamCheck ? wraith::teamOf(st.players, st.me) : 0;
+        const wraith::ClosestTarget closest = wraith::closestTarget(st.players, st.me,
+            teamCheck, myTeam, gSet.maxDistance.load());
+        const std::string targetLine = wraith::closestTargetText(closest);
+        const ImU32 targetColor = closest.found
+            ? enemyColor(gSet.espColor.load(), closest.team, static_cast<float>(clipClock()))
+            : ImGui::GetColorU32(theme::textDim);
+
+        // 1.48.0: local speed from the local body point on a short clock.
+        float speedMps = 0.f;
+        bool speedKnown = false;
+        if (gSet.hudSpeed.load()) {
+            static bool haveLocal = false;
+            static wraith::Vec3 lastLocal{};
+            static double lastMs = 0.0;
+            const double nowMs = clipClock() * 1000.0;
+            for (const auto& p : st.players) {
+                if (p.root != st.me || !p.hasBody) continue;
+                if (haveLocal) {
+                    speedMps = wraith::localSpeedMps(lastLocal.x, lastLocal.y, lastLocal.z,
+                        p.body.x, p.body.y, p.body.z, nowMs - lastMs);
+                    speedKnown = true;
+                }
+                lastLocal = p.body;
+                lastMs = nowMs;
+                haveLocal = true;
+                break;
+            }
+        }
+
+        // 1.48.0: near alert and the extra HUD lines.
+        const bool nearOn = wraith::nearAlertActive(closest.found, closest.distance,
+            gSet.nearAlert.load());
+        const std::string speedLine = gSet.hudSpeed.load()
+            ? wraith::hudSpeedText(speedMps, speedKnown) : std::string();
+        const std::string nearLine = nearOn ? wraith::hudNearText(closest.distance) : std::string();
+        // 1.50.0: enemy count line, same filter as the ESP shown list.
+        int enemyCount = 0;
+        if (gSet.hudEnemies.load()) {
+            for (const auto& p : st.players) {
+                if (p.root == st.me) continue;
+                const bool mate = teamCheck && p.team != 0 && p.team == myTeam;
+                if (mate && !gSet.teamEsp.load()) continue;
+                if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) continue;
+                if (esp::hideDeadPlayer(p.health, gSet.hideDead.load())) continue;
+                ++enemyCount;
+            }
+        }
+        const std::string enemiesLine = gSet.hudEnemies.load()
+            ? wraith::hudEnemiesText(enemyCount) : std::string();
+        std::string keysLine;
+        if (gSet.hudKeys.load()) {
+            const std::string aimLabel = keys::label(gSet.aimKey.load());
+            const std::string triggerLabel = keys::label(gSet.triggerKey.load());
+            keysLine = wraith::hudKeysText(aimLabel.c_str(), triggerLabel.c_str());
+        }
+
+        // Drawn with an explicit font so the HUD does not depend on PushFont.
+        const float textSize = 15.f * scale;
+        const auto measure = [font, textSize](const char* line) {
+            return font ? font->CalcTextSizeA(textSize, 100000.f, 0.f, line)
+                        : ImGui::CalcTextSize(line);
+        };
+        // 1.48.0: up to five lines: status, target, speed, near alert and keys.
+        // 1.50.0: the enemy count line joins them after the target line.
+        const char* lines[6]{};
+        ImU32 lineColors[6]{};
+        int lineCount = 0;
+        lines[lineCount] = text;
+        lineColors[lineCount++] = color;
+        if (gSet.hudTarget.load()) {
+            lines[lineCount] = targetLine.c_str();
+            lineColors[lineCount++] = targetColor;
+        }
+        if (!enemiesLine.empty()) {
+            lines[lineCount] = enemiesLine.c_str();
+            lineColors[lineCount++] = IM_COL32(220, 226, 236, 235);
+        }
+        if (!speedLine.empty()) {
+            lines[lineCount] = speedLine.c_str();
+            lineColors[lineCount++] = IM_COL32(160, 210, 255, 235);
+        }
+        if (!nearLine.empty()) {
+            lines[lineCount] = nearLine.c_str();
+            lineColors[lineCount++] = IM_COL32(255, 100, 95, 240);
+        }
+        if (!keysLine.empty()) {
+            lines[lineCount] = keysLine.c_str();
+            lineColors[lineCount++] = IM_COL32(148, 163, 184, 235);
+        }
+        float width = 0.f;
+        float line = textSize;
+        for (int i = 0; i < lineCount; ++i) {
+            const ImVec2 size = measure(lines[i]);
+            if (size.x > width) width = size.x;
+            if (i == 0 && size.y > 0.f) line = size.y;
+        }
+        const float padX = 25.f * scale;
+        const float padR = 11.f * scale;
+        const float padY = 9.f * scale;
+        const float height = line * static_cast<float>(lineCount) + padY * 2.f;
+        const wraith::HudPoint at = wraith::hudOrigin(gSet.hudCorner.load(), display.x, display.y,
+            width + padX + padR, height, 20.f);
+        pillMin = ImVec2(at.x, at.y);
+        pillMax = ImVec2(at.x + width + padX + padR, at.y + height);
+        havePill = true;
+        const ImU32 accent = nearOn ? IM_COL32(255, 100, 95, 240) : color;
+        const ImU32 border = nearOn ? IM_COL32(255, 100, 95, 140) : IM_COL32(148, 163, 184, 60);
+
+        draw->AddRectFilled(pillMin, pillMax, IM_COL32(11, 14, 20, 215), 10.f * scale);
+        draw->AddRect(pillMin, pillMax, border, 10.f * scale, 0, 1.f);
+        draw->AddRectFilled(ImVec2(pillMin.x + 1.f, pillMin.y + 8.f * scale),
+            ImVec2(pillMin.x + 4.f, pillMax.y - 8.f * scale), accent, 1.5f);
+        draw->AddCircleFilled(ImVec2(pillMin.x + 15.f * scale, pillMin.y + 7.f * scale + line * 0.5f),
+            3.2f * scale, accent, 12);
+        for (int i = 0; i < lineCount; ++i) {
+            const ImVec2 pos(pillMin.x + padX, pillMin.y + 7.f * scale + line * static_cast<float>(i));
+            if (font) draw->AddText(font, textSize, pos, lineColors[i], lines[i]);
+            else draw->AddText(pos, lineColors[i], lines[i]);
+        }
+
+        if (*hint) {
+            const bool bottom = gSet.hudCorner.load() == 2 || gSet.hudCorner.load() == 3;
+            const ImVec2 hintAt(pillMin.x + 2.f,
+                bottom ? pillMin.y - line - 5.f : pillMax.y + 5.f);
+            if (font) draw->AddText(font, textSize, hintAt, ImGui::GetColorU32(theme::textDim), hint);
+            else draw->AddText(hintAt, ImGui::GetColorU32(theme::textDim), hint);
+        }
     }
+    // 1.53.0: key list panel. It sits under the HUD pill at the top corners
+    // and over it at the bottom corners, so the two never overlap. With the
+    // HUD off it takes the corner spot on its own.
+    if (!keyLines.empty()) {
+        const float px = 13.f;
+        const float lineH = 16.f;
+        const float padX = 12.f;
+        const float padY = 8.f;
+        float maxW = 0.f;
+        for (const std::string& line : keyLines) {
+            const ImVec2 size = font ? font->CalcTextSizeA(px, 100000.f, 0.f, line.c_str())
+                                     : ImGui::CalcTextSize(line.c_str());
+            if (size.x > maxW) maxW = size.x;
+        }
+        const float w = maxW + padX * 2.f;
+        const float h = lineH * static_cast<float>(keyLines.size()) + padY * 2.f - 2.f;
+        const int corner = gSet.hudCorner.load();
+        float x = 20.f;
+        float y = 16.f;
+        if (havePill) {
+            const bool rightSide = corner == 1 || corner == 3;
+            const bool bottom = corner == 2 || corner == 3;
+            x = rightSide ? pillMax.x - w : pillMin.x;
+            y = bottom ? pillMin.y - h - 6.f : pillMax.y + 6.f;
+        } else {
+            const wraith::HudPoint at = wraith::hudOrigin(corner, display.x, display.y, w, h, 20.f);
+            x = at.x;
+            y = at.y;
+        }
+        if (display.x > 1.f && display.y > 1.f) {
+            if (x > display.x - w - 6.f) x = display.x - w - 6.f;
+            if (y > display.y - h - 6.f) y = display.y - h - 6.f;
+        }
+        if (x < 6.f) x = 6.f;
+        if (y < 6.f) y = 6.f;
+        draw->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(11, 14, 20, 200), 8.f);
+        draw->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(148, 163, 184, 70), 8.f, 0, 1.f);
+        for (size_t i = 0; i < keyLines.size(); ++i) {
+            const ImVec2 at(x + padX, y + padY + lineH * static_cast<float>(i));
+            if (font)
+                draw->AddText(font, px, at, IM_COL32(170, 184, 204, 235), keyLines[i].c_str());
+            else
+                draw->AddText(at, IM_COL32(170, 184, 204, 235), keyLines[i].c_str());
+        }
+    }
+}
+
+// 1.53.0: short line near the bottom of the overlay. The menu uses the same
+// toast area, so a profile key press reads without opening the menu.
+void pushOverlayToast(const std::string& text)
+{
+    gClipToast = text;
+    gClipToastAt = clipClock();
 }
 
 // 1.52.0: watermark line, a small brand pill at the top or bottom centre.
@@ -655,8 +737,8 @@ void drawEsp()
         // 1.42.0: the number follows the text size slider.
         if (gSet.healthText.load() && p.health >= 0.f) {
             const float hp = p.health > 100.f ? 100.f : p.health;
-            char hpText[16]{};
-            std::snprintf(hpText, sizeof(hpText), "%.0f", hp);
+            // 1.53.0: the health text can show the number, the percent or both.
+            const std::string hpText = esp::healthLabel(hp, gSet.healthStyle.load());
             const float hpY = boxTop + esp::healthTextOffset(gSet.healthSide.load(),
                 gSet.healthThickness.load(), gSet.healthBar.load() && p.health >= 0.f,
                 static_cast<int>(std::lround(textPx)));
@@ -665,7 +747,7 @@ void drawEsp()
             const ImU32 hpTextColor = esp::lowHpActive(hp, lowHp)
                 ? IM_COL32(255, 80, 80, esp::lowHpAlpha(255, hp, lowHp, clock))
                 : healthColor(hp, gSet.healthColor.load());
-            drawEspText(draw, textFont, textPx, at.x, at.y, hpTextColor, hpText,
+            drawEspText(draw, textFont, textPx, at.x, at.y, hpTextColor, hpText.c_str(),
                 gSet.textOutline.load());
         }
 
@@ -683,8 +765,12 @@ void drawEsp()
             std::snprintf(text, sizeof(text), "%.0f %s",
                 esp::distanceValue(p.distance, distanceUnit), esp::distanceUnitName(distanceUnit));
             // 1.41.0: a bottom health bar pushes the distance text down.
-            const float distY = boxBottom + esp::distanceTextOffset(gSet.healthSide.load(),
-                gSet.healthThickness.load(), gSet.healthBar.load() && p.health >= 0.f);
+            // 1.53.0: the distance text can sit above the box and stacks over
+            // the health number when both are on.
+            const float distY = esp::distanceTextY(boxTop, boxBottom, gSet.distanceSide.load(),
+                gSet.healthSide.load(), gSet.healthThickness.load(),
+                gSet.healthBar.load() && p.health >= 0.f,
+                static_cast<int>(std::lround(textPx)), gSet.healthText.load());
             const ImVec2 at(hx - width * 0.5f, distY);
             drawEspText(draw, textFont, textPx, at.x, at.y, drawColor, text,
                 gSet.textOutline.load());
@@ -1013,6 +1099,27 @@ void drawRadar()
     } else if (!trails.empty()) {
         trails.clear();
     }
+    // 1.53.0: radar heading. The last body spot per enemy gives the move
+    // direction, so each dot gets a small arrow that points where it goes.
+    struct HeadingPoint {
+        wraith::Vec3 pos{};
+        float dirX = 0.f;
+        float dirY = 0.f;
+        bool hasPos = false;
+        bool ok = false;
+        double seen = 0.0;
+    };
+    static std::unordered_map<uintptr_t, HeadingPoint> headings;
+    const bool headingOn = gSet.radarHeading.load();
+    const double headingNow = clipClock();
+    if (headingOn) {
+        for (auto it = headings.begin(); it != headings.end();) {
+            if (headingNow - it->second.seen > 2.0) it = headings.erase(it);
+            else ++it;
+        }
+    } else if (!headings.empty()) {
+        headings.clear();
+    }
     for (const auto& p : st.players) {
         if (p.root == st.me) continue;
         const bool mate = skipMates && p.team != 0 && p.team == myTeam;
@@ -1065,6 +1172,54 @@ void drawRadar()
         draw->AddCircleFilled(dot, wraith::radarDotRadius(dotSize, locked),
             locked ? IM_COL32(255, 205, 70, 255)
                    : enemyColor(gSet.espColor.load(), p.team, static_cast<float>(clipClock())), 16);
+        // 1.53.0: heading arrow beyond the dot. A small move keeps the last
+        // arrow, so a standing enemy still shows where it walked.
+        float headX = 0.f, headY = 0.f;
+        bool haveHeading = false;
+        if (headingOn) {
+            HeadingPoint& hp = headings[p.root];
+            if (hp.hasPos) {
+                const wraith::Vec3 move = p.body - hp.pos;
+                const wraith::RadarArrow arrow = wraith::radarHeading(
+                    move.x, move.y, move.z, right, forward);
+                if (arrow.ok) {
+                    if (hp.ok) {
+                        const float bx = hp.dirX * 0.6f + arrow.x * 0.4f;
+                        const float by = hp.dirY * 0.6f + arrow.y * 0.4f;
+                        const float len = std::sqrt(bx * bx + by * by);
+                        if (len > 1e-4f) {
+                            hp.dirX = bx / len;
+                            hp.dirY = by / len;
+                        }
+                    } else {
+                        hp.dirX = arrow.x;
+                        hp.dirY = arrow.y;
+                        hp.ok = true;
+                    }
+                }
+            }
+            hp.pos = p.body;
+            hp.hasPos = true;
+            hp.seen = headingNow;
+            if (hp.ok) {
+                headX = hp.dirX;
+                headY = hp.dirY;
+                haveHeading = true;
+            }
+        }
+        if (haveHeading) {
+            const float dr = wraith::radarDotRadius(dotSize, locked);
+            const float ax = dot.x + headX * (dr + 4.5f);
+            const float ay = dot.y + headY * (dr + 4.5f);
+            const ImU32 arrowColor = locked ? IM_COL32(255, 205, 70, 255)
+                : enemyColor(gSet.espColor.load(), p.team, static_cast<float>(headingNow));
+            const wraith::ArrowShape outer = wraith::arrowShape(ax, ay, headX, headY, 4.8f);
+            draw->AddTriangleFilled(ImVec2(outer.x[0], outer.y[0]), ImVec2(outer.x[1], outer.y[1]),
+                ImVec2(outer.x[2], outer.y[2]), IM_COL32(11, 14, 20, 220));
+            const wraith::ArrowShape inner = wraith::arrowShape(ax, ay, headX, headY, 3.4f);
+            draw->AddTriangleFilled(ImVec2(inner.x[0], inner.y[0]), ImVec2(inner.x[1], inner.y[1]),
+                ImVec2(inner.x[2], inner.y[2]), arrowColor);
+        }
     }
 
     // Own facing marker: up in rotate mode, turned with the yaw in north-up mode.

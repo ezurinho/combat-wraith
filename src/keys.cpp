@@ -50,4 +50,19 @@ int captureAction(int vk)
     return vk;
 }
 
+std::vector<std::string> listLines(const KeyEntry* entries, int count)
+{
+    std::vector<std::string> out;
+    if (!entries || count <= 0) return out;
+    for (int i = 0; i < count; ++i) {
+        const KeyEntry& entry = entries[i];
+        if (!entry.action || !*entry.action || entry.vk <= 0) continue;
+        std::string line = entry.action;
+        line += "  ";
+        line += label(entry.vk);
+        out.push_back(line);
+    }
+    return out;
+}
+
 } // namespace keys

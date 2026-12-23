@@ -10,6 +10,7 @@
 #include "fixture.hpp"
 #include "hud.hpp"
 #include "jsonfields.hpp"
+#include "keys.hpp"
 #include "memory.hpp"
 #include "offscreen.hpp"
 #include "offsets_default_embedded.hpp"
@@ -4067,6 +4068,138 @@ void testRound152Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound153Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    // Health label styles: number, percent and both.
+    check(esp::healthLabel(84.f, 0) == "84", "health label: style 0 keeps the number");
+    check(esp::healthLabel(84.f, 1) == "84%", "health label: style 1 shows the percent");
+    check(esp::healthLabel(84.f, 2) == "84 (84%)", "health label: style 2 shows both");
+    check(esp::healthLabel(150.f, 1) == "100%", "health label: health above 100 clamps");
+    check(esp::healthLabel(-5.f, 0) == "0", "health label: negative health clamps to 0");
+    check(esp::healthLabel(nan, 2) == "0 (0%)", "health label: a NaN health reads 0");
+    check(esp::healthLabel(84.f, 9) == "84", "health label: an unknown style keeps the number");
+
+    // Distance text side: below the box (old), above the box, and stacked
+    // above the health number when both share the top spot.
+    check(approx(esp::distanceTextY(100.f, 200.f, 0, 0, 3, true, 17, true), 203.f),
+        "distance y: bottom with a left bar keeps the old spot");
+    check(approx(esp::distanceTextY(100.f, 200.f, 0, 3, 3, true, 17, false), 211.f),
+        "distance y: bottom with a bottom bar moves below it");
+    check(approx(esp::distanceTextY(100.f, 200.f, 1, 0, 3, true, 17, false), 86.f),
+        "distance y: top with a left bar sits above the box");
+    check(approx(esp::distanceTextY(100.f, 200.f, 1, 0, 3, true, 17, true), 67.f),
+        "distance y: top with health text on stacks one line higher");
+    check(approx(esp::distanceTextY(100.f, 200.f, 1, 2, 3, true, 17, false), 78.f),
+        "distance y: top with a top bar moves above the bar");
+
+    // Radar heading: the move delta maps to a unit arrow on the radar.
+    {
+        const wraith::Vec3 northRight{ 1.f, 0.f, 0.f };
+        const wraith::Vec3 northFwd{ 0.f, 0.f, 1.f };
+        const wraith::RadarArrow right = wraith::radarHeading(1.f, 0.f, 0.f, northRight, northFwd);
+        check(right.ok && approx(right.x, 1.f) && approx(right.y, 0.f),
+            "radar heading: a move right points right");
+        const wraith::RadarArrow up = wraith::radarHeading(0.f, 0.f, 1.f, northRight, northFwd);
+        check(up.ok && approx(up.x, 0.f) && approx(up.y, -1.f),
+            "radar heading: a move forward points up");
+        const wraith::RadarArrow diag = wraith::radarHeading(1.f, 0.f, -1.f, northRight, northFwd);
+        check(diag.ok && approx(diag.x, 0.7071f, 0.001f) && approx(diag.y, 0.7071f, 0.001f),
+            "radar heading: a diagonal move is a unit arrow");
+        check(!wraith::radarHeading(0.01f, 0.f, 0.f, northRight, northFwd).ok,
+            "radar heading: a tiny move keeps the last arrow");
+        check(!wraith::radarHeading(0.f, 1.f, 0.f, northRight, northFwd).ok,
+            "radar heading: a vertical move alone gives no arrow");
+        check(!wraith::radarHeading(nan, 0.f, 0.f, northRight, northFwd).ok,
+            "radar heading: a NaN delta gives no arrow");
+        const wraith::RadarAxes rotated = wraith::radarAxes(false, 90.f);
+        const wraith::RadarArrow fwd = wraith::radarHeading(1.f, 0.f, 0.f, rotated.right,
+            rotated.forward);
+        check(fwd.ok && approx(fwd.x, 0.f) && approx(fwd.y, -1.f),
+            "radar heading: in rotate mode a forward move points up");
+    }
+
+    // Key list lines: bound keys only, in table order.
+    {
+        const keys::KeyEntry entries[] = {
+            { "menu", 0x2D }, { "aim", 0x02 }, { "unused", 0 }, { "profile", 0x77 },
+        };
+        const std::vector<std::string> lines = keys::listLines(entries, 4);
+        check(lines.size() == 3, "key list: unbound keys are skipped");
+        check(lines.size() == 3 && lines[0] == "menu  INSERT" && lines[1] == "aim  MOUSE2"
+                && lines[2] == "profile  F8",
+            "key list: each line names the action and its key");
+        check(keys::listLines(entries, 0).empty(), "key list: count 0 gives no lines");
+        check(keys::listLines(nullptr, 4).empty(), "key list: a null table gives no lines");
+    }
+
+    // Profile key: next profile in the sorted list, wrapping at the end.
+    {
+        const std::vector<std::string> names = { "legit", "main", "rage" };
+        check(app::nextProfileName(names, "legit") == "main", "profiles: next after legit is main");
+        check(app::nextProfileName(names, "main") == "rage", "profiles: next after main is rage");
+        check(app::nextProfileName(names, "rage") == "legit", "profiles: next after the last wraps");
+        check(app::nextProfileName(names, "custom") == "legit",
+            "profiles: an unknown name starts at first");
+        check(app::nextProfileName(names, "") == "legit", "profiles: an empty name starts at first");
+        check(app::nextProfileName({}, "legit").empty(), "profiles: an empty list has no next");
+    }
+
+    // Settings: clamp, save, load and reset for the five new keys.
+    const nlohmann::json low = { { "settings", {
+        { "health_style", 9 }, { "distance_side", 9 }, { "radar_heading", true },
+        { "key_list", true }, { "profile_key", 999 } } } };
+    std::string report;
+    app::loadSettings(low, &report);
+    check(app::gSet.healthStyle.load() == 2, "round 1.53 settings: health_style clamps to 2");
+    check(app::gSet.distanceSide.load() == 1, "round 1.53 settings: distance_side clamps to 1");
+    check(app::gSet.radarHeading.load(), "round 1.53 settings: radar_heading loads");
+    check(app::gSet.keyList.load(), "round 1.53 settings: key_list loads");
+    check(app::gSet.profileKey.load() == 255, "round 1.53 settings: profile_key clamps to 255");
+    check(app::unknownSettingKeys(low).empty(), "round 1.53 settings: the keys are known");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-153";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.healthStyle = 1;
+    app::gSet.distanceSide = 1;
+    app::gSet.radarHeading = true;
+    app::gSet.keyList = true;
+    app::gSet.profileKey = 0x78;
+    check(app::saveSettings(file), "round 1.53 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("health_style") && block["health_style"] == 1
+            && block.contains("distance_side") && block["distance_side"] == 1
+            && block.contains("radar_heading") && block["radar_heading"] == true
+            && block.contains("key_list") && block["key_list"] == true
+            && block.contains("profile_key") && block["profile_key"] == 0x78,
+        "round 1.53 settings: the saved file carries the five keys");
+    app::resetSettings();
+    check(app::gSet.healthStyle.load() == 0 && app::gSet.distanceSide.load() == 0
+            && !app::gSet.radarHeading.load() && !app::gSet.keyList.load()
+            && app::gSet.profileKey.load() == 0,
+        "reset: the new look, key list and profile keys go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.healthStyle.load() == 1 && app::gSet.distanceSide.load() == 1
+            && app::gSet.radarHeading.load() && app::gSet.keyList.load()
+            && app::gSet.profileKey.load() == 0x78,
+        "round 1.53 settings: the keys load back");
+
+    // The profile key joins the shared key report.
+    const std::string conflict = app::keyConflictReport(app::key::insert, app::key::mouseRight,
+        app::key::mouse5, 0, 0, 0, 0, 0, 0, 0, 0, app::key::insert);
+    check(conflict.find("menu_key and profile_key share 0x2D") != std::string::npos,
+        "round 1.53: the profile key clash is named like the other keys");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -4170,6 +4303,8 @@ int main(int argc, char** argv)
     testRound151Settings();
     std::printf("[round 1.52 settings]\n");
     testRound152Settings();
+    std::printf("[round 1.53 settings]\n");
+    testRound153Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

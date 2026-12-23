@@ -117,7 +117,8 @@ bool reloadSettingsFromFile(const std::string& path, std::string& status);
 // 0 means unset. 1.50.0: the five feature keys join the same check.
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey,
     int overlayKey = 0, int panicKey = 0, int blockKey = 0, int espKey = 0,
-    int aimbotKey = 0, int triggerbotKey = 0, int radarKey = 0, int crosshairKey = 0);
+    int aimbotKey = 0, int triggerbotKey = 0, int radarKey = 0, int crosshairKey = 0,
+    int profileKey = 0);
 // 0 legit, 1 semi-rage, 2 rage: rewrites the aim/trigger/ESP sliders in one go
 // and saves them straight away. -1 means the sliders match no preset.
 void applyPreset(int preset);
@@ -128,6 +129,10 @@ void resetSettings();
 // 1..16 characters: letters, digits, space, dash or underscore.
 std::string cleanProfileName(const std::string& raw);
 std::vector<std::string> profileNames(const std::string& path);
+// 1.53.0: the profile after `current` in the sorted list, wrapping at the end.
+// An unknown or empty name starts at the first profile.
+std::string nextProfileName(const std::vector<std::string>& names,
+    const std::string& current);
 bool saveProfile(const std::string& path, const std::string& name);
 bool loadProfile(const std::string& path, const std::string& name);
 bool deleteProfile(const std::string& path, const std::string& name);
@@ -179,6 +184,8 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
 // 1.52.0: small brand line on screen: name, version, and optional fps and
 // local time. Drawn at the top or bottom centre.
 void drawWatermark();
+// 1.53.0: short line near the bottom of the overlay, e.g. "profile main".
+void pushOverlayToast(const std::string& text);
 
 // Name of the profile the current sliders match, or "custom".
 const char* presetName(int preset);

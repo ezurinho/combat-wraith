@@ -191,6 +191,11 @@ nlohmann::json settingsMap()
         { "arrow_radius", gSet.arrowRadius.load() },
         { "menu_scale", gSet.menuScale.load() },
         { "overlay_fps", gSet.overlayFps.load() },
+        { "health_style", gSet.healthStyle.load() },
+        { "distance_side", gSet.distanceSide.load() },
+        { "radar_heading", gSet.radarHeading.load() },
+        { "key_list", gSet.keyList.load() },
+        { "profile_key", gSet.profileKey.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -264,7 +269,8 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "aim_360", "team_color", "hud_enemies", "feature_keys_hold",
         "watermark", "watermark_fps", "watermark_clock", "watermark_spot",
         "radar_offset_x", "radar_offset_y", "radar_cross", "arrow_radius",
-        "menu_scale", "overlay_fps",
+        "menu_scale", "overlay_fps", "health_style", "distance_side", "radar_heading",
+        "key_list", "profile_key",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -507,6 +513,14 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
         limits::menuScaleMin, limits::menuScaleMax);
     loadInt("overlay_fps", "overlay_fps", gSet.overlayFps,
         limits::overlayFpsMin, limits::overlayFpsMax);
+    loadInt("health_style", "health_style", gSet.healthStyle,
+        limits::healthStyleMin, limits::healthStyleMax);
+    loadInt("distance_side", "distance_side", gSet.distanceSide,
+        limits::distanceSideMin, limits::distanceSideMax);
+    loadBool("radar_heading", "radar_heading", gSet.radarHeading);
+    loadBool("key_list", "key_list", gSet.keyList);
+    loadInt("profile_key", "profile_key", gSet.profileKey,
+        limits::profileKeyMin, limits::profileKeyMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -725,10 +739,11 @@ bool reloadSettingsFromFile(const std::string& path, std::string& status)
 
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overlayKey,
     int panicKey, int blockKey, int espKey, int aimbotKey, int triggerbotKey, int radarKey,
-    int crosshairKey)
+    int crosshairKey, int profileKey)
 {
     // 1.50.0: every key pair is checked from one table, so the five feature
     // keys are covered against the six core keys and against each other.
+    // 1.53.0: the profile key joins the same table.
     struct NamedKey {
         const char* name;
         int key;
@@ -738,6 +753,7 @@ std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overl
         { "overlay_key", overlayKey }, { "panic_key", panicKey }, { "block_key", blockKey },
         { "esp_key", espKey }, { "aimbot_key", aimbotKey }, { "triggerbot_key", triggerbotKey },
         { "radar_key", radarKey }, { "crosshair_key", crosshairKey },
+        { "profile_key", profileKey },
     };
     std::string out;
     char line[128]{};
@@ -1140,6 +1156,13 @@ void resetSettings()
     gSet.arrowRadius = 0;
     gSet.menuScale = 100;
     gSet.overlayFps = 60;
+    // 1.53.0: number health text, distance below the box, no radar heading,
+    // no key list panel and no profile key.
+    gSet.healthStyle = 0;
+    gSet.distanceSide = 0;
+    gSet.radarHeading = false;
+    gSet.keyList = false;
+    gSet.profileKey = 0;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;
@@ -1169,6 +1192,17 @@ void resetSettings()
 }
 
 // ---- profiles --------------------------------------------------------------
+
+// 1.53.0: the next profile in the sorted list, wrapping at the end. A
+// current name that is not in the list starts at the first profile.
+std::string nextProfileName(const std::vector<std::string>& names, const std::string& current)
+{
+    if (names.empty()) return {};
+    for (size_t i = 0; i < names.size(); ++i) {
+        if (names[i] == current) return names[(i + 1) % names.size()];
+    }
+    return names.front();
+}
 
 // 1.39.0: a profile name is 1..16 characters: letters, digits, space, dash or
 // underscore. Anything else is dropped, so a name is always safe as a JSON key

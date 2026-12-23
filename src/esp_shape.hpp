@@ -5,6 +5,8 @@
 // rectangle, style 1 is four corner brackets.
 
 #include <cmath>
+#include <cstdio>
+#include <string>
 
 namespace esp {
 
@@ -242,6 +244,33 @@ inline float healthTextOffset(int healthSide, int thickness, bool barOn, int tex
     const float base = -(static_cast<float>(textPx) - 3.f);
     if (barOn && healthSide == 2) return base - (5.f + healthBarWidth(thickness));
     return base;
+}
+
+// 1.53.0: health text style. 0 keeps the old number, 1 shows the percent and
+// 2 shows both. Health is clamped to 0..100 and a bad value reads 0.
+inline std::string healthLabel(float health, int style)
+{
+    if (!std::isfinite(health) || health < 0.f) health = 0.f;
+    if (health > 100.f) health = 100.f;
+    char text[40]{};
+    if (style == 1) std::snprintf(text, sizeof(text), "%.0f%%", health);
+    else if (style == 2) std::snprintf(text, sizeof(text), "%.0f (%.0f%%)", health, health);
+    else std::snprintf(text, sizeof(text), "%.0f", health);
+    return text;
+}
+
+// 1.53.0: distance text y. 0 keeps the old spot below the box and follows a
+// bottom health bar. 1 puts the text above the box, moves it up for a top
+// health bar and stacks it above the health number when that is on too.
+inline float distanceTextY(float boxTop, float boxBottom, int side, int healthSide,
+    int thickness, bool barOn, int textPx = 17, bool healthTextOn = false)
+{
+    if (side == 1) {
+        const float base = boxTop + healthTextOffset(healthSide, thickness, barOn, textPx);
+        if (healthTextOn) return base - (static_cast<float>(textPx) + 2.f);
+        return base;
+    }
+    return boxBottom + distanceTextOffset(healthSide, thickness, barOn);
 }
 
 // 1.42.0: box size in percent of the projected box, 50..150. 100 keeps the

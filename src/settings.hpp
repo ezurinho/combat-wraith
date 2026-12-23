@@ -196,6 +196,12 @@ inline constexpr int menuScaleMin = 80;
 inline constexpr int menuScaleMax = 140;
 inline constexpr int overlayFpsMin = 30;
 inline constexpr int overlayFpsMax = 60;
+inline constexpr int healthStyleMin = 0;
+inline constexpr int healthStyleMax = 2;
+inline constexpr int distanceSideMin = 0;
+inline constexpr int distanceSideMax = 1;
+inline constexpr int profileKeyMin = 0;
+inline constexpr int profileKeyMax = 255;
 } // namespace limits
 
 namespace key {
@@ -555,6 +561,17 @@ struct Settings {
     std::atomic<int> menuScale{ 100 };
     // 1.52.0: overlay frame limit, 30 or 60 fps. 60 keeps the old loop.
     std::atomic<int> overlayFps{ 60 };
+    // 1.53.0: health text style: 0 number (the old rule), 1 percent, 2 both.
+    std::atomic<int> healthStyle{ 0 };
+    // 1.53.0: distance text side: 0 below the box (the old rule), 1 above.
+    std::atomic<int> distanceSide{ 0 };
+    // 1.53.0: radar heading. Each enemy dot gets a small arrow that points
+    // where the player is moving.
+    std::atomic<bool> radarHeading{ false };
+    // 1.53.0: key list panel on screen. It lists every key in use.
+    std::atomic<bool> keyList{ false };
+    // 1.53.0: profile key (0 = none). A press loads the next saved profile.
+    std::atomic<int> profileKey{ 0 };
 };
 
 extern Settings gSet;

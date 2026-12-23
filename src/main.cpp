@@ -284,6 +284,9 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
     bool triggerbotKeyWasDown = false;
     bool radarKeyWasDown = false;
     bool crosshairKeyWasDown = false;
+    // 1.53.0: profile key. A press loads the next saved profile.
+    bool profileWasDown = false;
+    std::string profileCycle;
     HWND lastForeground = GetForegroundWindow();
     overlay.setInteractive(menuOpen);
 
@@ -353,6 +356,31 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
             flipKey(app::gSet.triggerbotKey.load(), app::gSet.triggerbot, triggerbotKeyWasDown);
             flipKey(app::gSet.radarKey.load(), app::gSet.radar, radarKeyWasDown);
             flipKey(app::gSet.crosshairKey.load(), app::gSet.crosshair, crosshairKeyWasDown);
+        }
+
+        // 1.53.0: profile key. A press loads the next saved profile and shows
+        // its name in the overlay toast. A key capture or panic skips it.
+        {
+            const int profileVk = app::gSet.profileKey.load();
+            const bool profileDown = profileVk > 0 && app::keyDown(profileVk);
+            if (profileDown && !profileWasDown && !app::keyCaptureActive()
+                && !app::gPanic.load()) {
+                const std::vector<std::string> names = app::profileNames(settingsPath);
+                if (names.empty()) {
+                    app::pushOverlayToast("no saved profiles");
+                } else {
+                    const std::string start = profileCycle.empty()
+                        ? app::defaultProfileName(settingsPath) : profileCycle;
+                    const std::string next = app::nextProfileName(names, start);
+                    if (!next.empty() && app::loadProfile(settingsPath, next)) {
+                        profileCycle = next;
+                        app::pushOverlayToast("profile " + next);
+                    } else {
+                        app::pushOverlayToast("profile load failed");
+                    }
+                }
+            }
+            profileWasDown = profileDown;
         }
 
         // The game hides its cursor, so the menu draws its own and input stops
@@ -475,11 +503,11 @@ int main(int argc, char** argv)
             std::printf("[settings] %d value(s) ignored for the wrong type:\n%s",
                 fields, ignored.c_str());
         }
-        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X · overlay 0x%02X · panic 0x%02X · block 0x%02X · esp 0x%02X · aimbot 0x%02X · triggerbot 0x%02X · radar 0x%02X · crosshair 0x%02X\n",
+        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X · overlay 0x%02X · panic 0x%02X · block 0x%02X · esp 0x%02X · aimbot 0x%02X · triggerbot 0x%02X · radar 0x%02X · crosshair 0x%02X · profile 0x%02X\n",
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load(),
             app::gSet.overlayKey.load(), app::gSet.panicKey.load(), app::gSet.blockKey.load(),
             app::gSet.espKey.load(), app::gSet.aimbotKey.load(), app::gSet.triggerbotKey.load(),
-            app::gSet.radarKey.load(), app::gSet.crosshairKey.load());
+            app::gSet.radarKey.load(), app::gSet.crosshairKey.load(), app::gSet.profileKey.load());
         const std::string why = app::presetCustomReason();
         std::printf("[settings] preset: %s%s\n", app::presetName(app::detectPreset()),
             why.empty() ? "" : (" (" + why + ")").c_str());
@@ -493,7 +521,8 @@ int main(int argc, char** argv)
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load(),
             app::gSet.overlayKey.load(), app::gSet.panicKey.load(), app::gSet.blockKey.load(),
             app::gSet.espKey.load(), app::gSet.aimbotKey.load(), app::gSet.triggerbotKey.load(),
-            app::gSet.radarKey.load(), app::gSet.crosshairKey.load());
+            app::gSet.radarKey.load(), app::gSet.crosshairKey.load(),
+            app::gSet.profileKey.load());
         if (!conflicts.empty()) {
             std::printf("[settings] keys that do two things:\n%s", conflicts.c_str());
             return 6;
