@@ -8,6 +8,7 @@
 #include "esp_shape.hpp"
 #include "fileio.hpp"
 #include "fixture.hpp"
+#include "hud.hpp"
 #include "jsonfields.hpp"
 #include "memory.hpp"
 #include "offscreen.hpp"
@@ -3346,6 +3347,156 @@ void testRound147Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound148Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    // Aim start delay variance: the base delay plus a random share.
+    check(wraith::aimDelayWaitMs(0, 0, 0.5f) == 0, "delay var: 0 keeps the base delay");
+    check(wraith::aimDelayWaitMs(100, 0, 0.5f) == 100, "delay var: 0 variance keeps the base delay");
+    check(wraith::aimDelayWaitMs(100, 100, 0.f) == 100, "delay var: a low roll adds nothing");
+    check(wraith::aimDelayWaitMs(100, 100, 1.f) == 200, "delay var: a high roll adds the full variance");
+    check(wraith::aimDelayWaitMs(100, 100, 0.5f) == 150, "delay var: half the roll adds half the variance");
+    check(wraith::aimDelayWaitMs(100, 100, nan) == 100, "delay var: a bad roll keeps the base delay");
+    check(wraith::aimDelayWaitMs(-5, 50, 1.f) == 50, "delay var: a negative delay counts as 0");
+    check(wraith::aimDelayWaitMs(900, 500, 1.f) == 700, "delay var: the delay and variance clamp");
+
+    // Aim hold: the aim keeps moving for a moment after the key goes up.
+    check(wraith::clampAimHold(-5) == 0 && wraith::clampAimHold(999) == 300
+            && wraith::clampAimHold(120) == 120,
+        "aim hold: the value clamps to 0..300");
+    check(wraith::aimHoldReady(1000.0, 1100.0), "aim hold: the window is open before the release time");
+    check(!wraith::aimHoldReady(1100.0, 1100.0), "aim hold: the window closes at the release time");
+    check(!wraith::aimHoldReady(1200.0, 1100.0), "aim hold: the window stays closed after it");
+    check(!wraith::aimHoldReady(std::numeric_limits<double>::quiet_NaN(), 1100.0)
+            && !wraith::aimHoldReady(1000.0, std::numeric_limits<double>::quiet_NaN()),
+        "aim hold: a bad clock stops at once");
+
+    // Trigger hold variance: the base hold plus a random share.
+    check(wraith::triggerHoldWithVar(0, 0, 0.5f) == 0, "hold var: 0 keeps the quick tap");
+    check(wraith::triggerHoldWithVar(100, 0, 0.5f) == 100, "hold var: 0 variance keeps the base hold");
+    check(wraith::triggerHoldWithVar(100, 50, 1.f) == 150, "hold var: a high roll adds the full variance");
+    check(wraith::triggerHoldWithVar(100, 50, 0.5f) == 125, "hold var: half the roll adds half the variance");
+    check(wraith::triggerHoldWithVar(100, 50, nan) == 100, "hold var: a bad roll keeps the base hold");
+    check(wraith::triggerHoldWithVar(900, 500, 1.f) == 300, "hold var: the hold and variance clamp");
+
+    // HUD helpers: scale, corner, near alert, speed and text lines.
+    check(approx(wraith::hudScaleFactor(100), 1.f), "hud scale: 100 keeps the old size");
+    check(approx(wraith::hudScaleFactor(50), 0.8f), "hud scale: the value clamps to 80 %");
+    check(approx(wraith::hudScaleFactor(999), 1.4f), "hud scale: the value clamps to 140 %");
+    {
+        const wraith::HudPoint tl = wraith::hudOrigin(0, 1920.f, 1080.f, 300.f, 50.f);
+        check(approx(tl.x, 20.f) && approx(tl.y, 16.f), "hud corner: 0 keeps the old top left spot");
+        const wraith::HudPoint tr = wraith::hudOrigin(1, 1920.f, 1080.f, 300.f, 50.f);
+        check(approx(tr.x, 1600.f) && approx(tr.y, 16.f), "hud corner: 1 sits at the top right");
+        const wraith::HudPoint bl = wraith::hudOrigin(2, 1920.f, 1080.f, 300.f, 50.f);
+        check(approx(bl.x, 20.f) && approx(bl.y, 1010.f), "hud corner: 2 sits at the bottom left");
+        const wraith::HudPoint br = wraith::hudOrigin(3, 1920.f, 1080.f, 300.f, 50.f);
+        check(approx(br.x, 1600.f) && approx(br.y, 1010.f), "hud corner: 3 sits at the bottom right");
+        const wraith::HudPoint bad = wraith::hudOrigin(1, 0.f, 0.f, 300.f, 50.f);
+        check(approx(bad.x, 20.f) && approx(bad.y, 16.f), "hud corner: a bad screen keeps the old spot");
+        const wraith::HudPoint tiny = wraith::hudOrigin(3, 100.f, 40.f, 300.f, 50.f);
+        check(tiny.x == 0.f && tiny.y == 0.f, "hud corner: a tiny screen never goes negative");
+    }
+    check(!wraith::nearAlertActive(false, 5.f, 20), "near alert: a missing target never fires");
+    check(!wraith::nearAlertActive(true, 5.f, 0), "near alert: 0 turns the alert off");
+    check(wraith::nearAlertActive(true, 20.f, 20), "near alert: a target at the range fires");
+    check(!wraith::nearAlertActive(true, 21.f, 20), "near alert: a target past the range stays quiet");
+    check(wraith::nearAlertActive(true, 50.f, 500), "near alert: the range clamps to 100 m");
+    check(!wraith::nearAlertActive(true, -1.f, 20), "near alert: a bad distance never fires");
+    check(approx(wraith::localSpeedMps(0.f, 0.f, 0.f, 0.4f, 0.f, 0.f, 100.0), 4.f),
+        "hud speed: 0.4 m in 100 ms is 4 m/s");
+    check(approx(wraith::localSpeedMps(0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 16.0), 0.f),
+        "hud speed: a still player reads 0");
+    check(approx(wraith::localSpeedMps(0.f, 0.f, 0.f, 100.f, 0.f, 0.f, 16.0), 0.f),
+        "hud speed: a teleport gives no speed");
+    check(approx(wraith::localSpeedMps(0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.0), 0.f),
+        "hud speed: a bad time gives no speed");
+    check(wraith::hudSpeedText(4.2f, true) == "speed 4.2 m/s", "hud speed: the line names the speed");
+    check(wraith::hudSpeedText(0.f, false) == "speed ?", "hud speed: a missing body shows a question mark");
+    check(wraith::hudNearText(6.4f) == "near 6 m", "hud near: the line names the distance");
+    check(wraith::hudNearText(-1.f) == "near ?", "hud near: a bad distance shows a question mark");
+    check(wraith::hudKeysText("MOUSE2", "MOUSE5") == "aim MOUSE2  trigger MOUSE5",
+        "hud keys: the line names the aim and trigger keys");
+
+    // Head ring: the ring sits outside the head dot and follows the size.
+    check(approx(esp::headRingRadius(4), esp::headDotRadius(4) + 4.f),
+        "head ring: the ring sits outside the head dot");
+    check(esp::headRingRadius(8) > esp::headRingRadius(2), "head ring: a bigger head size grows the ring");
+
+    // Settings: clamp, save, reset and load back.
+    const nlohmann::json limits = { { "settings", {
+        { "aim_delay_var", 9999 }, { "aim_hold_ms", 9999 }, { "trigger_hold_var", 9999 },
+        { "hud_corner", 99 }, { "hud_target", false }, { "hud_speed", true },
+        { "hud_keys", true }, { "near_alert", 9999 }, { "hud_scale", 9999 },
+        { "head_ring", true } } } };
+    std::string report;
+    app::loadSettings(limits, &report);
+    check(app::gSet.aimDelayVar.load() == 200, "round 1.48 settings: aim_delay_var clamps to 200");
+    check(app::gSet.aimHoldMs.load() == 300, "round 1.48 settings: aim_hold_ms clamps to 300");
+    check(app::gSet.triggerHoldVar.load() == 100, "round 1.48 settings: trigger_hold_var clamps to 100");
+    check(app::gSet.hudCorner.load() == 3, "round 1.48 settings: hud_corner clamps to 3");
+    check(!app::gSet.hudTarget.load(), "round 1.48 settings: hud_target loads");
+    check(app::gSet.hudSpeed.load(), "round 1.48 settings: hud_speed loads");
+    check(app::gSet.hudKeys.load(), "round 1.48 settings: hud_keys loads");
+    check(app::gSet.nearAlert.load() == 100, "round 1.48 settings: near_alert clamps to 100");
+    check(app::gSet.hudScale.load() == 140, "round 1.48 settings: hud_scale clamps to 140");
+    check(app::gSet.headRing.load(), "round 1.48 settings: head_ring loads");
+    check(app::unknownSettingKeys(limits).empty(), "round 1.48 settings: all keys are known");
+    check(report.find("aim_delay_var") != std::string::npos
+            && report.find("hud_scale") != std::string::npos
+            && report.find("near_alert") != std::string::npos,
+        "round 1.48 settings: the clamp report names the new keys");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-148";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.aimDelayVar = 120;
+    app::gSet.aimHoldMs = 150;
+    app::gSet.triggerHoldVar = 40;
+    app::gSet.hudCorner = 2;
+    app::gSet.hudTarget = false;
+    app::gSet.hudSpeed = true;
+    app::gSet.hudKeys = true;
+    app::gSet.nearAlert = 30;
+    app::gSet.hudScale = 120;
+    app::gSet.headRing = true;
+    check(app::saveSettings(file), "round 1.48 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("aim_delay_var") && block["aim_delay_var"] == 120
+            && block.contains("aim_hold_ms") && block["aim_hold_ms"] == 150
+            && block.contains("trigger_hold_var") && block["trigger_hold_var"] == 40
+            && block.contains("hud_corner") && block["hud_corner"] == 2
+            && block.contains("hud_target") && block["hud_target"] == false
+            && block.contains("hud_speed") && block["hud_speed"] == true
+            && block.contains("hud_keys") && block["hud_keys"] == true
+            && block.contains("near_alert") && block["near_alert"] == 30
+            && block.contains("hud_scale") && block["hud_scale"] == 120
+            && block.contains("head_ring") && block["head_ring"] == true,
+        "round 1.48 settings: the saved file carries the ten keys");
+    app::resetSettings();
+    check(app::gSet.aimDelayVar.load() == 0 && app::gSet.aimHoldMs.load() == 0
+            && app::gSet.triggerHoldVar.load() == 0 && app::gSet.hudCorner.load() == 0
+            && app::gSet.hudTarget.load() && !app::gSet.hudSpeed.load()
+            && !app::gSet.hudKeys.load() && app::gSet.nearAlert.load() == 0
+            && app::gSet.hudScale.load() == 100 && !app::gSet.headRing.load(),
+        "reset: the round 1.48 settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.aimDelayVar.load() == 120 && app::gSet.aimHoldMs.load() == 150
+            && app::gSet.triggerHoldVar.load() == 40 && app::gSet.hudCorner.load() == 2
+            && !app::gSet.hudTarget.load() && app::gSet.hudSpeed.load()
+            && app::gSet.hudKeys.load() && app::gSet.nearAlert.load() == 30
+            && app::gSet.hudScale.load() == 120 && app::gSet.headRing.load(),
+        "round 1.48 settings: the ten keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -3439,6 +3590,8 @@ int main(int argc, char** argv)
     testRound146Settings();
     std::printf("[round 1.47 settings]\n");
     testRound147Settings();
+    std::printf("[round 1.48 settings]\n");
+    testRound148Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

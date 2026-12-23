@@ -157,6 +157,13 @@ inline float headDotRadius(int size)
     return static_cast<float>(size) * 0.7f;
 }
 
+// 1.48.0: head ring radius. The ring sits just outside the head dot, so both
+// can be drawn together. The size follows the head size slider.
+inline float headRingRadius(int size)
+{
+    return headDotRadius(size) + 4.f;
+}
+
 // 1.40.0: how many enemies the ESP draws. 0 or less draws every enemy the
 // list holds; the slider caps at 32.
 inline int maxTargetsCount(int setting, int available)

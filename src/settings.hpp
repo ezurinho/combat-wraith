@@ -108,6 +108,18 @@ inline constexpr int recoilPullMin = 0;
 inline constexpr int recoilPullMax = 100;
 inline constexpr int lowHpMin = 0;
 inline constexpr int lowHpMax = 100;
+inline constexpr int aimDelayVarMin = 0;
+inline constexpr int aimDelayVarMax = 200;
+inline constexpr int aimHoldMin = 0;
+inline constexpr int aimHoldMax = 300;
+inline constexpr int triggerHoldVarMin = 0;
+inline constexpr int triggerHoldVarMax = 100;
+inline constexpr int hudCornerMin = 0;
+inline constexpr int hudCornerMax = 3;
+inline constexpr int nearAlertMin = 0;
+inline constexpr int nearAlertMax = 100;
+inline constexpr int hudScaleMin = 80;
+inline constexpr int hudScaleMax = 140;
 inline constexpr int healthSideMin = 0;
 inline constexpr int healthSideMax = 3;
 inline constexpr int healthThicknessMin = 1;
@@ -347,6 +359,33 @@ struct Settings {
     // 1.47.0: low hp mark in percent (0..100). When health is at or below this
     // share the health bar turns red and blinks. 0 turns it off.
     std::atomic<int> lowHp{ 0 };
+    // 1.48.0: aim start delay variance in ms (0..200). Each aim start waits
+    // the start delay plus a random share of this value. 0 keeps the fixed
+    // start delay.
+    std::atomic<int> aimDelayVar{ 0 };
+    // 1.48.0: aim hold in ms (0..300). After the aim key goes up the aim keeps
+    // moving for this long. 0 stops at once.
+    std::atomic<int> aimHoldMs{ 0 };
+    // 1.48.0: trigger hold variance in ms (0..100). Each shot holds the button
+    // for the hold time plus a random share of this value. 0 keeps the fixed
+    // hold time.
+    std::atomic<int> triggerHoldVar{ 0 };
+    // 1.48.0: HUD corner: 0 top left (the old spot), 1 top right, 2 bottom
+    // left, 3 bottom right.
+    std::atomic<int> hudCorner{ 0 };
+    // 1.48.0: show the closest target line in the HUD.
+    std::atomic<bool> hudTarget{ true };
+    // 1.48.0: show the local player speed in the HUD.
+    std::atomic<bool> hudSpeed{ false };
+    // 1.48.0: show the aim and trigger keys in the HUD.
+    std::atomic<bool> hudKeys{ false };
+    // 1.48.0: near alert in meters (0..100). When the closest enemy is inside
+    // this range the HUD shows a red near line. 0 turns the alert off.
+    std::atomic<int> nearAlert{ 0 };
+    // 1.48.0: HUD scale in percent (80..140). 100 keeps the old size.
+    std::atomic<int> hudScale{ 100 };
+    // 1.48.0: draw a ring around every enemy head.
+    std::atomic<bool> headRing{ false };
     // 1.39.0: health bar side: 0 left (the old rule), 1 right.
     // 1.40.0: 2 top, 3 bottom.
     std::atomic<int> healthSide{ 0 };

@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.47.0`. These steps use a saved trace, so they need no
+The current version is `1.48.0`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Fixes 1.32.0
@@ -473,3 +473,16 @@ The movement sum counts a step only when both frames hold the same number of pla
 6. Pick `search` in the rail (page 15). Type `aim_lock_pct`: the first row is `lock strictness`. Type `low_hp`: the first row is `low hp mark`. Click a result or press Enter: the menu opens the page and draws an accent outline around that row for about 1.6 s.
 7. Run `combat-wraith.exe --settings-check`: the file carries `aim_lock_pct`, `aim_tremor`, `aim_closest`, `recoil_pull`, `radar_trail` and `low_hp`, and the check names no clamped value.
 8. `combat-wraith.exe --shot more.png --page 14` renders the more page with the twelve rows; `--shot radar.png --page 2` renders the radar page with the radar trail row; `--shot overlay.png --page 13` renders the overlay page with the low hp mark row; `--shot search.png --page 15 --query aim_lock_pct` renders the search page with the key hit.
+
+## HUD page, human timing and head ring (1.48.0)
+
+1. Open the menu in advanced mode and pick `hud` in the rail (page 15). The `hud` card shows eight rows: `hud`, `hud corner` (`top` / `bottom`), `hud side` (`left` / `right`), `hud target`, `hud speed`, `hud keys`, `near alert` (0..100 m) and `hud scale` (80..140 %). Turn `hud` on: the status pill over the game shows again. Turn it off: the pill hides.
+2. Pick `bottom` in `hud corner` and `right` in `hud side`: the preview card under the card moves the mock pill to the bottom right corner and the hint moves above the pill. Pick `top` and `left`: the pill goes back to the top left.
+3. Turn `hud speed` on: the pill adds a speed line in m/s. Turn `hud keys` on: the pill adds the aim and trigger keys. Drag `near alert` to 30: when the closest enemy is inside 30 m the pill turns red and adds a near line. Drag it back to 0: the old pill comes back. Drag `hud scale` to 120 %: the pill text and padding grow by about a fifth.
+4. Pick `tuning` in the rail (page 9). The `aim` card shows `aim delay var` (0..200 ms). Set it to 100: each aim start waits the start delay plus a random share of 100 ms. Set it back to 0: the fixed start delay comes back.
+5. Pick `more` in the rail (page 14). The `aim` card shows `aim hold` (0..300 ms). Set it to 150: the aim keeps moving for about 150 ms after the aim key goes up. Set it back to 0: the aim stops at once.
+6. Pick `extras` in the rail (page 12). The `trigger` card shows `hold variance` (0..100 ms). Set it to 50: each shot holds the button for the hold time plus a random share of 50 ms. Set it back to 0: the fixed hold time comes back.
+7. Pick `visuals` in the rail (page 0). The `elements` card shows `head ring`. Turn it on: every enemy head gets a ring around the head dot and the ESP preview follows it. Turn it off: the old head dot comes back.
+8. Pick `search` in the rail (page 16). Type `hud_corner`: the first row is `hud corner`. Type `aim_hold_ms`: the first row is `aim hold`. Type `trigger_hold_var`: the first row is `hold variance`. Type `near_alert`: the first row is `near alert`. Type `head_ring`: the first row is `head ring`.
+9. Run `combat-wraith.exe --settings-check`: the file carries `aim_delay_var`, `aim_hold_ms`, `trigger_hold_var`, `hud_corner`, `hud_target`, `hud_speed`, `hud_keys`, `near_alert`, `hud_scale` and `head_ring`, and the check names no clamped value.
+10. `combat-wraith.exe --shot hud.png --page 15` renders the hud page with the preview card; `--shot visuals.png --page 0` renders the visuals page with the head ring row; `--shot tuning.png --page 9` renders the tuning page with the aim delay var row; `--shot extras.png --page 12` renders the extras page with the hold variance row; `--shot more.png --page 14` renders the more page with the aim hold row; `--shot search.png --page 16 --query hud_corner` renders the search page with the key hit.
