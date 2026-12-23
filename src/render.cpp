@@ -14,6 +14,7 @@
 #include "radar.hpp"
 #include "targetinfo.hpp"
 #include "theme.hpp"
+#include "trail.hpp"
 #include "widgets.hpp"
 #include "xhair.hpp"
 
@@ -699,6 +700,100 @@ void drawEspText(ImDrawList* draw, ImFont* font, float px, float x, float y, ImU
     else draw->AddText(at, color, text);
 }
 
+// 1.60.0: esp trail and move arrow. The trail keeps the last body points of
+// each shown enemy and draws fading dots on the ESP; the move arrow sits at
+// the feet and points where the enemy walks.
+void drawTrailAndArrows(ImDrawList* draw, const wraith::Camera& cam, const State& st,
+    const std::vector<const wraith::Player*>& shown, uintptr_t target, float clock)
+{
+    const bool trailOn = gSet.espTrail.load();
+    const bool arrowOn = gSet.moveArrow.load();
+    struct Sample {
+        wraith::Vec3 pos{};
+        double ms = 0.0;
+    };
+    static std::unordered_map<uintptr_t, std::deque<Sample>> history;
+    if (!trailOn && !arrowOn) {
+        if (!history.empty()) history.clear();
+        return;
+    }
+    const double nowMs = clipClock() * 1000.0;
+    const double lifeMs = wraith::trailLifeMs(gSet.trailTime.load());
+    // Drop old samples and old roots, so the table never grows across matches.
+    for (auto it = history.begin(); it != history.end();) {
+        while (!it->second.empty() && nowMs - it->second.front().ms > lifeMs)
+            it->second.pop_front();
+        if (it->second.empty()) it = history.erase(it);
+        else ++it;
+    }
+    const int maxDots = wraith::clampTrailDots(gSet.trailDots.load());
+    const float trailW = static_cast<float>(wraith::clampTrailWidth(gSet.trailWidth.load()));
+    const float arrowLen = static_cast<float>(wraith::clampMoveArrowLen(gSet.moveArrowLen.load()));
+    for (const wraith::Player* pp : shown) {
+        const wraith::Player& p = *pp;
+        auto& list = history[p.root];
+        if (list.empty() || wraith::trailSampleDue(list.back().ms, nowMs)) {
+            list.push_back(Sample{ p.body, nowMs });
+            while (static_cast<int>(list.size()) > maxDots) list.pop_front();
+        }
+        const bool locked = target != 0 && p.root == target;
+        const esp::Rgb enemyRgb = esp::enemyColor(gSet.espColor.load(), p.team, clock);
+        const esp::Rgb baseRgb = locked ? esp::targetColor(gSet.targetColor.load()) : enemyRgb;
+        if (trailOn && list.size() >= 2) {
+            const int count = static_cast<int>(list.size());
+            ImVec2 prev{};
+            bool havePrev = false;
+            for (int i = 0; i < count; ++i) {
+                float sx = 0.f, sy = 0.f;
+                if (!wraith::worldToScreen(cam, list[static_cast<size_t>(i)].pos, sx, sy)) {
+                    havePrev = false;
+                    continue;
+                }
+                const int alpha = wraith::trailAlpha(i, count);
+                const ImU32 color = IM_COL32(baseRgb.r, baseRgb.g, baseRgb.b, alpha);
+                if (havePrev) draw->AddLine(prev, ImVec2(sx, sy), color, trailW);
+                draw->AddCircleFilled(ImVec2(sx, sy), trailW + 1.2f, color, 10);
+                prev = ImVec2(sx, sy);
+                havePrev = true;
+            }
+        }
+        if (arrowOn) {
+            float vx = 0.f, vy = 0.f, vz = 0.f;
+            float speed = 0.f;
+            if (list.size() >= 2) {
+                const Sample& a = list[list.size() - 2];
+                const Sample& b = list[list.size() - 1];
+                const double dt = b.ms - a.ms;
+                if (dt > 1.0) {
+                    speed = wraith::localSpeedMps(a.pos.x, a.pos.y, a.pos.z,
+                        b.pos.x, b.pos.y, b.pos.z, dt);
+                    vx = b.pos.x - a.pos.x;
+                    vy = b.pos.y - a.pos.y;
+                    vz = b.pos.z - a.pos.z;
+                }
+            }
+            if (gSet.moveArrowMove.load() && speed < wraith::moveArrowMinSpeed) continue;
+            float fx = 0.f, fy = 0.f;
+            if (!wraith::worldToScreen(cam, p.body, fx, fy)) continue;
+            float ax = 0.f, ay = 0.f;
+            if (!wraith::worldToScreen(cam, { p.body.x + vx, p.body.y + vy, p.body.z + vz },
+                    ax, ay))
+                continue;
+            float dx = 0.f, dy = 0.f;
+            if (!wraith::moveArrowDir(fx, fy, ax, ay, dx, dy)) continue;
+            const esp::Rgb arrowRgb = wraith::moveArrowColor(gSet.moveArrowColor.load(), baseRgb);
+            const ImU32 arrowColor = IM_COL32(arrowRgb.r, arrowRgb.g, arrowRgb.b, 235);
+            const wraith::ArrowShape outer = wraith::arrowShape(fx, fy, dx, dy, arrowLen + 2.2f);
+            const wraith::ArrowShape inner = wraith::arrowShape(fx, fy, dx, dy, arrowLen);
+            draw->AddTriangleFilled(ImVec2(outer.x[0], outer.y[0]),
+                ImVec2(outer.x[1], outer.y[1]), ImVec2(outer.x[2], outer.y[2]),
+                IM_COL32(0, 0, 0, 190));
+            draw->AddTriangleFilled(ImVec2(inner.x[0], inner.y[0]),
+                ImVec2(inner.x[1], inner.y[1]), ImVec2(inner.x[2], inner.y[2]), arrowColor);
+        }
+    }
+}
+
 void drawEsp()
 {
     if (!gSet.esp.load() || !snapshotReady()) return;
@@ -745,6 +840,9 @@ void drawEsp()
             }
             predSamples[p.root] = PredSample{ p.body, nowMs };
         }
+    } else if (!predSamples.empty()) {
+        // 1.60.0: turning the prediction dot off drops the old samples.
+        predSamples.clear();
     }
     const bool skipMates = gSet.teamCheck.load();
     const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
@@ -853,6 +951,8 @@ void drawEsp()
     }
     const int distanceUnit = gSet.distanceUnit.load();
     const float fadeOn = gSet.fadeDistance.load() ? 1.f : 0.f;
+    // 1.60.0: the trail and the move arrows sit under the boxes.
+    drawTrailAndArrows(draw, cam, st, shown, target, clock);
     for (const wraith::Player* pp : shown) {
         const wraith::Player& p = *pp;
         const wraith::Vec3 top = p.hasHead ? p.head : p.body;
@@ -1054,14 +1154,17 @@ void drawEsp()
 
     // 1.58.0: death mark. A small X stays at the last body spot of a dead
     // player and fades over the mark time after the body leaves the list.
-    if (gSet.deathMark.load()) {
-        struct DeadMark {
-            wraith::Vec3 pos{};
-            double at = 0.0;
-            int team = 0;
-            bool inList = false;
-        };
-        static std::unordered_map<uintptr_t, DeadMark> deadMarks;
+    struct DeadMark {
+        wraith::Vec3 pos{};
+        double at = 0.0;
+        int team = 0;
+        bool inList = false;
+    };
+    static std::unordered_map<uintptr_t, DeadMark> deadMarks;
+    if (!gSet.deathMark.load()) {
+        // 1.60.0: turning the mark off drops the old marks at once.
+        if (!deadMarks.empty()) deadMarks.clear();
+    } else {
         const double now = clipClock();
         const double life = wraith::markLifeMs(gSet.markSeconds.load());
         for (auto& item : deadMarks) item.second.inList = false;
@@ -1346,35 +1449,48 @@ void drawRadar()
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     // 1.39.0: the radar frame can be a square instead of a circle.
     const bool square = gSet.radarSquare.load();
+    // 1.60.0: radar colour and frame. The frame, grid, ticks, rings, labels,
+    // north mark, crosshair and sweep follow the radar colour; radar frame
+    // off hides the frame, the ticks and the grid lines.
+    const esp::Rgb frameRgb = esp::radarColor(gSet.radarColor.load());
+    const bool frameOn = gSet.radarFrame.load();
+    const ImU32 frameColor = IM_COL32(frameRgb.r, frameRgb.g, frameRgb.b, 110);
+    const ImU32 gridColor = IM_COL32(frameRgb.r, frameRgb.g, frameRgb.b, 40);
+    const ImU32 tickColor = IM_COL32(frameRgb.r, frameRgb.g, frameRgb.b, 150);
+    const ImU32 ringColor = IM_COL32(frameRgb.r, frameRgb.g, frameRgb.b, 90);
+    const ImU32 labelColor = IM_COL32(frameRgb.r, frameRgb.g, frameRgb.b, 220);
+    const ImU32 northColor = IM_COL32(frameRgb.r, frameRgb.g, frameRgb.b, 235);
+    const ImU32 crossColor = IM_COL32(frameRgb.r, frameRgb.g, frameRgb.b, 80);
+    const ImU32 dotColor = IM_COL32(frameRgb.r, frameRgb.g, frameRgb.b, 150);
     if (square) {
         const ImVec2 min(center.x - radius, center.y - radius);
         const ImVec2 max(center.x + radius, center.y + radius);
         if (bg) draw->AddRectFilled(min, max, IM_COL32(11, 14, 20, bgAlpha), 6.f);
-        draw->AddRect(min, max, IM_COL32(148, 163, 184, 110), 6.f, 0, 1.5f);
-        if (bg) {
+        if (frameOn) draw->AddRect(min, max, frameColor, 6.f, 0, 1.5f);
+        if (bg && frameOn) {
             for (int i = 1; i <= 2; ++i) {
                 const float t = static_cast<float>(i) / 3.f;
                 const float gx = min.x + size * t;
                 const float gy = min.y + size * t;
-                draw->AddLine(ImVec2(gx, min.y + 4.f), ImVec2(gx, max.y - 4.f),
-                    IM_COL32(148, 163, 184, 40), 1.f);
-                draw->AddLine(ImVec2(min.x + 4.f, gy), ImVec2(max.x - 4.f, gy),
-                    IM_COL32(148, 163, 184, 40), 1.f);
+                draw->AddLine(ImVec2(gx, min.y + 4.f), ImVec2(gx, max.y - 4.f), gridColor, 1.f);
+                draw->AddLine(ImVec2(min.x + 4.f, gy), ImVec2(max.x - 4.f, gy), gridColor, 1.f);
             }
         }
     } else {
         if (bg) draw->AddCircleFilled(center, radius, IM_COL32(11, 14, 20, bgAlpha), 64);
-        draw->AddCircle(center, radius, IM_COL32(148, 163, 184, 110), 64, 1.5f);
-        if (bg) {
-            draw->AddCircle(center, radius * 0.66f, IM_COL32(148, 163, 184, 40), 64, 1.f);
-            draw->AddCircle(center, radius * 0.33f, IM_COL32(148, 163, 184, 40), 64, 1.f);
+        if (frameOn) draw->AddCircle(center, radius, frameColor, 64, 1.5f);
+        if (bg && frameOn) {
+            draw->AddCircle(center, radius * 0.66f, gridColor, 64, 1.f);
+            draw->AddCircle(center, radius * 0.33f, gridColor, 64, 1.f);
         }
     }
-    for (int i = 0; i < 4; ++i) {
-        const float a = static_cast<float>(i) * 1.5707963f;
-        const float dx = std::cos(a), dy = std::sin(a);
-        draw->AddLine(ImVec2(center.x + dx * (radius - 5.f), center.y + dy * (radius - 5.f)),
-            ImVec2(center.x + dx * radius, center.y + dy * radius), IM_COL32(148, 163, 184, 150), 1.4f);
+    if (frameOn) {
+        for (int i = 0; i < 4; ++i) {
+            const float a = static_cast<float>(i) * 1.5707963f;
+            const float dx = std::cos(a), dy = std::sin(a);
+            draw->AddLine(ImVec2(center.x + dx * (radius - 5.f), center.y + dy * (radius - 5.f)),
+                ImVec2(center.x + dx * radius, center.y + dy * radius), tickColor, 1.4f);
+        }
     }
     // 1.56.0: radar distance rings with range labels at one third and two
     // thirds of the range.
@@ -1385,9 +1501,9 @@ void drawRadar()
             const float r = radius * static_cast<float>(i) / 3.f;
             if (square) {
                 draw->AddRect(ImVec2(center.x - r, center.y - r),
-                    ImVec2(center.x + r, center.y + r), IM_COL32(148, 163, 184, 90), 4.f, 0, 1.f);
+                    ImVec2(center.x + r, center.y + r), ringColor, 4.f, 0, 1.f);
             } else {
-                draw->AddCircle(center, r, IM_COL32(148, 163, 184, 90), 48, 1.f);
+                draw->AddCircle(center, r, ringColor, 48, 1.f);
             }
             const std::string label = wraith::radarRingLabel(range, i);
             if (label.empty()) continue;
@@ -1397,9 +1513,8 @@ void drawRadar()
             const float ly = center.y - r * 0.7071f - ts.y * 0.5f;
             draw->AddRectFilled(ImVec2(lx - 3.f, ly - 1.f),
                 ImVec2(lx + ts.x + 3.f, ly + ts.y + 1.f), IM_COL32(11, 14, 20, 170), 3.f);
-            if (font) draw->AddText(font, labelPx, ImVec2(lx, ly),
-                IM_COL32(148, 163, 184, 220), label.c_str());
-            else draw->AddText(ImVec2(lx, ly), IM_COL32(148, 163, 184, 220), label.c_str());
+            if (font) draw->AddText(font, labelPx, ImVec2(lx, ly), labelColor, label.c_str());
+            else draw->AddText(ImVec2(lx, ly), labelColor, label.c_str());
         }
     }
     // 1.57.0: radar range label at the bottom centre inside the radar.
@@ -1414,9 +1529,8 @@ void drawRadar()
             const float ly = center.y + radius - ts.y - 8.f;
             draw->AddRectFilled(ImVec2(lx - 3.f, ly - 1.f),
                 ImVec2(lx + ts.x + 3.f, ly + ts.y + 1.f), IM_COL32(11, 14, 20, 170), 3.f);
-            if (font) draw->AddText(font, labelPx, ImVec2(lx, ly),
-                IM_COL32(148, 163, 184, 220), label.c_str());
-            else draw->AddText(ImVec2(lx, ly), IM_COL32(148, 163, 184, 220), label.c_str());
+            if (font) draw->AddText(font, labelPx, ImVec2(lx, ly), labelColor, label.c_str());
+            else draw->AddText(ImVec2(lx, ly), labelColor, label.c_str());
         }
     }
     // 1.57.0: radar north mark. A small N on the rim shows where north is;
@@ -1434,14 +1548,12 @@ void drawRadar()
                                    : ImGui::CalcTextSize(label);
             draw->AddCircleFilled(at, 8.f, IM_COL32(11, 14, 20, 200), 16);
             if (font) draw->AddText(font, labelPx, ImVec2(at.x - ts.x * 0.5f, at.y - ts.y * 0.5f),
-                IM_COL32(148, 163, 184, 235), label);
-            else draw->AddText(ImVec2(at.x - ts.x * 0.5f, at.y - ts.y * 0.5f),
-                IM_COL32(148, 163, 184, 235), label);
+                northColor, label);
+            else draw->AddText(ImVec2(at.x - ts.x * 0.5f, at.y - ts.y * 0.5f), northColor, label);
         }
     }
     // 1.52.0: radar crosshair lines and a small centre dot.
     if (gSet.radarCross.load()) {
-        const ImU32 crossColor = IM_COL32(148, 163, 184, 80);
         const float inner = radius - 4.f;
         if (inner > 0.f) {
             draw->AddLine(ImVec2(center.x - inner, center.y), ImVec2(center.x + inner, center.y),
@@ -1449,7 +1561,7 @@ void drawRadar()
             draw->AddLine(ImVec2(center.x, center.y - inner), ImVec2(center.x, center.y + inner),
                 crossColor, 1.f);
         }
-        draw->AddCircle(center, 2.5f, IM_COL32(148, 163, 184, 150), 12, 1.f);
+        draw->AddCircle(center, 2.5f, dotColor, 12, 1.f);
     }
 
     if (gSet.radarCone.load() && st.camera.valid && st.camera.fovY > 1.f) {
@@ -1479,7 +1591,7 @@ void drawRadar()
                 const int alpha = i == 0 ? 150 : 90 - i * 18;
                 draw->AddLine(center,
                     ImVec2(center.x + std::cos(ang) * len, center.y + std::sin(ang) * len),
-                    IM_COL32(46, 230, 200, alpha), i == 0 ? 1.6f : 1.f);
+                    IM_COL32(frameRgb.r, frameRgb.g, frameRgb.b, alpha), i == 0 ? 1.6f : 1.f);
             }
         }
     }
@@ -1760,13 +1872,13 @@ void drawTargetHud()
     if (gSet.targetHudLocked.load() && !lockedTarget) return;
     // 1.58.0: target speed from the last body spot of the target.
     std::string line;
+    struct SpeedSample {
+        wraith::Vec3 pos{};
+        double ms = 0.0;
+        bool has = false;
+    };
+    static std::unordered_map<uintptr_t, SpeedSample> speedSamples;
     if (gSet.targetHudSpeed.load()) {
-        struct SpeedSample {
-            wraith::Vec3 pos{};
-            double ms = 0.0;
-            bool has = false;
-        };
-        static std::unordered_map<uintptr_t, SpeedSample> speedSamples;
         const double nowMs = clipClock() * 1000.0;
         // 1.59.0: drop old samples, so the table never grows across matches.
         for (auto it = speedSamples.begin(); it != speedSamples.end();) {
@@ -1790,6 +1902,8 @@ void drawTargetHud()
         }
         line = wraith::targetHudSpeedText(target, speed, known);
     } else {
+        // 1.60.0: turning the speed line off drops the old samples.
+        if (!speedSamples.empty()) speedSamples.clear();
         line = wraith::targetHudText(target);
     }
     if (line.empty()) return;

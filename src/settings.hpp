@@ -242,6 +242,18 @@ inline constexpr int arrowScaleMin = 50;
 inline constexpr int arrowScaleMax = 150;
 inline constexpr int menuOpacityMin = 60;
 inline constexpr int menuOpacityMax = 100;
+inline constexpr int trailDotsMin = 3;
+inline constexpr int trailDotsMax = 12;
+inline constexpr float trailTimeMin = 0.5f;
+inline constexpr float trailTimeMax = 4.0f;
+inline constexpr int trailWidthMin = 1;
+inline constexpr int trailWidthMax = 4;
+inline constexpr int moveArrowLenMin = 6;
+inline constexpr int moveArrowLenMax = 20;
+inline constexpr int moveArrowColorMin = 0;
+inline constexpr int moveArrowColorMax = 3;
+inline constexpr int radarColorMin = 0;
+inline constexpr int radarColorMax = 5;
 } // namespace limits
 
 namespace key {
@@ -690,6 +702,22 @@ struct Settings {
     std::atomic<bool> radarSelf{ true };
     // 1.59.0: menu opacity fades the menu panel background.
     std::atomic<int> menuOpacity{ 100 };
+    // 1.60.0: trail page. Esp trail draws a fading trail of the last body
+    // points of each enemy on the ESP; trail dots, time and width set its
+    // look. Move arrow draws a small arrow at the feet that points where the
+    // enemy walks; arrow length, colour and only moving set its look. Radar
+    // colour tints the radar frame, grid, ticks, rings, labels, north mark,
+    // crosshair and sweep; radar frame hides the frame, ticks and grid.
+    std::atomic<bool> espTrail{ false };
+    std::atomic<int> trailDots{ 6 };
+    std::atomic<float> trailTime{ 1.5f };
+    std::atomic<int> trailWidth{ 2 };
+    std::atomic<bool> moveArrow{ false };
+    std::atomic<int> moveArrowLen{ 10 };
+    std::atomic<int> moveArrowColor{ 0 };
+    std::atomic<bool> moveArrowMove{ true };
+    std::atomic<int> radarColor{ 0 };
+    std::atomic<bool> radarFrame{ true };
 };
 
 extern Settings gSet;

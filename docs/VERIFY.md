@@ -1,7 +1,17 @@
 # Check Combat Wraith
 
-The current version is `1.59.0`. These steps use a saved trace, so they need no
+The current version is `1.60.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Trail page 1.60.0
+
+1. Open the trail page (advanced mode, page 23). It holds three cards: `esp trail`, `move arrow` and `radar color`, with ten rows in total.
+2. Turn on `esp trail`. Set `trail dots` to 8, `trail time` to 2.0 s and `trail width` to 3 px. Each enemy leaves a fading trail of dots on the ESP that spans the last 2 seconds.
+3. Turn on `move arrow`. Set `arrow length` to 14 px and pick `arrow color` (`enemy`, `white`, `cyan` or `gold`). A small arrow at the feet points where the enemy walks; turn off `arrow only moving` to keep the arrow when the enemy stands still.
+4. Pick `radar color` (`slate`, `teal`, `gold`, `white`, `red` or `green`). The radar frame, grid, ticks, rings, labels, north mark, crosshair and sweep follow it. Turn off `radar frame`: the frame, the ticks and the grid lines hide and the dots stay.
+5. Save and run `combat-wraith.exe --settings-check`: the file carries the ten keys and the check names no clamped value. A file with `"trail_dots": 99` clamps to 12, `"trail_time": 9` to 4, `"trail_width": 0` to 1, `"move_arrow_len": 99` to 20, `"move_arrow_color": 9` to 3 and `"radar_color": 9` to 5.
+6. Run `combat-wraith.exe --shot trail.png --page 23` and `--shot search.png --page 24 --query radar_color`. The first shot shows the trail page; the second shows the radar color row in the search results.
+7. `combat-wraith-tests` covers the trail dots, trail time, trail width, trail alpha, trail sample, move arrow length, move arrow direction, move arrow colour and radar colour helpers plus the ten settings.
 
 ## Fov page 1.59.0
 

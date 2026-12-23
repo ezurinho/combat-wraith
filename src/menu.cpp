@@ -23,7 +23,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 24;
+constexpr int kPageCount = 25;
 
 bool simpleMode()
 {
@@ -149,7 +149,7 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -160,7 +160,8 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "trigger burst, magnet, circle and aim marks", "flip or hold switches with a key",
     "watermark, radar spot and menu size", "capture, menu, crosshair and radar marks",
     "radar look, target look and event log", "tracking marks, readouts and extras",
-    "fov centre, aim edge, line and marks", "find any row by name" };
+    "fov centre, aim edge, line and marks", "esp trail, move arrow and radar color",
+    "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -449,6 +450,18 @@ void iconFov(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.line(cx, cy - r * 0.55f, cx, cy - r * 0.2f, color, 1.3f);
 }
 
+// 1.60.0: a dotted path with an arrow head for the trail page.
+void iconTrail(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float u = size / 16.f;
+    c.circle(cx - 5.f * u, cy + 4.f * u, 1.4f * u, color);
+    c.circle(cx - 1.f * u, cy + 1.f * u, 1.4f * u, color);
+    c.circle(cx + 3.f * u, cy - 1.f * u, 1.4f * u, color);
+    c.line(cx + 4.5f * u, cy - 2.f * u, cx + 7.f * u, cy - 5.f * u, color, 1.4f);
+    c.line(cx + 7.f * u, cy - 5.f * u, cx + 4.5f * u, cy - 5.5f * u, color, 1.4f);
+    c.line(cx + 7.f * u, cy - 5.f * u, cx + 6.5f * u, cy - 2.5f * u, color, 1.4f);
+}
+
 // 1.48.0: a small status pill with a dot and two lines for the hud page.
 void iconHud(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
@@ -546,8 +559,10 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 20: iconEye(c, cx, cy, size, color); break;
     case 21: iconHud(c, cx, cy, size, color); break;
     // 1.59.0: the fov page sits before search, so search moves to slot 23.
+    // 1.60.0: the trail page sits before search, so search moves to slot 24.
     case 22: iconFov(c, cx, cy, size, color); break;
-    case 23: iconSearch(c, cx, cy, size, color); break;
+    case 23: iconTrail(c, cx, cy, size, color); break;
+    case 24: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -2363,7 +2378,11 @@ const SearchRow kSearchRows[] = {
     { "fov offset x", 22 }, { "fov offset y", 22 }, { "fov height", 22 },
     { "aim edge", 22 }, { "line color", 22 }, { "line opacity", 22 },
     { "line dot", 22 }, { "marker size", 22 }, { "marker thickness", 22 },
-    { "arrow scale", 22 }, { "arrow filled", 22 }, { "radar self", 22 }
+    { "arrow scale", 22 }, { "arrow filled", 22 }, { "radar self", 22 },
+    { "esp trail", 23 }, { "trail dots", 23 }, { "trail time", 23 },
+    { "trail width", 23 }, { "move arrow", 23 }, { "arrow length", 23 },
+    { "arrow color", 23 }, { "arrow only moving", 23 }, { "radar color", 23 },
+    { "radar frame", 23 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2438,7 +2457,12 @@ const SearchAlias kSearchAliases[] = {
     { "aim_line_color", "line color" }, { "aim_line_opacity", "line opacity" },
     { "aim_line_dot", "line dot" }, { "marker_size", "marker size" },
     { "marker_thickness", "marker thickness" }, { "arrow_scale", "arrow scale" },
-    { "arrow_filled", "arrow filled" }, { "radar_self", "radar self" }
+    { "arrow_filled", "arrow filled" }, { "radar_self", "radar self" },
+    { "esp_trail", "esp trail" }, { "trail_dots", "trail dots" },
+    { "trail_time", "trail time" }, { "trail_width", "trail width" },
+    { "move_arrow", "move arrow" }, { "move_arrow_len", "arrow length" },
+    { "move_arrow_color", "arrow color" }, { "move_arrow_move", "arrow only moving" },
+    { "radar_color", "radar color" }, { "radar_frame", "radar frame" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2702,6 +2726,67 @@ void pageFov(Canvas& c)
     bool radarSelf = app::gSet.radarSelf.load();
     toggleRow(c, marks, 4.f, "radar self", radarSelf);
     app::gSet.radarSelf = radarSelf;
+}
+
+// 1.60.0: trail page. Esp trail, move arrow and radar colour. Rows are 24 px,
+// so the cards end at 270, 426 and 534, above the status toast.
+void pageTrail(Canvas& c)
+{
+    Card trail = card(c, 178.f, 122.f, 374.f, 4.f, "esp trail", 12,
+        "dots, time and width", false, 24.f);
+    bool espTrail = app::gSet.espTrail.load();
+    toggleRow(c, trail, 0.f, "esp trail", espTrail);
+    app::gSet.espTrail = espTrail;
+    float trailDots = static_cast<float>(app::gSet.trailDots.load());
+    sliderRow(c, trail, 1.f, "trail dots", trailDots,
+        static_cast<float>(app::limits::trailDotsMin),
+        static_cast<float>(app::limits::trailDotsMax), "", 0);
+    app::gSet.trailDots = static_cast<int>(std::lround(trailDots));
+    float trailTime = app::gSet.trailTime.load();
+    sliderRow(c, trail, 2.f, "trail time", trailTime,
+        app::limits::trailTimeMin, app::limits::trailTimeMax, " s", 1);
+    app::gSet.trailTime = trailTime;
+    float trailWidth = static_cast<float>(app::gSet.trailWidth.load());
+    sliderRow(c, trail, 3.f, "trail width", trailWidth,
+        static_cast<float>(app::limits::trailWidthMin),
+        static_cast<float>(app::limits::trailWidthMax), " px", 0);
+    app::gSet.trailWidth = static_cast<int>(std::lround(trailWidth));
+
+    Card arrow = card(c, 178.f, trail.y + trail.h + 8.f, 374.f, 4.f, "move arrow", 1,
+        "length, color and motion", false, 24.f);
+    bool moveArrow = app::gSet.moveArrow.load();
+    toggleRow(c, arrow, 0.f, "move arrow", moveArrow);
+    app::gSet.moveArrow = moveArrow;
+    float arrowLen = static_cast<float>(app::gSet.moveArrowLen.load());
+    sliderRow(c, arrow, 1.f, "arrow length", arrowLen,
+        static_cast<float>(app::limits::moveArrowLenMin),
+        static_cast<float>(app::limits::moveArrowLenMax), " px", 0);
+    app::gSet.moveArrowLen = static_cast<int>(std::lround(arrowLen));
+    static const char* const arrowColors[] = { "enemy", "white", "cyan", "gold" };
+    Card colorCard = arrow;
+    colorCard.rowY = arrow.rowY + 2.f * arrow.rowH;
+    c.text(arrow.x + 13.f, colorCard.rowY + 8.f, 15.f, "arrow color", kText);
+    int arrowColor = app::gSet.moveArrowColor.load();
+    if (segment(c, colorCard, arrowColors, 4, arrowColor, 236.f,
+            arrow.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.moveArrowColor = arrowColor;
+    bool arrowMove = app::gSet.moveArrowMove.load();
+    toggleRow(c, arrow, 3.f, "arrow only moving", arrowMove);
+    app::gSet.moveArrowMove = arrowMove;
+
+    Card radar = card(c, 178.f, arrow.y + arrow.h + 8.f, 374.f, 2.f, "radar color", 2,
+        "frame, grid and labels", false, 24.f);
+    static const char* const radarColors[] = { "slate", "teal", "gold", "white", "red", "green" };
+    Card radarColorCard = radar;
+    radarColorCard.rowY = radar.rowY;
+    c.text(radar.x + 13.f, radarColorCard.rowY + 8.f, 15.f, "radar color", kText);
+    int radarColor = app::gSet.radarColor.load();
+    if (segment(c, radarColorCard, radarColors, 6, radarColor, 236.f,
+            radar.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.radarColor = radarColor;
+    bool radarFrame = app::gSet.radarFrame.load();
+    toggleRow(c, radar, 1.f, "radar frame", radarFrame);
+    app::gSet.radarFrame = radarFrame;
 }
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
@@ -3515,7 +3600,9 @@ draw::Rect layout::nav(int page)
     // between look and search and the last slot still ends above the button.
     // 1.59.0: twenty-four pages fit at 19 px steps, so the fov page sits
     // between view and search and the last slot still ends above the button.
-    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 19.f, 134.f, 19.f };
+    // 1.60.0: twenty-five pages fit at 18 px steps, so the trail page sits
+    // between fov and search and the last slot still ends above the button.
+    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 18.f, 134.f, 18.f };
 }
 
 draw::Rect layout::quit()
@@ -3649,7 +3736,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // page 21.
     // 1.58.0: the view page sits between look and search, so search is page 22.
     // 1.59.0: the fov page sits between view and search, so search is page 23.
-    if (state.page != 23) {
+    // 1.60.0: the trail page sits between fov and search, so search is page 24.
+    if (state.page != 24) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -3687,7 +3775,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 20: pageLook(c); break;
     case 21: pageView(c); break;
     case 22: pageFov(c); break;
-    case 23: pageSearch(c, host, state); break;
+    case 23: pageTrail(c); break;
+    case 24: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.

@@ -260,15 +260,20 @@ int main()
         // 1.59.0: the fov page sits between view and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 22, "the next arrow moves from view to fov");
+        // 1.60.0: the trail page sits between fov and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 23, "the next arrow moves from fov to search");
+        check(state.page == 23, "the next arrow moves from fov to trail");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 24, "the next arrow moves from trail to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 23, "the previous arrow wraps to search");
+        check(state.page == 24, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 22, "the previous arrow moves from search to fov");
+        check(state.page == 23, "the previous arrow moves from search to trail");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 22, "the previous arrow moves from trail to fov");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 21, "the previous arrow moves from fov to view");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -357,8 +362,8 @@ int main()
                 && !menu::pageVisible(15) && !menu::pageVisible(16) && !menu::pageVisible(17)
                 && !menu::pageVisible(18) && !menu::pageVisible(19) && !menu::pageVisible(20)
                 && !menu::pageVisible(21) && !menu::pageVisible(22)
-                && !menu::pageVisible(23),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov and search");
+                && !menu::pageVisible(23) && !menu::pageVisible(24),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -4102,6 +4107,114 @@ int main()
         app::gSet.radarSelf = true;
     }
 
+    // 1.60.0: the trail page holds the esp trail, the move arrow and the
+    // radar colour.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(23), "trail: advanced mode lists the trail page");
+        menu::State state;
+        state.page = 23;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawTrail = false, sawArrow = false, sawRadar = false;
+        bool sawEspTrail = false, sawDots = false, sawTime = false, sawWidth = false;
+        bool sawMoveArrow = false, sawLen = false, sawColor = false, sawMoving = false;
+        bool sawRadarColor = false, sawFrame = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "trail") sawTitle = true;
+            if (t.text == "esp trail") sawEspTrail = true;
+            if (t.text == "move arrow") sawMoveArrow = true;
+            if (t.text == "radar color") sawRadarColor = true;
+            if (t.text == "trail dots") sawDots = true;
+            if (t.text == "trail time") sawTime = true;
+            if (t.text == "trail width") sawWidth = true;
+            if (t.text == "arrow length") sawLen = true;
+            if (t.text == "arrow color") sawColor = true;
+            if (t.text == "arrow only moving") sawMoving = true;
+            if (t.text == "radar frame") sawFrame = true;
+        }
+        check(sawTitle && sawEspTrail && sawMoveArrow && sawRadarColor,
+            "trail: the page paints its title and three cards");
+        check(sawDots && sawTime && sawWidth && sawLen && sawColor && sawMoving && sawFrame,
+            "trail: the cards list all ten rows");
+        float bottom = 0.f;
+        int cards = 0;
+        for (const draw::Rect& r : list.rects) {
+            if (r.x != 178.f || r.w != 374.f || r.y < 122.f) continue;
+            ++cards;
+            if (r.y + r.h > bottom) bottom = r.y + r.h;
+        }
+        check(cards == 3, "trail: three cards are drawn");
+        check(bottom > 0.f && bottom <= 596.f,
+            "trail: the last card ends above the status toast");
+
+        // Cards start at 122, 278 and 434; rows are 24 px: trail rows at 161,
+        // 185, 209 and 233; arrow rows at 317, 341, 365 and 389; radar rows
+        // at 473 and 497.
+        app::gSet.espTrail = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 173.f, 4.f, 4.f }), list);
+        check(app::gSet.espTrail.load(), "trail: the esp trail row turns the trail on");
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 173.f, 4.f, 4.f }), list);
+        check(!app::gSet.espTrail.load(), "trail: the esp trail row turns the trail off");
+        app::gSet.trailDots = 6;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 197.f, 4.f, 4.f }), list);
+        check(app::gSet.trailDots.load() > 6 && app::gSet.trailDots.load() < 12,
+            "trail: the trail dots slider adds dots");
+        app::gSet.trailTime = 1.5f;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 221.f, 4.f, 4.f }), list);
+        check(app::gSet.trailTime.load() > 1.5f && app::gSet.trailTime.load() < 4.f,
+            "trail: the trail time slider makes the trail longer");
+        app::gSet.trailWidth = 2;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 245.f, 4.f, 4.f }), list);
+        check(app::gSet.trailWidth.load() > 2 && app::gSet.trailWidth.load() <= 4,
+            "trail: the trail width slider thickens the trail");
+        app::gSet.moveArrow = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 329.f, 4.f, 4.f }), list);
+        check(app::gSet.moveArrow.load(), "trail: the move arrow row turns the arrow on");
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 329.f, 4.f, 4.f }), list);
+        check(!app::gSet.moveArrow.load(), "trail: the move arrow row turns the arrow off");
+        app::gSet.moveArrowLen = 10;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 353.f, 4.f, 4.f }), list);
+        check(app::gSet.moveArrowLen.load() > 10 && app::gSet.moveArrowLen.load() < 20,
+            "trail: the arrow length slider grows the arrow");
+        app::gSet.moveArrowColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 450.f, 377.f, 4.f, 4.f }), list);
+        check(app::gSet.moveArrowColor.load() == 2, "trail: the arrow color segment picks cyan");
+        app::gSet.moveArrowMove = true;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 401.f, 4.f, 4.f }), list);
+        check(!app::gSet.moveArrowMove.load(), "trail: the arrow only moving row turns the filter off");
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 401.f, 4.f, 4.f }), list);
+        check(app::gSet.moveArrowMove.load(), "trail: the arrow only moving row turns the filter on");
+        app::gSet.radarColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 485.f, 4.f, 4.f }), list);
+        check(app::gSet.radarColor.load() == 4, "trail: the radar color segment picks red");
+        app::gSet.radarFrame = true;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 509.f, 4.f, 4.f }), list);
+        check(!app::gSet.radarFrame.load(), "trail: the radar frame row hides the frame");
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 509.f, 4.f, 4.f }), list);
+        check(app::gSet.radarFrame.load(), "trail: the radar frame row shows the frame");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(23), "trail: simple mode hides the trail page");
+        menu::State fallback;
+        fallback.page = 23;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "trail: simple mode falls back to visuals from trail");
+        app::gSet.uiMode = 1;
+
+        app::gSet.espTrail = false;
+        app::gSet.trailDots = 6;
+        app::gSet.trailTime = 1.5f;
+        app::gSet.trailWidth = 2;
+        app::gSet.moveArrow = false;
+        app::gSet.moveArrowLen = 10;
+        app::gSet.moveArrowColor = 0;
+        app::gSet.moveArrowMove = true;
+        app::gSet.radarColor = 0;
+        app::gSet.radarFrame = true;
+    }
+
     // 1.52.0: the menu scale zooms the panel and a small window still wins.
     {
         const menu::Fit normal = menu::fitFor(1920.f, 1080.f, 10.f, 100.f);
@@ -4124,7 +4237,7 @@ int main()
     // 1.43.0: the search page finds any row by name and jumps to its page.
     {
         app::gSet.uiMode = 1;
-        check(menu::pageVisible(23), "search: advanced mode lists the search page");
+        check(menu::pageVisible(24), "search: advanced mode lists the search page");
         const std::vector<menu::SearchHit> all = menu::searchRows("");
         check(all.size() >= 120, "search: an empty query lists every row");
         const std::vector<menu::SearchHit> line = menu::searchRows("aim line");
@@ -4541,6 +4654,47 @@ int main()
         check(!radarSelfRows.empty() && radarSelfRows[0].name == "radar self"
                 && radarSelfRows[0].page == 22,
             "search: radar_self finds the radar self row");
+        // 1.60.0: the trail page rows and their settings keys.
+        const std::vector<menu::SearchHit> espTrailRows = menu::searchRows("esp_trail");
+        check(!espTrailRows.empty() && espTrailRows[0].name == "esp trail"
+                && espTrailRows[0].page == 23,
+            "search: esp_trail finds the esp trail row");
+        const std::vector<menu::SearchHit> trailDotsRows = menu::searchRows("trail_dots");
+        check(!trailDotsRows.empty() && trailDotsRows[0].name == "trail dots"
+                && trailDotsRows[0].page == 23,
+            "search: trail_dots finds the trail dots row");
+        const std::vector<menu::SearchHit> trailTimeRows = menu::searchRows("trail_time");
+        check(!trailTimeRows.empty() && trailTimeRows[0].name == "trail time"
+                && trailTimeRows[0].page == 23,
+            "search: trail_time finds the trail time row");
+        const std::vector<menu::SearchHit> trailWidthRows = menu::searchRows("trail_width");
+        check(!trailWidthRows.empty() && trailWidthRows[0].name == "trail width"
+                && trailWidthRows[0].page == 23,
+            "search: trail_width finds the trail width row");
+        const std::vector<menu::SearchHit> moveArrowRows = menu::searchRows("move_arrow");
+        check(!moveArrowRows.empty() && moveArrowRows[0].name == "move arrow"
+                && moveArrowRows[0].page == 23,
+            "search: move_arrow finds the move arrow row");
+        const std::vector<menu::SearchHit> arrowLenRows = menu::searchRows("move_arrow_len");
+        check(!arrowLenRows.empty() && arrowLenRows[0].name == "arrow length"
+                && arrowLenRows[0].page == 23,
+            "search: move_arrow_len finds the arrow length row");
+        const std::vector<menu::SearchHit> arrowColorRows = menu::searchRows("move_arrow_color");
+        check(!arrowColorRows.empty() && arrowColorRows[0].name == "arrow color"
+                && arrowColorRows[0].page == 23,
+            "search: move_arrow_color finds the arrow color row");
+        const std::vector<menu::SearchHit> arrowMoveRows = menu::searchRows("move_arrow_move");
+        check(!arrowMoveRows.empty() && arrowMoveRows[0].name == "arrow only moving"
+                && arrowMoveRows[0].page == 23,
+            "search: move_arrow_move finds the arrow only moving row");
+        const std::vector<menu::SearchHit> radarColorRows = menu::searchRows("radar_color");
+        check(!radarColorRows.empty() && radarColorRows[0].name == "radar color"
+                && radarColorRows[0].page == 23,
+            "search: radar_color finds the radar color row");
+        const std::vector<menu::SearchHit> radarFrameRows = menu::searchRows("radar_frame");
+        check(!radarFrameRows.empty() && radarFrameRows[0].name == "radar frame"
+                && radarFrameRows[0].page == 23,
+            "search: radar_frame finds the radar frame row");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -4577,7 +4731,9 @@ int main()
                  "aim_fov_scale", "trigger_distance", "menu_opacity", "fov_offset_x",
                  "fov_offset_y", "fov_height", "aim_edge", "aim_line_color", "aim_line_opacity",
                  "aim_line_dot", "marker_size", "marker_thickness", "arrow_scale",
-                 "arrow_filled", "radar_self" }) {
+                 "arrow_filled", "radar_self", "esp_trail", "trail_dots", "trail_time",
+                 "trail_width", "move_arrow", "move_arrow_len", "move_arrow_color",
+                 "move_arrow_move", "radar_color", "radar_frame" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -4596,7 +4752,7 @@ int main()
         check(aliasRowsOk, "search: every settings key alias finds its row once");
 
         menu::State state;
-        state.page = 23;
+        state.page = 24;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -4659,7 +4815,7 @@ int main()
         check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 23;
+        state.page = 24;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -4683,7 +4839,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 23;
+        state.page = 24;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -4710,7 +4866,7 @@ int main()
         };
         HighlightClock clockHost;
         menu::State hs;
-        hs.page = 23;
+        hs.page = 24;
         hs.searchQuery = "aim jitter";
         hs.searchEdit = false;
         hs.searchPick = 0;
@@ -4753,7 +4909,7 @@ int main()
         check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
             "search: pins do not change a typed query");
 
-        state.page = 23;
+        state.page = 24;
         state.searchQuery.clear();
         state.searchEdit = false;
         state.searchPick = 0;
@@ -4785,26 +4941,26 @@ int main()
             "search: a click on the row still opens its page");
 
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(23), "search: simple mode hides the search page");
+        check(!menu::pageVisible(24), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 23;
+        fallback.page = 24;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(23);
+        const draw::Rect last = menu::layout::nav(24);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the twenty-fourth rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the twenty-fourth rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the twenty-fifth rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the twenty-fifth rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 22; ++page) {
+        for (int page = 0; page <= 23; ++page) {
             menu::State state;
             state.page = page;
             list.clear();
