@@ -68,6 +68,22 @@ inline std::string targetHudText(const ClosestTarget& target)
     return text;
 }
 
+// 1.58.0: target HUD line with the target speed, e.g. "target 12 m  hp 87%
+// spd 4.2". A missing speed reads "spd ?" and no target gives no line.
+inline std::string targetHudSpeedText(const ClosestTarget& target, float speedMps, bool known)
+{
+    std::string out = targetHudText(target);
+    if (out.empty()) return out;
+    if (!known || !std::isfinite(speedMps) || speedMps < 0.f) {
+        out += "  spd ?";
+        return out;
+    }
+    char text[32]{};
+    std::snprintf(text, sizeof(text), "  spd %.1f", speedMps);
+    out += text;
+    return out;
+}
+
 // 1.57.0: target HUD health bar fraction, 0..1. Unknown or bad health reads 0.
 inline float targetHudHealthFrac(float health)
 {

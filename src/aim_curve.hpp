@@ -526,6 +526,31 @@ inline float aimFovFor(bool aim360, float fov)
     return fov;
 }
 
+// 1.58.0: aim fov scale. When the camera fov changes (scope or zoom), the
+// pixel fov scales by tan(camFov / 2) / tan(baseFov / 2), so the same circle
+// covers the same angle. A bad value keeps the plain fov.
+inline float scaledAimFov(float fovPx, float camFovY, float baseFov = 60.f)
+{
+    if (!std::isfinite(fovPx) || fovPx <= 0.f) return fovPx;
+    if (!std::isfinite(camFovY) || camFovY <= 1.f || camFovY >= 179.f) return fovPx;
+    if (!std::isfinite(baseFov) || baseFov <= 1.f || baseFov >= 179.f) return fovPx;
+    const float ratio = std::tan(camFovY * 3.14159265f / 360.f)
+        / std::tan(baseFov * 3.14159265f / 360.f);
+    if (!std::isfinite(ratio) || !(ratio > 0.f)) return fovPx;
+    float out = fovPx * ratio;
+    if (out < 4.f) out = 4.f;
+    if (out > 1200.f) out = 1200.f;
+    return out;
+}
+
+// 1.58.0: trigger distance. 0 keeps the aim range; a positive value caps it.
+inline float triggerRange(float triggerDistance, float aimRange)
+{
+    if (!std::isfinite(triggerDistance) || triggerDistance <= 0.f) return aimRange;
+    if (!std::isfinite(aimRange) || aimRange <= 0.f) return triggerDistance;
+    return triggerDistance < aimRange ? triggerDistance : aimRange;
+}
+
 // 1.50.0: feature key edge. True on the tick a key goes down.
 inline bool togglePressed(bool wasDown, bool down)
 {

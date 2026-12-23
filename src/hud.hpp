@@ -26,18 +26,31 @@ struct HudPoint {
 // 3 bottom right. Returns the top left corner of the pill. A bad screen size
 // or pill size keeps the old top left spot.
 inline HudPoint hudOrigin(int corner, float screenW, float screenH, float pillW, float pillH,
-    float margin = 20.f)
+    float margin = 20.f, float offsetX = 0.f, float offsetY = 0.f)
 {
     if (!(margin >= 0.f)) margin = 20.f;
+    if (!std::isfinite(offsetX)) offsetX = 0.f;
+    if (!std::isfinite(offsetY)) offsetY = 0.f;
     if (!std::isfinite(screenW) || !std::isfinite(screenH) || !std::isfinite(pillW)
-        || !std::isfinite(pillH) || screenW <= 0.f || screenH <= 0.f)
-        return { margin, 16.f };
+        || !std::isfinite(pillH) || screenW <= 0.f || screenH <= 0.f) {
+        float x = margin + offsetX;
+        float y = 16.f + offsetY;
+        if (x < 0.f) x = 0.f;
+        if (y < 0.f) y = 0.f;
+        return { x, y };
+    }
     float x = margin;
     float y = 16.f;
     if (corner == 1 || corner == 3) x = screenW - pillW - margin;
     if (corner == 2 || corner == 3) y = screenH - pillH - margin;
+    // 1.58.0: the hud offset moves the pill away from its corner and stops at
+    // the screen edge, so a large value never pushes the pill off screen.
+    x += offsetX;
+    y += offsetY;
     if (x < 0.f) x = 0.f;
     if (y < 0.f) y = 0.f;
+    if (screenW >= pillW && x > screenW - pillW) x = screenW - pillW;
+    if (screenH >= pillH && y > screenH - pillH) y = screenH - pillH;
     return { x, y };
 }
 
@@ -106,6 +119,24 @@ inline std::string hudEnemiesText(int count)
     char text[48]{};
     std::snprintf(text, sizeof(text), "enemies %d", count);
     return text;
+}
+
+// 1.58.0: camera fov line for the HUD, e.g. "fov 60". A bad value shows a
+// question mark.
+inline std::string hudFovText(float fovY)
+{
+    if (!std::isfinite(fovY) || fovY <= 1.f || fovY >= 179.f) return "fov ?";
+    char text[32]{};
+    std::snprintf(text, sizeof(text), "fov %.0f", fovY);
+    return text;
+}
+
+// 1.58.0: watermark scale in percent, 80..140. 100 keeps the old size.
+inline float watermarkScaleFactor(int pct)
+{
+    if (pct < 80) pct = 80;
+    if (pct > 140) pct = 140;
+    return static_cast<float>(pct) / 100.f;
 }
 
 // 1.52.0: watermark line, e.g. "combat-wraith 1.52.0  60 fps  14:05". The

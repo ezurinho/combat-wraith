@@ -250,19 +250,24 @@ int main()
         check(state.page == 18, "the next arrow moves from hotkeys to layout");
         // 1.54.0: the screen page sits between layout and search.
         // 1.57.0: the look page sits between screen and search.
+        // 1.58.0: the view page sits between look and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 19, "the next arrow moves from layout to screen");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 20, "the next arrow moves from screen to look");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 21, "the next arrow moves from look to search");
+        check(state.page == 21, "the next arrow moves from look to view");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 22, "the next arrow moves from view to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 21, "the previous arrow wraps to search");
+        check(state.page == 22, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 20, "the previous arrow moves from search to look");
+        check(state.page == 21, "the previous arrow moves from search to view");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 20, "the previous arrow moves from view to look");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 19, "the previous arrow moves from look to screen");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -346,8 +351,8 @@ int main()
                 && !menu::pageVisible(12) && !menu::pageVisible(13) && !menu::pageVisible(14)
                 && !menu::pageVisible(15) && !menu::pageVisible(16) && !menu::pageVisible(17)
                 && !menu::pageVisible(18) && !menu::pageVisible(19) && !menu::pageVisible(20)
-                && !menu::pageVisible(21),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look and search");
+                && !menu::pageVisible(21) && !menu::pageVisible(22),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -1539,7 +1544,7 @@ int main()
         RailClock clock;
         const auto barY = [](const draw::List& l) {
             for (const draw::Rect& r : l.rects)
-                if (r.x == 12.f && r.w == 3.f && r.h == menu::layout::nav(0).h - 18.f) return r.y;
+                if (r.x == 12.f && r.w == 3.f && r.h == 3.f) return r.y;
             return -1.f;
         };
         clock.t = 10.f;
@@ -1560,10 +1565,11 @@ int main()
         list.clear();
         menu::build(clock, railState, draw::Input{}, list);
         const float end = barY(list);
-        check(atVisuals == menu::layout::nav(0).y + 9.f, "ui: the rail bar starts on visuals");
-        check(start == menu::layout::nav(0).y + 9.f, "ui: the rail bar leaves from the old slot");
+        const float barInset = (menu::layout::nav(0).h - 3.f) * 0.5f;
+        check(atVisuals == menu::layout::nav(0).y + barInset, "ui: the rail bar starts on visuals");
+        check(start == menu::layout::nav(0).y + barInset, "ui: the rail bar leaves from the old slot");
         check(mid > start && mid < end, "ui: the rail bar slides between slots");
-        check(end == menu::layout::nav(1).y + 9.f, "ui: the rail bar lands on the new slot");
+        check(end == menu::layout::nav(1).y + barInset, "ui: the rail bar lands on the new slot");
     }
 
     // 1.30.0: offscreen arrows toggle on the visuals page.
@@ -3585,11 +3591,13 @@ int main()
         check(fallback.page == 0, "layout: simple mode falls back to visuals from layout");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(21);
+        const draw::Rect viewSlot = menu::layout::nav(21);
+        const draw::Rect last = menu::layout::nav(22);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the twenty-second rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the twenty-second rail slot stays above the page pager");
+        check(viewSlot.y + viewSlot.h <= last.y, "the view rail slot stays above the search slot");
+        check(last.y + last.h <= btn.y, "the twenty-third rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the twenty-third rail slot stays above the page pager");
     }
 
     // 1.54.0: the screen page holds capture, menu, aim view and radar marks.
@@ -3834,6 +3842,127 @@ int main()
         app::gSet.eventLogOpacity = 100;
     }
 
+    // 1.58.0: the view page holds tracking marks, readouts and look extras.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(21), "view: advanced mode lists the view page");
+        menu::State state;
+        state.page = 21;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawTracking = false, sawReadouts = false, sawExtras = false;
+        bool sawLastSeen = false, sawDeath = false, sawMarkTime = false;
+        bool sawSpeed = false, sawFov = false, sawOffsetX = false, sawOffsetY = false;
+        bool sawScale = false, sawDim = false, sawAimFov = false, sawTrigger = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "view") sawTitle = true;
+            if (t.text == "tracking") sawTracking = true;
+            if (t.text == "readouts") sawReadouts = true;
+            if (t.text == "look extras") sawExtras = true;
+            if (t.text == "radar last seen") sawLastSeen = true;
+            if (t.text == "death mark") sawDeath = true;
+            if (t.text == "mark time") sawMarkTime = true;
+            if (t.text == "target speed") sawSpeed = true;
+            if (t.text == "hud fov") sawFov = true;
+            if (t.text == "hud offset x") sawOffsetX = true;
+            if (t.text == "hud offset y") sawOffsetY = true;
+            if (t.text == "watermark scale") sawScale = true;
+            if (t.text == "menu dim") sawDim = true;
+            if (t.text == "aim fov scale") sawAimFov = true;
+            if (t.text == "trigger distance") sawTrigger = true;
+        }
+        check(sawTitle && sawTracking && sawReadouts && sawExtras,
+            "view: the page paints its title and three cards");
+        check(sawLastSeen && sawDeath && sawMarkTime && sawSpeed && sawFov && sawOffsetX
+                && sawOffsetY && sawScale && sawDim && sawAimFov && sawTrigger,
+            "view: the cards list all eleven rows");
+        float bottom = 0.f;
+        int cards = 0;
+        for (const draw::Rect& r : list.rects) {
+            if (r.x != 178.f || r.w != 374.f || r.y < 122.f) continue;
+            ++cards;
+            if (r.y + r.h > bottom) bottom = r.y + r.h;
+        }
+        check(cards == 3, "view: three cards are drawn");
+        check(bottom > 0.f && bottom <= 596.f,
+            "view: the last card ends above the status toast");
+
+        // Cards start at 122, 254 and 410; rows are 24 px: tracking rows at
+        // 161, 185 and 209; readout rows at 293, 317, 341 and 365; extra rows
+        // at 449, 473, 497 and 521.
+        app::gSet.radarLastSeen = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 161.f, 374.f, 24.f }), list);
+        check(app::gSet.radarLastSeen.load(), "view: the radar last seen row turns the ring on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 161.f, 374.f, 24.f }), list);
+        check(!app::gSet.radarLastSeen.load(), "view: the radar last seen row turns the ring off");
+        app::gSet.deathMark = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 185.f, 374.f, 24.f }), list);
+        check(app::gSet.deathMark.load(), "view: the death mark row turns the mark on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 185.f, 374.f, 24.f }), list);
+        check(!app::gSet.deathMark.load(), "view: the death mark row turns the mark off");
+        app::gSet.markSeconds = 4;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 218.f, 4.f, 4.f }), list);
+        check(app::gSet.markSeconds.load() > 4 && app::gSet.markSeconds.load() < 8,
+            "view: the mark time slider sets a longer life");
+        app::gSet.targetHudSpeed = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 293.f, 374.f, 24.f }), list);
+        check(app::gSet.targetHudSpeed.load(), "view: the target speed row turns the speed on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 293.f, 374.f, 24.f }), list);
+        check(!app::gSet.targetHudSpeed.load(), "view: the target speed row turns the speed off");
+        app::gSet.hudFov = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 317.f, 374.f, 24.f }), list);
+        check(app::gSet.hudFov.load(), "view: the hud fov row turns the fov line on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 317.f, 374.f, 24.f }), list);
+        check(!app::gSet.hudFov.load(), "view: the hud fov row turns the fov line off");
+        app::gSet.hudOffsetX = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 350.f, 4.f, 4.f }), list);
+        check(app::gSet.hudOffsetX.load() > 100 && app::gSet.hudOffsetX.load() < 300,
+            "view: the hud offset x slider moves the pill right");
+        app::gSet.hudOffsetY = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 344.f, 374.f, 4.f, 4.f }), list);
+        check(app::gSet.hudOffsetY.load() < -50 && app::gSet.hudOffsetY.load() > -250,
+            "view: the hud offset y slider moves the pill up");
+        app::gSet.watermarkScale = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 458.f, 4.f, 4.f }), list);
+        check(app::gSet.watermarkScale.load() > 100 && app::gSet.watermarkScale.load() < 120,
+            "view: the watermark scale slider grows the watermark");
+        app::gSet.menuDim = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 473.f, 374.f, 24.f }), list);
+        check(app::gSet.menuDim.load(), "view: the menu dim row turns the dim on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 473.f, 374.f, 24.f }), list);
+        check(!app::gSet.menuDim.load(), "view: the menu dim row turns the dim off");
+        app::gSet.aimFovScale = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 497.f, 374.f, 24.f }), list);
+        check(app::gSet.aimFovScale.load(), "view: the aim fov scale row turns the scale on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 497.f, 374.f, 24.f }), list);
+        check(!app::gSet.aimFovScale.load(), "view: the aim fov scale row turns the scale off");
+        app::gSet.triggerDistance = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 344.f, 530.f, 4.f, 4.f }), list);
+        check(app::gSet.triggerDistance.load() > 20 && app::gSet.triggerDistance.load() < 80,
+            "view: the trigger distance slider sets a shorter range");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(21), "view: simple mode hides the view page");
+        menu::State fallback;
+        fallback.page = 21;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "view: simple mode falls back to visuals from view");
+        app::gSet.uiMode = 1;
+
+        app::gSet.radarLastSeen = false;
+        app::gSet.deathMark = false;
+        app::gSet.markSeconds = 4;
+        app::gSet.targetHudSpeed = false;
+        app::gSet.hudFov = false;
+        app::gSet.hudOffsetX = 0;
+        app::gSet.hudOffsetY = 0;
+        app::gSet.watermarkScale = 100;
+        app::gSet.menuDim = false;
+        app::gSet.aimFovScale = false;
+        app::gSet.triggerDistance = 0;
+    }
+
     // 1.52.0: the menu scale zooms the panel and a small window still wins.
     {
         const menu::Fit normal = menu::fitFor(1920.f, 1080.f, 10.f, 100.f);
@@ -3856,7 +3985,7 @@ int main()
     // 1.43.0: the search page finds any row by name and jumps to its page.
     {
         app::gSet.uiMode = 1;
-        check(menu::pageVisible(21), "search: advanced mode lists the search page");
+        check(menu::pageVisible(22), "search: advanced mode lists the search page");
         const std::vector<menu::SearchHit> all = menu::searchRows("");
         check(all.size() >= 120, "search: an empty query lists every row");
         const std::vector<menu::SearchHit> line = menu::searchRows("aim line");
@@ -4176,6 +4305,50 @@ int main()
         check(!logOpacityRows.empty() && logOpacityRows[0].name == "log opacity"
                 && logOpacityRows[0].page == 20,
             "search: event_log_opacity finds the log opacity row");
+        // 1.58.0: the view page rows and their settings keys.
+        const std::vector<menu::SearchHit> lastSeenRows = menu::searchRows("radar_last_seen");
+        check(!lastSeenRows.empty() && lastSeenRows[0].name == "radar last seen"
+                && lastSeenRows[0].page == 21,
+            "search: radar_last_seen finds the radar last seen row");
+        const std::vector<menu::SearchHit> deathMarkRows = menu::searchRows("death_mark");
+        check(!deathMarkRows.empty() && deathMarkRows[0].name == "death mark"
+                && deathMarkRows[0].page == 21,
+            "search: death_mark finds the death mark row");
+        const std::vector<menu::SearchHit> markTimeRows = menu::searchRows("mark_seconds");
+        check(!markTimeRows.empty() && markTimeRows[0].name == "mark time"
+                && markTimeRows[0].page == 21,
+            "search: mark_seconds finds the mark time row");
+        const std::vector<menu::SearchHit> speedRows = menu::searchRows("target_hud_speed");
+        check(!speedRows.empty() && speedRows[0].name == "target speed"
+                && speedRows[0].page == 21,
+            "search: target_hud_speed finds the target speed row");
+        const std::vector<menu::SearchHit> hudFovRows = menu::searchRows("hud_fov");
+        check(!hudFovRows.empty() && hudFovRows[0].name == "hud fov"
+                && hudFovRows[0].page == 21,
+            "search: hud_fov finds the hud fov row");
+        const std::vector<menu::SearchHit> offsetXRows = menu::searchRows("hud_offset_x");
+        check(!offsetXRows.empty() && offsetXRows[0].name == "hud offset x"
+                && offsetXRows[0].page == 21,
+            "search: hud_offset_x finds the hud offset x row");
+        const std::vector<menu::SearchHit> offsetYRows = menu::searchRows("hud_offset_y");
+        check(!offsetYRows.empty() && offsetYRows[0].name == "hud offset y"
+                && offsetYRows[0].page == 21,
+            "search: hud_offset_y finds the hud offset y row");
+        const std::vector<menu::SearchHit> scaleRows = menu::searchRows("watermark_scale");
+        check(!scaleRows.empty() && scaleRows[0].name == "watermark scale"
+                && scaleRows[0].page == 21,
+            "search: watermark_scale finds the watermark scale row");
+        const std::vector<menu::SearchHit> dimRows = menu::searchRows("menu_dim");
+        check(!dimRows.empty() && dimRows[0].name == "menu dim" && dimRows[0].page == 21,
+            "search: menu_dim finds the menu dim row");
+        const std::vector<menu::SearchHit> aimFovRows = menu::searchRows("aim_fov_scale");
+        check(!aimFovRows.empty() && aimFovRows[0].name == "aim fov scale"
+                && aimFovRows[0].page == 21,
+            "search: aim_fov_scale finds the aim fov scale row");
+        const std::vector<menu::SearchHit> triggerDistRows = menu::searchRows("trigger_distance");
+        check(!triggerDistRows.empty() && triggerDistRows[0].name == "trigger distance"
+                && triggerDistRows[0].page == 21,
+            "search: trigger_distance finds the trigger distance row");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -4206,7 +4379,10 @@ int main()
                  "radar_rings", "radar_sweep", "target_hud",
                  "radar_auto", "radar_range_label", "radar_north_mark", "radar_dot_scale",
                  "target_color", "target_hud_bar", "target_hud_locked", "event_log",
-                 "event_log_corner", "event_log_seconds", "event_log_opacity" }) {
+                 "event_log_corner", "event_log_seconds", "event_log_opacity",
+                 "radar_last_seen", "death_mark", "mark_seconds", "target_hud_speed",
+                 "hud_fov", "hud_offset_x", "hud_offset_y", "watermark_scale", "menu_dim",
+                 "aim_fov_scale", "trigger_distance" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -4225,7 +4401,7 @@ int main()
         check(aliasRowsOk, "search: every settings key alias finds its row once");
 
         menu::State state;
-        state.page = 21;
+        state.page = 22;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -4288,7 +4464,7 @@ int main()
         check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 21;
+        state.page = 22;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -4312,7 +4488,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 21;
+        state.page = 22;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -4339,7 +4515,7 @@ int main()
         };
         HighlightClock clockHost;
         menu::State hs;
-        hs.page = 21;
+        hs.page = 22;
         hs.searchQuery = "aim jitter";
         hs.searchEdit = false;
         hs.searchPick = 0;
@@ -4382,7 +4558,7 @@ int main()
         check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
             "search: pins do not change a typed query");
 
-        state.page = 21;
+        state.page = 22;
         state.searchQuery.clear();
         state.searchEdit = false;
         state.searchPick = 0;
@@ -4414,26 +4590,26 @@ int main()
             "search: a click on the row still opens its page");
 
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(21), "search: simple mode hides the search page");
+        check(!menu::pageVisible(22), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 21;
+        fallback.page = 22;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(21);
+        const draw::Rect last = menu::layout::nav(22);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the twenty-second rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the twenty-second rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the twenty-third rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the twenty-third rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 20; ++page) {
+        for (int page = 0; page <= 21; ++page) {
             menu::State state;
             state.page = page;
             list.clear();
