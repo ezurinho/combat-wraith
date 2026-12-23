@@ -3,6 +3,7 @@
 #include "accent.hpp"
 #include "esp_color.hpp"
 #include "esp_shape.hpp"
+#include "hud.hpp"
 #include "keys.hpp"
 #include "settings.hpp"
 #include "xhair.hpp"
@@ -22,7 +23,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 16;
+constexpr int kPageCount = 17;
 
 bool simpleMode()
 {
@@ -136,14 +137,15 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
     "the dot in the middle of your screen", "fine tuning for aim, esp and radar",
     "save and load named settings", "targets, box and distance options",
     "aim line, marker, jitter and trigger timing", "box, text, health and fov ring",
-    "flick, lock, tremor, trigger, recoil, fov, radar", "find any row by name" };
+    "flick, lock, tremor, trigger, recoil, fov, radar", "the status line over the game",
+    "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -422,6 +424,19 @@ void iconSearch(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.line(cx + r * 0.55f, cy + r * 0.55f, cx + size * 0.42f, cy + size * 0.42f, color, 1.6f);
 }
 
+// 1.48.0: a small status pill with a dot and two lines for the hud page.
+void iconHud(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float w = size * 0.94f;
+    const float h = size * 0.62f;
+    const float x = cx - w * 0.5f;
+    const float y = cy - h * 0.5f;
+    c.rect(x, y, w, h, 3.f, draw::rgba(0, 0, 0, 0), color, 1.3f);
+    c.circle(x + w * 0.22f, y + h * 0.34f, 1.4f, color);
+    c.line(x + w * 0.38f, y + h * 0.34f, x + w * 0.8f, y + h * 0.34f, color, 1.3f);
+    c.line(x + w * 0.38f, y + h * 0.68f, x + w * 0.68f, y + h * 0.68f, color, 1.3f);
+}
+
 // 1.45.0: three dots for the more page.
 void iconMore(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
@@ -464,7 +479,8 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 12: iconPlus(c, cx, cy, size, color); break;
     case 13: iconOverlay(c, cx, cy, size, color); break;
     case 14: iconMore(c, cx, cy, size, color); break;
-    case 15: iconSearch(c, cx, cy, size, color); break;
+    case 15: iconHud(c, cx, cy, size, color); break;
+    case 16: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -724,9 +740,9 @@ void rail(Canvas& c, Host& host, State& state)
         } else if (c.hot(hit)) {
             c.rect(hit.x, hit.y, hit.w, hit.h, 7.f, kHover);
         }
-        icon(c, page, hit.x + 19.f, hit.y + 14.5f, 15.f,
+        icon(c, page, hit.x + 19.f, hit.y + 13.5f, 15.f,
             selected ? kAccent : (c.hot(hit) ? kText : kMuted));
-        c.text(hit.x + 35.f, hit.y + 7.f, 15.f, kPages[page],
+        c.text(hit.x + 35.f, hit.y + 6.f, 15.f, kPages[page],
             selected ? kText : (c.hot(hit) ? kText : kMuted));
     }
 
@@ -960,7 +976,10 @@ void pageVisuals(Canvas& c, float clock)
     // and the head size slider, and still ends above the status toast.
     // 1.41.0: the health text switch moved here from the tuning page, next to
     // the health bars switch, so the card holds fourteen rows and ends at 586.
-    Card elements = card(c, 178.f, 122.f, 374.f, 14.f, "elements", 0, "per-player drawing", true, 28.f);
+    // 1.48.0: the head ring switch joins the card as row 14; rows are 27 px
+    // high and the max distance hint moves into the title, so the card holds
+    // fifteen rows and ends at 579, above the status toast.
+    Card elements = card(c, 178.f, 122.f, 374.f, 15.f, "elements", 0, "0 m draws all players", false, 27.f);
     bool esp = app::gSet.esp.load();
     bool box = app::gSet.box.load();
     bool boxFilled = app::gSet.boxFilled.load();
@@ -971,6 +990,7 @@ void pageVisuals(Canvas& c, float clock)
     bool team = app::gSet.teamCheck.load();
     bool offscreen = app::gSet.offscreen.load();
     bool headDot = app::gSet.headDot.load();
+    bool headRing = app::gSet.headRing.load();
     int style = app::gSet.boxStyle.load();
     toggleRow(c, elements, 0.f, "esp master", esp);
     toggleRow(c, elements, 1.f, "boxes", box);
@@ -979,7 +999,7 @@ void pageVisuals(Canvas& c, float clock)
     c.text(elements.x + 13.f, elements.rowY + 2.f * elements.rowH + 8.f, 15.f, "box style", kText);
     Card styleCard = elements;
     styleCard.rowY = elements.rowY + 2.f * elements.rowH;
-    if (segment(c, styleCard, boxStyles, 2, style, 236.f, elements.x + 13.f + 112.f))
+    if (segment(c, styleCard, boxStyles, 2, style, 236.f, elements.x + 13.f + 112.f, 13.f, 26.f))
         app::gSet.boxStyle = style;
     // 1.38.0: box line width, 1..4 px.
     float boxThickness = static_cast<float>(app::gSet.boxThickness.load());
@@ -1003,6 +1023,8 @@ void pageVisuals(Canvas& c, float clock)
     sliderRow(c, elements, 13.f, "head size", headSize,
         static_cast<float>(app::limits::headDotSizeMin),
         static_cast<float>(app::limits::headDotSizeMax), " px", 0);
+    // 1.48.0: a ring around every enemy head.
+    toggleRow(c, elements, 14.f, "head ring", headRing);
     app::gSet.esp = esp;
     app::gSet.box = box;
     app::gSet.boxFilled = boxFilled;
@@ -1013,9 +1035,9 @@ void pageVisuals(Canvas& c, float clock)
     app::gSet.teamCheck = team;
     app::gSet.offscreen = offscreen;
     app::gSet.headDot = headDot;
+    app::gSet.headRing = headRing;
     app::gSet.headDotSize = static_cast<int>(std::lround(headSize));
     app::gSet.maxDistance = maxDistance;
-    cardNote(c, elements, "0 m draws every player the list holds");
 }
 
 // 1.41.0: aim activation. The segment has four cells: hold, toggle, either
@@ -1208,14 +1230,18 @@ void pageTuning(Canvas& c)
     // 1.44.0: the aim card gains aim stick (ten rows plus the note) and the
     // esp card loses bar thickness (two rows), so both still end above the
     // status toast.
-    Card aim = card(c, 178.f, 122.f, 374.f, 10.f, "aim", 1, "fine tuning", true, 28.f);
+    // 1.48.0: the aim card gains aim delay var (eleven rows) and rows are
+    // 27 px high; the max distance note moves into the title, so the aim card
+    // ends at 471 and the esp card at 585, above the status toast.
+    Card aim = card(c, 178.f, 122.f, 374.f, 11.f, "aim", 1,
+        "fine tuning; 0 m uses max distance", false, 27.f);
     c.text(aim.x + 13.f, aim.rowY + 8.f, 15.f, "aim point", kText);
     Card pointCard = aim;
     pointCard.rowY = aim.rowY;
     int pointIndex = 0;
     for (int i = 0; i < 5; ++i)
         if (pointValues[i] == app::gSet.aimPoint.load()) pointIndex = i;
-    if (segment(c, pointCard, points, 5, pointIndex, 236.f, aim.x + 13.f + 112.f, 13.f))
+    if (segment(c, pointCard, points, 5, pointIndex, 236.f, aim.x + 13.f + 112.f, 13.f, 26.f))
         app::gSet.aimPoint = pointValues[pointIndex];
     float sticky = static_cast<float>(app::gSet.aimStickyMs.load());
     sliderRow(c, aim, 1.f, "switch delay", sticky, static_cast<float>(app::limits::aimStickyMin),
@@ -1223,39 +1249,45 @@ void pageTuning(Canvas& c)
     float delay = static_cast<float>(app::gSet.aimDelayMs.load());
     sliderRow(c, aim, 2.f, "start delay", delay, static_cast<float>(app::limits::aimDelayMin),
         static_cast<float>(app::limits::aimDelayMax), " ms", 0);
+    // 1.48.0: random extra wait on each aim start.
+    float delayVar = static_cast<float>(app::gSet.aimDelayVar.load());
+    sliderRow(c, aim, 3.f, "aim delay var", delayVar,
+        static_cast<float>(app::limits::aimDelayVarMin),
+        static_cast<float>(app::limits::aimDelayVarMax), " ms", 0);
     // 1.36.0: vertical aim offset and smooth variation.
     float offset = static_cast<float>(app::gSet.aimOffsetY.load());
-    sliderRow(c, aim, 3.f, "aim offset", offset, static_cast<float>(app::limits::aimOffsetMin),
+    sliderRow(c, aim, 4.f, "aim offset", offset, static_cast<float>(app::limits::aimOffsetMin),
         static_cast<float>(app::limits::aimOffsetMax), " px", 0);
     float smoothVar = static_cast<float>(app::gSet.aimSmoothVar.load());
-    sliderRow(c, aim, 4.f, "smooth variation", smoothVar,
+    sliderRow(c, aim, 5.f, "smooth variation", smoothVar,
         static_cast<float>(app::limits::aimSmoothVarMin),
         static_cast<float>(app::limits::aimSmoothVarMax), " %", 0);
     // 1.37.0: max step and deadzone moved here from the aim page.
     float maxStep = app::gSet.aimMaxStep.load();
-    sliderRow(c, aim, 5.f, "max step", maxStep, app::limits::aimMaxStepMin,
+    sliderRow(c, aim, 6.f, "max step", maxStep, app::limits::aimMaxStepMin,
         app::limits::aimMaxStepMax, " px", 0);
     float deadzone = app::gSet.aimDeadzone.load();
-    sliderRow(c, aim, 6.f, "deadzone", deadzone, app::limits::aimDeadzoneMin,
+    sliderRow(c, aim, 7.f, "deadzone", deadzone, app::limits::aimDeadzoneMin,
         app::limits::aimDeadzoneMax, " px", 0);
     // 1.39.0: lead a moving target by its speed times this time.
     float prediction = static_cast<float>(app::gSet.aimPrediction.load());
-    sliderRow(c, aim, 7.f, "prediction", prediction,
+    sliderRow(c, aim, 8.f, "prediction", prediction,
         static_cast<float>(app::limits::aimPredictionMin),
         static_cast<float>(app::limits::aimPredictionMax), " ms", 0);
     // 1.41.0: aim range in meters. 0 uses the max distance.
     float aimDistance = app::gSet.aimDistance.load();
-    sliderRow(c, aim, 8.f, "aim distance", aimDistance,
+    sliderRow(c, aim, 9.f, "aim distance", aimDistance,
         static_cast<float>(app::limits::aimDistanceMin),
         static_cast<float>(app::limits::aimDistanceMax), " m", 0);
     // 1.44.0: sticky FOV in percent. The locked target stays while it is
     // inside the FOV times this share. 100 keeps the old FOV edge.
     float stickPct = static_cast<float>(app::gSet.aimStickPct.load());
-    sliderRow(c, aim, 9.f, "aim stick", stickPct,
+    sliderRow(c, aim, 10.f, "aim stick", stickPct,
         static_cast<float>(app::limits::aimStickMin),
         static_cast<float>(app::limits::aimStickMax), " %", 0);
     app::gSet.aimStickyMs = static_cast<int>(std::lround(sticky));
     app::gSet.aimDelayMs = static_cast<int>(std::lround(delay));
+    app::gSet.aimDelayVar = static_cast<int>(std::lround(delayVar));
     app::gSet.aimOffsetY = static_cast<int>(std::lround(offset));
     app::gSet.aimSmoothVar = static_cast<int>(std::lround(smoothVar));
     app::gSet.aimMaxStep = maxStep;
@@ -1263,14 +1295,13 @@ void pageTuning(Canvas& c)
     app::gSet.aimPrediction = static_cast<int>(std::lround(prediction));
     app::gSet.aimDistance = aimDistance;
     app::gSet.aimStickPct = static_cast<int>(std::lround(stickPct));
-    cardNote(c, aim, "0 m uses the max distance");
 
-    Card esp = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 2.f, "esp", 0, nullptr, false, 28.f);
+    Card esp = card(c, 178.f, aim.y + aim.h + 8.f, 374.f, 2.f, "esp", 0, nullptr, false, 27.f);
     c.text(esp.x + 13.f, esp.rowY + 8.f, 15.f, "snapline from", kText);
     Card originCard = esp;
     originCard.rowY = esp.rowY;
     int origin = app::gSet.snaplineOrigin.load();
-    if (segment(c, originCard, origins, 3, origin, 236.f, esp.x + 13.f + 112.f))
+    if (segment(c, originCard, origins, 3, origin, 236.f, esp.x + 13.f + 112.f, 13.f, 26.f))
         app::gSet.snaplineOrigin = origin;
     // 1.39.0: the health bar sits on the left or the right of the box.
     // 1.40.0: the bar can also sit above or below the box.
@@ -1278,7 +1309,7 @@ void pageTuning(Canvas& c)
     sideCard.rowY = esp.rowY + 1.f * esp.rowH;
     c.text(esp.x + 13.f, sideCard.rowY + 8.f, 15.f, "health side", kText);
     int side = app::gSet.healthSide.load();
-    if (segment(c, sideCard, sides, 4, side, 236.f, esp.x + 13.f + 112.f, 13.f))
+    if (segment(c, sideCard, sides, 4, side, 236.f, esp.x + 13.f + 112.f, 13.f, 26.f))
         app::gSet.healthSide = side;
 }
 
@@ -1440,6 +1471,12 @@ void espPreview(Canvas& c, float top, float cx, float clock)
         c.circle(cx, headY, r + 1.4f, draw::rgba(0, 0, 0, 150));
         c.circle(cx, headY, r, color);
     }
+    // 1.48.0: the preview follows the head ring switch.
+    if (app::gSet.headRing.load()) {
+        const float r = esp::headRingRadius(app::gSet.headDotSize.load());
+        c.circle(cx, headY, r + 1.2f, draw::rgba(0, 0, 0, 150), false);
+        c.circle(cx, headY, r, color, false);
+    }
 }
 
 // 1.40.0: targets, box and distance options that do not fit on the visuals
@@ -1521,7 +1558,10 @@ void pageExtras(Canvas& c)
     // 1.44.0: the aim card holds seven rows at 28 px and ends at 370; the
     // trigger card holds five rows plus a note and ends at 590, above the
     // status toast.
-    Card aim = card(c, 178.f, 122.f, 374.f, 7.f, "aim", 1, nullptr, false, 28.f);
+    // 1.48.0: the trigger card gains hold variance (six rows) and rows are
+    // 27 px high; the cooldown hint moves into the title, so the aim card ends
+    // at 363 and the trigger card at 585, above the status toast.
+    Card aim = card(c, 178.f, 122.f, 374.f, 7.f, "aim", 1, nullptr, false, 27.f);
     bool aimLine = app::gSet.aimLine.load();
     bool targetMarker = app::gSet.targetMarker.load();
     toggleRow(c, aim, 0.f, "aim line", aimLine);
@@ -1530,7 +1570,7 @@ void pageExtras(Canvas& c)
     c.text(aim.x + 13.f, lineCard.rowY + 8.f, 15.f, "line from", kText);
     int lineFromValue = app::gSet.aimLineFrom.load();
     if (segment(c, lineCard, lineFrom, 3, lineFromValue, 236.f,
-            aim.x + 13.f + 112.f, 13.f))
+            aim.x + 13.f + 112.f, 13.f, 26.f))
         app::gSet.aimLineFrom = lineFromValue;
     float lineWidth = static_cast<float>(app::gSet.aimLineWidth.load());
     sliderRow(c, aim, 2.f, "line width", lineWidth,
@@ -1542,7 +1582,7 @@ void pageExtras(Canvas& c)
     c.text(aim.x + 13.f, smoothCard.rowY + 8.f, 15.f, "smoothing", kText);
     int smoothMode = app::gSet.aimSmoothMode.load();
     if (segment(c, smoothCard, smoothModes, 4, smoothMode, 236.f,
-            aim.x + 13.f + 112.f, 13.f))
+            aim.x + 13.f + 112.f, 13.f, 26.f))
         app::gSet.aimSmoothMode = smoothMode;
     // 1.43.0: aim jitter, 0..10 px. 0 keeps the old aim.
     float jitter = static_cast<float>(app::gSet.aimJitter.load());
@@ -1560,7 +1600,8 @@ void pageExtras(Canvas& c)
     app::gSet.aimJitter = static_cast<int>(std::lround(jitter));
     app::gSet.aimOvershoot = static_cast<int>(std::lround(overshoot));
 
-    Card trigger = card(c, 178.f, aim.y + aim.h + 8.f, 374.f, 5.f, "trigger", 6, nullptr, true, 28.f);
+    Card trigger = card(c, 178.f, aim.y + aim.h + 8.f, 374.f, 6.f, "trigger", 6,
+        "cooldown spaces shots", false, 27.f);
     bool triggerEntry = app::gSet.triggerEntry.load();
     toggleRow(c, trigger, 0.f, "trigger on entry", triggerEntry);
     // 1.43.0: react delay waits after a target enters the box; hold time
@@ -1573,21 +1614,26 @@ void pageExtras(Canvas& c)
     sliderRow(c, trigger, 2.f, "hold time", hold,
         static_cast<float>(app::limits::triggerHoldMin),
         static_cast<float>(app::limits::triggerHoldMax), " ms", 0);
+    // 1.48.0: random extra hold time per shot.
+    float holdVar = static_cast<float>(app::gSet.triggerHoldVar.load());
+    sliderRow(c, trigger, 3.f, "hold variance", holdVar,
+        static_cast<float>(app::limits::triggerHoldVarMin),
+        static_cast<float>(app::limits::triggerHoldVarMax), " ms", 0);
     // 1.44.0: shot cooldown spaces two shots; hit chance may skip a shot.
     float cooldown = static_cast<float>(app::gSet.triggerCooldownMs.load());
-    sliderRow(c, trigger, 3.f, "shot cooldown", cooldown,
+    sliderRow(c, trigger, 4.f, "shot cooldown", cooldown,
         static_cast<float>(app::limits::triggerCooldownMin),
         static_cast<float>(app::limits::triggerCooldownMax), " ms", 0);
     float chance = static_cast<float>(app::gSet.triggerChance.load());
-    sliderRow(c, trigger, 4.f, "hit chance", chance,
+    sliderRow(c, trigger, 5.f, "hit chance", chance,
         static_cast<float>(app::limits::triggerChanceMin),
         static_cast<float>(app::limits::triggerChanceMax), " %", 0);
     app::gSet.triggerEntry = triggerEntry;
     app::gSet.triggerReactMs = static_cast<int>(std::lround(react));
     app::gSet.triggerHoldMs = static_cast<int>(std::lround(hold));
+    app::gSet.triggerHoldVar = static_cast<int>(std::lround(holdVar));
     app::gSet.triggerCooldownMs = static_cast<int>(std::lround(cooldown));
     app::gSet.triggerChance = static_cast<int>(std::lround(chance));
-    cardNote(c, trigger, "cooldown spaces shots; chance may skip one");
 }
 
 // 1.43.0: box size, offset and rounding, health colour, text size and scale,
@@ -1683,11 +1729,14 @@ void pageMore(Canvas& c)
     // 1.47.0: the aim card gains lock strictness, aim tremor and closest bone
     // (six rows); the trigger and look card gains recoil pull (six rows plus
     // the note). Both cards end above the status toast.
-    Card aim = card(c, 178.f, 122.f, 374.f, 6.f, "aim", 1, "axis, flick, lock and tremor", false, 28.f);
+    // 1.48.0: the aim card gains aim hold (seven rows) and rows are 27 px
+    // high, so the aim card ends at 363 and the trigger and look card at 585,
+    // above the status toast.
+    Card aim = card(c, 178.f, 122.f, 374.f, 7.f, "aim", 1, "axis, flick, lock, tremor, hold", false, 27.f);
     Card axisCard = aim;
     c.text(aim.x + 13.f, axisCard.rowY + 8.f, 15.f, "aim axis", kText);
     int axis = app::gSet.aimAxis.load();
-    if (segment(c, axisCard, axes, 3, axis, 236.f, aim.x + 13.f + 112.f, 13.f))
+    if (segment(c, axisCard, axes, 3, axis, 236.f, aim.x + 13.f + 112.f, 13.f, 26.f))
         app::gSet.aimAxis = axis;
     float flick = static_cast<float>(app::gSet.aimFlick.load());
     sliderRow(c, aim, 1.f, "aim flick", flick,
@@ -1709,14 +1758,20 @@ void pageMore(Canvas& c)
         static_cast<float>(app::limits::aimTremorMax), " px", 0);
     bool closest = app::gSet.aimClosest.load();
     toggleRow(c, aim, 5.f, "closest bone", closest);
+    // 1.48.0: keep aiming for a moment after the aim key goes up.
+    float holdMs = static_cast<float>(app::gSet.aimHoldMs.load());
+    sliderRow(c, aim, 6.f, "aim hold", holdMs,
+        static_cast<float>(app::limits::aimHoldMin),
+        static_cast<float>(app::limits::aimHoldMax), " ms", 0);
     app::gSet.aimFlick = static_cast<int>(std::lround(flick));
     app::gSet.aimSwitchMs = static_cast<int>(std::lround(switchMs));
     app::gSet.aimLockPct = static_cast<int>(std::lround(lockPct));
     app::gSet.aimTremor = static_cast<int>(std::lround(tremor));
     app::gSet.aimClosest = closest;
+    app::gSet.aimHoldMs = static_cast<int>(std::lround(holdMs));
 
     Card look = card(c, 178.f, aim.y + aim.h + 8.f, 374.f, 6.f, "trigger and look", 0,
-        "still, grounded, fov, radar", true, 28.f);
+        "still, grounded, fov, radar", false, 27.f);
     bool still = app::gSet.triggerStill.load();
     toggleRow(c, look, 0.f, "trigger still", still);
     // 1.46.0: fire only while the local player is on the ground.
@@ -1726,7 +1781,7 @@ void pageMore(Canvas& c)
     fovCard.rowY = look.rowY + 2.f * look.rowH;
     c.text(look.x + 13.f, fovCard.rowY + 8.f, 15.f, "fov color", kText);
     int fovColor = app::gSet.fovColor.load();
-    if (segment(c, fovCard, fovColors, 4, fovColor, 236.f, look.x + 13.f + 112.f, 13.f))
+    if (segment(c, fovCard, fovColors, 4, fovColor, 236.f, look.x + 13.f + 112.f, 13.f, 26.f))
         app::gSet.fovColor = fovColor;
     // 1.46.0: one opacity slider fades the FOV ring, fill, ticks and dot.
     float fovOpacity = static_cast<float>(app::gSet.fovOpacity.load());
@@ -1747,7 +1802,118 @@ void pageMore(Canvas& c)
     app::gSet.fovOpacity = static_cast<int>(std::lround(fovOpacity));
     app::gSet.radarOpacity = static_cast<int>(std::lround(radarOpacity));
     app::gSet.recoilPull = static_cast<int>(std::lround(recoil));
-    cardNote(c, look, "still and grounded hold the shot; recoil pulls down");
+}
+
+// 1.48.0: the hud page. The status pill over the game can move to any corner,
+// show the target line, the local speed, the keys and a near alert, and scale
+// up or down. A live preview sits under the card.
+void hudPreview(Canvas& c, float x, float y, float w, float h)
+{
+    c.rect(x, y, w, h, 6.f, draw::rgba(8, 10, 15, 255), kBorder, 1.f);
+    if (!app::gSet.hud.load()) {
+        c.centered(x, y + h * 0.5f - 8.f, w, 16.f, 13.f, "hud off", kDim);
+        return;
+    }
+    const float scale = wraith::hudScaleFactor(app::gSet.hudScale.load());
+    const float textSize = 10.f * scale;
+    const float line = textSize + 2.f;
+    const float padX = 16.f * scale;
+    const float padR = 8.f * scale;
+    const float padY = 6.f * scale;
+    const bool near = wraith::nearAlertActive(true, 6.f, app::gSet.nearAlert.load());
+    const char* lines[5]{};
+    draw::Color colors[5]{};
+    int count = 0;
+    lines[count] = "wraith players 4/6 camera matrix 60 fps";
+    colors[count++] = kLive;
+    if (app::gSet.hudTarget.load()) {
+        lines[count] = "closest 12 m hp 87%";
+        colors[count++] = kText;
+    }
+    if (app::gSet.hudSpeed.load()) {
+        lines[count] = "speed 4.2 m/s";
+        colors[count++] = draw::rgba(160, 210, 255);
+    }
+    if (near) {
+        lines[count] = "near 6 m";
+        colors[count++] = kDanger;
+    }
+    if (app::gSet.hudKeys.load()) {
+        lines[count] = "aim MOUSE2  trigger MOUSE5";
+        colors[count++] = kMuted;
+    }
+    float width = 0.f;
+    for (int i = 0; i < count; ++i) {
+        const float tw = textWidth(lines[i], textSize);
+        if (tw > width) width = tw;
+    }
+    const float pillW = width + padX + padR;
+    const float pillH = line * static_cast<float>(count) + padY * 2.f;
+    const wraith::HudPoint at = wraith::hudOrigin(app::gSet.hudCorner.load(), w, h, pillW, pillH, 8.f);
+    const float px = x + at.x;
+    const float py = y + at.y;
+    c.rect(px, py, pillW, pillH, 6.f * scale, draw::rgba(11, 14, 20, 235),
+        near ? draw::rgba(255, 100, 95, 140) : kBorder, 1.f);
+    c.rect(px + 1.f, py + 5.f * scale, 2.f, pillH - 10.f * scale, 1.f, near ? kDanger : kLive);
+    c.circle(px + 9.f * scale, py + 5.f * scale + line * 0.5f, 2.f * scale, near ? kDanger : kLive);
+    for (int i = 0; i < count; ++i)
+        c.text(px + padX, py + 4.f * scale + line * static_cast<float>(i), textSize, lines[i],
+            colors[i]);
+}
+
+void pageHud(Canvas& c)
+{
+    static const char* corners[] = { "top", "bottom" };
+    static const char* sides[] = { "left", "right" };
+    // 1.48.0: eight rows at 28 px, so the card ends at 398 and the preview
+    // card at 586, above the status toast.
+    Card hud = card(c, 178.f, 122.f, 374.f, 8.f, "hud", 15, "status line over the game", false, 28.f);
+    bool on = app::gSet.hud.load();
+    toggleRow(c, hud, 0.f, "hud", on);
+    app::gSet.hud = on;
+    Card cornerCard = hud;
+    cornerCard.rowY = hud.rowY + 1.f * hud.rowH;
+    c.text(hud.x + 13.f, cornerCard.rowY + 8.f, 15.f, "hud corner", kText);
+    int corner = app::gSet.hudCorner.load() >= 2 ? 1 : 0;
+    if (segment(c, cornerCard, corners, 2, corner, 236.f, hud.x + 13.f + 112.f, 13.f, 26.f))
+        app::gSet.hudCorner = (app::gSet.hudCorner.load() % 2) + corner * 2;
+    Card sideCard = hud;
+    sideCard.rowY = hud.rowY + 2.f * hud.rowH;
+    c.text(hud.x + 13.f, sideCard.rowY + 8.f, 15.f, "hud side", kText);
+    int side = app::gSet.hudCorner.load() % 2;
+    if (segment(c, sideCard, sides, 2, side, 236.f, hud.x + 13.f + 112.f, 13.f, 26.f))
+        app::gSet.hudCorner = (app::gSet.hudCorner.load() / 2) * 2 + side;
+    bool target = app::gSet.hudTarget.load();
+    toggleRow(c, hud, 3.f, "hud target", target);
+    app::gSet.hudTarget = target;
+    bool speed = app::gSet.hudSpeed.load();
+    toggleRow(c, hud, 4.f, "hud speed", speed);
+    app::gSet.hudSpeed = speed;
+    bool keys = app::gSet.hudKeys.load();
+    toggleRow(c, hud, 5.f, "hud keys", keys);
+    app::gSet.hudKeys = keys;
+    float nearAlert = static_cast<float>(app::gSet.nearAlert.load());
+    sliderRow(c, hud, 6.f, "near alert", nearAlert,
+        static_cast<float>(app::limits::nearAlertMin),
+        static_cast<float>(app::limits::nearAlertMax), " m", 0);
+    app::gSet.nearAlert = static_cast<int>(std::lround(nearAlert));
+    float scale = static_cast<float>(app::gSet.hudScale.load());
+    sliderRow(c, hud, 7.f, "hud scale", scale,
+        static_cast<float>(app::limits::hudScaleMin),
+        static_cast<float>(app::limits::hudScaleMax), " %", 0);
+    app::gSet.hudScale = static_cast<int>(std::lround(scale));
+
+    const float previewY = hud.y + hud.h + 8.f;
+    const float previewH = 180.f;
+    c.rect(178.f, previewY, 374.f, previewH, 8.f, kCard, kBorder, 1.f);
+    c.line(188.f, previewY + 1.5f, 178.f + 374.f - 10.f, previewY + 1.5f, kHighlight, 1.f);
+    icon(c, 15, 178.f + 22.f, previewY + 13.f + 10.f, 14.f, kAccent);
+    c.text(178.f + 36.f, previewY + 13.f + 2.f, 15.f, "preview", kText, true);
+    c.text(178.f + 36.f + textWidth("preview", 15.f) + 10.f, previewY + 13.f + 3.f, 13.f,
+        "moves with the corner", kDim);
+    c.line(178.f + 13.f, previewY + 13.f + 26.f - 0.5f, 178.f + 374.f - 13.f,
+        previewY + 13.f + 26.f - 0.5f, kRowLine, 1.f);
+    hudPreview(c, 191.f, previewY + 52.f, 348.f, 114.f);
 }
 
 // 1.43.0: every row the search page can find, in page order. The menu test
@@ -1761,7 +1927,7 @@ const SearchRow kSearchRows[] = {
     { "esp master", 0 }, { "boxes", 0 }, { "box style", 0 }, { "box thickness", 0 },
     { "box fill", 0 }, { "health bars", 0 }, { "health text", 0 }, { "distance", 0 },
     { "snaplines", 0 }, { "team filter", 0 }, { "offscreen arrows", 0 },
-    { "max distance", 0 }, { "head dot", 0 }, { "head size", 0 },
+    { "max distance", 0 }, { "head dot", 0 }, { "head size", 0 }, { "head ring", 0 },
     { "preset", 1 }, { "aimbot", 1 }, { "method", 1 }, { "fov", 1 }, { "smooth x", 1 },
     { "smooth y", 1 }, { "activation", 1 }, { "priority", 1 }, { "aim curve", 1 },
     { "triggerbot", 1 }, { "trigger mode", 1 }, { "pixel radius", 1 }, { "delay", 1 },
@@ -1786,7 +1952,8 @@ const SearchRow kSearchRows[] = {
     { "crosshair", 8 }, { "style", 8 }, { "color", 8 }, { "length", 8 }, { "gap", 8 },
     { "thickness", 8 }, { "centre dot", 8 }, { "outline", 8 }, { "breathe", 8 },
     { "outline px", 8 }, { "shadow", 8 }, { "opacity", 8 },
-    { "aim point", 9 }, { "switch delay", 9 }, { "start delay", 9 }, { "aim offset", 9 },
+    { "aim point", 9 }, { "switch delay", 9 }, { "start delay", 9 }, { "aim delay var", 9 },
+    { "aim offset", 9 },
     { "smooth variation", 9 }, { "max step", 9 }, { "deadzone", 9 }, { "prediction", 9 },
     { "aim distance", 9 }, { "aim stick", 9 }, { "snapline from", 9 }, { "health side", 9 },
     { "profile name", 10 }, { "save profile", 10 }, { "clear name", 10 },
@@ -1796,15 +1963,18 @@ const SearchRow kSearchRows[] = {
     { "aim line", 12 }, { "line from", 12 }, { "line width", 12 },
     { "target marker", 12 }, { "smoothing", 12 }, { "aim jitter", 12 },
     { "aim overshoot", 12 }, { "trigger on entry", 12 }, { "react delay", 12 },
-    { "hold time", 12 }, { "shot cooldown", 12 }, { "hit chance", 12 },
+    { "hold time", 12 }, { "hold variance", 12 }, { "shot cooldown", 12 }, { "hit chance", 12 },
     { "box height", 13 }, { "box width", 13 }, { "box offset", 13 },
     { "box rounding", 13 }, { "box outline", 13 }, { "health color", 13 },
     { "bar thickness", 13 }, { "low hp mark", 13 }, { "text size", 13 }, { "text scale", 13 },
     { "text outline", 13 }, { "fov thickness", 13 }, { "fov fill", 13 },
     { "aim axis", 14 }, { "aim flick", 14 }, { "switch pause", 14 },
     { "lock strictness", 14 }, { "aim tremor", 14 }, { "closest bone", 14 },
+    { "aim hold", 14 },
     { "trigger still", 14 }, { "trigger grounded", 14 }, { "fov color", 14 },
-    { "fov opacity", 14 }, { "radar opacity", 14 }, { "recoil pull", 14 }
+    { "fov opacity", 14 }, { "radar opacity", 14 }, { "recoil pull", 14 },
+    { "hud", 15 }, { "hud corner", 15 }, { "hud side", 15 }, { "hud target", 15 },
+    { "hud speed", 15 }, { "hud keys", 15 }, { "near alert", 15 }, { "hud scale", 15 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -1844,7 +2014,8 @@ const SearchAlias kSearchAliases[] = {
     { "box_offset_y", "box offset" }, { "health_thickness", "bar thickness" },
     { "aim_switch_ms", "switch pause" }, { "trigger_ground", "trigger grounded" },
     { "aim_lock_pct", "lock strictness" }, { "aim_closest", "closest bone" },
-    { "low_hp", "low hp mark" }
+    { "low_hp", "low hp mark" },
+    { "aim_hold_ms", "aim hold" }, { "trigger_hold_var", "hold variance" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -1863,7 +2034,7 @@ void pageSearch(Canvas& c, Host& host, State& state)
         state.favorites = host.favorites();
         state.favoritesLoaded = true;
     }
-    Card find = card(c, 178.f, 122.f, 374.f, 1.f, "find a setting", 15, "type a few letters",
+    Card find = card(c, 178.f, 122.f, 374.f, 1.f, "find a setting", 16, "type a few letters",
         false, 28.f);
     const draw::Rect field{ find.x + 13.f, find.rowY + 3.f, 348.f, 28.f };
     const bool hotField = c.hot(field);
@@ -2526,7 +2697,9 @@ draw::Rect layout::nav(int page)
 {
     // 1.45.0: sixteen pages fit in the rail at 29 px steps, above the update
     // button and the pager.
-    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 29.f, 134.f, 29.f };
+    // 1.48.0: seventeen pages fit at 27 px steps, so the hud page sits before
+    // the search page and the last slot still ends above the update button.
+    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 27.f, 134.f, 27.f };
 }
 
 draw::Rect layout::quit()
@@ -2646,7 +2819,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.43.0: leaving the search page drops the search field focus.
     // 1.44.0: the picked row starts at the top when the page opens again.
     // 1.45.0: the pinned rows reload when the page opens again.
-    if (state.page != 15) {
+    // 1.48.0: the search page moved to page 16, after the hud page.
+    if (state.page != 16) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -2676,7 +2850,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 12: pageExtras(c); break;
     case 13: pageOverlay(c); break;
     case 14: pageMore(c); break;
-    case 15: pageSearch(c, host, state); break;
+    case 15: pageHud(c); break;
+    case 16: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.

@@ -95,6 +95,10 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     static bool aimKeyWasDown = false;
     static bool aimWasActive = false;
     static auto aimStart = std::chrono::steady_clock::now();
+    // 1.48.0: aim hold and the rolled start delay for this activation.
+    static bool aimHolding = false;
+    static std::chrono::steady_clock::time_point aimReleaseAt{};
+    static int aimWaitMs = 0;
     static wraith::StickyTarget sticky{};
     // 1.45.0: the last locked target, so a new lock can roll a fast flick.
     static uintptr_t lastTarget = 0;
@@ -133,6 +137,7 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         aimLatched = false;
         aimKeyWasDown = aimKeyDown;
         aimWasActive = false;
+        aimHolding = false;
         gAimActive = false;
         sticky = wraith::StickyTarget{};
         lastTarget = 0;
@@ -143,21 +148,38 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const bool active = wraith::aimActive(gSet.aimMode.load(), gSet.aimToggle.load(),
         aimKeyDown, triggerKeyDown, aimLatched, aimKeyWasDown);
     aimKeyWasDown = aimKeyDown;
-    gAimActive = active;
-    if (!active) {
+    // 1.48.0: aim hold. After the key goes up the aim keeps moving for a
+    // moment, so a quick tap still lands a short correction.
+    if (!active && aimWasActive && gSet.aimHoldMs.load() > 0) {
+        if (!aimHolding) {
+            aimHolding = true;
+            aimReleaseAt = now + std::chrono::milliseconds(
+                wraith::clampAimHold(gSet.aimHoldMs.load()));
+        }
+    }
+    const bool holding = !active && aimHolding
+        && wraith::aimHoldReady(nowMs, msSinceEpoch(aimReleaseAt));
+    if (!active && !holding) {
+        aimHolding = false;
         aimWasActive = false;
+        gAimActive = false;
         sticky = wraith::StickyTarget{};
         lastTarget = 0;
         return;
     }
+    if (active) aimHolding = false;
+    gAimActive = true;
     if (!aimWasActive) {
         aimWasActive = true;
         aimStart = now;
         sticky = wraith::StickyTarget{};
+        // 1.48.0: start delay variance. Each start rolls its own extra wait.
+        aimWaitMs = wraith::aimDelayWaitMs(gSet.aimDelayMs.load(), gSet.aimDelayVar.load(),
+            (nextAimRoll() + 1.f) * 0.5f);
     }
     // 1.35.0: start delay. The aim waits a moment after the key goes down.
     const double elapsedMs = std::chrono::duration<double, std::milli>(now - aimStart).count();
-    if (!wraith::aimDelayReady(elapsedMs, gSet.aimDelayMs.load())) return;
+    if (!wraith::aimDelayReady(elapsedMs, aimWaitMs)) return;
 
     cam.width = gScreenWidth.load();
     cam.height = gScreenHeight.load();
@@ -360,7 +382,9 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     if (!wraith::triggerChanceRoll(gSet.triggerChance.load(), chanceRoll)) return;
     // 1.43.0: hold time. 0 keeps the old quick tap; above 0 the button stays
     // down until the release check at the top of a later tick.
-    const int holdMs = wraith::triggerHoldMs(gSet.triggerHoldMs.load());
+    // 1.48.0: hold variance adds a random share to the hold time.
+    const int holdMs = wraith::triggerHoldWithVar(gSet.triggerHoldMs.load(),
+        gSet.triggerHoldVar.load(), (nextAimRoll() + 1.f) * 0.5f);
     mouseDown();
     if (holdMs <= 0) {
         std::this_thread::sleep_for(std::chrono::milliseconds(8));

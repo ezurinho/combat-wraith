@@ -99,7 +99,7 @@ struct PreviewHost : menu::Host {
 
 int usage()
 {
-    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..15] [--query text] [--mode simple|advanced] [--width N] [--height N]\n");
+    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..16] [--query text] [--mode simple|advanced] [--width N] [--height N]\n");
     return 2;
 }
 
@@ -132,7 +132,7 @@ int main(int argc, char** argv)
             const char* text = argv[++i];
             char* end = nullptr;
             const long value = std::strtol(text, &end, 10);
-            if (end == text || *end != '\0' || value < 0 || value > 15) return usage();
+            if (end == text || *end != '\0' || value < 0 || value > 16) return usage();
             page = static_cast<int>(value);
         } else if (std::strcmp(argv[i], "--query") == 0 && i + 1 < argc) {
             query = argv[++i];

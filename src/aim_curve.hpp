@@ -30,6 +30,38 @@ inline bool aimDelayReady(double elapsedMs, int delayMs)
     return elapsedMs >= static_cast<double>(delayMs);
 }
 
+// 1.48.0: aim start delay with variance. The aim waits the base delay plus a
+// random share of the variance, so the start is not fixed. `roll01` is a
+// random value from 0 to 1. A bad roll keeps the base delay, the base clamps
+// to 0..500 ms and the variance to 0..200 ms.
+inline int aimDelayWaitMs(int delayMs, int varMs, float roll01)
+{
+    if (delayMs < 0) delayMs = 0;
+    if (delayMs > 500) delayMs = 500;
+    if (varMs < 0) varMs = 0;
+    if (varMs > 200) varMs = 200;
+    if (!std::isfinite(roll01)) return delayMs;
+    if (roll01 < 0.f) roll01 = 0.f;
+    if (roll01 > 1.f) roll01 = 1.f;
+    return delayMs + static_cast<int>(std::lround(static_cast<float>(varMs) * roll01));
+}
+
+// 1.48.0: aim hold in ms, 0..300. After the aim key goes up the aim keeps
+// moving for this long. 0 stops at once.
+inline int clampAimHold(int holdMs)
+{
+    if (holdMs < 0) return 0;
+    if (holdMs > 300) return 300;
+    return holdMs;
+}
+
+// 1.48.0: true while the hold window is still open. A bad clock stops at once.
+inline bool aimHoldReady(double nowMs, double releaseAtMs)
+{
+    if (!std::isfinite(nowMs) || !std::isfinite(releaseAtMs)) return false;
+    return nowMs < releaseAtMs;
+}
+
 // 1.37.0: trigger wait. The base delay plus a random share of the jitter, so
 // the click timing is not fixed. `roll01` is a random value from 0 to 1. A
 // bad roll keeps the base delay, and the jitter clamps to 0..200 ms.
@@ -231,6 +263,21 @@ inline int triggerHoldMs(int holdMs)
     if (holdMs < 0) return 0;
     if (holdMs > 200) return 200;
     return holdMs;
+}
+
+// 1.48.0: trigger hold time with variance. The button stays down for the base
+// hold plus a random share of the variance, so the click length is not fixed.
+// `roll01` is a random value from 0 to 1. A bad roll keeps the base hold, the
+// base clamps to 0..200 ms and the variance to 0..100 ms.
+inline int triggerHoldWithVar(int holdMs, int varMs, float roll01)
+{
+    const int base = triggerHoldMs(holdMs);
+    if (varMs < 0) varMs = 0;
+    if (varMs > 100) varMs = 100;
+    if (!std::isfinite(roll01)) return base;
+    if (roll01 < 0.f) roll01 = 0.f;
+    if (roll01 > 1.f) roll01 = 1.f;
+    return base + static_cast<int>(std::lround(static_cast<float>(varMs) * roll01));
 }
 
 // 1.43.0: true when the held mouse button is due to go up.

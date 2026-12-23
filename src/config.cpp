@@ -153,6 +153,16 @@ nlohmann::json settingsMap()
         { "recoil_pull", gSet.recoilPull.load() },
         { "radar_trail", gSet.radarTrail.load() },
         { "low_hp", gSet.lowHp.load() },
+        { "aim_delay_var", gSet.aimDelayVar.load() },
+        { "aim_hold_ms", gSet.aimHoldMs.load() },
+        { "trigger_hold_var", gSet.triggerHoldVar.load() },
+        { "hud_corner", gSet.hudCorner.load() },
+        { "hud_target", gSet.hudTarget.load() },
+        { "hud_speed", gSet.hudSpeed.load() },
+        { "hud_keys", gSet.hudKeys.load() },
+        { "near_alert", gSet.nearAlert.load() },
+        { "hud_scale", gSet.hudScale.load() },
+        { "head_ring", gSet.headRing.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -218,6 +228,8 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "aim_axis", "aim_flick", "trigger_still", "fov_color", "radar_opacity",
         "aim_switch_ms", "trigger_ground", "fov_opacity",
         "aim_lock_pct", "aim_tremor", "aim_closest", "recoil_pull", "radar_trail", "low_hp",
+        "aim_delay_var", "aim_hold_ms", "trigger_hold_var", "hud_corner", "hud_target",
+        "hud_speed", "hud_keys", "near_alert", "hud_scale", "head_ring",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -403,6 +415,22 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
         limits::recoilPullMin, limits::recoilPullMax);
     loadBool("radar_trail", "radar_trail", gSet.radarTrail);
     loadInt("low_hp", "low_hp", gSet.lowHp, limits::lowHpMin, limits::lowHpMax);
+    loadInt("aim_delay_var", "aim_delay_var", gSet.aimDelayVar,
+        limits::aimDelayVarMin, limits::aimDelayVarMax);
+    loadInt("aim_hold_ms", "aim_hold_ms", gSet.aimHoldMs,
+        limits::aimHoldMin, limits::aimHoldMax);
+    loadInt("trigger_hold_var", "trigger_hold_var", gSet.triggerHoldVar,
+        limits::triggerHoldVarMin, limits::triggerHoldVarMax);
+    loadInt("hud_corner", "hud_corner", gSet.hudCorner,
+        limits::hudCornerMin, limits::hudCornerMax);
+    loadBool("hud_target", "hud_target", gSet.hudTarget);
+    loadBool("hud_speed", "hud_speed", gSet.hudSpeed);
+    loadBool("hud_keys", "hud_keys", gSet.hudKeys);
+    loadInt("near_alert", "near_alert", gSet.nearAlert,
+        limits::nearAlertMin, limits::nearAlertMax);
+    loadInt("hud_scale", "hud_scale", gSet.hudScale,
+        limits::hudScaleMin, limits::hudScaleMax);
+    loadBool("head_ring", "head_ring", gSet.headRing);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -730,6 +758,17 @@ void applyPreset(int preset)
     gSet.recoilPull = 0;
     gSet.radarTrail = false;
     gSet.lowHp = 0;
+    // 1.48.0: the new timing, HUD and head rows start at defaults too.
+    gSet.aimDelayVar = 0;
+    gSet.aimHoldMs = 0;
+    gSet.triggerHoldVar = 0;
+    gSet.hudCorner = 0;
+    gSet.hudTarget = true;
+    gSet.hudSpeed = false;
+    gSet.hudKeys = false;
+    gSet.nearAlert = 0;
+    gSet.hudScale = 100;
+    gSet.headRing = false;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
@@ -897,6 +936,16 @@ void resetSettings()
     gSet.recoilPull = 0;
     gSet.radarTrail = false;
     gSet.lowHp = 0;
+    gSet.aimDelayVar = 0;
+    gSet.aimHoldMs = 0;
+    gSet.triggerHoldVar = 0;
+    gSet.hudCorner = 0;
+    gSet.hudTarget = true;
+    gSet.hudSpeed = false;
+    gSet.hudKeys = false;
+    gSet.nearAlert = 0;
+    gSet.hudScale = 100;
+    gSet.headRing = false;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;
