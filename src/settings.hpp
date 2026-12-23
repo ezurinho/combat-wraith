@@ -20,6 +20,8 @@ inline constexpr int aimPriorityMin = 0;
 inline constexpr int aimPriorityMax = 2;
 inline constexpr int triggerDelayMin = 0;
 inline constexpr int triggerDelayMax = 1000;
+inline constexpr int triggerJitterMin = 0;
+inline constexpr int triggerJitterMax = 200;
 inline constexpr float aimFovMin = 10.f;
 inline constexpr float aimFovMax = 600.f;
 inline constexpr float aimSmoothMin = 1.f;
@@ -162,6 +164,12 @@ struct Settings {
     // page and every row). The rail toggle writes this and saves at once.
     std::atomic<int> uiMode{ 0 };
     std::atomic<int> triggerDelay{ 120 };
+    // 1.37.0: trigger key mode. false holds the trigger while the key is down,
+    // true toggles the trigger on and off on each key press.
+    std::atomic<bool> triggerToggle{ false };
+    // 1.37.0: random extra wait per shot, 0..200 ms, so the click timing is
+    // not fixed. 0 keeps the plain delay.
+    std::atomic<int> triggerJitterMs{ 0 };
     // Custom crosshair drawn at the centre of the overlay, independent of ESP.
     // Style: 0 cross, 1 dot, 2 circle, 3 T. Colour index: 0 white .. 5 yellow.
     std::atomic<bool> crosshair{ true };

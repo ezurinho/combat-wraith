@@ -349,3 +349,12 @@ The movement sum counts a step only when both frames hold the same number of pla
 6. Open the radar page: the `world` card shows `fov circle`, `fov only aim` and `radar north up`. The tuning page no longer lists the two world rows.
 7. `combat-wraith.exe --shot tuning.png --page 9` renders the tuning page; `--page 2` renders the radar page.
 8. Run `combat-wraith-update-test.exe`: the apply and rollback checks pass while the test polls the helper log, and a busy log file never stops the helper.
+
+## Trigger toggle, trigger jitter and radar fix (1.37.0)
+
+1. Open the menu in advanced mode and pick `aimbot` in the rail (page 1). The `aim` card shows `aimbot`, `method`, `fov`, `smooth x`, `smooth y`, `aim toggle` and `priority`; the `trigger` card shows `triggerbot`, `trigger toggle`, `pixel radius`, `delay` and `jitter`.
+2. Turn on `trigger toggle`: press the trigger key once and the trigger stays on while a target is under the crosshair; press it again and the trigger stops. Open the menu or press panic: the latch drops.
+3. Set `jitter` to 100 ms: each shot waits the delay plus a random 0..100 ms, so the click timing is not fixed. Set it back to 0: the delay is fixed again.
+4. Open the tuning page (page 9): the `aim` card now also shows `max step` and `deadzone`; the aim page no longer lists them.
+5. Open the radar with a player near the corner of the range: the dot stays inside the round radar instead of sitting outside the circle.
+6. `combat-wraith.exe --shot tuning.png --page 9` renders the tuning page; `--page 1` renders the aim page.

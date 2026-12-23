@@ -585,7 +585,8 @@ void drawRadar()
         const wraith::Vec3 delta = p.body - origin;
         const float lx = wraith::dot(delta, right);
         const float lz = wraith::dot(delta, forward);
-        if (std::fabs(lx) > range || std::fabs(lz) > range) continue;
+        // 1.37.0: the dot stays inside the round radar.
+        if (!wraith::radarInRange(lx, lz, range)) continue;
 
         const bool locked = gAimTarget.load() != 0 && p.root == gAimTarget.load();
         const ImVec2 dot(center.x + lx * scale, center.y - lz * scale);

@@ -114,6 +114,8 @@ nlohmann::json settingsMap()
         { "radar_cone", gSet.radarCone.load() },
         { "fov_circle", gSet.fovCircle.load() },
         { "trigger_delay_ms", gSet.triggerDelay.load() },
+        { "trigger_toggle", gSet.triggerToggle.load() },
+        { "trigger_jitter_ms", gSet.triggerJitterMs.load() },
         { "hud", gSet.hud.load() },
         { "dark", gSet.dark.load() },
         { "accent", gSet.accent.load() },
@@ -148,6 +150,7 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "radar_north", "aim_offset_y", "aim_smooth_var", "head_dot", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "fov_circle", "trigger_delay_ms",
+        "trigger_toggle", "trigger_jitter_ms",
         "hud", "dark", "accent", "box_style", "box_filled", "ui_mode",
         "crosshair", "crosshair_style", "crosshair_length", "crosshair_gap",
         "crosshair_thickness", "crosshair_dot", "crosshair_outline", "crosshair_breathe",
@@ -280,6 +283,9 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("fov_circle", "fov_circle", gSet.fovCircle);
     loadInt("trigger_delay_ms", "trigger_delay_ms", gSet.triggerDelay,
         limits::triggerDelayMin, limits::triggerDelayMax);
+    loadBool("trigger_toggle", "trigger_toggle", gSet.triggerToggle);
+    loadInt("trigger_jitter_ms", "trigger_jitter_ms", gSet.triggerJitterMs,
+        limits::triggerJitterMin, limits::triggerJitterMax);
     loadBool("hud", "hud", gSet.hud);
     loadBool("dark", "dark", gSet.dark);
     loadInt("accent", "accent", gSet.accent, limits::accentMin, limits::accentMax);
@@ -489,6 +495,8 @@ void applyPreset(int preset)
     gSet.aimOffsetY = 0;
     gSet.aimSmoothVar = 0;
     gSet.headDot = false;
+    gSet.triggerToggle = false;
+    gSet.triggerJitterMs = 0;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.

@@ -569,9 +569,9 @@ int main()
         app::gSet.aimToggle = false;
         menu::State state;
         menu::build(host, state, clickAt(menu::layout::nav(1)), list);
-        menu::build(host, state, clickAt(draw::Rect{ 180.f, 401.f, 120.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 345.f, 120.f, 28.f }), list);
         check(app::gSet.aimToggle.load(), "aim: the aim toggle row turns the toggle mode on");
-        menu::build(host, state, clickAt(draw::Rect{ 180.f, 401.f, 120.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 345.f, 120.f, 28.f }), list);
         check(!app::gSet.aimToggle.load(), "aim: a second click turns the toggle mode off");
     }
 
@@ -1135,7 +1135,7 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawCross = false, sawNearest = false, sawHealth = false, sawCustom = false;
         for (const draw::Text& text : list.texts) {
-            if (text.text == "crosshair" && text.size == 15.f && text.y > 400.f) sawCross = true;
+            if (text.text == "crosshair" && text.size == 15.f && text.y > 360.f) sawCross = true;
             if (text.text == "nearest") sawNearest = true;
             if (text.text == "health") sawHealth = true;
             if (text.text == "custom: no preset") sawCustom = true;
@@ -1148,12 +1148,12 @@ int main()
             if (r.x == 178.f && r.w == 374.f && r.h > 100.f && r.y + r.h > bottom)
                 bottom = r.y + r.h;
         check(bottom <= 640.f, "aim: the aim and trigger cards end above the footer");
-        // Priority segment row 8: x 191..539, three cells of 116; y 429..457.
-        menu::build(host, state, clickAt(draw::Rect{ 307.f, 429.f, 116.f, 28.f }), list);
+        // Priority segment row 6: x 191..539, three cells of 116; y 373..401.
+        menu::build(host, state, clickAt(draw::Rect{ 307.f, 373.f, 116.f, 28.f }), list);
         check(app::gSet.aimPriority.load() == 1, "aim: the nearest cell picks priority 1");
-        menu::build(host, state, clickAt(draw::Rect{ 423.f, 429.f, 116.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 423.f, 373.f, 116.f, 28.f }), list);
         check(app::gSet.aimPriority.load() == 2, "aim: the health cell picks priority 2");
-        menu::build(host, state, clickAt(draw::Rect{ 191.f, 429.f, 116.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 373.f, 116.f, 28.f }), list);
         check(app::gSet.aimPriority.load() == 0, "aim: the crosshair cell picks priority 0");
 
         app::gSet.uiMode = 0;
@@ -1170,7 +1170,7 @@ int main()
         app::gSet.uiMode = 1;
     }
 
-    // 1.32.0: aim max step and deadzone sliders on the aim page (advanced).
+    // 1.37.0: max step and deadzone moved to the tuning page (advanced).
     {
         app::gSet.uiMode = 1;
         app::gSet.aimMaxStep = 0.f;
@@ -1184,20 +1184,30 @@ int main()
             if (text.text == "max step") sawStep = true;
             if (text.text == "deadzone") sawZone = true;
         }
-        check(sawStep && sawZone, "aim: the max step and deadzone rows are drawn");
-        // Row 5 track: x 303..467, y 356..362. Half way is 100 px.
+        check(!sawStep && !sawZone, "aim: max step and deadzone moved off the aim page");
+        state.page = 9;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        sawStep = false;
+        sawZone = false;
+        for (const draw::Text& text : list.texts) {
+            if (text.text == "max step") sawStep = true;
+            if (text.text == "deadzone") sawZone = true;
+        }
+        check(sawStep && sawZone, "tuning: the max step and deadzone rows are drawn");
+        // Row 5 track: x 303..467, y 345..351. Half way is 100 px.
         draw::Input drag;
         drag.mouseX = 385.f;
-        drag.mouseY = 359.f;
+        drag.mouseY = 348.f;
         drag.down = true;
         menu::build(host, state, drag, list);
         check(app::gSet.aimMaxStep.load() > 90.f && app::gSet.aimMaxStep.load() < 110.f,
-            "aim: a drag on the max step track sets the cap");
-        // Row 6 track: y 384..390. Half way is 10 px.
-        drag.mouseY = 387.f;
+            "tuning: a drag on the max step track sets the cap");
+        // Row 6 track: y 379..385. Half way is 10 px.
+        drag.mouseY = 382.f;
         menu::build(host, state, drag, list);
         check(app::gSet.aimDeadzone.load() > 9.f && app::gSet.aimDeadzone.load() < 11.f,
-            "aim: a drag on the deadzone track sets the radius");
+            "tuning: a drag on the deadzone track sets the radius");
         app::gSet.aimMaxStep = 0.f;
         app::gSet.aimDeadzone = 0.f;
     }
@@ -1513,8 +1523,8 @@ int main()
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawPoint = false, sawSticky = false, sawStart = false;
-        bool sawOffset = false, sawSmooth = false, sawOrigin = false, sawHealth = false;
-        bool sawDot = false, sawFov = false, sawNorth = false;
+        bool sawOffset = false, sawSmooth = false, sawStep = false, sawZone = false;
+        bool sawOrigin = false, sawHealth = false, sawDot = false, sawFov = false, sawNorth = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "tuning") sawTitle = true;
             if (t.text == "aim point") sawPoint = true;
@@ -1522,6 +1532,8 @@ int main()
             if (t.text == "start delay") sawStart = true;
             if (t.text == "aim offset") sawOffset = true;
             if (t.text == "smooth variation") sawSmooth = true;
+            if (t.text == "max step") sawStep = true;
+            if (t.text == "deadzone") sawZone = true;
             if (t.text == "snapline from") sawOrigin = true;
             if (t.text == "health text") sawHealth = true;
             if (t.text == "head dot") sawDot = true;
@@ -1529,8 +1541,8 @@ int main()
             if (t.text == "radar north up") sawNorth = true;
         }
         check(sawTitle, "tuning: the page paints its title");
-        check(sawPoint && sawSticky && sawStart && sawOffset && sawSmooth,
-            "tuning: the aim card lists the five aim rows");
+        check(sawPoint && sawSticky && sawStart && sawOffset && sawSmooth && sawStep && sawZone,
+            "tuning: the aim card lists the seven aim rows");
         check(sawOrigin && sawHealth && sawDot, "tuning: the esp card lists the three esp rows");
         check(!sawFov && !sawNorth, "tuning: the world rows moved to the radar page");
 
@@ -1552,18 +1564,18 @@ int main()
         app::gSet.aimSmoothVar = 0;
 
         app::gSet.snaplineOrigin = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 470.f, 395.f, 60.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 470.f, 463.f, 60.f, 28.f }), list);
         check(app::gSet.snaplineOrigin.load() == 2, "tuning: the top cell sets snapline origin 2");
-        menu::build(host, state, clickAt(draw::Rect{ 390.f, 395.f, 60.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 390.f, 463.f, 60.f, 28.f }), list);
         check(app::gSet.snaplineOrigin.load() == 1, "tuning: the center cell sets snapline origin 1");
-        menu::build(host, state, clickAt(draw::Rect{ 310.f, 395.f, 60.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 310.f, 463.f, 60.f, 28.f }), list);
         check(app::gSet.snaplineOrigin.load() == 0, "tuning: the bottom cell sets snapline origin 0");
 
         app::gSet.healthText = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 429.f, 374.f, 34.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 497.f, 374.f, 34.f }), list);
         check(app::gSet.healthText.load(), "tuning: the health text row flips the switch");
         app::gSet.headDot = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 463.f, 374.f, 34.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 531.f, 374.f, 34.f }), list);
         check(app::gSet.headDot.load(), "tuning: the head dot row flips the switch");
 
         app::gSet.uiMode = 0;
@@ -1580,16 +1592,38 @@ int main()
         check(last.y + last.h <= pager.y, "the tenth rail slot stays above the page pager");
     }
 
-    // 1.35.0: the trigger delay slider uses the shared row, so a drag at 150%
-    // lands at the same fraction as at 100%.
+    // 1.37.0: the trigger card gains the trigger toggle row and the jitter
+    // slider; the trigger delay slider still uses the shared row.
     {
         app::gSet.uiMode = 1;
+        app::gSet.triggerToggle = false;
+        app::gSet.triggerJitterMs = 0;
         app::gSet.triggerDelay = 0;
         menu::State state;
         state.page = 1;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawToggle = false, sawJitter = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "trigger toggle") sawToggle = true;
+            if (t.text == "jitter") sawJitter = true;
+        }
+        check(sawToggle && sawJitter, "trigger: the toggle and jitter rows are drawn");
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 493.f, 120.f, 28.f }), list);
+        check(app::gSet.triggerToggle.load(), "trigger: the trigger toggle row flips the switch");
+        // Jitter row 4 track: x 303..467, y 588..594. Half way is 100 ms.
         draw::Input drag;
+        drag.mouseX = 385.f;
+        drag.mouseY = 591.f;
+        drag.down = true;
+        menu::build(host, state, drag, list);
+        check(app::gSet.triggerJitterMs.load() > 90 && app::gSet.triggerJitterMs.load() < 110,
+            "trigger: a drag on the jitter track sets the jitter");
+        app::gSet.triggerToggle = false;
+        app::gSet.triggerJitterMs = 0;
+        // Delay row 3 track: y 560..566. A 150% drag lands at the same fraction.
         drag.mouseX = 385.f * 1.5f;
-        drag.mouseY = 588.f * 1.5f;
+        drag.mouseY = 563.f * 1.5f;
         drag.down = true;
         list.clear();
         menu::build(host, state, drag, list, 1.5f);
