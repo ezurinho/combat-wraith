@@ -51,6 +51,31 @@ inline float boxLineWidth(int thickness, bool locked)
     return static_cast<float>(thickness) * (locked ? 1.2f : 0.8f);
 }
 
+// 1.39.0: health bar side. 0 left (the old rule), 1 right. Returns the left
+// edge of the bar, so the caller keeps the same dark edge around it.
+inline float healthBarX(float boxLeft, float width, int side)
+{
+    if (side == 1) return boxLeft + width + 5.f;
+    return boxLeft - 8.f;
+}
+
+// 1.39.0: health bar width, 1..5 px. 3 keeps the old look.
+inline float healthBarWidth(int thickness)
+{
+    if (thickness < 1) thickness = 1;
+    if (thickness > 5) thickness = 5;
+    return static_cast<float>(thickness);
+}
+
+// 1.39.0: head dot radius. The slider runs 2..8 and 4 keeps the old look:
+// 2.8 px for the dot and 4.2 px for its dark edge.
+inline float headDotRadius(int size)
+{
+    if (size < 2) size = 2;
+    if (size > 8) size = 8;
+    return static_cast<float>(size) * 0.7f;
+}
+
 // 1.35.0: where a snapline starts on the screen. 0 bottom (the old rule),
 // 1 center, 2 top. The line ends at the target box.
 struct Point {

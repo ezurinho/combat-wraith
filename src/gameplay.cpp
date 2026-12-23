@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <thread>
+#include <unordered_map>
 
 namespace app {
 
@@ -76,6 +77,30 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     static bool aimWasActive = false;
     static auto aimStart = std::chrono::steady_clock::now();
     static wraith::StickyTarget sticky{};
+    // 1.39.0: aim prediction. Keep the last body point and time of every
+    // player, so the aim can lead a moving target. The table updates on every
+    // tick, even while the menu is open, so the first aim tick has a speed.
+    struct Track {
+        wraith::Vec3 pos{};
+        double ms = 0.0;
+    };
+    static std::unordered_map<uintptr_t, Track> tracks;
+    static std::unordered_map<uintptr_t, wraith::Vec3> speeds;
+    const auto now = std::chrono::steady_clock::now();
+    const double nowMs = std::chrono::duration<double, std::milli>(now.time_since_epoch()).count();
+    speeds.clear();
+    for (const auto& p : players) {
+        if (p.root == 0 || p.root == me) continue;
+        const auto it = tracks.find(p.root);
+        if (it != tracks.end()) {
+            const wraith::LeadVec v = wraith::aimVelocity(
+                { it->second.pos.x, it->second.pos.y, it->second.pos.z },
+                { p.body.x, p.body.y, p.body.z }, nowMs - it->second.ms);
+            if (v.x != 0.f || v.y != 0.f || v.z != 0.f)
+                speeds[p.root] = wraith::Vec3{ v.x, v.y, v.z };
+        }
+        tracks[p.root] = Track{ p.body, nowMs };
+    }
     const bool aimKeyDown = keyDown(gSet.aimKey.load());
     // The menu, panic hide and the aimbot switch all drop the toggle latch,
     // so closing the menu never resumes an aim the user did not ask for. The
@@ -105,7 +130,6 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         sticky = wraith::StickyTarget{};
         return;
     }
-    const auto now = std::chrono::steady_clock::now();
     if (!aimWasActive) {
         aimWasActive = true;
         aimStart = now;
@@ -122,14 +146,25 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const int myTeam = gSet.teamCheck.load() ? wraith::teamOf(players, me) : 0;
     // 1.35.0: aim point and sticky target. The sticky hold keeps the current
     // target for a moment before it switches to a better one.
-    const double nowMs = std::chrono::duration<double, std::milli>(now.time_since_epoch()).count();
     const wraith::AimPick target = wraith::pickAimTargetSticky(players, cam, me,
         gSet.aimFov.load(), gSet.maxDistance.load(), myTeam, gSet.aimPriority.load(),
         gSet.aimPoint.load(), sticky, nowMs, gSet.aimStickyMs.load());
     if (!target.found) return;
     gAimTarget = target.root;
 
-    const wraith::Vec3 dir = wraith::normalize(target.point - cam.origin);
+    // 1.39.0: lead a moving target by its speed times the prediction time.
+    wraith::Vec3 aimPoint = target.point;
+    const int leadMs = gSet.aimPrediction.load();
+    if (leadMs > 0) {
+        const auto it = speeds.find(target.root);
+        if (it != speeds.end()) {
+            const wraith::LeadVec lead = wraith::aimLeadPoint(
+                { aimPoint.x, aimPoint.y, aimPoint.z },
+                { it->second.x, it->second.y, it->second.z }, leadMs);
+            aimPoint = wraith::Vec3{ lead.x, lead.y, lead.z };
+        }
+    }
+    const wraith::Vec3 dir = wraith::normalize(aimPoint - cam.origin);
     const float desiredYaw = std::atan2(dir.x, dir.z) * 180.f / 3.14159265f;
     const float desiredPitch = -std::asin(dir.y) * 180.f / 3.14159265f;
 

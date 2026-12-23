@@ -118,6 +118,13 @@ void applyPreset(int preset);
 // 1.38.0: reset every setting to its default. The simple / advanced view
 // mode stays, so the menu does not jump away from the info page.
 void resetSettings();
+// 1.39.0: named profiles stored in settings.json under "profiles". A name is
+// 1..16 characters: letters, digits, space, dash or underscore.
+std::string cleanProfileName(const std::string& raw);
+std::vector<std::string> profileNames(const std::string& path);
+bool saveProfile(const std::string& path, const std::string& name);
+bool loadProfile(const std::string& path, const std::string& name);
+bool deleteProfile(const std::string& path, const std::string& name);
 int detectPreset();
 // Why the sliders match no preset, in one short phrase; empty when they do.
 std::string presetCustomReason();

@@ -352,11 +352,14 @@ void drawEsp()
 
         if (gSet.healthBar.load() && p.health >= 0.f) {
             const float hp = p.health > 100.f ? 100.f : p.health;
-            const float barX = hx - width * 0.5f - 8.f;
-            draw->AddRectFilled(ImVec2(barX - 1.f, hy - 1.f), ImVec2(barX + 4.f, hy + height + 1.f),
+            // 1.39.0: the bar sits on the left or the right of the box and
+            // follows the bar thickness slider.
+            const float barX = esp::healthBarX(hx - width * 0.5f, width, gSet.healthSide.load());
+            const float barW = esp::healthBarWidth(gSet.healthThickness.load());
+            draw->AddRectFilled(ImVec2(barX - 1.f, hy - 1.f), ImVec2(barX + barW + 1.f, hy + height + 1.f),
                 IM_COL32(0, 0, 0, 150), 1.5f);
             draw->AddRectFilled(ImVec2(barX, hy + height * (1.f - hp / 100.f)),
-                ImVec2(barX + 3.f, hy + height), healthColor(hp), 1.f);
+                ImVec2(barX + barW, hy + height), healthColor(hp), 1.f);
         }
         // 1.36.0: the health number sits above the box and draws even when the
         // health bar is off.
@@ -384,9 +387,11 @@ void drawEsp()
         }
 
         // 1.36.0: a small dot on every enemy head.
+        // 1.39.0: the dot size follows the head size slider.
         if (gSet.headDot.load() && p.hasHead) {
-            draw->AddCircleFilled(ImVec2(hx, hy), 4.2f, IM_COL32(0, 0, 0, 150), 12);
-            draw->AddCircleFilled(ImVec2(hx, hy), 2.8f, color, 12);
+            const float dotR = esp::headDotRadius(gSet.headDotSize.load());
+            draw->AddCircleFilled(ImVec2(hx, hy), dotR + 1.4f, IM_COL32(0, 0, 0, 150), 12);
+            draw->AddCircleFilled(ImVec2(hx, hy), dotR, color, 12);
         }
 
         if (locked && p.hasHead) {
@@ -550,10 +555,28 @@ void drawRadar()
     const ImVec2 center(24.f + radius, display.y - 24.f - radius);
 
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
-    draw->AddCircleFilled(center, radius, IM_COL32(11, 14, 20, 190), 64);
-    draw->AddCircle(center, radius, IM_COL32(148, 163, 184, 110), 64, 1.5f);
-    draw->AddCircle(center, radius * 0.66f, IM_COL32(148, 163, 184, 40), 64, 1.f);
-    draw->AddCircle(center, radius * 0.33f, IM_COL32(148, 163, 184, 40), 64, 1.f);
+    // 1.39.0: the radar frame can be a square instead of a circle.
+    const bool square = gSet.radarSquare.load();
+    if (square) {
+        const ImVec2 min(center.x - radius, center.y - radius);
+        const ImVec2 max(center.x + radius, center.y + radius);
+        draw->AddRectFilled(min, max, IM_COL32(11, 14, 20, 190), 6.f);
+        draw->AddRect(min, max, IM_COL32(148, 163, 184, 110), 6.f, 0, 1.5f);
+        for (int i = 1; i <= 2; ++i) {
+            const float t = static_cast<float>(i) / 3.f;
+            const float gx = min.x + size * t;
+            const float gy = min.y + size * t;
+            draw->AddLine(ImVec2(gx, min.y + 4.f), ImVec2(gx, max.y - 4.f),
+                IM_COL32(148, 163, 184, 40), 1.f);
+            draw->AddLine(ImVec2(min.x + 4.f, gy), ImVec2(max.x - 4.f, gy),
+                IM_COL32(148, 163, 184, 40), 1.f);
+        }
+    } else {
+        draw->AddCircleFilled(center, radius, IM_COL32(11, 14, 20, 190), 64);
+        draw->AddCircle(center, radius, IM_COL32(148, 163, 184, 110), 64, 1.5f);
+        draw->AddCircle(center, radius * 0.66f, IM_COL32(148, 163, 184, 40), 64, 1.f);
+        draw->AddCircle(center, radius * 0.33f, IM_COL32(148, 163, 184, 40), 64, 1.f);
+    }
     for (int i = 0; i < 4; ++i) {
         const float a = static_cast<float>(i) * 1.5707963f;
         const float dx = std::cos(a), dy = std::sin(a);
@@ -589,7 +612,8 @@ void drawRadar()
         const float lx = wraith::dot(delta, right);
         const float lz = wraith::dot(delta, forward);
         // 1.37.0: the dot stays inside the round radar.
-        if (!wraith::radarInRange(lx, lz, range)) continue;
+        // 1.39.0: a square radar keeps the dot inside the square.
+        if (!wraith::radarInRangeShape(lx, lz, range, square)) continue;
 
         const ImVec2 dot(center.x + lx * scale, center.y - lz * scale);
         // 1.38.0: teammates show as small green dots when radar mates is on.
@@ -599,8 +623,11 @@ void drawRadar()
             continue;
         }
         const bool locked = gAimTarget.load() != 0 && p.root == gAimTarget.load();
-        draw->AddCircleFilled(dot, locked ? 6.5f : 5.f, IM_COL32(11, 14, 20, 220), 16);
-        draw->AddCircleFilled(dot, locked ? 4.5f : 3.2f,
+        // 1.39.0: the dot size follows the radar dot size slider.
+        const int dotSize = gSet.radarDotSize.load();
+        draw->AddCircleFilled(dot, wraith::radarDotOuter(dotSize, locked),
+            IM_COL32(11, 14, 20, 220), 16);
+        draw->AddCircleFilled(dot, wraith::radarDotRadius(dotSize, locked),
             locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team), 16);
     }
 
@@ -724,6 +751,22 @@ struct WinHost : menu::Host {
 
     wraith::update::Info updateInfo() const override { return wraith::update::snapshot(); }
     std::string saveClip() override { return app::saveHighlightClip(); }
+    // 1.39.0: named profiles stored in settings.json.
+    std::vector<std::string> profiles() const override { return app::profileNames(configPath); }
+    std::string saveProfile(const std::string& name) override
+    {
+        const std::string clean = app::cleanProfileName(name);
+        if (clean.empty()) return "type a profile name first";
+        return app::saveProfile(configPath, clean) ? "saved profile " + clean : "save failed";
+    }
+    std::string loadProfile(const std::string& name) override
+    {
+        return app::loadProfile(configPath, name) ? "loaded profile " + name : "load failed";
+    }
+    std::string deleteProfile(const std::string& name) override
+    {
+        return app::deleteProfile(configPath, name) ? "deleted profile " + name : "delete failed";
+    }
     bool refreshUpdate() override
     {
         if (wraith::update::snapshot().checking) return false;
@@ -805,6 +848,25 @@ std::string saveHighlightClip()
     return saved;
 }
 
+// 1.39.0: the overlay window never takes focus, so typed letters are polled
+// from the keyboard state. Only the profile name field uses them.
+void pollTypedText(draw::Input& input)
+{
+    static bool previous[256]{};
+    for (int vk = 0; vk < 256; ++vk) {
+        const bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
+        const bool pressed = down && !previous[vk];
+        previous[vk] = down;
+        if (!pressed) continue;
+        if (vk >= 'A' && vk <= 'Z') input.typed.push_back(static_cast<char>('a' + (vk - 'A')));
+        else if (vk >= '0' && vk <= '9') input.typed.push_back(static_cast<char>('0' + (vk - '0')));
+        else if (vk == VK_SPACE) input.typed.push_back(' ');
+        else if (vk == VK_OEM_MINUS) input.typed.push_back('-');
+        else if (vk == VK_BACK) input.backspace = true;
+        else if (vk == VK_RETURN) input.enter = true;
+    }
+}
+
 void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& configPath,
     bool& menuOpen, bool& quit)
 {
@@ -827,6 +889,7 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
     input.mouseY = (io.MousePos.y - fit.y) / fit.scale;
     input.clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     input.down = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    pollTypedText(input);
 
     draw::List list;
     menu::build(host, state, input, list);

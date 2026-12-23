@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.39.0 - 2026-12-23
+
+- **Aim prediction**: a new `prediction` slider on the tuning page aim card (0..200 ms, saved as `aim_prediction`, default 0). The aim leads a moving target by its speed times this time. Pure helpers `wraith::aimVelocity` and `wraith::aimLeadPoint` in `src/aim_curve.hpp`; a gap outside 1..250 ms or a speed above 25 m/s gives no lead.
+- **Health bar side and thickness**: the tuning page esp card gains `health side` (`left` / `right`, saved as `health_side`) and `bar thickness` (1..5 px, saved as `health_thickness`, default 3 keeps the old bar). Pure helpers `esp::healthBarX` and `esp::healthBarWidth` in `src/esp_shape.hpp`.
+- **Head dot size**: the visuals page elements card gains `head dot` (moved from the tuning page) and `head size` (2..8, saved as `head_dot_size`, default 4 keeps the old dot). Pure helper `esp::headDotRadius`.
+- **Radar square and dot size**: the radar page world card gains `radar square` (`radar_square`: square frame with grid lines, dots stay inside the square) and `dot size` (2..8 px, saved as `radar_dot_size`, default 3 keeps the old dots). Pure helpers `wraith::radarInRangeShape`, `wraith::radarDotRadius` and `wraith::radarDotOuter` in `src/radar.hpp`.
+- **Named profiles**: a new `profiles` page (advanced mode, page 10) holds a name field, `save profile`, `clear name` and a list of up to six saved profiles with `load` and `delete` buttons. Profiles live in `settings.json` under `profiles` (`app::cleanProfileName`, `profileNames`, `saveProfile`, `loadProfile`, `deleteProfile` in `src/config.cpp`), so a normal save never drops them. The overlay window never takes focus, so `pollTypedText` in `src/render.cpp` polls the keyboard for the name field. `--page` accepts 0..10.
+- **Layout**: the visuals elements card, the tuning cards and the radar world card use 28 px rows, so every card ends above the status toast.
+- **Tests**: `tests.cpp` adds the lead, health side, health width, head size, radar shape and radar dot checks, the six settings (clamp, save, load, reset) and the profile name, save, load, list and delete checks; `src/menu_test.cpp` updates the visuals, radar and tuning rows and adds the new clicks and the profiles page checks; `src/flags_test.cpp` checks page 10 and rejects page 11. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R87.md`.
+
 ## 1.38.0 - 2026-12-22
 
 - **Box thickness**: a new `box thickness` slider on the visuals page (1..4 px, saved as `box_thickness`, default 2). 2 keeps the old look: 1.6 px on a normal box and 2.4 px on the locked target. Pure helper `esp::boxLineWidth` in `src/esp_shape.hpp`.

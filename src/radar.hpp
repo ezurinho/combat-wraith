@@ -41,13 +41,36 @@ inline void radarFacing(bool northUp, float yawDeg, float& fx, float& fy)
     fy = -std::cos(rad);
 }
 
+// 1.39.0: radar shape. A square radar keeps a dot inside the square; a round
+// radar keeps it inside the circle.
+inline bool radarInRangeShape(float lx, float lz, float range, bool square)
+{
+    if (!(range > 0.f)) return false;
+    if (!std::isfinite(lx) || !std::isfinite(lz)) return false;
+    if (square) return std::fabs(lx) <= range && std::fabs(lz) <= range;
+    return lx * lx + lz * lz <= range * range;
+}
+
 // 1.37.0: a radar dot stays inside the round radar. The old square check let
 // a dot in the corner sit outside the circle.
 inline bool radarInRange(float lx, float lz, float range)
 {
-    if (!(range > 0.f)) return false;
-    if (!std::isfinite(lx) || !std::isfinite(lz)) return false;
-    return lx * lx + lz * lz <= range * range;
+    return radarInRangeShape(lx, lz, range, false);
+}
+
+// 1.39.0: radar dot radius. The slider runs 2..8 and 3 keeps the old look:
+// 3.2 px on a normal dot and 4.5 px on the locked target. The dark edge is
+// 1.8 px wider on a normal dot and 2 px wider on the locked one.
+inline float radarDotRadius(int size, bool locked)
+{
+    if (size < 2) size = 2;
+    if (size > 8) size = 8;
+    return static_cast<float>(size) + (locked ? 1.5f : 0.2f);
+}
+
+inline float radarDotOuter(int size, bool locked)
+{
+    return radarDotRadius(size, locked) + (locked ? 2.0f : 1.8f);
 }
 
 } // namespace wraith

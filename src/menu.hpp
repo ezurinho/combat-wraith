@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 // The menu and its data source.
 //
@@ -70,6 +71,12 @@ public:
 
     // Saves the last 30 s highlight clip (F9 does the same from the overlay).
     virtual std::string saveClip() { return "clips unavailable"; }
+
+    // 1.39.0: named profiles stored in settings.json.
+    virtual std::vector<std::string> profiles() const { return {}; }
+    virtual std::string saveProfile(const std::string&) { return "profiles unavailable"; }
+    virtual std::string loadProfile(const std::string&) { return "profiles unavailable"; }
+    virtual std::string deleteProfile(const std::string&) { return "profiles unavailable"; }
 };
 
 struct State {
@@ -87,6 +94,9 @@ struct State {
     // 1.38.0: the reset button on the info page arms on the first click and
     // resets on the second, so one click never clears the config.
     bool resetArmed = false;
+    // 1.39.0: the profile name field on the profiles page.
+    bool profileEdit = false;
+    std::string profileName;
 };
 
 constexpr float kWidth = 572.f;

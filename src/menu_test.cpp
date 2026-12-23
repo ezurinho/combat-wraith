@@ -59,6 +59,22 @@ struct TestHost : menu::Host {
     std::string exportConfig() override { ++exported; return "exported config"; }
     std::string importConfig() override { ++imported; return "imported, 1 clamped"; }
     std::string resetSettings() override { ++resets; return "settings reset to defaults"; }
+    // 1.39.0: named profiles in memory.
+    std::vector<std::string> names;
+    std::vector<std::string> profiles() const override { return names; }
+    std::string saveProfile(const std::string& name) override
+    {
+        if (name.empty()) return "type a profile name first";
+        if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
+        std::sort(names.begin(), names.end());
+        return "saved profile " + name;
+    }
+    std::string loadProfile(const std::string& name) override { return "loaded profile " + name; }
+    std::string deleteProfile(const std::string& name) override
+    {
+        names.erase(std::remove(names.begin(), names.end(), name), names.end());
+        return "deleted profile " + name;
+    }
 };
 
 int failures = 0;
@@ -143,10 +159,14 @@ int main()
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 9, "the next arrow moves from crosshair to tuning");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 10, "the next arrow moves from tuning to profiles");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 9, "the previous arrow wraps to tuning");
+        check(state.page == 10, "the previous arrow wraps to profiles");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 9, "the previous arrow moves from profiles to tuning");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 8, "the previous arrow moves from tuning to crosshair");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -584,8 +604,9 @@ int main()
         menu::State state;
         draw::Input drag;
         drag.mouseX = 385.f * 1.5f;
-        // 1.38.0: max distance is row 10 of the elements card, track y 515..521.
-        drag.mouseY = 518.f * 1.5f;
+        // 1.39.0: the elements card uses 28 px rows; max distance is row 10,
+        // track y 452..458.
+        drag.mouseY = 455.f * 1.5f;
         drag.down = true;
         menu::build(host, state, drag, list, 1.5f);
         const float value = app::gSet.maxDistance.load();
@@ -605,14 +626,39 @@ int main()
         for (const draw::Text& t : list.texts)
             if (t.text == "box thickness") sawThickness = true;
         check(sawThickness, "visuals: the box thickness row is drawn");
-        // Row 3 track: x 303..467, y 277..283. Three quarters is 3 px.
-        menu::build(host, state, clickAt(draw::Rect{ 426.f, 280.f, 4.f, 4.f }), list);
+        // Row 3 track: x 303..467, y 256..262. Three quarters is 3 px.
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 259.f, 4.f, 4.f }), list);
         check(app::gSet.boxThickness.load() == 3, "visuals: the box thickness slider sets 3 px");
         float bottom = 0.f;
         for (const draw::Rect& r : list.rects)
             if (r.x == 178.f && r.w == 374.f && r.y == 122.f) bottom = r.y + r.h;
         check(bottom > 0.f && bottom <= 596.f, "visuals: the elements card ends above the toast");
         app::gSet.boxThickness = 2;
+    }
+
+    // 1.39.0: the head dot switch and the head size slider live on the
+    // visuals elements card now.
+    {
+        app::gSet.uiMode = 1;
+        app::gSet.headDot = false;
+        app::gSet.headDotSize = 4;
+        menu::State state;
+        state.page = 0;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawDot = false, sawSize = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "head dot") sawDot = true;
+            if (t.text == "head size") sawSize = true;
+        }
+        check(sawDot && sawSize, "visuals: the head dot and head size rows are drawn");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 469.f, 374.f, 28.f }), list);
+        check(app::gSet.headDot.load(), "visuals: the head dot row flips the switch");
+        // Row 12 track: x 303..467, y 508..514. Half is 5 px.
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 511.f, 4.f, 4.f }), list);
+        check(app::gSet.headDotSize.load() == 5, "visuals: the head size slider sets 5 px");
+        app::gSet.headDot = false;
+        app::gSet.headDotSize = 4;
     }
 
     // Box style segment on the visuals page: the label sits on the left and
@@ -626,9 +672,9 @@ int main()
         for (const draw::Text& t : list.texts)
             if (t.text == "box style" && t.x == 191.f) sawLabel = true;
         check(sawLabel, "visuals: the box style label sits on the left");
-        menu::build(host, state, clickAt(draw::Rect{ 421.f, 229.f, 118.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 217.f, 118.f, 28.f }), list);
         check(app::gSet.boxStyle.load() == 1, "visuals: the corners cell sets box style 1");
-        menu::build(host, state, clickAt(draw::Rect{ 303.f, 229.f, 118.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 217.f, 118.f, 28.f }), list);
         check(app::gSet.boxStyle.load() == 0, "visuals: the full cell sets box style 0");
     }
 
@@ -663,27 +709,46 @@ int main()
         check(app::gSet.radar.load() != before, "the radar row toggles from the label");
         // 1.36.0: the world card on the radar page holds fov circle, fov only
         // aim and radar north up.
+        // 1.39.0: the world card uses 28 px rows and gains radar square.
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
         bool sawFov = false, sawOnly = false, sawNorth = false, sawMates = false;
+        bool sawSquare = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "fov circle") sawFov = true;
             if (t.text == "fov only aim") sawOnly = true;
             if (t.text == "radar north up") sawNorth = true;
             if (t.text == "radar mates") sawMates = true;
+            if (t.text == "radar square") sawSquare = true;
         }
-        check(sawFov && sawOnly && sawNorth && sawMates,
-            "radar: the world card lists the four world rows");
+        check(sawFov && sawOnly && sawNorth && sawMates && sawSquare,
+            "radar: the world card lists the five world rows");
+        float worldBottom = 0.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.y == 322.f) worldBottom = r.y + r.h;
+        check(worldBottom > 0.f && worldBottom <= 596.f,
+            "radar: the world card ends above the status toast");
         app::gSet.fovOnlyAim = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 395.f, 374.f, 34.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 389.f, 374.f, 28.f }), list);
         check(app::gSet.fovOnlyAim.load(), "radar: the fov only aim row flips the switch");
         app::gSet.radarNorth = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 429.f, 374.f, 34.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 417.f, 374.f, 28.f }), list);
         check(app::gSet.radarNorth.load(), "radar: the radar north up row flips the switch");
         app::gSet.radarMates = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 463.f, 374.f, 34.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 445.f, 374.f, 28.f }), list);
         check(app::gSet.radarMates.load(), "radar: the radar mates row flips the switch");
+        app::gSet.radarSquare = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 473.f, 374.f, 28.f }), list);
+        check(app::gSet.radarSquare.load(), "radar: the radar square row flips the switch");
+        // 1.39.0: row 5 is the dot size slider, track y 512..518. Half is 5 px.
+        app::gSet.radarDotSize = 3;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 515.f, 4.f, 4.f }), list);
+        check(app::gSet.radarDotSize.load() == 5, "radar: the dot size slider sets 5 px");
         app::gSet.fovOnlyAim = false;
         app::gSet.radarNorth = false;
         app::gSet.radarMates = false;
+        app::gSet.radarSquare = false;
+        app::gSet.radarDotSize = 3;
     }
 
     {
@@ -1164,9 +1229,9 @@ int main()
         for (const draw::Text& text : list.texts)
             if (text.text == "offscreen arrows") sawOffscreen = true;
         check(sawOffscreen, "visuals: the offscreen arrows row is drawn");
-        menu::build(host, state, clickAt(draw::Rect{ 200.f, 474.f, 120.f, 30.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 200.f, 413.f, 120.f, 28.f }), list);
         check(app::gSet.offscreen.load(), "visuals: the offscreen arrows row turns the arrows on");
-        menu::build(host, state, clickAt(draw::Rect{ 200.f, 474.f, 120.f, 30.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 200.f, 413.f, 120.f, 28.f }), list);
         check(!app::gSet.offscreen.load(), "visuals: a second click turns the arrows off");
     }
 
@@ -1241,16 +1306,17 @@ int main()
             if (text.text == "deadzone") sawZone = true;
         }
         check(sawStep && sawZone, "tuning: the max step and deadzone rows are drawn");
-        // Row 5 track: x 303..467, y 345..351. Half way is 100 px.
+        // 1.39.0: rows are 28 px high. Row 5 track: x 303..467, y 312..318.
+        // Half way is 100 px.
         draw::Input drag;
         drag.mouseX = 385.f;
-        drag.mouseY = 348.f;
+        drag.mouseY = 315.f;
         drag.down = true;
         menu::build(host, state, drag, list);
         check(app::gSet.aimMaxStep.load() > 90.f && app::gSet.aimMaxStep.load() < 110.f,
             "tuning: a drag on the max step track sets the cap");
-        // Row 6 track: y 379..385. Half way is 10 px.
-        drag.mouseY = 382.f;
+        // Row 6 track: y 340..346. Half way is 10 px.
+        drag.mouseY = 343.f;
         menu::build(host, state, drag, list);
         check(app::gSet.aimDeadzone.load() > 9.f && app::gSet.aimDeadzone.load() < 11.f,
             "tuning: a drag on the deadzone track sets the radius");
@@ -1422,7 +1488,9 @@ int main()
         state.page = 0;
         draw::Input drag;
         drag.mouseX = 385.f;
-        drag.mouseY = 518.f;
+        // 1.39.0: the visuals elements card uses 28 px rows; max distance is
+        // row 10, track y 452..458.
+        drag.mouseY = 455.f;
         drag.down = true;
         list.clear();
         menu::build(host, state, drag, list);
@@ -1570,6 +1638,7 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawPoint = false, sawSticky = false, sawStart = false;
         bool sawOffset = false, sawSmooth = false, sawStep = false, sawZone = false;
+        bool sawPrediction = false, sawSide = false, sawThickness = false;
         bool sawOrigin = false, sawHealth = false, sawDot = false, sawFov = false, sawNorth = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "tuning") sawTitle = true;
@@ -1580,6 +1649,9 @@ int main()
             if (t.text == "smooth variation") sawSmooth = true;
             if (t.text == "max step") sawStep = true;
             if (t.text == "deadzone") sawZone = true;
+            if (t.text == "prediction") sawPrediction = true;
+            if (t.text == "health side") sawSide = true;
+            if (t.text == "bar thickness") sawThickness = true;
             if (t.text == "snapline from") sawOrigin = true;
             if (t.text == "health text") sawHealth = true;
             if (t.text == "head dot") sawDot = true;
@@ -1587,10 +1659,18 @@ int main()
             if (t.text == "radar north up") sawNorth = true;
         }
         check(sawTitle, "tuning: the page paints its title");
-        check(sawPoint && sawSticky && sawStart && sawOffset && sawSmooth && sawStep && sawZone,
-            "tuning: the aim card lists the seven aim rows");
-        check(sawOrigin && sawHealth && sawDot, "tuning: the esp card lists the three esp rows");
+        check(sawPoint && sawSticky && sawStart && sawOffset && sawSmooth && sawStep && sawZone
+                && sawPrediction,
+            "tuning: the aim card lists the eight aim rows");
+        check(sawOrigin && sawHealth && sawSide && sawThickness,
+            "tuning: the esp card lists the four esp rows");
+        check(!sawDot, "tuning: the head dot row moved to the visuals page");
         check(!sawFov && !sawNorth, "tuning: the world rows moved to the radar page");
+        float tuningBottom = 0.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.y == 410.f) tuningBottom = r.y + r.h;
+        check(tuningBottom > 0.f && tuningBottom <= 596.f,
+            "tuning: the esp card ends above the status toast");
 
         app::gSet.aimPoint = 0;
         menu::build(host, state, clickAt(draw::Rect{ 421.f, 161.f, 118.f, 28.f }), list);
@@ -1599,30 +1679,42 @@ int main()
         check(app::gSet.aimPoint.load() == 0, "tuning: the head cell sets aim point 0");
 
         app::gSet.aimOffsetY = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 426.f, 280.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 259.f, 4.f, 4.f }), list);
         check(app::gSet.aimOffsetY.load() > 10 && app::gSet.aimOffsetY.load() < 30,
             "tuning: the aim offset slider sets a lower aim");
         app::gSet.aimSmoothVar = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 314.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 287.f, 4.f, 4.f }), list);
         check(app::gSet.aimSmoothVar.load() > 15 && app::gSet.aimSmoothVar.load() < 35,
             "tuning: the smooth variation slider sets a percent");
+        app::gSet.aimPrediction = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 371.f, 4.f, 4.f }), list);
+        check(app::gSet.aimPrediction.load() > 80 && app::gSet.aimPrediction.load() < 120,
+            "tuning: the prediction slider sets a lead time");
         app::gSet.aimOffsetY = 0;
         app::gSet.aimSmoothVar = 0;
+        app::gSet.aimPrediction = 0;
 
         app::gSet.snaplineOrigin = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 470.f, 463.f, 60.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 470.f, 449.f, 60.f, 28.f }), list);
         check(app::gSet.snaplineOrigin.load() == 2, "tuning: the top cell sets snapline origin 2");
-        menu::build(host, state, clickAt(draw::Rect{ 390.f, 463.f, 60.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 390.f, 449.f, 60.f, 28.f }), list);
         check(app::gSet.snaplineOrigin.load() == 1, "tuning: the center cell sets snapline origin 1");
-        menu::build(host, state, clickAt(draw::Rect{ 310.f, 463.f, 60.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 310.f, 449.f, 60.f, 28.f }), list);
         check(app::gSet.snaplineOrigin.load() == 0, "tuning: the bottom cell sets snapline origin 0");
 
         app::gSet.healthText = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 497.f, 374.f, 34.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 477.f, 374.f, 28.f }), list);
         check(app::gSet.healthText.load(), "tuning: the health text row flips the switch");
-        app::gSet.headDot = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 531.f, 374.f, 34.f }), list);
-        check(app::gSet.headDot.load(), "tuning: the head dot row flips the switch");
+        app::gSet.healthSide = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 470.f, 505.f, 60.f, 28.f }), list);
+        check(app::gSet.healthSide.load() == 1, "tuning: the right cell sets health side 1");
+        menu::build(host, state, clickAt(draw::Rect{ 310.f, 505.f, 60.f, 28.f }), list);
+        check(app::gSet.healthSide.load() == 0, "tuning: the left cell sets health side 0");
+        // Row 3 track: x 303..467, y 544..550. Three quarters is 4 px.
+        app::gSet.healthThickness = 3;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 547.f, 4.f, 4.f }), list);
+        check(app::gSet.healthThickness.load() == 4, "tuning: the bar thickness slider sets 4 px");
+        app::gSet.healthThickness = 3;
 
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(9), "tuning: simple mode hides the tuning page");
@@ -1676,6 +1768,101 @@ int main()
         const int delay = app::gSet.triggerDelay.load();
         check(delay > 400 && delay < 600, "trigger delay: a 150% drag lands at the same fraction");
         app::gSet.triggerDelay = 120;
+    }
+
+    // 1.39.0: the profiles page holds the name field, the save and clear
+    // buttons and the saved profile list with load and delete.
+    {
+        app::gSet.uiMode = 1;
+        host.names.clear();
+        check(menu::pageVisible(10), "profiles: advanced mode lists the profiles page");
+        menu::State state;
+        state.page = 10;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawField = false, sawSave = false, sawClear = false, sawList = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "profiles") sawTitle = true;
+            if (t.text == "profile name") sawField = true;
+            if (t.text == "save profile") sawSave = true;
+            if (t.text == "clear name") sawClear = true;
+            if (t.text == "saved profiles") sawList = true;
+        }
+        check(sawTitle && sawField && sawSave && sawClear && sawList,
+            "profiles: the page paints the name card and the list card");
+        bool sawEmpty = false;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "no saved profiles yet") sawEmpty = true;
+        check(sawEmpty, "profiles: an empty list explains itself");
+
+        // Click the field, type a name with a bad character, then backspace.
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 164.f, 348.f, 28.f }), list);
+        check(state.profileEdit, "profiles: a click on the field focuses it");
+        draw::Input typed;
+        typed.typed = "Main!";
+        menu::build(host, state, typed, list);
+        check(state.profileName == "Main", "profiles: typed letters land in the field");
+        draw::Input back;
+        back.backspace = true;
+        menu::build(host, state, back, list);
+        check(state.profileName == "Mai", "profiles: backspace removes the last letter");
+        draw::Input enter;
+        enter.enter = true;
+        menu::build(host, state, enter, list);
+        check(host.names.size() == 1 && host.names[0] == "Mai" && state.status == "saved profile Mai",
+            "profiles: enter saves the typed name");
+        check(!state.profileEdit, "profiles: saving drops the field focus");
+
+        // Clear the name, then save an empty name: the page asks for a name.
+        menu::build(host, state, clickAt(draw::Rect{ 369.f, 198.f, 170.f, 28.f }), list);
+        check(state.profileName.empty(), "profiles: clear name empties the field");
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 198.f, 170.f, 28.f }), list);
+        check(state.status == "type a profile name first",
+            "profiles: saving an empty name asks for a name");
+
+        // Type a second name and save it with the button.
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 164.f, 348.f, 28.f }), list);
+        draw::Input typed2;
+        typed2.typed = "second";
+        menu::build(host, state, typed2, list);
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 198.f, 170.f, 28.f }), list);
+        check(host.names.size() == 2 && host.names[0] == "Mai" && host.names[1] == "second",
+            "profiles: the save button saves the second name");
+
+        // The list now shows two rows; load and delete the first one.
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawMai = false, sawSecond = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "Mai") sawMai = true;
+            if (t.text == "second") sawSecond = true;
+        }
+        check(sawMai && sawSecond, "profiles: the list shows both saved names");
+        menu::build(host, state, clickAt(draw::Rect{ 407.f, 297.f, 62.f, 26.f }), list);
+        check(state.status == "loaded profile Mai", "profiles: the load button loads the row");
+        menu::build(host, state, clickAt(draw::Rect{ 477.f, 297.f, 62.f, 26.f }), list);
+        check(host.names.size() == 1 && host.names[0] == "second"
+                && state.status == "deleted profile Mai",
+            "profiles: the delete button removes the row");
+
+        // Leaving the page drops the field focus.
+        state.profileEdit = true;
+        menu::build(host, state, clickAt(menu::layout::nav(0)), list);
+        check(!state.profileEdit, "profiles: leaving the page drops the field focus");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(10), "profiles: simple mode hides the profiles page");
+        menu::State fallback;
+        fallback.page = 10;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "profiles: simple mode falls back to visuals from profiles");
+        app::gSet.uiMode = 1;
+        host.names.clear();
+
+        const draw::Rect last = menu::layout::nav(10);
+        const draw::Rect pager = menu::layout::pager();
+        check(last.y + last.h <= pager.y, "the eleventh rail slot stays above the page pager");
     }
 
     if (failures) {

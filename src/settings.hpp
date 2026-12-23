@@ -42,6 +42,16 @@ inline constexpr int aimOffsetMin = -40;
 inline constexpr int aimOffsetMax = 40;
 inline constexpr int aimSmoothVarMin = 0;
 inline constexpr int aimSmoothVarMax = 50;
+inline constexpr int aimPredictionMin = 0;
+inline constexpr int aimPredictionMax = 200;
+inline constexpr int healthSideMin = 0;
+inline constexpr int healthSideMax = 1;
+inline constexpr int healthThicknessMin = 1;
+inline constexpr int healthThicknessMax = 5;
+inline constexpr int headDotSizeMin = 2;
+inline constexpr int headDotSizeMax = 8;
+inline constexpr int radarDotSizeMin = 2;
+inline constexpr int radarDotSizeMax = 8;
 inline constexpr float maxDistanceMin = 0.f;
 inline constexpr float maxDistanceMax = 1000.f;
 inline constexpr float triggerRadiusMin = 1.f;
@@ -142,6 +152,15 @@ struct Settings {
     std::atomic<int> aimSmoothVar{ 0 };
     // 1.36.0: draw a small dot on every enemy head.
     std::atomic<bool> headDot{ false };
+    // 1.39.0: aim prediction in ms (0..200). The aim leads a moving target by
+    // its speed times this time. 0 aims at the point itself.
+    std::atomic<int> aimPrediction{ 0 };
+    // 1.39.0: health bar side: 0 left (the old rule), 1 right.
+    std::atomic<int> healthSide{ 0 };
+    // 1.39.0: health bar width, 1..5 px. 3 keeps the old look.
+    std::atomic<int> healthThickness{ 3 };
+    // 1.39.0: head dot size, 2..8. 4 keeps the old look.
+    std::atomic<int> headDotSize{ 4 };
     // 1.35.0: draw the health number above the box.
     std::atomic<bool> healthText{ false };
     // 1.35.0: draw the FOV circle only while the aim key is active.
@@ -162,6 +181,10 @@ struct Settings {
     std::atomic<float> radarSize{ 160.f };
     std::atomic<float> radarRange{ 120.f };
     std::atomic<bool> radarCone{ true };
+    // 1.39.0: square radar frame instead of the round one.
+    std::atomic<bool> radarSquare{ false };
+    // 1.39.0: radar dot size, 2..8. 3 keeps the old look.
+    std::atomic<int> radarDotSize{ 3 };
     std::atomic<bool> hud{ true };
     std::atomic<bool> fovCircle{ true };
     // The menu opens dark; the one theme row in the config page writes this.
