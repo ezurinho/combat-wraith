@@ -358,3 +358,12 @@ The movement sum counts a step only when both frames hold the same number of pla
 4. Open the tuning page (page 9): the `aim` card now also shows `max step` and `deadzone`; the aim page no longer lists them.
 5. Open the radar with a player near the corner of the range: the dot stays inside the round radar instead of sitting outside the circle.
 6. `combat-wraith.exe --shot tuning.png --page 9` renders the tuning page; `--page 1` renders the aim page.
+
+## Box thickness, radar mates and reset settings (1.38.0)
+
+1. Open the menu in advanced mode and pick `visuals` in the rail (page 0). The `elements` card shows `box thickness` (1..4 px) under `box style` and `max distance` at the bottom; the old `limits` card is gone.
+2. Set `box thickness` to 4: the box lines get thicker; set it back to 2: the old 1.6 px line and 2.4 px locked line come back.
+3. Open the radar page (page 2): the `world` card shows `fov circle`, `fov only aim`, `radar north up` and `radar mates`. Turn on `radar mates` with the team filter on: teammates show on the radar as small green dots.
+4. Open the info page (page 5). Click `reset settings`: the button arms and the status reads `click reset again to clear every setting`. Click it again: every setting goes back to its default and the status reads `settings reset to defaults`. The simple / advanced view mode stays. Click the button once and open another page: the button disarms.
+5. Close the menu: the settings file is written, so the changes survive a crash or a kill.
+6. `combat-wraith.exe --shot visuals.png --page 0` renders the visuals page; `--page 2` renders the radar page; `--page 5` renders the info page.

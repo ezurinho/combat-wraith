@@ -22,6 +22,7 @@ struct TestHost : menu::Host {
     int exported = 0;
     int imported = 0;
     int saves = 0;
+    int resets = 0;
     bool writeReady = false;
     wraith::update::Info info;
 
@@ -57,6 +58,7 @@ struct TestHost : menu::Host {
     std::string installUpdate() override { installCalled = true; return "installing"; }
     std::string exportConfig() override { ++exported; return "exported config"; }
     std::string importConfig() override { ++imported; return "imported, 1 clamped"; }
+    std::string resetSettings() override { ++resets; return "settings reset to defaults"; }
 };
 
 int failures = 0;
@@ -582,14 +584,35 @@ int main()
         menu::State state;
         draw::Input drag;
         drag.mouseX = 385.f * 1.5f;
-        // The limits card sits under nine element rows (offscreen arrows added
-        // in 1.30.0), so its slider moved down again.
-        drag.mouseY = 545.f * 1.5f;
+        // 1.38.0: max distance is row 10 of the elements card, track y 515..521.
+        drag.mouseY = 518.f * 1.5f;
         drag.down = true;
         menu::build(host, state, drag, list, 1.5f);
         const float value = app::gSet.maxDistance.load();
         check(value > 450.f && value < 550.f,
             "slider: a 150% drag lands at the same fraction as 100%");
+    }
+
+    // 1.38.0: box thickness slider on the visuals page (row 3).
+    {
+        app::gSet.uiMode = 1;
+        app::gSet.boxThickness = 2;
+        menu::State state;
+        state.page = 0;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawThickness = false;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "box thickness") sawThickness = true;
+        check(sawThickness, "visuals: the box thickness row is drawn");
+        // Row 3 track: x 303..467, y 277..283. Three quarters is 3 px.
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 280.f, 4.f, 4.f }), list);
+        check(app::gSet.boxThickness.load() == 3, "visuals: the box thickness slider sets 3 px");
+        float bottom = 0.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.y == 122.f) bottom = r.y + r.h;
+        check(bottom > 0.f && bottom <= 596.f, "visuals: the elements card ends above the toast");
+        app::gSet.boxThickness = 2;
     }
 
     // Box style segment on the visuals page: the label sits on the left and
@@ -640,21 +663,27 @@ int main()
         check(app::gSet.radar.load() != before, "the radar row toggles from the label");
         // 1.36.0: the world card on the radar page holds fov circle, fov only
         // aim and radar north up.
-        bool sawFov = false, sawOnly = false, sawNorth = false;
+        bool sawFov = false, sawOnly = false, sawNorth = false, sawMates = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "fov circle") sawFov = true;
             if (t.text == "fov only aim") sawOnly = true;
             if (t.text == "radar north up") sawNorth = true;
+            if (t.text == "radar mates") sawMates = true;
         }
-        check(sawFov && sawOnly && sawNorth, "radar: the world card lists the three world rows");
+        check(sawFov && sawOnly && sawNorth && sawMates,
+            "radar: the world card lists the four world rows");
         app::gSet.fovOnlyAim = false;
         menu::build(host, state, clickAt(draw::Rect{ 178.f, 395.f, 374.f, 34.f }), list);
         check(app::gSet.fovOnlyAim.load(), "radar: the fov only aim row flips the switch");
         app::gSet.radarNorth = false;
         menu::build(host, state, clickAt(draw::Rect{ 178.f, 429.f, 374.f, 34.f }), list);
         check(app::gSet.radarNorth.load(), "radar: the radar north up row flips the switch");
+        app::gSet.radarMates = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 463.f, 374.f, 34.f }), list);
+        check(app::gSet.radarMates.load(), "radar: the radar mates row flips the switch");
         app::gSet.fovOnlyAim = false;
         app::gSet.radarNorth = false;
+        app::gSet.radarMates = false;
     }
 
     {
@@ -692,6 +721,23 @@ int main()
         check(showsTarget, "info: aim target reports the live pointer");
         menu::build(host, state, clickAt(menu::layout::quit()), list);
         check(host.quitCalled, "the quit button asks the host to quit");
+        // 1.38.0: the reset button arms on the first click and resets on the
+        // second; leaving the page disarms it.
+        const int resetsBefore = host.resets;
+        state.resetArmed = false;
+        menu::build(host, state, clickAt(menu::layout::reset()), list);
+        check(host.resets == resetsBefore && state.resetArmed,
+            "info: the first reset click only arms the button");
+        check(state.status.find("click reset again") != std::string::npos,
+            "info: the armed reset button explains the second click");
+        menu::build(host, state, clickAt(menu::layout::reset()), list);
+        check(host.resets == resetsBefore + 1 && !state.resetArmed,
+            "info: the second reset click resets the settings");
+        check(state.status == "settings reset to defaults", "info: the reset status is shown");
+        menu::build(host, state, clickAt(menu::layout::reset()), list);
+        check(state.resetArmed, "info: the reset button arms again after a reset");
+        menu::build(host, state, clickAt(menu::layout::nav(0)), list);
+        check(!state.resetArmed, "info: leaving the page disarms the reset button");
     }
 
     // 1.12.0: the binds page lists every overlay key and the replay keys a
@@ -1118,9 +1164,9 @@ int main()
         for (const draw::Text& text : list.texts)
             if (text.text == "offscreen arrows") sawOffscreen = true;
         check(sawOffscreen, "visuals: the offscreen arrows row is drawn");
-        menu::build(host, state, clickAt(draw::Rect{ 200.f, 440.f, 120.f, 30.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 200.f, 474.f, 120.f, 30.f }), list);
         check(app::gSet.offscreen.load(), "visuals: the offscreen arrows row turns the arrows on");
-        menu::build(host, state, clickAt(draw::Rect{ 200.f, 440.f, 120.f, 30.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 200.f, 474.f, 120.f, 30.f }), list);
         check(!app::gSet.offscreen.load(), "visuals: a second click turns the arrows off");
     }
 
@@ -1376,7 +1422,7 @@ int main()
         state.page = 0;
         draw::Input drag;
         drag.mouseX = 385.f;
-        drag.mouseY = 545.f;
+        drag.mouseY = 518.f;
         drag.down = true;
         list.clear();
         menu::build(host, state, drag, list);

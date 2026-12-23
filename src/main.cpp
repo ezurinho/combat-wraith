@@ -266,6 +266,7 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
     bool menuOpen = startWithMenu;
     bool quit = false;
     bool menuWasDown = false;
+    bool menuWasOpen = startWithMenu;
     // The overlay toggle key hides the boxes, the radar and the HUD without
     // closing the window, so one key press gets the screen clear while the
     // menu key still brings the panel back.
@@ -359,6 +360,10 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         if (!drawHidden) app::drawCrosshair();
         if (testTarget && !drawHidden) drawTestTargets();
         app::drawMenu(process, game, settingsPath, menuOpen, quit);
+        // 1.38.0: closing the menu saves the settings, so a crash or a kill
+        // never loses the changes made in the menu.
+        if (menuWasOpen && !menuOpen) app::saveSettings(settingsPath);
+        menuWasOpen = menuOpen;
 
         overlay.endFrame();
     }

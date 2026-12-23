@@ -54,6 +54,8 @@ inline constexpr int accentMin = 0;
 inline constexpr int accentMax = 5;
 inline constexpr int boxStyleMin = 0;
 inline constexpr int boxStyleMax = 1;
+inline constexpr int boxThicknessMin = 1;
+inline constexpr int boxThicknessMax = 4;
 inline constexpr int uiModeMin = 0;
 inline constexpr int uiModeMax = 1;
 inline constexpr int crosshairStyleMin = 0;
@@ -146,7 +148,13 @@ struct Settings {
     std::atomic<bool> fovOnlyAim{ false };
     // 1.35.0: radar north up (fixed world axes) instead of rotating with yaw.
     std::atomic<bool> radarNorth{ false };
+    // 1.38.0: draw teammates on the radar as small green dots even when the
+    // team filter is on.
+    std::atomic<bool> radarMates{ false };
     std::atomic<int> boxStyle{ 0 }; // 0 full box, 1 corner brackets
+    // 1.38.0: box line width, 1..4 px. 2 keeps the old look: 1.6 px on a
+    // normal box and 2.4 px on the locked target.
+    std::atomic<int> boxThickness{ 2 };
     std::atomic<bool> boxFilled{ false };
     std::atomic<float> maxDistance{ 400.f };
     std::atomic<float> triggerRadius{ 3.f };

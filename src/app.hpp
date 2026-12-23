@@ -115,6 +115,9 @@ std::string keyConflictReport(int menuKey, int aimKey, int triggerKey,
 // 0 legit, 1 semi-rage, 2 rage: rewrites the aim/trigger/ESP sliders in one go
 // and saves them straight away. -1 means the sliders match no preset.
 void applyPreset(int preset);
+// 1.38.0: reset every setting to its default. The simple / advanced view
+// mode stays, so the menu does not jump away from the info page.
+void resetSettings();
 int detectPreset();
 // Why the sliders match no preset, in one short phrase; empty when they do.
 std::string presetCustomReason();

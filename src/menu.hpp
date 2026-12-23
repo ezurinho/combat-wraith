@@ -48,6 +48,8 @@ public:
     virtual void startKeyCapture(int slot) = 0;
     virtual int preset() const = 0;
     virtual void applyPreset(int preset) = 0;
+    // 1.38.0: reset every setting to its default and save.
+    virtual std::string resetSettings() { return "reset unavailable"; }
     // True when offsets.json carries both angle-write chains, so the aim
     // method can write the view angles instead of falling back to the mouse.
     virtual bool angleWriteReady() const { return false; }
@@ -82,6 +84,9 @@ struct State {
     int lastPage = -1;
     int prevPage = -1;
     float lastTime = 0.f;
+    // 1.38.0: the reset button on the info page arms on the first click and
+    // resets on the second, so one click never clears the config.
+    bool resetArmed = false;
 };
 
 constexpr float kWidth = 572.f;
@@ -95,6 +100,8 @@ namespace layout {
 draw::Rect close();
 draw::Rect nav(int page);
 draw::Rect quit();
+// 1.38.0: the reset settings button next to quit on the info page.
+draw::Rect reset();
 // The game live/offline pill in the header. It opens the process page.
 draw::Rect statusPill(bool live);
 // One rail pager arrow: -1 is previous, +1 is next. The pair wraps the rail.
