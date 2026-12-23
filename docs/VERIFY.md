@@ -327,3 +327,14 @@ The movement sum counts a step only when both frames hold the same number of pla
 3. Open a replay page. The header shows a `simple` / `advanced` switch and the page opens in simple mode: the stage, playback, events, roster, damage per second, team health, map control, death recap, damage share, damage trade and scoreboard show; the setup check, the drill plan, the deep cards and the `lead`, `drills`, `setup` nav links are hidden.
 4. Click `advanced`: every card, the setup check and the drill plan show. Reload the page: the choice is saved in `localStorage` as `cw-mode` and stays.
 5. Click `simple`: the deep cards hide again and the choice is saved.
+
+## Tuning page (1.35.0)
+
+1. Open the menu in advanced mode and pick `tuning` in the rail (page 9). The `aim` card shows `aim point` (`head` / `body`), `switch delay` (0..1000 ms) and `start delay` (0..500 ms); the `esp` card shows `snapline from` (`bottom` / `center` / `top`) and `health text`; the `world` card shows `fov only aim` and `radar north up`.
+2. Click `body`: the aim uses the body point. Click `head`: it uses the head point again.
+3. Set `switch delay` to 300 ms: while aiming, the locked target holds for 300 ms before switching to a closer one; a dead or out-of-range target drops at once.
+4. Set `start delay` to 200 ms: the aim waits 200 ms after the aim key goes down before it moves.
+5. Click `center` or `top` in `snapline from`: the snaplines start at the crosshair or the top edge instead of the bottom.
+6. Turn on `health text`: the health number shows above the box. Turn on `fov only aim`: the FOV circle shows only while the aim key is active. Turn on `radar north up`: the radar keeps fixed world axes and the facing marker turns with the yaw.
+7. Open the aimbot page and drag the trigger `delay` slider at 150%: the value lands at the same fraction as at 100%.
+8. `combat-wraith.exe --shot tuning.png --page 9` renders the tuning page. `--page 10` is rejected.

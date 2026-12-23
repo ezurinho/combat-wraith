@@ -139,10 +139,14 @@ int main()
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 8, "the next arrow moves from binds to crosshair");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 9, "the next arrow moves from crosshair to tuning");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 8, "the previous arrow wraps to crosshair");
+        check(state.page == 9, "the previous arrow wraps to tuning");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 8, "the previous arrow moves from tuning to crosshair");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 7, "the previous arrow moves from crosshair to binds");
     }
@@ -1480,6 +1484,88 @@ int main()
         check(host.saves == savesBefore + 1, "update: the mode switch saves at once");
         host.info = wraith::update::Info{};
         app::gSet.uiMode = 1;
+    }
+
+    // 1.35.0: the tuning page holds the fine tuning rows, the trigger delay
+    // slider uses the shared row and the tenth rail slot fits above the pager.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(9), "tuning: advanced mode lists the tuning page");
+        menu::State state;
+        state.page = 9;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawPoint = false, sawSticky = false, sawStart = false;
+        bool sawOrigin = false, sawHealth = false, sawFov = false, sawNorth = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "tuning") sawTitle = true;
+            if (t.text == "aim point") sawPoint = true;
+            if (t.text == "switch delay") sawSticky = true;
+            if (t.text == "start delay") sawStart = true;
+            if (t.text == "snapline from") sawOrigin = true;
+            if (t.text == "health text") sawHealth = true;
+            if (t.text == "fov only aim") sawFov = true;
+            if (t.text == "radar north up") sawNorth = true;
+        }
+        check(sawTitle, "tuning: the page paints its title");
+        check(sawPoint && sawSticky && sawStart, "tuning: the aim card lists the three aim rows");
+        check(sawOrigin && sawHealth, "tuning: the esp card lists the two esp rows");
+        check(sawFov && sawNorth, "tuning: the world card lists the two world rows");
+
+        app::gSet.aimPoint = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 161.f, 118.f, 28.f }), list);
+        check(app::gSet.aimPoint.load() == 1, "tuning: the body cell sets aim point 1");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 161.f, 118.f, 28.f }), list);
+        check(app::gSet.aimPoint.load() == 0, "tuning: the head cell sets aim point 0");
+
+        app::gSet.snaplineOrigin = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 470.f, 327.f, 60.f, 28.f }), list);
+        check(app::gSet.snaplineOrigin.load() == 2, "tuning: the top cell sets snapline origin 2");
+        menu::build(host, state, clickAt(draw::Rect{ 390.f, 327.f, 60.f, 28.f }), list);
+        check(app::gSet.snaplineOrigin.load() == 1, "tuning: the center cell sets snapline origin 1");
+        menu::build(host, state, clickAt(draw::Rect{ 310.f, 327.f, 60.f, 28.f }), list);
+        check(app::gSet.snaplineOrigin.load() == 0, "tuning: the bottom cell sets snapline origin 0");
+
+        app::gSet.healthText = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 361.f, 374.f, 34.f }), list);
+        check(app::gSet.healthText.load(), "tuning: the health text row flips the switch");
+        app::gSet.fovOnlyAim = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 459.f, 374.f, 34.f }), list);
+        check(app::gSet.fovOnlyAim.load(), "tuning: the fov only aim row flips the switch");
+        app::gSet.radarNorth = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 493.f, 374.f, 34.f }), list);
+        check(app::gSet.radarNorth.load(), "tuning: the radar north up row flips the switch");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(9), "tuning: simple mode hides the tuning page");
+        menu::State fallback;
+        fallback.page = 9;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "tuning: simple mode falls back to visuals from tuning");
+        app::gSet.uiMode = 1;
+
+        const draw::Rect last = menu::layout::nav(9);
+        const draw::Rect pager = menu::layout::pager();
+        check(last.y + last.h <= pager.y, "the tenth rail slot stays above the page pager");
+    }
+
+    // 1.35.0: the trigger delay slider uses the shared row, so a drag at 150%
+    // lands at the same fraction as at 100%.
+    {
+        app::gSet.uiMode = 1;
+        app::gSet.triggerDelay = 0;
+        menu::State state;
+        state.page = 1;
+        draw::Input drag;
+        drag.mouseX = 385.f * 1.5f;
+        drag.mouseY = 588.f * 1.5f;
+        drag.down = true;
+        list.clear();
+        menu::build(host, state, drag, list, 1.5f);
+        const int delay = app::gSet.triggerDelay.load();
+        check(delay > 400 && delay < 600, "trigger delay: a 150% drag lands at the same fraction");
+        app::gSet.triggerDelay = 120;
     }
 
     if (failures) {

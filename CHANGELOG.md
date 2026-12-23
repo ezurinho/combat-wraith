@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.35.0 - 2026-12-22
+
+- **Tuning page**: a new `tuning` page (advanced mode, page 9) holds the fine tuning rows. `aim point` picks `head` (the default) or `body` (`aim_point`); `switch delay` (0..1000 ms, `aim_sticky_ms`) keeps the current target for a moment before switching to a better one; `start delay` (0..500 ms, `aim_delay_ms`) waits after the aim key goes down before the aim moves; `snapline from` picks `bottom`, `center` or `top` (`snapline_origin`); `health text` draws the health number above the box (`health_text`); `fov only aim` shows the FOV circle only while the aim key is active (`fov_only_aim`); `radar north up` keeps the radar on fixed world axes and turns the facing marker with the yaw (`radar_north`). All seven settings clamp, save, export, import and are known to `--settings-check`.
+- **Trigger delay fix**: the trigger delay slider now uses the shared slider row, so a drag at 150% lands at the same fraction as at 100% (it used raw window pixels and jumped to the far end), and the knob grows while held.
+- **`--page` range**: `--page` accepts 0..9 for the new tuning page.
+- **Tests**: `tests.cpp` adds `testTuning` (aim point, sticky target, start delay, snapline origin, radar axes and facing, the seven settings); `src/menu_test.cpp` adds the tuning page rows, cells, switches, simple-mode fallback, the tenth rail slot and the 150% trigger delay drag; `src/flags_test.cpp` checks page 9 and rejects page 10. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated, with a new `tuning-720x680.png`. Research in `docs/RESEARCH-R83.md`.
+
 ## 1.34.0 - 2026-12-22
 
 - **Simple / Advanced in every UI**: the menu's simple / advanced switch moves from the bottom of the rail to the header, so the mode is visible on every page. The page arrows move to a pager at the bottom of the rail, and the update button moves to the rail above the divider; in simple mode the update button turns advanced mode on and opens the update page. The choice is still saved as `ui_mode`.

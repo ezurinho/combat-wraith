@@ -12,6 +12,7 @@
 #include "offscreen.hpp"
 #include "offsets_default_embedded.hpp"
 #include "panic.hpp"
+#include "radar.hpp"
 #include "sdk.hpp"
 #include "targetinfo.hpp"
 #include "xhair.hpp"
@@ -1632,6 +1633,172 @@ void testCrosshairSettings()
     fs::remove_all(dir, ec);
 }
 
+void testTuning()
+{
+    namespace fs = std::filesystem;
+    const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+    const std::vector<wraith::Player> players = {
+        makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+        makePlayer(2, 2, 80.f, 30.f, { 2.f, 0.f, 10.f }),
+        makePlayer(3, 2, 20.f, 10.f, { 6.f, 0.f, 10.f }),
+    };
+
+    // 1.35.0: aim point. Head is the default; body aims at the body point.
+    const wraith::AimPick head = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead);
+    check(head.found && head.root == 2 && approx(head.point.y, 0.f),
+        "aim point: head is the default and uses the head point");
+    const wraith::AimPick body = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimBody);
+    check(body.found && body.root == 2 && approx(body.point.y, -1.f),
+        "aim point: body uses the body point");
+    const std::vector<wraith::Player> bodyOnly = {
+        makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+        makePlayer(7, 2, 100.f, 12.f, { 0.f, -1.f, 10.f }, false),
+    };
+    const wraith::AimPick fallback = wraith::pickAimTarget(bodyOnly, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead);
+    check(fallback.found && fallback.root == 7 && approx(fallback.point.y, -1.f),
+        "aim point: head falls back to the body point when no head is known");
+    check(std::string(wraith::aimPointName(0)) == "head"
+            && std::string(wraith::aimPointName(1)) == "body"
+            && std::string(wraith::aimPointName(9)) == "head" && wraith::clampAimPoint(-2) == 0,
+        "aim point: names and clamps");
+
+    // 1.35.0: sticky target. The old target holds inside the delay, then the
+    // better one takes over; a dead or out-of-range target drops at once.
+    wraith::StickyTarget sticky{};
+    const wraith::AimPick first = wraith::pickAimTargetSticky(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, sticky, 1000.0, 300);
+    check(first.found && first.root == 2 && sticky.root == 2,
+        "sticky: the first pick locks and starts the hold");
+    std::vector<wraith::Player> moved = players;
+    moved[2].head = { 0.f, 0.f, 10.f };
+    moved[2].body = { 0.f, -1.f, 10.f };
+    const wraith::AimPick held = wraith::pickAimTargetSticky(moved, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, sticky, 1100.0, 300);
+    check(held.found && held.root == 2, "sticky: the old target holds inside the delay");
+    const wraith::AimPick switched = wraith::pickAimTargetSticky(moved, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, sticky, 1400.0, 300);
+    check(switched.found && switched.root == 3 && sticky.root == 3,
+        "sticky: the better target takes over after the delay");
+    wraith::StickyTarget sticky2{};
+    wraith::pickAimTargetSticky(players, cam, 1, 600.f, 0.f, 1, wraith::aimCrosshair,
+        wraith::aimHead, sticky2, 1000.0, 300);
+    std::vector<wraith::Player> dead = players;
+    dead[1].health = 0.f;
+    const wraith::AimPick dropped = wraith::pickAimTargetSticky(dead, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, sticky2, 1050.0, 300);
+    check(dropped.found && dropped.root == 3 && sticky2.root == 3,
+        "sticky: a dead target drops at once");
+    wraith::StickyTarget sticky3{};
+    wraith::pickAimTargetSticky(players, cam, 1, 600.f, 0.f, 1, wraith::aimCrosshair,
+        wraith::aimHead, sticky3, 1000.0, 0);
+    const wraith::AimPick instant = wraith::pickAimTargetSticky(moved, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, sticky3, 1010.0, 0);
+    check(instant.found && instant.root == 3, "sticky: delay 0 switches at once");
+    const wraith::AimPick none = wraith::pickAimTargetSticky(players, cam, 1, 2.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, sticky3, 1020.0, 300);
+    check(!none.found && sticky3.root == 0, "sticky: no target clears the hold");
+
+    // 1.35.0: start delay.
+    check(wraith::aimDelayReady(0.0, 0), "start delay: 0 moves at once");
+    check(!wraith::aimDelayReady(120.0, 200), "start delay: waits inside the delay");
+    check(wraith::aimDelayReady(200.0, 200), "start delay: moves when the delay is met");
+    check(!wraith::aimDelayReady(-5.0, 0), "start delay: a bad elapsed time never moves");
+
+    // 1.35.0: snapline origin.
+    const esp::Point bottom = esp::snaplineStart(0, 960.f, 540.f, 1080.f);
+    const esp::Point center = esp::snaplineStart(1, 960.f, 540.f, 1080.f);
+    const esp::Point top = esp::snaplineStart(2, 960.f, 540.f, 1080.f);
+    check(approx(bottom.x, 960.f) && approx(bottom.y, 1080.f), "snapline: bottom is the old rule");
+    check(approx(center.x, 960.f) && approx(center.y, 540.f),
+        "snapline: center starts at the crosshair");
+    check(approx(top.x, 960.f) && approx(top.y, 0.f), "snapline: top starts at the top edge");
+
+    // 1.35.0: radar axes and facing.
+    const wraith::RadarAxes rot = wraith::radarAxes(false, 90.f);
+    check(approx(rot.forward.x, 1.f) && approx(rot.forward.z, 0.f)
+            && approx(rot.right.x, 0.f) && approx(rot.right.z, -1.f),
+        "radar: rotate mode turns with the yaw");
+    const wraith::RadarAxes north = wraith::radarAxes(true, 90.f);
+    check(approx(north.forward.x, 0.f) && approx(north.forward.z, 1.f)
+            && approx(north.right.x, 1.f) && approx(north.right.z, 0.f),
+        "radar: north up keeps the world axes fixed");
+    float fx = 0.f, fy = 0.f;
+    wraith::radarFacing(false, 90.f, fx, fy);
+    check(approx(fx, 0.f) && approx(fy, -1.f), "radar: rotate mode faces up");
+    wraith::radarFacing(true, 90.f, fx, fy);
+    check(approx(fx, 1.f) && approx(fy, 0.f),
+        "radar: north up turns the facing marker with the yaw");
+
+    // 1.35.0: the seven new settings clamp, save and load.
+    const nlohmann::json limits = { { "settings", {
+        { "aim_point", 9 }, { "aim_sticky_ms", 5000 }, { "aim_delay_ms", -10 },
+        { "snapline_origin", 7 }, { "health_text", true }, { "fov_only_aim", true },
+        { "radar_north", true } } } };
+    std::string report;
+    app::loadSettings(limits, &report);
+    check(app::gSet.aimPoint.load() == 1, "tuning settings: aim_point clamps to body");
+    check(app::gSet.aimStickyMs.load() == 1000, "tuning settings: aim_sticky_ms clamps to 1000");
+    check(app::gSet.aimDelayMs.load() == 0, "tuning settings: aim_delay_ms clamps to 0");
+    check(app::gSet.snaplineOrigin.load() == 2, "tuning settings: snapline_origin clamps to top");
+    check(app::gSet.healthText.load() && app::gSet.fovOnlyAim.load() && app::gSet.radarNorth.load(),
+        "tuning settings: the three switches load");
+    check(app::unknownSettingKeys(limits).empty(), "tuning settings: all seven keys are known");
+    check(report.find("aim_sticky_ms") != std::string::npos
+            && report.find("snapline_origin") != std::string::npos,
+        "tuning settings: the clamp report names the new keys");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-tuning-settings";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    app::gSet.aimPoint = 1;
+    app::gSet.aimStickyMs = 250;
+    app::gSet.aimDelayMs = 120;
+    app::gSet.snaplineOrigin = 1;
+    app::gSet.healthText = true;
+    app::gSet.fovOnlyAim = true;
+    app::gSet.radarNorth = true;
+    const std::string file = (dir / "settings.json").string();
+    check(app::saveSettings(file), "tuning settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("aim_point") && block["aim_point"] == 1
+            && block.contains("aim_sticky_ms") && block["aim_sticky_ms"] == 250
+            && block.contains("aim_delay_ms") && block["aim_delay_ms"] == 120
+            && block.contains("snapline_origin") && block["snapline_origin"] == 1,
+        "tuning settings: the saved file carries the four numbers");
+    check(block.is_object() && block.contains("health_text") && block["health_text"] == true
+            && block.contains("fov_only_aim") && block["fov_only_aim"] == true
+            && block.contains("radar_north") && block["radar_north"] == true,
+        "tuning settings: the saved file carries the three switches");
+    check(app::unknownSettingKeys(saved).empty(), "tuning settings: a fresh save has no unknown key");
+    app::gSet.aimPoint = 0;
+    app::gSet.aimStickyMs = 0;
+    app::gSet.aimDelayMs = 0;
+    app::gSet.snaplineOrigin = 0;
+    app::gSet.healthText = false;
+    app::gSet.fovOnlyAim = false;
+    app::gSet.radarNorth = false;
+    app::loadSettings(saved);
+    check(app::gSet.aimPoint.load() == 1 && app::gSet.aimStickyMs.load() == 250
+            && app::gSet.aimDelayMs.load() == 120 && app::gSet.snaplineOrigin.load() == 1,
+        "tuning settings: the four numbers load back");
+    check(app::gSet.healthText.load() && app::gSet.fovOnlyAim.load() && app::gSet.radarNorth.load(),
+        "tuning settings: the three switches load back");
+    app::gSet.aimPoint = 0;
+    app::gSet.aimStickyMs = 0;
+    app::gSet.aimDelayMs = 0;
+    app::gSet.snaplineOrigin = 0;
+    app::gSet.healthText = false;
+    app::gSet.fovOnlyAim = false;
+    app::gSet.radarNorth = false;
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -1705,6 +1872,8 @@ int main(int argc, char** argv)
     testAimCurve();
     std::printf("[panic hide]\n");
     testPanic();
+    std::printf("[tuning]\n");
+    testTuning();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

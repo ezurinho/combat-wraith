@@ -20,7 +20,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 9;
+constexpr int kPageCount = 10;
 
 bool simpleMode()
 {
@@ -134,11 +134,11 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap without the camera", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
-    "the dot in the middle of your screen" };
+    "the dot in the middle of your screen", "fine tuning for aim, esp and radar" };
 
 float textWidth(const char* text, float size)
 {
@@ -303,6 +303,14 @@ void iconSliders(Canvas& c, float cx, float cy, float size, draw::Color color)
     }
 }
 
+void iconTune(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float r = size * 0.36f;
+    c.circle(cx, cy, r, color, false);
+    c.line(cx, cy, cx + r * 0.55f, cy - r * 0.55f, color, 1.5f);
+    c.circle(cx, cy, 1.4f, color);
+}
+
 void iconInfo(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
     c.circle(cx, cy, size * 0.34f, color, false);
@@ -347,6 +355,7 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 6: iconBolt(c, cx, cy, size, color); break;
     case 7: iconKeyboard(c, cx, cy, size, color); break;
     case 8: iconReticle(c, cx, cy, size, color); break;
+    case 9: iconTune(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -974,33 +983,57 @@ void pageAim(Canvas& c, Host& host, State& state)
     int delay = app::gSet.triggerDelay.load();
     toggleRow(c, trigger, 0.f, "triggerbot", triggerbot);
     sliderRow(c, trigger, 1.f, "pixel radius", radius, 1.f, 40.f, " px", 0);
-    // Integer delay: the draw list helper takes a float view.
+    // 1.35.0: the trigger delay uses the shared slider row, so a drag at 150%
+    // lands at the same fraction as at 100% and the knob grows while held.
     float delayValue = static_cast<float>(delay);
-    const float delayY = trigger.rowY + 2.f * trigger.rowH;
-    c.text(trigger.x + 13.f, delayY + 8.f, 15.f, "delay", kText);
-    const float chipW = 62.f;
-    const float trackX = trigger.x + 13.f + 112.f;
-    const float trackW = trigger.w - 13.f * 2.f - 112.f - chipW - 10.f;
-    const draw::Rect track{ trackX, delayY + (trigger.rowH - 6.f) * 0.5f, trackW, 6.f };
-    if (c.input().down && c.hot(track)) {
-        const float t = std::clamp((c.input().mouseX - track.x) / track.w, 0.f, 1.f);
-        delayValue = 1000.f * t;
-    }
-    const float t = std::clamp(delayValue / 1000.f, 0.f, 1.f);
-    c.rect(track.x, track.y, track.w, track.h, 3.f, kTrack);
-    c.rect(track.x, track.y, track.w * t, track.h, 3.f, kAccent);
-    const float delayKnob = track.x + track.w * t;
-    c.circle(delayKnob, track.y + 3.f, 6.f, kAccent);
-    c.circle(delayKnob, track.y + 3.f, 3.8f, kText);
-    char delayText[32]{};
-    std::snprintf(delayText, sizeof(delayText), "%.0f ms", delayValue);
-    const float delayChipY = delayY + (trigger.rowH - 24.f) * 0.5f;
-    c.rect(trigger.x + trigger.w - 13.f - chipW, delayChipY, chipW, 24.f, 6.f, kSurface, kBorder, 1.f);
-    c.centered(trigger.x + trigger.w - 13.f - chipW, delayChipY, chipW, 24.f, 15.f, delayText, kText);
+    sliderRow(c, trigger, 2.f, "delay", delayValue, 0.f, 1000.f, " ms", 0);
     delay = static_cast<int>(std::lround(delayValue));
     app::gSet.triggerbot = triggerbot;
     app::gSet.triggerRadius = radius;
     app::gSet.triggerDelay = delay;
+}
+
+// 1.35.0: fine tuning that does not fit on the main pages: aim point, sticky
+// target, start delay, snapline origin, health text, fov only aim and radar
+// north up. Advanced mode only.
+void pageTuning(Canvas& c)
+{
+    static const char* points[] = { "head", "body" };
+    static const char* origins[] = { "bottom", "center", "top" };
+    Card aim = card(c, 178.f, 122.f, 374.f, 3.f, "aim", 1, "fine tuning");
+    c.text(aim.x + 13.f, aim.rowY + 8.f, 15.f, "aim point", kText);
+    Card pointCard = aim;
+    pointCard.rowY = aim.rowY;
+    int point = app::gSet.aimPoint.load();
+    if (segment(c, pointCard, points, 2, point, 236.f, aim.x + 13.f + 112.f))
+        app::gSet.aimPoint = point;
+    float sticky = static_cast<float>(app::gSet.aimStickyMs.load());
+    sliderRow(c, aim, 1.f, "switch delay", sticky, static_cast<float>(app::limits::aimStickyMin),
+        static_cast<float>(app::limits::aimStickyMax), " ms", 0);
+    float delay = static_cast<float>(app::gSet.aimDelayMs.load());
+    sliderRow(c, aim, 2.f, "start delay", delay, static_cast<float>(app::limits::aimDelayMin),
+        static_cast<float>(app::limits::aimDelayMax), " ms", 0);
+    app::gSet.aimStickyMs = static_cast<int>(std::lround(sticky));
+    app::gSet.aimDelayMs = static_cast<int>(std::lround(delay));
+
+    Card esp = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 2.f, "esp", 0, nullptr);
+    c.text(esp.x + 13.f, esp.rowY + 8.f, 15.f, "snapline from", kText);
+    Card originCard = esp;
+    originCard.rowY = esp.rowY;
+    int origin = app::gSet.snaplineOrigin.load();
+    if (segment(c, originCard, origins, 3, origin, 236.f, esp.x + 13.f + 112.f))
+        app::gSet.snaplineOrigin = origin;
+    bool healthText = app::gSet.healthText.load();
+    toggleRow(c, esp, 1.f, "health text", healthText);
+    app::gSet.healthText = healthText;
+
+    Card world = card(c, 178.f, esp.y + esp.h + 12.f, 374.f, 2.f, "world", 2, "fov and radar");
+    bool fovOnly = app::gSet.fovOnlyAim.load();
+    bool north = app::gSet.radarNorth.load();
+    toggleRow(c, world, 0.f, "fov only aim", fovOnly);
+    toggleRow(c, world, 1.f, "radar north up", north);
+    app::gSet.fovOnlyAim = fovOnly;
+    app::gSet.radarNorth = north;
 }
 
 void pageRadar(Canvas& c)
@@ -1564,6 +1597,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 6: pageUpdate(c, host, state); break;
     case 7: pageBinds(c); break;
     case 8: pageCrosshair(c, clock); break;
+    case 9: pageTuning(c); break;
     default: pageBinds(c); break;
     }
     if (state.pageFade < 1.f) {

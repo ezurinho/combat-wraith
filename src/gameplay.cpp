@@ -64,6 +64,9 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     gAimTarget = 0;
     static bool aimLatched = false;
     static bool aimKeyWasDown = false;
+    static bool aimWasActive = false;
+    static auto aimStart = std::chrono::steady_clock::now();
+    static wraith::StickyTarget sticky{};
     const bool aimKeyDown = keyDown(gSet.aimKey.load());
     // The menu, panic hide and the aimbot switch all drop the toggle latch,
     // so closing the menu never resumes an aim the user did not ask for. The
@@ -71,26 +74,49 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     if (gMenuOpen.load() || gPanic.load() || !gSet.aimbot.load()) {
         aimLatched = false;
         aimKeyWasDown = aimKeyDown;
+        aimWasActive = false;
+        gAimActive = false;
+        sticky = wraith::StickyTarget{};
         return;
     }
+    bool active = false;
     if (gSet.aimToggle.load()) {
         // Toggle mode: each press flips the aim latch, the key does not need
         // to stay down while the mouse moves.
         if (aimKeyDown && !aimKeyWasDown) aimLatched = !aimLatched;
         aimKeyWasDown = aimKeyDown;
-        if (!aimLatched) return;
+        active = aimLatched;
     } else {
         aimKeyWasDown = aimKeyDown;
-        if (!aimKeyDown) return;
+        active = aimKeyDown;
     }
+    gAimActive = active;
+    if (!active) {
+        aimWasActive = false;
+        sticky = wraith::StickyTarget{};
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (!aimWasActive) {
+        aimWasActive = true;
+        aimStart = now;
+        sticky = wraith::StickyTarget{};
+    }
+    // 1.35.0: start delay. The aim waits a moment after the key goes down.
+    const double elapsedMs = std::chrono::duration<double, std::milli>(now - aimStart).count();
+    if (!wraith::aimDelayReady(elapsedMs, gSet.aimDelayMs.load())) return;
 
     cam.width = gScreenWidth.load();
     cam.height = gScreenHeight.load();
     if (!cam.valid || cam.width <= 0) return;
 
     const int myTeam = gSet.teamCheck.load() ? wraith::teamOf(players, me) : 0;
-    const wraith::AimPick target = wraith::pickAimTarget(players, cam, me,
-        gSet.aimFov.load(), gSet.maxDistance.load(), myTeam, gSet.aimPriority.load());
+    // 1.35.0: aim point and sticky target. The sticky hold keeps the current
+    // target for a moment before it switches to a better one.
+    const double nowMs = std::chrono::duration<double, std::milli>(now.time_since_epoch()).count();
+    const wraith::AimPick target = wraith::pickAimTargetSticky(players, cam, me,
+        gSet.aimFov.load(), gSet.maxDistance.load(), myTeam, gSet.aimPriority.load(),
+        gSet.aimPoint.load(), sticky, nowMs, gSet.aimStickyMs.load());
     if (!target.found) return;
     gAimTarget = target.root;
 
@@ -143,7 +169,7 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
 
     const int myTeam = gSet.teamCheck.load() ? wraith::teamOf(players, me) : 0;
     if (wraith::pickAimTarget(players, cam, me, gSet.triggerRadius.load(),
-            gSet.maxDistance.load(), myTeam, wraith::aimCrosshair).found) {
+            gSet.maxDistance.load(), myTeam, wraith::aimCrosshair, gSet.aimPoint.load()).found) {
         click();
         lastShot = std::chrono::steady_clock::now();
     }

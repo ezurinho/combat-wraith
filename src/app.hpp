@@ -21,6 +21,10 @@ extern std::atomic<int> gScreenHeight;
 // Current aimbot target root, 0 when nothing is locked. Read by the renderer.
 extern std::atomic<uintptr_t> gAimTarget;
 
+// 1.35.0: true while the aim key is held or latched and the aimbot is on.
+// The FOV circle can follow it so it only shows while aiming.
+extern std::atomic<bool> gAimActive;
+
 // True when the camera basis came from the game matrix instead of a transform.
 extern std::atomic<bool> gCameraMatrix;
 

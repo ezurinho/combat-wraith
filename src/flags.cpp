@@ -41,8 +41,8 @@ bool parseFlags(int argc, char** argv, Flags& flags)
             const char* text = argv[++i];
             char* end = nullptr;
             const long value = std::strtol(text, &end, 10);
-            if (end == text || (end && *end != '\0') || value < 0 || value > 8) {
-                std::printf("[flags] --page wants 0..8, got %s\n", text);
+            if (end == text || (end && *end != '\0') || value < 0 || value > 9) {
+                std::printf("[flags] --page wants 0..9, got %s\n", text);
                 return false;
             }
             flags.pageSet = true;
