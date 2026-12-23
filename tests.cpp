@@ -2827,6 +2827,149 @@ void testRound144Settings()
     fs::remove_all(dir, ec);
 }
 
+// 1.45.0: aim axis, aim flick, trigger still, fov color, radar opacity and
+// pinned rows on the search page.
+void testRound145Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    // Pure helpers.
+    const wraith::AimStep both = wraith::aimAxisStep(12.f, -8.f, 0);
+    check(both.dx == 12.f && both.dy == -8.f, "aim axis: 0 moves both axes");
+    const wraith::AimStep horizontal = wraith::aimAxisStep(12.f, -8.f, 1);
+    check(horizontal.dx == 12.f && horizontal.dy == 0.f,
+        "aim axis: horizontal drops the vertical move");
+    const wraith::AimStep vertical = wraith::aimAxisStep(12.f, -8.f, 2);
+    check(vertical.dx == 0.f && vertical.dy == -8.f,
+        "aim axis: vertical drops the horizontal move");
+    const wraith::AimStep other = wraith::aimAxisStep(12.f, -8.f, 9);
+    check(other.dx == 12.f && other.dy == -8.f, "aim axis: an unknown value moves both axes");
+
+    check(!wraith::aimFlickRoll(0, 0.f) && !wraith::aimFlickRoll(0, 0.5f),
+        "flick: 0 never flicks");
+    check(wraith::aimFlickRoll(100, 0.99f) && wraith::aimFlickRoll(100, 1.f),
+        "flick: 100 always flicks");
+    check(wraith::aimFlickRoll(50, 0.49f) && !wraith::aimFlickRoll(50, 0.5f)
+            && !wraith::aimFlickRoll(50, 0.51f),
+        "flick: 50 flicks below half and glides at or above half");
+    check(!wraith::aimFlickRoll(50, nan) && wraith::aimFlickRoll(50, -1.f)
+            && !wraith::aimFlickRoll(50, 2.f),
+        "flick: a bad roll glides and the roll clamps to 0..1");
+
+    const wraith::LeadVec stillPoint{ 1.f, 2.f, 3.f };
+    check(wraith::localStill(stillPoint, stillPoint, 8.0),
+        "still: the same point counts as still");
+    check(wraith::localStill({ 0.f, 0.f, 0.f }, { 0.004f, 0.f, 0.f }, 8.0),
+        "still: a slow walk under 0.8 m/s counts as still");
+    check(!wraith::localStill({ 0.f, 0.f, 0.f }, { 0.02f, 0.f, 0.f }, 8.0),
+        "still: a 2.5 m/s run counts as moving");
+    check(wraith::localStill({ 0.f, 0.f, 0.f }, { 0.02f, 0.f, 0.f }, 0.0)
+            && wraith::localStill({ 0.f, 0.f, 0.f }, { 0.02f, 0.f, 0.f }, 500.0)
+            && wraith::localStill({ 0.f, 0.f, 0.f }, { 0.02f, 0.f, 0.f }, nan),
+        "still: a bad time counts as still");
+    check(wraith::localStill({ 0.f, 0.f, 0.f }, { 100.f, 0.f, 0.f }, 8.0),
+        "still: a teleport counts as still");
+    check(wraith::localStill({ 0.f, 0.f, 0.f }, { 0.02f, 0.f, 0.f }, 8.0, 0.f)
+            == false,
+        "still: a bad max speed falls back to 0.8 m/s");
+
+    const esp::Rgb enemy{ 255, 90, 90 };
+    const esp::Rgb gold = esp::fovColor(0, enemy);
+    check(gold.r == 245 && gold.g == 185 && gold.b == 66, "fov color: 0 keeps gold");
+    const esp::Rgb ringEnemy = esp::fovColor(1, enemy);
+    check(ringEnemy.r == 255 && ringEnemy.g == 90 && ringEnemy.b == 90,
+        "fov color: 1 takes the enemy colour");
+    const esp::Rgb white = esp::fovColor(2, enemy);
+    check(white.r == 235 && white.g == 235 && white.b == 235, "fov color: 2 is white");
+    const esp::Rgb cyan = esp::fovColor(3, enemy);
+    check(cyan.r == 90 && cyan.g == 215 && cyan.b == 235, "fov color: 3 is cyan");
+    check(std::string(esp::fovColorName(0)) == "gold"
+            && std::string(esp::fovColorName(1)) == "enemy"
+            && std::string(esp::fovColorName(2)) == "white"
+            && std::string(esp::fovColorName(3)) == "cyan",
+        "fov color: every mode has a name");
+    check(esp::radarBgAlpha(100) == 190 && esp::radarBgAlpha(20) == 38
+            && esp::radarBgAlpha(5) == 38 && esp::radarBgAlpha(999) == 190
+            && esp::radarBgAlpha(50) == 95,
+        "radar opacity: 20..100 % scales the old 190 alpha and clamps");
+
+    // Settings: clamp, save, reset and load back.
+    const nlohmann::json limits = { { "settings", {
+        { "aim_axis", 99 }, { "aim_flick", 999 }, { "trigger_still", true },
+        { "fov_color", 99 }, { "radar_opacity", 5 } } } };
+    std::string report;
+    app::loadSettings(limits, &report);
+    check(app::gSet.aimAxis.load() == 2, "round 1.45 settings: aim_axis clamps to 2");
+    check(app::gSet.aimFlick.load() == 100, "round 1.45 settings: aim_flick clamps to 100");
+    check(app::gSet.triggerStill.load(), "round 1.45 settings: trigger_still loads");
+    check(app::gSet.fovColor.load() == 3, "round 1.45 settings: fov_color clamps to 3");
+    check(app::gSet.radarOpacity.load() == 20,
+        "round 1.45 settings: radar_opacity clamps to 20");
+    check(app::unknownSettingKeys(limits).empty(), "round 1.45 settings: all keys are known");
+    check(report.find("aim_axis") != std::string::npos
+            && report.find("aim_flick") != std::string::npos
+            && report.find("fov_color") != std::string::npos
+            && report.find("radar_opacity") != std::string::npos,
+        "round 1.45 settings: the clamp report names the new keys");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-145";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.aimAxis = 1;
+    app::gSet.aimFlick = 35;
+    app::gSet.triggerStill = true;
+    app::gSet.fovColor = 2;
+    app::gSet.radarOpacity = 60;
+    check(app::saveSettings(file), "round 1.45 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("aim_axis") && block["aim_axis"] == 1
+            && block.contains("aim_flick") && block["aim_flick"] == 35
+            && block.contains("trigger_still") && block["trigger_still"] == true
+            && block.contains("fov_color") && block["fov_color"] == 2
+            && block.contains("radar_opacity") && block["radar_opacity"] == 60,
+        "round 1.45 settings: the saved file carries the five keys");
+    app::resetSettings();
+    check(app::gSet.aimAxis.load() == 0 && app::gSet.aimFlick.load() == 0
+            && !app::gSet.triggerStill.load() && app::gSet.fovColor.load() == 0
+            && app::gSet.radarOpacity.load() == 100,
+        "reset: the round 1.45 settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.aimAxis.load() == 1 && app::gSet.aimFlick.load() == 35
+            && app::gSet.triggerStill.load() && app::gSet.fovColor.load() == 2
+            && app::gSet.radarOpacity.load() == 60,
+        "round 1.45 settings: the five keys load back");
+
+    // Pinned rows: stored in settings.json under "favorites" and kept when
+    // the settings save again.
+    check(app::favoriteNames(file).empty(), "favorites: a fresh file has no pins");
+    check(app::toggleFavorite(file, "aim jitter") == 1, "favorites: a row pins");
+    check(app::favoriteNames(file).size() == 1 && app::favoriteNames(file)[0] == "aim jitter",
+        "favorites: the pinned row is listed");
+    check(app::toggleFavorite(file, "  Box Outline  ") == 1,
+        "favorites: a second row pins and the name is cleaned");
+    check(app::favoriteNames(file).size() == 2 && app::favoriteNames(file)[1] == "box outline",
+        "favorites: the pins keep their order");
+    check(app::toggleFavorite(file, "aim jitter") == 0, "favorites: a row unpins");
+    check(app::favoriteNames(file).size() == 1 && app::favoriteNames(file)[0] == "box outline",
+        "favorites: the unpinned row is gone");
+    check(app::toggleFavorite(file, "   ") == -1, "favorites: an empty name fails");
+    check(app::saveSettings(file), "favorites: the settings save again");
+    check(app::favoriteNames(file).size() == 1 && app::favoriteNames(file)[0] == "box outline",
+        "favorites: saving the settings keeps the pins");
+    for (int i = 0; i < 23; ++i)
+        app::toggleFavorite(file, "row " + std::to_string(i));
+    check(app::favoriteNames(file).size() == 24, "favorites: the list stops at 24 rows");
+    check(app::toggleFavorite(file, "one more row") == -1,
+        "favorites: a full list refuses a new pin");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 // 1.39.0: named profiles stored in settings.json under "profiles".
 void testProfiles()
 {
@@ -2957,6 +3100,8 @@ int main(int argc, char** argv)
     testRound143Settings();
     std::printf("[round 1.44 settings]\n");
     testRound144Settings();
+    std::printf("[round 1.45 settings]\n");
+    testRound145Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

@@ -139,6 +139,11 @@ nlohmann::json settingsMap()
         { "aim_stick_pct", gSet.aimStickPct.load() },
         { "box_outline", gSet.boxOutline.load() },
         { "text_outline", gSet.textOutline.load() },
+        { "aim_axis", gSet.aimAxis.load() },
+        { "aim_flick", gSet.aimFlick.load() },
+        { "trigger_still", gSet.triggerStill.load() },
+        { "fov_color", gSet.fovColor.load() },
+        { "radar_opacity", gSet.radarOpacity.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -201,6 +206,7 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "trigger_react_ms", "trigger_hold_ms", "aim_jitter", "box_rounding", "text_scale",
         "health_color", "trigger_cooldown_ms", "trigger_chance", "aim_overshoot",
         "aim_stick_pct", "box_outline", "text_outline",
+        "aim_axis", "aim_flick", "trigger_still", "fov_color", "radar_opacity",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -366,6 +372,12 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
         limits::aimStickMin, limits::aimStickMax);
     loadBool("box_outline", "box_outline", gSet.boxOutline);
     loadBool("text_outline", "text_outline", gSet.textOutline);
+    loadInt("aim_axis", "aim_axis", gSet.aimAxis, limits::aimAxisMin, limits::aimAxisMax);
+    loadInt("aim_flick", "aim_flick", gSet.aimFlick, limits::aimFlickMin, limits::aimFlickMax);
+    loadBool("trigger_still", "trigger_still", gSet.triggerStill);
+    loadInt("fov_color", "fov_color", gSet.fovColor, limits::fovColorMin, limits::fovColorMax);
+    loadInt("radar_opacity", "radar_opacity", gSet.radarOpacity,
+        limits::radarOpacityMin, limits::radarOpacityMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -678,6 +690,11 @@ void applyPreset(int preset)
     gSet.aimStickPct = 100;
     gSet.boxOutline = true;
     gSet.textOutline = false;
+    gSet.aimAxis = 0;
+    gSet.aimFlick = 0;
+    gSet.triggerStill = false;
+    gSet.fovColor = 0;
+    gSet.radarOpacity = 100;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
@@ -831,6 +848,11 @@ void resetSettings()
     gSet.aimStickPct = 100;
     gSet.boxOutline = true;
     gSet.textOutline = false;
+    gSet.aimAxis = 0;
+    gSet.aimFlick = 0;
+    gSet.triggerStill = false;
+    gSet.fovColor = 0;
+    gSet.radarOpacity = 100;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;
@@ -947,6 +969,71 @@ bool deleteProfile(const std::string& path, const std::string& name)
     if (!doc["profiles"].contains(clean)) return false;
     doc["profiles"].erase(clean);
     return writeFileAtomic(path, doc.dump(2));
+}
+
+namespace {
+
+// 1.45.0: a favorite is a row name: lower case letters, digits, space, dash
+// or underscore, at most 32 characters.
+std::string cleanFavoriteName(const std::string& raw)
+{
+    std::string out;
+    for (char ch : raw) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        const bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        const bool digit = c >= '0' && c <= '9';
+        const bool extra = c == ' ' || c == '-' || c == '_';
+        if (!letter && !digit && !extra) continue;
+        if (out.size() >= 32) break;
+        out.push_back(ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch);
+    }
+    while (!out.empty() && out.front() == ' ') out.erase(out.begin());
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+}
+
+} // namespace
+
+std::vector<std::string> favoriteNames(const std::string& path)
+{
+    std::vector<std::string> names;
+    nlohmann::json doc;
+    if (!readSettingsDoc(path, doc)) return names;
+    if (!doc.contains("favorites") || !doc["favorites"].is_array()) return names;
+    for (const auto& item : doc["favorites"]) {
+        if (!item.is_string()) continue;
+        const std::string clean = cleanFavoriteName(item.get<std::string>());
+        if (clean.empty()) continue;
+        if (std::find(names.begin(), names.end(), clean) != names.end()) continue;
+        names.push_back(clean);
+        if (names.size() >= 24) break;
+    }
+    return names;
+}
+
+int toggleFavorite(const std::string& path, const std::string& name)
+{
+    const std::string clean = cleanFavoriteName(name);
+    if (clean.empty()) return -1;
+    nlohmann::json doc;
+    if (!readSettingsDoc(path, doc)) doc = nlohmann::json::object();
+    if (!doc.contains("favorites") || !doc["favorites"].is_array())
+        doc["favorites"] = nlohmann::json::array();
+    auto& list = doc["favorites"];
+    bool found = false;
+    for (auto it = list.begin(); it != list.end(); ++it) {
+        if (it->is_string() && cleanFavoriteName(it->get<std::string>()) == clean) {
+            list.erase(it);
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        if (list.size() >= 24) return -1;
+        list.push_back(clean);
+    }
+    if (!writeFileAtomic(path, doc.dump(2))) return -1;
+    return found ? 0 : 1;
 }
 
 // ---- patches ---------------------------------------------------------------

@@ -81,11 +81,25 @@ struct PreviewHost : menu::Host {
     {
         return "preview: profile " + name + " not deleted";
     }
+    // 1.45.0: two sample pins, so the search page render shows the star and
+    // the pinned rows first.
+    std::vector<std::string> pinned{ "aim jitter", "box outline" };
+    std::vector<std::string> favorites() const override { return pinned; }
+    std::string toggleFavorite(const std::string& name) override
+    {
+        const auto it = std::find(pinned.begin(), pinned.end(), name);
+        if (it == pinned.end()) {
+            pinned.push_back(name);
+            return "pinned " + name;
+        }
+        pinned.erase(it);
+        return "unpinned " + name;
+    }
 };
 
 int usage()
 {
-    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..14] [--query text] [--mode simple|advanced] [--width N] [--height N]\n");
+    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..15] [--query text] [--mode simple|advanced] [--width N] [--height N]\n");
     return 2;
 }
 
@@ -118,7 +132,7 @@ int main(int argc, char** argv)
             const char* text = argv[++i];
             char* end = nullptr;
             const long value = std::strtol(text, &end, 10);
-            if (end == text || *end != '\0' || value < 0 || value > 14) return usage();
+            if (end == text || *end != '\0' || value < 0 || value > 15) return usage();
             page = static_cast<int>(value);
         } else if (std::strcmp(argv[i], "--query") == 0 && i + 1 < argc) {
             query = argv[++i];

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.45.0 - 2026-12-23
+
+- **Pinned rows on the search page**: every search result row has a star button. A click pins or unpins the row; pinned rows show first when the search field is empty and the results card explains the pins. Pins live in `settings.json` under `favorites` as a list of row names (at most 24) and survive a settings save. `app::favoriteNames` and `app::toggleFavorite` in `src/config.cpp`; `menu::Host::favorites` and `toggleFavorite`; `menu::searchRows` takes the pinned list.
+- **More page**: a new `more` page (advanced mode, page 14) holds the `more options` card with five rows: `aim axis` (`both` / `horizontal` / `vertical`, `aim_axis` 0..2, default 0), `aim flick` (0..100 %, `aim_flick`, default 0: on a new target lock there is this chance to snap with smooth 1 for that tick), `trigger still` (`trigger_still`, default off: fire only while the local player stands still), `fov color` (`gold` / `enemy` / `white` / `cyan`, `fov_color` 0..3, default 0) and `radar opacity` (20..100 %, `radar_opacity`, default 100 keeps the old dark panel). Pure helpers `wraith::aimAxisStep`, `wraith::aimFlickRoll` and `wraith::localStill` in `src/aim_curve.hpp`, `esp::fovColor` and `esp::fovColorName` in `src/esp_color.hpp`, `esp::radarBgAlpha` in `src/esp_shape.hpp`.
+- **Search page moves to page 15**: the rail fits sixteen slots at 29 px steps; `--page` accepts 0..15.
+- **Tests**: `tests.cpp` adds the aim axis, flick, still, fov color and radar opacity checks, the five settings (clamp, save, load, reset) and the favorites storage checks; `src/menu_test.cpp` adds the more page, the pin star and the pinned-first search checks; `src/flags_test.cpp` checks pages 14 and 15 and rejects page 16. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R93.md`.
+
 ## 1.44.0 - 2026-12-23
 
 - **Trigger shot cooldown**: a new `shot cooldown` slider on the extras page trigger card (0..1000 ms, saved as `trigger_cooldown_ms`, default 0 keeps the old timing). The trigger waits this long after the last shot before the next one. Pure helper `wraith::triggerCooldownReady` in `src/aim_curve.hpp`.

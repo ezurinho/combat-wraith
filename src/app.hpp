@@ -125,6 +125,12 @@ std::vector<std::string> profileNames(const std::string& path);
 bool saveProfile(const std::string& path, const std::string& name);
 bool loadProfile(const std::string& path, const std::string& name);
 bool deleteProfile(const std::string& path, const std::string& name);
+// 1.45.0: pinned rows on the search page, stored in settings.json under
+// "favorites" as a list of row names. toggleFavorite returns 1 when the row
+// is now pinned, 0 when it is unpinned and -1 when the file could not be
+// written.
+std::vector<std::string> favoriteNames(const std::string& path);
+int toggleFavorite(const std::string& path, const std::string& name);
 int detectPreset();
 // Why the sliders match no preset, in one short phrase; empty when they do.
 std::string presetCustomReason();

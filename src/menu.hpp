@@ -77,6 +77,10 @@ public:
     virtual std::string saveProfile(const std::string&) { return "profiles unavailable"; }
     virtual std::string loadProfile(const std::string&) { return "profiles unavailable"; }
     virtual std::string deleteProfile(const std::string&) { return "profiles unavailable"; }
+
+    // 1.45.0: pinned rows on the search page, stored in settings.json.
+    virtual std::vector<std::string> favorites() const { return {}; }
+    virtual std::string toggleFavorite(const std::string&) { return "favorites unavailable"; }
 };
 
 struct State {
@@ -102,6 +106,9 @@ struct State {
     std::string searchQuery;
     // 1.44.0: the row picked with the up and down keys on the search page.
     int searchPick = 0;
+    // 1.45.0: pinned rows on the search page, loaded when the page opens.
+    std::vector<std::string> favorites;
+    bool favoritesLoaded = false;
     // 1.43.0: the status toast hides after four seconds on a running clock.
     std::string lastStatus;
     float statusTime = 0.f;
@@ -116,7 +123,9 @@ struct SearchHit {
 
 // 1.43.0: every row whose name or page name holds `query`, name matches
 // first. An empty query lists every row in page order.
-std::vector<SearchHit> searchRows(const std::string& query);
+// 1.45.0: pinned row names come first when the query is empty.
+std::vector<SearchHit> searchRows(const std::string& query,
+    const std::vector<std::string>& pinned = {});
 
 constexpr float kWidth = 572.f;
 constexpr float kHeight = 664.f;

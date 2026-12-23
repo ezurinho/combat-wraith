@@ -68,4 +68,26 @@ inline const char* healthColorName(int mode)
     }
 }
 
+// 1.45.0: FOV ring colour: 0 gold (the old rule), 1 the enemy colour, 2
+// white, 3 cyan. `enemy` is the colour the ESP uses for enemies.
+inline Rgb fovColor(int mode, const Rgb& enemy)
+{
+    switch (mode) {
+    case 1: return enemy;
+    case 2: return { 235, 235, 235 };
+    case 3: return { 90, 215, 235 };
+    default: return { 245, 185, 66 };
+    }
+}
+
+inline const char* fovColorName(int mode)
+{
+    switch (mode) {
+    case 1: return "enemy";
+    case 2: return "white";
+    case 3: return "cyan";
+    default: return "gold";
+    }
+}
+
 } // namespace esp

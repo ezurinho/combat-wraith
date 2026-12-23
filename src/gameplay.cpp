@@ -96,6 +96,8 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     static bool aimWasActive = false;
     static auto aimStart = std::chrono::steady_clock::now();
     static wraith::StickyTarget sticky{};
+    // 1.45.0: the last locked target, so a new lock can roll a fast flick.
+    static uintptr_t lastTarget = 0;
     // 1.39.0: aim prediction. Keep the last body point and time of every
     // player, so the aim can lead a moving target. The table updates on every
     // tick, even while the menu is open, so the first aim tick has a speed.
@@ -131,6 +133,7 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         aimWasActive = false;
         gAimActive = false;
         sticky = wraith::StickyTarget{};
+        lastTarget = 0;
         return;
     }
     // 1.41.0: activation mode. 0 aim key (hold or toggle), 1 either key,
@@ -142,6 +145,7 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     if (!active) {
         aimWasActive = false;
         sticky = wraith::StickyTarget{};
+        lastTarget = 0;
         return;
     }
     if (!aimWasActive) {
@@ -167,8 +171,14 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         gSet.aimFov.load(), range, myTeam, gSet.aimPriority.load(),
         gSet.aimPoint.load(), sticky, nowMs, gSet.aimStickyMs.load(),
         gSet.aimStickPct.load());
-    if (!target.found) return;
+    if (!target.found) {
+        lastTarget = 0;
+        return;
+    }
     gAimTarget = target.root;
+    // 1.45.0: a new target lock can roll a fast flick for this tick.
+    const bool newLock = target.root != lastTarget;
+    lastTarget = target.root;
 
     // 1.39.0: lead a moving target by its speed times the prediction time.
     wraith::Vec3 aimPoint = target.point;
@@ -203,8 +213,14 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     // 1.36.0: smooth variation moves the smoothing value up or down a little
     // each tick, so the aim path is not a perfect line.
     const int smoothVar = gSet.aimSmoothVar.load();
-    const float smoothX = wraith::aimSmoothWithVariation(gSet.aimSmooth.load(), smoothVar, nextAimRoll());
-    const float smoothY = wraith::aimSmoothWithVariation(gSet.aimSmoothY.load(), smoothVar, nextAimRoll());
+    float smoothX = wraith::aimSmoothWithVariation(gSet.aimSmooth.load(), smoothVar, nextAimRoll());
+    float smoothY = wraith::aimSmoothWithVariation(gSet.aimSmoothY.load(), smoothVar, nextAimRoll());
+    // 1.45.0: aim flick. On a new target lock a roll can snap with smooth 1
+    // for this tick, so the aim jumps to the target instead of gliding.
+    if (newLock && wraith::aimFlickRoll(gSet.aimFlick.load(), (nextAimRoll() + 1.f) * 0.5f)) {
+        smoothX = 1.f;
+        smoothY = 1.f;
+    }
 
     // 1.43.0: aim jitter adds a small random offset to both axes, so the
     // path is not a perfect line. 0 keeps the old error.
@@ -229,8 +245,11 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const float over = wraith::aimOvershootFactor(gSet.aimOvershoot.load(), errorLen,
         (nextAimRoll() + 1.f) * 0.5f);
 
-    const int dx = static_cast<int>(std::lround(curved.dx * over));
-    const int dy = static_cast<int>(std::lround(curved.dy * over));
+    // 1.45.0: aim axis. Horizontal or vertical only drops the other axis.
+    const wraith::AimStep axisStep = wraith::aimAxisStep(curved.dx * over,
+        curved.dy * over, gSet.aimAxis.load());
+    const int dx = static_cast<int>(std::lround(axisStep.dx));
+    const int dy = static_cast<int>(std::lround(axisStep.dy));
     if (dx != 0 || dy != 0) moveMouse(dx, dy);
 }
 
@@ -271,6 +290,23 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     cam.height = gScreenHeight.load();
     if (!cam.valid) return;
 
+    // 1.45.0: trigger still. Fire only while the local player stands still.
+    // The body point comes from the player list, or the camera origin when
+    // the list has no local body.
+    static wraith::LeadVec lastLocal{};
+    static double lastLocalMs = 0.0;
+    static bool haveLocal = false;
+    wraith::LeadVec local{ cam.origin.x, cam.origin.y, cam.origin.z };
+    for (const auto& p : players) {
+        if (p.root == me && p.hasBody) { local = { p.body.x, p.body.y, p.body.z }; break; }
+    }
+    const double localMs = msSinceEpoch(now);
+    const bool still = !gSet.triggerStill.load() || !haveLocal
+        || wraith::localStill(lastLocal, local, localMs - lastLocalMs);
+    lastLocal = local;
+    lastLocalMs = localMs;
+    haveLocal = true;
+
     static auto lastShot = std::chrono::steady_clock::now()
         - std::chrono::seconds(10);
     // 1.37.0: the trigger jitter adds a random share of the jitter to the
@@ -293,6 +329,8 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     const bool fire = wraith::triggerEntry(ready, triggerWasReady, gSet.triggerEntry.load());
     triggerWasReady = ready;
     if (!fire) return;
+    // 1.45.0: trigger still. A moving local player holds the shot.
+    if (!still) return;
     // 1.44.0: shot cooldown. The trigger waits this long after the last shot
     // before the next one, so two shots never land on the same tick.
     if (!wraith::triggerCooldownReady(msSinceEpoch(now), msSinceEpoch(lastShot),

@@ -296,6 +296,15 @@ inline int fovFillAlpha(bool on)
     return on ? 18 : 0;
 }
 
+// 1.45.0: radar background opacity in percent, 20..100. 100 keeps the old
+// dark panel (alpha 190).
+inline int radarBgAlpha(int pct)
+{
+    if (pct < 20) pct = 20;
+    if (pct > 100) pct = 100;
+    return (190 * pct + 50) / 100;
+}
+
 // 1.42.0: target marker ring around the locked aim point, plus four ticks
 // just outside the ring.
 inline float markerRadius()
