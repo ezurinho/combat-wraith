@@ -202,6 +202,9 @@ nlohmann::json settingsMap()
         { "radar_health", gSet.radarHealth.load() },
         { "radar_icon", gSet.radarIcon.load() },
         { "compass", gSet.compass.load() },
+        { "radar_rings", gSet.radarRings.load() },
+        { "radar_sweep", gSet.radarSweep.load() },
+        { "target_hud", gSet.targetHud.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -277,7 +280,8 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "radar_offset_x", "radar_offset_y", "radar_cross", "arrow_radius",
         "menu_scale", "overlay_fps", "health_style", "distance_side", "radar_heading",
         "key_list", "profile_key", "stream_proof", "menu_hold", "crosshair_aim_hide",
-        "radar_health", "radar_icon", "compass",
+        "radar_health", "radar_icon", "compass", "radar_rings", "radar_sweep",
+        "target_hud",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -535,6 +539,9 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadInt("radar_icon", "radar_icon", gSet.radarIcon,
         limits::radarIconMin, limits::radarIconMax);
     loadBool("compass", "compass", gSet.compass);
+    loadBool("radar_rings", "radar_rings", gSet.radarRings);
+    loadBool("radar_sweep", "radar_sweep", gSet.radarSweep);
+    loadBool("target_hud", "target_hud", gSet.targetHud);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1186,6 +1193,10 @@ void resetSettings()
     // 1.55.0: radar dots stay dots and the compass bar starts off.
     gSet.radarIcon = 0;
     gSet.compass = false;
+    // 1.56.0: no radar rings, no sweep and no target pill.
+    gSet.radarRings = false;
+    gSet.radarSweep = false;
+    gSet.targetHud = false;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

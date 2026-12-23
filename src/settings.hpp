@@ -588,6 +588,11 @@ struct Settings {
     // 1.55.0: compass bar at the top of the screen. The strip shows the
     // eight main directions and marks the shown enemies by bearing.
     std::atomic<bool> compass{ false };
+    // 1.56.0: radar distance rings with range labels, and a rotating sweep.
+    std::atomic<bool> radarRings{ false };
+    std::atomic<bool> radarSweep{ false };
+    // 1.56.0: small target pill near the crosshair with distance and health.
+    std::atomic<bool> targetHud{ false };
 };
 
 extern Settings gSet;

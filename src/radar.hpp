@@ -11,6 +11,8 @@
 #include "sdk.hpp"
 
 #include <cmath>
+#include <cstdio>
+#include <string>
 
 namespace wraith {
 
@@ -182,6 +184,34 @@ inline void radarIconDir(bool hasHeading, float headingX, float headingY, float&
     }
     x = 0.f;
     y = -1.f;
+}
+
+// 1.56.0: radar distance rings. Two rings sit at one third and two thirds of
+// the range, with a short label in meters.
+inline float radarRingDistance(float range, int ring)
+{
+    if (!std::isfinite(range) || !(range > 0.f)) return 0.f;
+    if (ring < 1 || ring > 2) return 0.f;
+    return range * static_cast<float>(ring) / 3.f;
+}
+
+inline std::string radarRingLabel(float range, int ring)
+{
+    const float dist = radarRingDistance(range, ring);
+    if (!(dist > 0.f)) return {};
+    char text[32]{};
+    std::snprintf(text, sizeof(text), "%.0f m", dist);
+    return text;
+}
+
+// 1.56.0: radar sweep angle in radians. One turn every 4 seconds; a bad
+// clock holds still.
+inline float radarSweepAngle(double seconds, double periodSec = 4.0)
+{
+    if (!std::isfinite(seconds) || !std::isfinite(periodSec) || !(periodSec > 0.0)) return 0.f;
+    double turn = seconds / periodSec;
+    turn -= std::floor(turn);
+    return static_cast<float>(turn * 6.2831853);
 }
 
 } // namespace wraith

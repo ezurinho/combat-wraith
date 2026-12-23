@@ -1143,6 +1143,32 @@ void drawRadar()
         draw->AddLine(ImVec2(center.x + dx * (radius - 5.f), center.y + dy * (radius - 5.f)),
             ImVec2(center.x + dx * radius, center.y + dy * radius), IM_COL32(148, 163, 184, 150), 1.4f);
     }
+    // 1.56.0: radar distance rings with range labels at one third and two
+    // thirds of the range.
+    if (gSet.radarRings.load()) {
+        ImFont* font = theme::fontSmall;
+        const float labelPx = 11.f;
+        for (int i = 1; i <= 2; ++i) {
+            const float r = radius * static_cast<float>(i) / 3.f;
+            if (square) {
+                draw->AddRect(ImVec2(center.x - r, center.y - r),
+                    ImVec2(center.x + r, center.y + r), IM_COL32(148, 163, 184, 90), 4.f, 0, 1.f);
+            } else {
+                draw->AddCircle(center, r, IM_COL32(148, 163, 184, 90), 48, 1.f);
+            }
+            const std::string label = wraith::radarRingLabel(range, i);
+            if (label.empty()) continue;
+            const ImVec2 ts = font ? font->CalcTextSizeA(labelPx, 100000.f, 0.f, label.c_str())
+                                   : ImGui::CalcTextSize(label.c_str());
+            const float lx = center.x + r * 0.7071f - ts.x * 0.5f;
+            const float ly = center.y - r * 0.7071f - ts.y * 0.5f;
+            draw->AddRectFilled(ImVec2(lx - 3.f, ly - 1.f),
+                ImVec2(lx + ts.x + 3.f, ly + ts.y + 1.f), IM_COL32(11, 14, 20, 170), 3.f);
+            if (font) draw->AddText(font, labelPx, ImVec2(lx, ly),
+                IM_COL32(148, 163, 184, 220), label.c_str());
+            else draw->AddText(ImVec2(lx, ly), IM_COL32(148, 163, 184, 220), label.c_str());
+        }
+    }
     // 1.52.0: radar crosshair lines and a small centre dot.
     if (gSet.radarCross.load()) {
         const ImU32 crossColor = IM_COL32(148, 163, 184, 80);
@@ -1171,6 +1197,21 @@ void drawRadar()
         draw->AddTriangleFilled(center, left, rightEdge, IM_COL32(120, 190, 255, 26));
         draw->AddLine(center, left, IM_COL32(120, 190, 255, 90), 1.f);
         draw->AddLine(center, rightEdge, IM_COL32(120, 190, 255, 90), 1.f);
+    }
+
+    // 1.56.0: radar sweep. A rotating line with a short fading tail.
+    if (gSet.radarSweep.load()) {
+        const float a = wraith::radarSweepAngle(clipClock());
+        const float len = radius - 3.f;
+        if (len > 0.f) {
+            for (int i = 4; i >= 0; --i) {
+                const float ang = a - static_cast<float>(i) * 0.14f;
+                const int alpha = i == 0 ? 150 : 90 - i * 18;
+                draw->AddLine(center,
+                    ImVec2(center.x + std::cos(ang) * len, center.y + std::sin(ang) * len),
+                    IM_COL32(46, 230, 200, alpha), i == 0 ? 1.6f : 1.f);
+            }
+        }
     }
 
     const bool skipMates = gSet.teamCheck.load();
@@ -1361,6 +1402,58 @@ void drawRadar()
         ImVec2(center.x - faceX * 4.5f - perpX * 4.5f, center.y - faceY * 4.5f - perpY * 4.5f),
         ImVec2(center.x - faceX * 4.5f + perpX * 4.5f, center.y - faceY * 4.5f + perpY * 4.5f),
         IM_COL32(240, 242, 247, 235));
+}
+
+// 1.56.0: target pill near the crosshair. It shows the locked aim target
+// when there is one, else the closest target the HUD line uses.
+void drawTargetHud()
+{
+    if (!gSet.targetHud.load() || !snapshotReady()) return;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (display.x <= 1.f || display.y <= 1.f) return;
+    const State st = copyState();
+    const bool teamCheck = gSet.teamCheck.load();
+    const int myTeam = teamCheck ? wraith::teamOf(st.players, st.me) : 0;
+    wraith::ClosestTarget target{};
+    const uintptr_t locked = gAimTarget.load();
+    if (locked != 0) {
+        for (const auto& p : st.players) {
+            if (p.root != locked) continue;
+            if (!std::isfinite(p.distance) || !(p.distance > 0.f)) break;
+            target.found = true;
+            target.root = p.root;
+            target.distance = p.distance;
+            target.health = p.health;
+            target.team = p.team;
+            break;
+        }
+    }
+    if (!target.found)
+        target = wraith::closestTarget(st.players, st.me, teamCheck, myTeam,
+            gSet.maxDistance.load());
+    const std::string line = wraith::targetHudText(target);
+    if (line.empty()) return;
+    ImFont* font = theme::fontSmall;
+    const float px = 13.f;
+    const ImVec2 size = font ? font->CalcTextSizeA(px, 100000.f, 0.f, line.c_str())
+                             : ImGui::CalcTextSize(line.c_str());
+    const float w = size.x + 16.f;
+    const float h = 22.f;
+    const float cx = display.x * 0.5f;
+    const float cy = display.y * 0.5f;
+    float x = cx + 26.f;
+    float y = cy + 26.f;
+    if (x + w > display.x - 8.f) x = cx - 26.f - w;
+    if (y + h > display.y - 8.f) y = cy - 26.f - h;
+    if (x < 8.f) x = 8.f;
+    if (y < 8.f) y = 8.f;
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    draw->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(11, 14, 20, 190), 6.f);
+    draw->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(148, 163, 184, 70), 6.f, 0, 1.f);
+    const ImU32 color = enemyColor(gSet.espColor.load(), target.team,
+        static_cast<float>(clipClock()));
+    if (font) draw->AddText(font, px, ImVec2(x + 8.f, y + 4.f), color, line.c_str());
+    else draw->AddText(ImVec2(x + 8.f, y + 4.f), color, line.c_str());
 }
 
 // The live adapter for menu::Host. The menu itself never sees these types.

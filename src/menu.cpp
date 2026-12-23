@@ -2004,8 +2004,10 @@ void pageHud(Canvas& c)
 // marks and the team ESP switch. Advanced mode only.
 void pageMisc(Canvas& c)
 {
+    // 1.56.0: rows are 26 px and the aim marks card gains the target hud row,
+    // so the three cards end at 278, 468 and 580.
     Card trigger = card(c, 178.f, 122.f, 374.f, 4.f, "trigger", 6, "burst, magnet, circle",
-        false, 28.f);
+        false, 26.f);
     float burst = static_cast<float>(app::gSet.triggerBurst.load());
     sliderRow(c, trigger, 0.f, "burst shots", burst,
         static_cast<float>(app::limits::triggerBurstMin),
@@ -2027,8 +2029,8 @@ void pageMisc(Canvas& c)
 
     // 1.50.0: aim 360 joins the aim marks card and the team colour joins the
     // team card, so the last card ends at 574, above the status toast.
-    Card marks = card(c, 178.f, trigger.y + trigger.h + 8.f, 374.f, 4.f, "aim marks", 1,
-        "offset, dot, bone, 360", false, 28.f);
+    Card marks = card(c, 178.f, trigger.y + trigger.h + 8.f, 374.f, 5.f, "aim marks", 1,
+        "offset, dot, bone, 360, hud", false, 26.f);
     float offsetX = static_cast<float>(app::gSet.aimOffsetX.load());
     sliderRow(c, marks, 0.f, "aim offset x", offsetX,
         static_cast<float>(app::limits::aimOffsetXMin),
@@ -2044,10 +2046,14 @@ void pageMisc(Canvas& c)
     bool aim360 = app::gSet.aim360.load();
     toggleRow(c, marks, 3.f, "aim 360", aim360);
     app::gSet.aim360 = aim360;
+    // 1.56.0: target pill near the crosshair.
+    bool targetHud = app::gSet.targetHud.load();
+    toggleRow(c, marks, 4.f, "target hud", targetHud);
+    app::gSet.targetHud = targetHud;
 
     static const char* teamColors[] = { "blue", "green", "cyan", "yellow" };
     Card team = card(c, 178.f, marks.y + marks.h + 8.f, 374.f, 2.f, "team", 0,
-        "teammates in blue", false, 28.f);
+        "teammates in blue", false, 26.f);
     bool teamEsp = app::gSet.teamEsp.load();
     toggleRow(c, team, 0.f, "team esp", teamEsp);
     app::gSet.teamEsp = teamEsp;
@@ -2297,7 +2303,7 @@ const SearchRow kSearchRows[] = {
     { "hud scale", 15 }, { "compass", 15 },
     { "burst shots", 16 }, { "burst pause", 16 }, { "magnet", 16 }, { "trigger circle", 16 },
     { "aim offset x", 16 }, { "prediction dot", 16 }, { "random bone", 16 }, { "aim 360", 16 },
-    { "team esp", 16 }, { "team color", 16 },
+    { "team esp", 16 }, { "team color", 16 }, { "target hud", 16 },
     { "esp key", 17 }, { "aimbot key", 17 }, { "triggerbot key", 17 }, { "radar key", 17 },
     { "crosshair key", 17 }, { "hold feature keys", 17 }, { "shared keys", 17 },
     { "watermark", 18 }, { "watermark fps", 18 }, { "watermark clock", 18 },
@@ -2305,7 +2311,8 @@ const SearchRow kSearchRows[] = {
     { "radar crosshair", 18 }, { "radar heading", 18 }, { "arrow radius", 18 },
     { "menu scale", 18 }, { "overlay fps", 18 },
     { "stream proof", 19 }, { "hold menu key", 19 }, { "hide crosshair", 19 },
-    { "radar health", 19 }, { "radar icon", 19 }
+    { "radar health", 19 }, { "radar icon", 19 }, { "radar rings", 19 },
+    { "radar sweep", 19 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2359,7 +2366,9 @@ const SearchAlias kSearchAliases[] = {
     { "profile_key", "profile key" },
     { "stream_proof", "stream proof" }, { "menu_hold", "hold menu key" },
     { "crosshair_aim_hide", "hide crosshair" }, { "radar_health", "radar health" },
-    { "radar_icon", "radar icon" }, { "compass", "compass" }
+    { "radar_icon", "radar icon" }, { "compass", "compass" },
+    { "radar_rings", "radar rings" }, { "radar_sweep", "radar sweep" },
+    { "target_hud", "target hud" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2394,8 +2403,10 @@ void pageScreen(Canvas& c)
     cardNote(c, view, "crosshair hides while aiming");
 
     // 1.55.0: the radar marks card gains a second row with the icon style.
-    Card marks = card(c, 178.f, view.y + view.h + 8.f, 374.f, 2.f, "radar marks", 2,
-        nullptr, true, 27.f);
+    // 1.56.0: it gains radar rings and radar sweep as rows 2 and 3; rows are
+    // 24 px and the note moves into the title hint, so the card ends at 591.
+    Card marks = card(c, 178.f, view.y + view.h + 8.f, 374.f, 4.f, "radar marks", 2,
+        "health, icon, rings, sweep", false, 24.f);
     bool radarHealth = app::gSet.radarHealth.load();
     toggleRow(c, marks, 0.f, "radar health", radarHealth);
     app::gSet.radarHealth = radarHealth;
@@ -2405,9 +2416,14 @@ void pageScreen(Canvas& c)
     c.text(marks.x + 13.f, iconCard.rowY + 8.f, 15.f, "radar icon", kText);
     int radarIcon = std::clamp(app::gSet.radarIcon.load(), app::limits::radarIconMin,
         app::limits::radarIconMax);
-    if (segment(c, iconCard, radarIcons, 3, radarIcon, 236.f, marks.x + 13.f + 112.f, 13.f, 26.f))
+    if (segment(c, iconCard, radarIcons, 3, radarIcon, 236.f, marks.x + 13.f + 112.f, 13.f, 24.f))
         app::gSet.radarIcon = radarIcon;
-    cardNote(c, marks, "health ring and icon style on radar dots");
+    bool radarRings = app::gSet.radarRings.load();
+    toggleRow(c, marks, 2.f, "radar rings", radarRings);
+    app::gSet.radarRings = radarRings;
+    bool radarSweep = app::gSet.radarSweep.load();
+    toggleRow(c, marks, 3.f, "radar sweep", radarSweep);
+    app::gSet.radarSweep = radarSweep;
 }
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
