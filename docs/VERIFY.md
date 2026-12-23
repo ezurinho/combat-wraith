@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.51.0`. These steps use a saved trace, so they need no
+The current version is `1.52.0`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Fixes 1.32.0
@@ -517,3 +517,14 @@ The movement sum counts a step only when both frames hold the same number of pla
 5. Pick `search` in the rail (page 18). Type `feature_keys_hold`: the first row is `hold feature keys`. Type `copy config`: the first row is `copy config`. Type `quick save`: the first row is `quick save`. Type `copy report`: the first row is `copy report`.
 6. Run `combat-wraith.exe --settings-check`: the file carries `feature_keys_hold`, and the check names no clamped value.
 7. `combat-wraith.exe --shot config.png --page 4` renders the config page with the copy and paste buttons; `--shot hotkeys.png --page 17` renders the hotkeys page with the key mode card; `--shot profiles.png --page 10` renders the profiles page with the quick save button; `--shot info.png --page 5` renders the info page with the copy report button; `--shot search.png --page 18 --query feature_keys_hold` renders the search page with the key hit.
+
+## Watermark, layout page, key check and reload (1.52.0)
+
+1. Open the menu in advanced mode and pick `layout` in the rail (page 18). The `watermark` card shows `watermark`, `watermark fps`, `watermark clock` and `watermark spot` (`top` / `bottom`). Turn `watermark` on: a small pill with `combat-wraith 1.52.0` and the fps and local time sits at the top centre of the overlay. Pick `bottom`: the pill moves to the bottom centre. Turn `watermark fps` or `watermark clock` off: the line keeps the name and version only.
+2. The `radar spot` card shows `radar offset x`, `radar offset y` and `radar crosshair`. Drag the two sliders: the radar moves away from its corner and stops at the screen edge. Turn `radar crosshair` on: two thin lines and a centre dot sit on the radar.
+3. The `screen` card shows `arrow radius`, `menu scale` and `overlay fps`. Turn off-screen arrows on and drag `arrow radius` to 200 px: the arrows sit on a ring around the screen centre. Set it back to 0: the arrows return to the screen edge. Drag `menu scale` to 120 %: the whole menu grows and stays centred. Pick `30 fps`: the overlay frame counter drops near 30.
+4. Pick `hotkeys` in the rail (page 17). The `key check` card reads `shared keys` `none` and `every key is used once`. Give `esp key` and `radar key` the same key: the card names `esp key + radar key` with that key and the note `two switches on one key`. Click a key chip and press delete: the chip reads `none`. Click a chip and press escape: the key stays as it was. The feature keys note reads `press a key; delete clears; 0 means no key`.
+5. Pick `config` in the rail (page 4). The appearance card shows `copy config`, `paste config` and `reload config`, and the hint reads `copy, paste and reload`. Edit settings.json beside the exe, then click `reload config`: the status says `config reloaded` and the menu follows the file. Delete settings.json and click it: the status says `reload failed: no settings file`.
+6. Pick `search` in the rail (page 19). Type `watermark`: the rows include `watermark`, `watermark fps`, `watermark clock` and `watermark spot` on page 18. Type `radar_cross`: the first row is `radar crosshair`. Type `menu_scale`: the first row is `menu scale`. Type `reload config`: the first row is `reload config`. Type `shared keys`: the first row is `shared keys`.
+7. Run `combat-wraith.exe --settings-check`: the file carries `watermark`, `watermark_fps`, `watermark_clock`, `watermark_spot`, `radar_offset_x`, `radar_offset_y`, `radar_cross`, `arrow_radius`, `menu_scale` and `overlay_fps`, and the check names no clamped value. A file with `"menu_scale": 5` prints `menu_scale: 5 -> 80`.
+8. `combat-wraith.exe --shot layout.png --page 18` renders the layout page with the three cards; `--shot hotkeys.png --page 17` renders the hotkeys page with the key check card; `--shot config.png --page 4` renders the config page with the reload button; `--shot search.png --page 19 --query watermark` renders the search page with the layout rows; `--shot layout-120-720x680.png --page 18` with `"menu_scale": 120` renders the menu at 120 %.

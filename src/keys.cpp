@@ -43,4 +43,11 @@ const char* label(int vk)
     return buffer;
 }
 
+int captureAction(int vk)
+{
+    if (vk == 0x1B) return 0;
+    if (vk == 0x2E) return -1;
+    return vk;
+}
+
 } // namespace keys

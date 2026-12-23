@@ -162,18 +162,22 @@ void pollKeyCapture()
     for (int vk = 1; vk < kVkCount; ++vk) {
         const bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
         if (state.slot >= 0 && down && !state.previous[vk]) {
-            if (vk != VK_ESCAPE) {
-                if (state.slot == 0) gSet.menuKey = vk;
-                else if (state.slot == 1) gSet.aimKey = vk;
-                else if (state.slot == 2) gSet.triggerKey = vk;
-                else if (state.slot == 3) gSet.overlayKey = vk;
-                else if (state.slot == 4) gSet.panicKey = vk;
-                else if (state.slot == 5) gSet.blockKey = vk;
-                else if (state.slot == 6) gSet.espKey = vk;
-                else if (state.slot == 7) gSet.aimbotKey = vk;
-                else if (state.slot == 8) gSet.triggerbotKey = vk;
-                else if (state.slot == 9) gSet.radarKey = vk;
-                else if (state.slot == 10) gSet.crosshairKey = vk;
+            // 1.52.0: escape cancels the wait, delete clears the bind to none
+            // and any other key becomes the new bind.
+            const int action = keys::captureAction(vk);
+            if (action != 0) {
+                const int key = action < 0 ? 0 : action;
+                if (state.slot == 0) gSet.menuKey = key;
+                else if (state.slot == 1) gSet.aimKey = key;
+                else if (state.slot == 2) gSet.triggerKey = key;
+                else if (state.slot == 3) gSet.overlayKey = key;
+                else if (state.slot == 4) gSet.panicKey = key;
+                else if (state.slot == 5) gSet.blockKey = key;
+                else if (state.slot == 6) gSet.espKey = key;
+                else if (state.slot == 7) gSet.aimbotKey = key;
+                else if (state.slot == 8) gSet.triggerbotKey = key;
+                else if (state.slot == 9) gSet.radarKey = key;
+                else if (state.slot == 10) gSet.crosshairKey = key;
             }
             state.slot = -1;
         }
@@ -367,6 +371,41 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
         if (font) draw->AddText(font, textSize, hintAt, ImGui::GetColorU32(theme::textDim), hint);
         else draw->AddText(hintAt, ImGui::GetColorU32(theme::textDim), hint);
     }
+}
+
+// 1.52.0: watermark line, a small brand pill at the top or bottom centre.
+// The name and version always show; fps and local time follow their switches.
+void drawWatermark()
+{
+    if (!gSet.watermark.load()) return;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (display.x <= 1.f || display.y <= 1.f) return;
+    const std::time_t now = std::time(nullptr);
+    std::tm parts{};
+    const bool clockOk = localtime_s(&parts, &now) == 0;
+    const std::string line = wraith::watermarkText(WRAITH_VERSION, gSet.watermarkFps.load(),
+        ImGui::GetIO().Framerate, gSet.watermarkClock.load() && clockOk,
+        clockOk ? parts.tm_hour : 0, clockOk ? parts.tm_min : 0);
+    ImFont* font = theme::fontSmall;
+    const float px = 14.f;
+    const ImVec2 size = font ? font->CalcTextSizeA(px, 100000.f, 0.f, line.c_str())
+                             : ImGui::CalcTextSize(line.c_str());
+    const float padX = 14.f;
+    const float padY = 6.f;
+    const float w = size.x + padX * 2.f + 10.f;
+    const float h = px + padY * 2.f;
+    const wraith::HudPoint at = wraith::watermarkOrigin(gSet.watermarkSpot.load(),
+        display.x, display.y, w, h, 10.f);
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    draw->AddRectFilled(ImVec2(at.x, at.y), ImVec2(at.x + w, at.y + h),
+        IM_COL32(11, 14, 20, 190), 8.f);
+    draw->AddRect(ImVec2(at.x, at.y), ImVec2(at.x + w, at.y + h),
+        IM_COL32(148, 163, 184, 70), 8.f, 0, 1.f);
+    draw->AddCircleFilled(ImVec2(at.x + padX, at.y + h * 0.5f), 3.f,
+        IM_COL32(46, 230, 200, 230), 10);
+    const ImVec2 textAt(at.x + padX + 10.f, at.y + padY);
+    if (font) draw->AddText(font, px, textAt, IM_COL32(220, 226, 236, 235), line.c_str());
+    else draw->AddText(textAt, IM_COL32(220, 226, 236, 235), line.c_str());
 }
 
 // 1.44.0: ESP text with a dark edge. The default is one dark copy down and
@@ -738,7 +777,10 @@ void drawEsp()
             if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) continue;
             if (esp::hideDeadPlayer(p.health, gSet.hideDead.load())) continue;
             const wraith::Vec3 point = p.hasHead ? p.head : p.body;
-            const wraith::EdgeMarker m = wraith::edgeMarker(cam, point, 28.f);
+            // 1.52.0: a positive arrow radius puts the marker on a ring around
+            // the screen centre; 0 keeps it on the screen edge.
+            const wraith::EdgeMarker m = wraith::edgeMarker(cam, point, 28.f,
+                static_cast<float>(gSet.arrowRadius.load()));
             if (!m.visible) continue;
             markers.push_back(Marker{ m, p.distance, p.team, target != 0 && p.root == target, mate });
         }
@@ -877,8 +919,10 @@ void drawRadar()
 
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     // 1.40.0: the radar sits in any of the four corners.
+    // 1.52.0: the radar offset nudges it away from the corner.
     const wraith::RadarCenter rc = wraith::radarCenter(gSet.radarCorner.load(),
-        display.x, display.y, size);
+        display.x, display.y, size, 24.f, static_cast<float>(gSet.radarOffsetX.load()),
+        static_cast<float>(gSet.radarOffsetY.load()));
     const ImVec2 center(rc.x, rc.y);
     const bool bg = gSet.radarBg.load();
     // 1.45.0: the radar background opacity follows the radar opacity slider.
@@ -916,6 +960,18 @@ void drawRadar()
         const float dx = std::cos(a), dy = std::sin(a);
         draw->AddLine(ImVec2(center.x + dx * (radius - 5.f), center.y + dy * (radius - 5.f)),
             ImVec2(center.x + dx * radius, center.y + dy * radius), IM_COL32(148, 163, 184, 150), 1.4f);
+    }
+    // 1.52.0: radar crosshair lines and a small centre dot.
+    if (gSet.radarCross.load()) {
+        const ImU32 crossColor = IM_COL32(148, 163, 184, 80);
+        const float inner = radius - 4.f;
+        if (inner > 0.f) {
+            draw->AddLine(ImVec2(center.x - inner, center.y), ImVec2(center.x + inner, center.y),
+                crossColor, 1.f);
+            draw->AddLine(ImVec2(center.x, center.y - inner), ImVec2(center.x, center.y + inner),
+                crossColor, 1.f);
+        }
+        draw->AddCircle(center, 2.5f, IM_COL32(148, 163, 184, 150), 12, 1.f);
     }
 
     if (gSet.radarCone.load() && st.camera.valid && st.camera.fovY > 1.f) {
@@ -1206,6 +1262,15 @@ struct WinHost : menu::Host {
         if (!clipboardWrite(text)) return "copy failed: clipboard busy";
         return "copied to clipboard";
     }
+    // 1.52.0: read settings.json again, so a hand edit or a copied config
+    // lands without a restart. The palette follows the loaded theme.
+    std::string reloadConfig() override
+    {
+        std::string status;
+        if (!app::reloadSettingsFromFile(configPath, status)) return status;
+        theme::usePalette(app::gSet.dark.load(), app::gSet.accent.load(), theme::animationTime());
+        return status;
+    }
 
     wraith::update::Info updateInfo() const override { return wraith::update::snapshot(); }
     std::string saveClip() override { return app::saveHighlightClip(); }
@@ -1364,7 +1429,8 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
     }
 
     const ImGuiIO& io = ImGui::GetIO();
-    const menu::Fit fit = menu::fitFor(io.DisplaySize.x, io.DisplaySize.y);
+    const menu::Fit fit = menu::fitFor(io.DisplaySize.x, io.DisplaySize.y, 10.f,
+        static_cast<float>(app::gSet.menuScale.load()));
     const ImVec2 origin(fit.x, fit.y);
     draw::Input input;
     input.mouseX = (io.MousePos.x - fit.x) / fit.scale;

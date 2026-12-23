@@ -24,7 +24,11 @@ struct EdgeMarker {
 // already shows it. A point to the side maps to the left or right edge, one
 // above or below maps to the top or bottom edge, and one behind the camera
 // maps to the bottom edge on its side.
-inline EdgeMarker edgeMarker(const Camera& cam, const Vec3& world, float margin = 28.f)
+// 1.52.0: radius > 0 puts the arrow on a ring around the screen centre
+// instead of the edge. The spot still stops at the inset, so a large radius
+// never leaves the screen.
+inline EdgeMarker edgeMarker(const Camera& cam, const Vec3& world, float margin = 28.f,
+    float radius = 0.f)
 {
     EdgeMarker out;
     if (!cam.valid || cam.width <= 0 || cam.height <= 0) return out;
@@ -64,6 +68,20 @@ inline EdgeMarker edgeMarker(const Camera& cam, const Vec3& world, float margin 
 
     const float halfW = w * 0.5f - pad;
     const float halfH = h * 0.5f - pad;
+    if (radius > 0.f && std::isfinite(radius)) {
+        float x = w * 0.5f + dx * radius;
+        float y = h * 0.5f + dy * radius;
+        if (x < pad) x = pad;
+        if (x > w - pad) x = w - pad;
+        if (y < pad) y = pad;
+        if (y > h - pad) y = h - pad;
+        out.visible = true;
+        out.x = x;
+        out.y = y;
+        out.dirX = dx;
+        out.dirY = dy;
+        return out;
+    }
     float t = 1e30f;
     if (std::fabs(dx) > 1e-6f) t = std::min(t, halfW / std::fabs(dx));
     if (std::fabs(dy) > 1e-6f) t = std::min(t, halfH / std::fabs(dy));

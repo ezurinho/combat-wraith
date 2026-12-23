@@ -65,6 +65,8 @@ public:
     virtual std::string copyConfig() { return "copy unavailable"; }
     virtual std::string pasteConfig() { return "paste unavailable"; }
     virtual std::string copyText(const std::string&) { return "copy unavailable"; }
+    // 1.52.0: read settings.json again while the app runs.
+    virtual std::string reloadConfig() { return "reload unavailable"; }
 
     // Update check. The defaults keep previews and tests headless; the live
     // WinHost overrides them with WinHTTP, the cache and ShellExecuteW.
@@ -206,7 +208,9 @@ struct Fit {
     float y = 0.f;
 };
 
-Fit fitFor(float width, float height, float margin = 10.f);
+// 1.52.0: menuScale is the menu size in percent (80..140). 100 keeps the old
+// fit; a smaller window still wins when the scaled menu would not fit.
+Fit fitFor(float width, float height, float margin = 10.f, float menuScale = 100.f);
 
 // Scale every primitive in place, around the list origin. The caller adds
 // Fit::x and Fit::y when it replays the list.

@@ -108,4 +108,52 @@ inline std::string hudEnemiesText(int count)
     return text;
 }
 
+// 1.52.0: watermark line, e.g. "combat-wraith 1.52.0  60 fps  14:05". The
+// name and version always show; fps and the local time follow their switches.
+inline std::string watermarkText(const char* version, bool showFps, float fps,
+    bool showClock, int hour, int minute)
+{
+    std::string out = "combat-wraith ";
+    out += (version && *version) ? version : "?";
+    if (showFps && std::isfinite(fps) && fps >= 0.f) {
+        char text[32]{};
+        std::snprintf(text, sizeof(text), "  %.0f fps", fps);
+        out += text;
+    }
+    if (showClock) {
+        if (hour < 0) hour = 0;
+        if (hour > 23) hour = 23;
+        if (minute < 0) minute = 0;
+        if (minute > 59) minute = 59;
+        char text[32]{};
+        std::snprintf(text, sizeof(text), "  %02d:%02d", hour, minute);
+        out += text;
+    }
+    return out;
+}
+
+// 1.52.0: watermark spot: 0 top center, 1 bottom center. Returns the top left
+// corner of the pill. A bad screen size keeps a small margin.
+inline HudPoint watermarkOrigin(int spot, float screenW, float screenH, float pillW,
+    float pillH, float margin = 10.f)
+{
+    if (!(margin >= 0.f)) margin = 10.f;
+    if (!std::isfinite(screenW) || !std::isfinite(screenH) || !std::isfinite(pillW)
+        || !std::isfinite(pillH) || screenW <= 0.f || screenH <= 0.f)
+        return { margin, margin };
+    float x = (screenW - pillW) * 0.5f;
+    float y = spot == 1 ? screenH - pillH - margin : margin;
+    if (x < 0.f) x = 0.f;
+    if (y < 0.f) y = 0.f;
+    return { x, y };
+}
+
+// 1.52.0: overlay frame interval in ms. 30 fps sleeps 33 ms, 60 fps sleeps
+// 16 ms. A value under 45 picks the 30 fps pace, so a hand-edited file can
+// never make the read-back loop run faster than the menu offers.
+inline int overlayFrameMs(int fps)
+{
+    return fps < 45 ? 33 : 16;
+}
+
 } // namespace wraith

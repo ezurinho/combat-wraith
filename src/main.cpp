@@ -383,6 +383,9 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
             app::drawEsp();
             app::drawRadar();
         }
+        // 1.52.0: the watermark line is a brand mark, so it also shows over
+        // the test target and the preview window.
+        if (!drawHidden) app::drawWatermark();
         if (!drawHidden) app::drawCrosshair();
         if (testTarget && !drawHidden) drawTestTargets();
         app::drawMenu(process, game, settingsPath, menuOpen, quit);

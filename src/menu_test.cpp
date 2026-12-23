@@ -1,5 +1,6 @@
 // Click path tests for the plain draw list. No ImGui, no window, no game.
 #include "drawlist.h"
+#include "keys.hpp"
 #include "menu.hpp"
 #include "settings.hpp"
 #include "xhair.hpp"
@@ -69,6 +70,9 @@ struct TestHost : menu::Host {
         copiedText = text;
         return "copied to clipboard";
     }
+    // 1.52.0: reload reads settings.json again.
+    int reloadedConfig = 0;
+    std::string reloadConfig() override { ++reloadedConfig; return "config reloaded"; }
     std::string resetSettings() override { ++resets; return "settings reset to defaults"; }
     // 1.39.0: named profiles in memory.
     std::vector<std::string> names;
@@ -215,15 +219,20 @@ int main()
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 17, "the next arrow moves from misc to hotkeys");
         // 1.50.0: the hotkeys page sits between misc and search.
+        // 1.52.0: the layout page sits between hotkeys and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 18, "the next arrow moves from hotkeys to search");
+        check(state.page == 18, "the next arrow moves from hotkeys to layout");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 19, "the next arrow moves from layout to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 18, "the previous arrow wraps to search");
+        check(state.page == 19, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 17, "the previous arrow moves from search to hotkeys");
+        check(state.page == 18, "the previous arrow moves from search to layout");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 17, "the previous arrow moves from layout to hotkeys");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 16, "the previous arrow moves from hotkeys to misc");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -300,8 +309,8 @@ int main()
                 && !menu::pageVisible(9) && !menu::pageVisible(10) && !menu::pageVisible(11)
                 && !menu::pageVisible(12) && !menu::pageVisible(13) && !menu::pageVisible(14)
                 && !menu::pageVisible(15) && !menu::pageVisible(16) && !menu::pageVisible(17)
-                && !menu::pageVisible(18),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys and search");
+                && !menu::pageVisible(18) && !menu::pageVisible(19),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -847,16 +856,20 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 369.f, 529.f, 170.f, 28.f }), list);
         check(host.imported == 1 && state.status.find("imported") == 0, "config: import config calls the host");
         // 1.51.0: copy and paste share the config as text through the clipboard.
+        // 1.52.0: reload reads the file again from a third button in the row.
         bool sawShareHint = false;
         for (const draw::Text& t : list.texts)
-            if (t.text == "copy and paste share text") sawShareHint = true;
+            if (t.text == "copy, paste and reload") sawShareHint = true;
         check(sawShareHint, "config: the appearance card names the share hint");
-        menu::build(host, state, clickAt(draw::Rect{ 191.f, 551.f, 170.f, 24.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 551.f, 112.f, 24.f }), list);
         check(host.copiedConfig == 1 && state.status == "copied config",
             "config: copy config calls the host");
-        menu::build(host, state, clickAt(draw::Rect{ 369.f, 551.f, 170.f, 24.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 309.f, 551.f, 112.f, 24.f }), list);
         check(host.pastedConfig == 1 && state.status == "pasted config · saved",
             "config: paste config calls the host");
+        menu::build(host, state, clickAt(draw::Rect{ 427.f, 551.f, 112.f, 24.f }), list);
+        check(host.reloadedConfig == 1 && state.status == "config reloaded",
+            "config: reload config calls the host");
         float appearanceBottom = 0.f;
         for (const draw::Rect& r : list.rects)
             if (r.x == 178.f && r.w == 374.f && r.y == 344.f) appearanceBottom = r.y + r.h;
@@ -3137,7 +3150,7 @@ int main()
             if (t.text == "hotkeys" && t.size == 24.f) sawTitle = true;
             if (t.text == "flip or hold switches with a key") sawHint = true;
             if (t.text == "feature keys") sawCard = true;
-            if (t.text == "a key press flips its switch; 0 means no key") sawNote = true;
+            if (t.text == "press a key; delete clears; 0 means no key") sawNote = true;
             if (t.text == "esp key") sawEsp = true;
             if (t.text == "aimbot key") sawAimbot = true;
             if (t.text == "triggerbot key") sawTriggerbot = true;
@@ -3168,6 +3181,53 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 178.f, 381.f, 374.f, 34.f }), list);
         check(!app::gSet.featureKeysHold.load(), "hotkeys: the hold row turns hold mode off");
 
+        // 1.52.0: the key check card lists no shared key by default and
+        // names a pair when two actions share one key.
+        bool sawCheckCard = false, sawSharedNone = false, sawCleanNote = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "key check") sawCheckCard = true;
+            if (t.text == "shared keys") sawSharedNone = true;
+            if (t.text == "every key is used once") sawCleanNote = true;
+        }
+        check(sawCheckCard && sawSharedNone, "hotkeys: the key check card shows the shared key row");
+        check(sawCleanNote, "hotkeys: a clean key set says every key is used once");
+        float checkBottom = 0.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.y == 456.f) checkBottom = r.y + r.h;
+        check(checkBottom > 0.f && checkBottom <= 596.f,
+            "hotkeys: the key check card ends above the toast");
+        const int savedEspKey = app::gSet.espKey.load();
+        const int savedRadarKey = app::gSet.radarKey.load();
+        app::gSet.espKey = 0x76;
+        app::gSet.radarKey = 0x76;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawPair = false, sawPairKey = false, sawPairNote = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "esp key + radar key") sawPair = true;
+            if (t.text == "F7") sawPairKey = true;
+            if (t.text == "two switches on one key") sawPairNote = true;
+        }
+        check(sawPair && sawPairKey, "hotkeys: a shared key pair is named with its key");
+        check(sawPairNote, "hotkeys: a shared key explains the clash");
+        // A third pair is counted in the note: three keys on one key is 3 pairs.
+        app::gSet.aimbotKey = 0x76;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawMore = false;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "and 1 more pairs") sawMore = true;
+        check(sawMore, "hotkeys: extra shared key pairs are counted in the note");
+        app::gSet.espKey = savedEspKey;
+        app::gSet.radarKey = savedRadarKey;
+        app::gSet.aimbotKey = 0;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawCleanAgain = false;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "every key is used once") sawCleanAgain = true;
+        check(sawCleanAgain, "hotkeys: clearing the shared keys restores the clean note");
+
         // Rows at 161 + i * 28; the chip is 132 x 24 at the right edge.
         host.startedCapture = -1;
         menu::build(host, state, clickAt(draw::Rect{ 401.f, 163.f, 132.f, 24.f }), list);
@@ -3195,6 +3255,12 @@ int main()
         check(state.status == "press a key for the crosshair switch",
             "hotkeys: the crosshair key chip names the crosshair switch");
 
+        // 1.52.0: while a chip waits, escape cancels, delete clears the bind
+        // and any other key becomes the new bind.
+        check(keys::captureAction(0x1B) == 0, "keys: escape cancels a key wait");
+        check(keys::captureAction(0x2E) == -1, "keys: delete clears a key bind");
+        check(keys::captureAction('K') == 'K', "keys: any other key becomes the new bind");
+
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(17), "hotkeys: simple mode hides the hotkeys page");
         menu::State fallback;
@@ -3209,10 +3275,149 @@ int main()
         check(last.y + last.h <= btn.y, "the eighteenth rail slot stays above the update button");
     }
 
+    // 1.52.0: the layout page holds the watermark, radar spot and screen
+    // cards, and every row changes its setting.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(18), "layout: advanced mode lists the layout page");
+        menu::State state;
+        state.page = 18;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawHint = false, sawMark = false, sawSpot = false;
+        bool sawScreen = false, sawFps = false, sawClock = false, sawRadar = false;
+        bool sawOffsetX = false, sawOffsetY = false, sawCross = false, sawArrow = false;
+        bool sawMenuScale = false, sawOverlayFps = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "layout" && t.size == 24.f) sawTitle = true;
+            if (t.text == "watermark, radar spot and menu size") sawHint = true;
+            if (t.text == "watermark") sawMark = true;
+            if (t.text == "watermark spot") sawSpot = true;
+            if (t.text == "screen") sawScreen = true;
+            if (t.text == "watermark fps") sawFps = true;
+            if (t.text == "watermark clock") sawClock = true;
+            if (t.text == "radar spot") sawRadar = true;
+            if (t.text == "radar offset x") sawOffsetX = true;
+            if (t.text == "radar offset y") sawOffsetY = true;
+            if (t.text == "radar crosshair") sawCross = true;
+            if (t.text == "arrow radius") sawArrow = true;
+            if (t.text == "menu scale") sawMenuScale = true;
+            if (t.text == "overlay fps") sawOverlayFps = true;
+        }
+        check(sawTitle && sawHint, "layout: the page paints its title and hint");
+        check(sawMark && sawSpot && sawFps && sawClock,
+            "layout: the watermark card lists its four rows");
+        check(sawRadar && sawOffsetX && sawOffsetY && sawCross,
+            "layout: the radar spot card lists its three rows");
+        check(sawScreen && sawArrow && sawMenuScale && sawOverlayFps,
+            "layout: the screen card lists its three rows");
+        float markBottom = 0.f, radarBottom = 0.f, screenBottom = 0.f;
+        for (const draw::Rect& r : list.rects) {
+            if (r.x != 178.f || r.w != 374.f) continue;
+            if (r.y == 122.f) markBottom = r.y + r.h;
+            if (r.y == 290.f) radarBottom = r.y + r.h;
+            if (r.y == 431.f) screenBottom = r.y + r.h;
+        }
+        check(markBottom > 0.f && markBottom <= 596.f,
+            "layout: the watermark card ends above the toast");
+        check(radarBottom > 0.f && radarBottom <= 596.f,
+            "layout: the radar spot card ends above the toast");
+        check(screenBottom > 0.f && screenBottom <= 596.f,
+            "layout: the screen card ends above the toast");
+
+        app::gSet.watermark = false;
+        app::gSet.watermarkFps = true;
+        app::gSet.watermarkClock = true;
+        app::gSet.watermarkSpot = 0;
+        app::gSet.radarOffsetX = 0;
+        app::gSet.radarOffsetY = 0;
+        app::gSet.radarCross = false;
+        app::gSet.arrowRadius = 0;
+        app::gSet.menuScale = 100;
+        app::gSet.overlayFps = 60;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 161.f, 374.f, 27.f }), list);
+        check(app::gSet.watermark.load(), "layout: the watermark row turns the watermark on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 161.f, 374.f, 27.f }), list);
+        check(!app::gSet.watermark.load(), "layout: the watermark row turns the watermark off");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 188.f, 374.f, 27.f }), list);
+        check(!app::gSet.watermarkFps.load(), "layout: the watermark fps row turns fps off");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 215.f, 374.f, 27.f }), list);
+        check(!app::gSet.watermarkClock.load(), "layout: the watermark clock row turns the clock off");
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 242.f, 118.f, 26.f }), list);
+        check(app::gSet.watermarkSpot.load() == 1,
+            "layout: the bottom spot cell moves the watermark down");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 242.f, 118.f, 26.f }), list);
+        check(app::gSet.watermarkSpot.load() == 0, "layout: the top spot cell moves the watermark up");
+        app::gSet.watermarkFps = true;
+        app::gSet.watermarkClock = true;
+
+        // Slider tracks: x 303, width 164, centred in the 27 px row.
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 339.5f, 82.f, 6.f }), list);
+        check(app::gSet.radarOffsetX.load() == -200, "layout: the radar offset x slider moves the radar");
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 366.5f, 82.f, 6.f }), list);
+        check(app::gSet.radarOffsetY.load() == 150, "layout: the radar offset y slider moves the radar");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 383.f, 374.f, 27.f }), list);
+        check(app::gSet.radarCross.load(), "layout: the radar crosshair row turns the crosshair on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 383.f, 374.f, 27.f }), list);
+        check(!app::gSet.radarCross.load(), "layout: the radar crosshair row turns the crosshair off");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 480.5f, 164.f, 6.f }), list);
+        check(app::gSet.arrowRadius.load() == 300, "layout: the arrow radius slider sets the ring radius");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 507.5f, 164.f, 6.f }), list);
+        check(app::gSet.menuScale.load() == 110, "layout: the menu scale slider sets the menu size");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 524.f, 118.f, 26.f }), list);
+        check(app::gSet.overlayFps.load() == 30, "layout: the 30 fps cell lowers the overlay fps");
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 524.f, 118.f, 26.f }), list);
+        check(app::gSet.overlayFps.load() == 60, "layout: the 60 fps cell raises the overlay fps");
+        app::gSet.watermark = false;
+        app::gSet.watermarkFps = true;
+        app::gSet.watermarkClock = true;
+        app::gSet.watermarkSpot = 0;
+        app::gSet.radarOffsetX = 0;
+        app::gSet.radarOffsetY = 0;
+        app::gSet.radarCross = false;
+        app::gSet.arrowRadius = 0;
+        app::gSet.menuScale = 100;
+        app::gSet.overlayFps = 60;
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(18), "layout: simple mode hides the layout page");
+        menu::State fallback;
+        fallback.page = 18;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "layout: simple mode falls back to visuals from layout");
+        app::gSet.uiMode = 1;
+
+        const draw::Rect last = menu::layout::nav(19);
+        const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
+        const draw::Rect pager = menu::layout::pager();
+        check(last.y + last.h <= btn.y, "the twentieth rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the twentieth rail slot stays above the page pager");
+    }
+
+    // 1.52.0: the menu scale zooms the panel and a small window still wins.
+    {
+        const menu::Fit normal = menu::fitFor(1920.f, 1080.f, 10.f, 100.f);
+        const menu::Fit big = menu::fitFor(1920.f, 1080.f, 10.f, 140.f);
+        const menu::Fit small = menu::fitFor(1920.f, 1080.f, 10.f, 80.f);
+        check(normal.scale == 1.f, "menu scale: 100 % keeps the old fit");
+        check(big.scale == 1.4f, "menu scale: 140 % zooms the menu");
+        check(small.scale == 0.8f, "menu scale: 80 % shrinks the menu");
+        check(big.x + menu::kWidth * big.scale <= 1920.f
+                && big.y + menu::kHeight * big.scale <= 1080.f,
+            "menu scale: the zoomed menu stays on screen");
+        const menu::Fit clamped = menu::fitFor(390.f, 844.f, 10.f, 140.f);
+        const menu::Fit plain = menu::fitFor(390.f, 844.f, 10.f, 100.f);
+        check(clamped.scale == plain.scale,
+            "menu scale: a small window still wins over the zoom");
+        const menu::Fit bad = menu::fitFor(1920.f, 1080.f, 10.f, 0.f);
+        check(bad.scale == 1.f, "menu scale: a zero value keeps 100 %");
+    }
+
     // 1.43.0: the search page finds any row by name and jumps to its page.
     {
         app::gSet.uiMode = 1;
-        check(menu::pageVisible(18), "search: advanced mode lists the search page");
+        check(menu::pageVisible(19), "search: advanced mode lists the search page");
         const std::vector<menu::SearchHit> all = menu::searchRows("");
         check(all.size() >= 120, "search: an empty query lists every row");
         const std::vector<menu::SearchHit> line = menu::searchRows("aim line");
@@ -3390,6 +3595,36 @@ int main()
         const std::vector<menu::SearchHit> copyReport = menu::searchRows("copy report");
         check(!copyReport.empty() && copyReport[0].name == "copy report" && copyReport[0].page == 5,
             "search: copy report finds the info page");
+        const std::vector<menu::SearchHit> reloadCfg = menu::searchRows("reload config");
+        check(!reloadCfg.empty() && reloadCfg[0].name == "reload config" && reloadCfg[0].page == 4,
+            "search: reload config finds the config page");
+        const std::vector<menu::SearchHit> sharedKeys = menu::searchRows("shared keys");
+        check(!sharedKeys.empty() && sharedKeys[0].name == "shared keys" && sharedKeys[0].page == 17,
+            "search: shared keys finds the hotkeys page");
+        const std::vector<menu::SearchHit> watermark = menu::searchRows("watermark");
+        bool sawWatermark = false, sawWmFps = false, sawWmClock = false, sawWmSpot = false;
+        for (const menu::SearchHit& hit : watermark) {
+            if (hit.name == "watermark" && hit.page == 18) sawWatermark = true;
+            if (hit.name == "watermark fps" && hit.page == 18) sawWmFps = true;
+            if (hit.name == "watermark clock" && hit.page == 18) sawWmClock = true;
+            if (hit.name == "watermark spot" && hit.page == 18) sawWmSpot = true;
+        }
+        check(sawWatermark && sawWmFps && sawWmClock && sawWmSpot,
+            "search: watermark rows land on the layout page");
+        const std::vector<menu::SearchHit> radarCross = menu::searchRows("radar_cross");
+        check(!radarCross.empty() && radarCross[0].name == "radar crosshair"
+                && radarCross[0].page == 18,
+            "search: radar_cross finds the radar crosshair row");
+        const std::vector<menu::SearchHit> layoutScale = menu::searchRows("menu_scale");
+        check(!layoutScale.empty() && layoutScale[0].name == "menu scale"
+                && layoutScale[0].page == 18,
+            "search: menu_scale finds the menu scale row");
+        const std::vector<menu::SearchHit> arrowRows = menu::searchRows("arrow radius");
+        check(!arrowRows.empty() && arrowRows[0].name == "arrow radius" && arrowRows[0].page == 18,
+            "search: arrow radius lands on the layout page");
+        const std::vector<menu::SearchHit> fpsRows = menu::searchRows("overlay fps");
+        check(!fpsRows.empty() && fpsRows[0].name == "overlay fps" && fpsRows[0].page == 18,
+            "search: overlay fps lands on the layout page");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -3411,7 +3646,10 @@ int main()
                  "block_key", "trigger_burst", "trigger_burst_pause", "trigger_magnet",
                  "trigger_circle", "aim_offset_x", "prediction_dot", "aim_random_bone",
                  "team_esp", "aim_360", "team_color", "hud_enemies", "esp_key", "aimbot_key",
-                 "triggerbot_key", "radar_key", "crosshair_key", "feature_keys_hold" }) {
+                 "triggerbot_key", "radar_key", "crosshair_key", "feature_keys_hold",
+                 "watermark_fps", "watermark_clock", "watermark_spot", "radar_offset_x",
+                 "radar_offset_y", "radar_cross", "arrow_radius", "menu_scale",
+                 "overlay_fps" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -3430,7 +3668,7 @@ int main()
         check(aliasRowsOk, "search: every settings key alias finds its row once");
 
         menu::State state;
-        state.page = 18;
+        state.page = 19;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -3493,7 +3731,7 @@ int main()
         check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 18;
+        state.page = 19;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -3517,7 +3755,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 18;
+        state.page = 19;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -3544,7 +3782,7 @@ int main()
         };
         HighlightClock clockHost;
         menu::State hs;
-        hs.page = 18;
+        hs.page = 19;
         hs.searchQuery = "aim jitter";
         hs.searchEdit = false;
         hs.searchPick = 0;
@@ -3587,7 +3825,7 @@ int main()
         check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
             "search: pins do not change a typed query");
 
-        state.page = 18;
+        state.page = 19;
         state.searchQuery.clear();
         state.searchEdit = false;
         state.searchPick = 0;
@@ -3619,26 +3857,26 @@ int main()
             "search: a click on the row still opens its page");
 
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(18), "search: simple mode hides the search page");
+        check(!menu::pageVisible(19), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 18;
+        fallback.page = 19;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(18);
+        const draw::Rect last = menu::layout::nav(19);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the nineteenth rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the nineteenth rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the twentieth rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the twentieth rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 17; ++page) {
+        for (int page = 0; page <= 18; ++page) {
             menu::State state;
             state.page = page;
             list.clear();

@@ -181,6 +181,16 @@ nlohmann::json settingsMap()
         { "team_color", gSet.teamColor.load() },
         { "hud_enemies", gSet.hudEnemies.load() },
         { "feature_keys_hold", gSet.featureKeysHold.load() },
+        { "watermark", gSet.watermark.load() },
+        { "watermark_fps", gSet.watermarkFps.load() },
+        { "watermark_clock", gSet.watermarkClock.load() },
+        { "watermark_spot", gSet.watermarkSpot.load() },
+        { "radar_offset_x", gSet.radarOffsetX.load() },
+        { "radar_offset_y", gSet.radarOffsetY.load() },
+        { "radar_cross", gSet.radarCross.load() },
+        { "arrow_radius", gSet.arrowRadius.load() },
+        { "menu_scale", gSet.menuScale.load() },
+        { "overlay_fps", gSet.overlayFps.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -252,6 +262,9 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "trigger_circle", "aim_offset_x", "prediction_dot", "aim_random_bone", "team_esp",
         "esp_key", "aimbot_key", "triggerbot_key", "radar_key", "crosshair_key",
         "aim_360", "team_color", "hud_enemies", "feature_keys_hold",
+        "watermark", "watermark_fps", "watermark_clock", "watermark_spot",
+        "radar_offset_x", "radar_offset_y", "radar_cross", "arrow_radius",
+        "menu_scale", "overlay_fps",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -478,6 +491,22 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
         limits::teamColorMin, limits::teamColorMax);
     loadBool("hud_enemies", "hud_enemies", gSet.hudEnemies);
     loadBool("feature_keys_hold", "feature_keys_hold", gSet.featureKeysHold);
+    loadBool("watermark", "watermark", gSet.watermark);
+    loadBool("watermark_fps", "watermark_fps", gSet.watermarkFps);
+    loadBool("watermark_clock", "watermark_clock", gSet.watermarkClock);
+    loadInt("watermark_spot", "watermark_spot", gSet.watermarkSpot,
+        limits::watermarkSpotMin, limits::watermarkSpotMax);
+    loadInt("radar_offset_x", "radar_offset_x", gSet.radarOffsetX,
+        limits::radarOffsetXMin, limits::radarOffsetXMax);
+    loadInt("radar_offset_y", "radar_offset_y", gSet.radarOffsetY,
+        limits::radarOffsetYMin, limits::radarOffsetYMax);
+    loadBool("radar_cross", "radar_cross", gSet.radarCross);
+    loadInt("arrow_radius", "arrow_radius", gSet.arrowRadius,
+        limits::arrowRadiusMin, limits::arrowRadiusMax);
+    loadInt("menu_scale", "menu_scale", gSet.menuScale,
+        limits::menuScaleMin, limits::menuScaleMax);
+    loadInt("overlay_fps", "overlay_fps", gSet.overlayFps,
+        limits::overlayFpsMin, limits::overlayFpsMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -672,6 +701,26 @@ bool importSettingsFromFile(const std::string& path, std::string& status)
         return false;
     }
     return applySettingsDoc(doc, "imported", "import failed", status);
+}
+
+// 1.52.0: read settings.json again while the app runs. A hand edit or a file
+// copied over the folder lands without a restart, and the same clamp report
+// names any value the loader had to fix.
+bool reloadSettingsFromFile(const std::string& path, std::string& status)
+{
+    std::ifstream in(path);
+    if (!in) {
+        status = "reload failed: no settings file";
+        return false;
+    }
+    nlohmann::json doc;
+    try {
+        in >> doc;
+    } catch (const std::exception&) {
+        status = "reload failed: not valid JSON";
+        return false;
+    }
+    return applySettingsDoc(doc, "config reloaded", "reload failed", status);
 }
 
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overlayKey,
@@ -1079,6 +1128,18 @@ void resetSettings()
     gSet.hudEnemies = false;
     // 1.51.0: feature keys start in toggle mode.
     gSet.featureKeysHold = false;
+    // 1.52.0: the layout page starts with the watermark off, the radar in its
+    // corner, the arrows on the screen edge, a 100 % menu and 60 fps.
+    gSet.watermark = false;
+    gSet.watermarkFps = true;
+    gSet.watermarkClock = true;
+    gSet.watermarkSpot = 0;
+    gSet.radarOffsetX = 0;
+    gSet.radarOffsetY = 0;
+    gSet.radarCross = false;
+    gSet.arrowRadius = 0;
+    gSet.menuScale = 100;
+    gSet.overlayFps = 60;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;
