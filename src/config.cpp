@@ -216,6 +216,17 @@ nlohmann::json settingsMap()
         { "event_log_corner", gSet.eventLogCorner.load() },
         { "event_log_seconds", gSet.eventLogSeconds.load() },
         { "event_log_opacity", gSet.eventLogOpacity.load() },
+        { "radar_last_seen", gSet.radarLastSeen.load() },
+        { "death_mark", gSet.deathMark.load() },
+        { "mark_seconds", gSet.markSeconds.load() },
+        { "target_hud_speed", gSet.targetHudSpeed.load() },
+        { "hud_fov", gSet.hudFov.load() },
+        { "hud_offset_x", gSet.hudOffsetX.load() },
+        { "hud_offset_y", gSet.hudOffsetY.load() },
+        { "watermark_scale", gSet.watermarkScale.load() },
+        { "menu_dim", gSet.menuDim.load() },
+        { "aim_fov_scale", gSet.aimFovScale.load() },
+        { "trigger_distance", gSet.triggerDistance.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -295,6 +306,9 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "target_hud", "radar_auto", "radar_range_label", "radar_north_mark",
         "radar_dot_scale", "target_color", "target_hud_bar", "target_hud_locked",
         "event_log", "event_log_corner", "event_log_seconds", "event_log_opacity",
+        "radar_last_seen", "death_mark", "mark_seconds", "target_hud_speed", "hud_fov",
+        "hud_offset_x", "hud_offset_y", "watermark_scale", "menu_dim", "aim_fov_scale",
+        "trigger_distance",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -570,6 +584,22 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
         limits::eventLogSecondsMin, limits::eventLogSecondsMax);
     loadInt("event_log_opacity", "event_log_opacity", gSet.eventLogOpacity,
         limits::eventLogOpacityMin, limits::eventLogOpacityMax);
+    loadBool("radar_last_seen", "radar_last_seen", gSet.radarLastSeen);
+    loadBool("death_mark", "death_mark", gSet.deathMark);
+    loadInt("mark_seconds", "mark_seconds", gSet.markSeconds,
+        limits::markSecondsMin, limits::markSecondsMax);
+    loadBool("target_hud_speed", "target_hud_speed", gSet.targetHudSpeed);
+    loadBool("hud_fov", "hud_fov", gSet.hudFov);
+    loadInt("hud_offset_x", "hud_offset_x", gSet.hudOffsetX,
+        limits::hudOffsetXMin, limits::hudOffsetXMax);
+    loadInt("hud_offset_y", "hud_offset_y", gSet.hudOffsetY,
+        limits::hudOffsetYMin, limits::hudOffsetYMax);
+    loadInt("watermark_scale", "watermark_scale", gSet.watermarkScale,
+        limits::watermarkScaleMin, limits::watermarkScaleMax);
+    loadBool("menu_dim", "menu_dim", gSet.menuDim);
+    loadBool("aim_fov_scale", "aim_fov_scale", gSet.aimFovScale);
+    loadInt("trigger_distance", "trigger_distance", gSet.triggerDistance,
+        limits::triggerDistanceMin, limits::triggerDistanceMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1237,6 +1267,18 @@ void resetSettings()
     gSet.eventLogCorner = 0;
     gSet.eventLogSeconds = 6;
     gSet.eventLogOpacity = 100;
+    // 1.58.0: tracking marks, readouts and extras start at defaults.
+    gSet.radarLastSeen = false;
+    gSet.deathMark = false;
+    gSet.markSeconds = 4;
+    gSet.targetHudSpeed = false;
+    gSet.hudFov = false;
+    gSet.hudOffsetX = 0;
+    gSet.hudOffsetY = 0;
+    gSet.watermarkScale = 100;
+    gSet.menuDim = false;
+    gSet.aimFovScale = false;
+    gSet.triggerDistance = 0;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

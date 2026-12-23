@@ -7,6 +7,7 @@
 #include "highlight.hpp"
 #include "hud.hpp"
 #include "keys.hpp"
+#include "marks.hpp"
 #include "menu.hpp"
 #include "menu_imgui.hpp"
 #include "offscreen.hpp"
@@ -349,6 +350,9 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
             const std::string triggerLabel = keys::label(gSet.triggerKey.load());
             keysLine = wraith::hudKeysText(aimLabel.c_str(), triggerLabel.c_str());
         }
+        // 1.58.0: camera fov line, e.g. "fov 60".
+        const std::string fovLine = gSet.hudFov.load()
+            ? wraith::hudFovText(st.camera.valid ? st.camera.fovY : -1.f) : std::string();
 
         // Drawn with an explicit font so the HUD does not depend on PushFont.
         const float textSize = 15.f * scale;
@@ -358,8 +362,9 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
         };
         // 1.48.0: up to five lines: status, target, speed, near alert and keys.
         // 1.50.0: the enemy count line joins them after the target line.
-        const char* lines[6]{};
-        ImU32 lineColors[6]{};
+        // 1.58.0: the fov line joins them after the speed line.
+        const char* lines[7]{};
+        ImU32 lineColors[7]{};
         int lineCount = 0;
         lines[lineCount] = text;
         lineColors[lineCount++] = color;
@@ -374,6 +379,10 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
         if (!speedLine.empty()) {
             lines[lineCount] = speedLine.c_str();
             lineColors[lineCount++] = IM_COL32(160, 210, 255, 235);
+        }
+        if (!fovLine.empty()) {
+            lines[lineCount] = fovLine.c_str();
+            lineColors[lineCount++] = IM_COL32(148, 163, 184, 235);
         }
         if (!nearLine.empty()) {
             lines[lineCount] = nearLine.c_str();
@@ -395,7 +404,8 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
         const float padY = 9.f * scale;
         const float height = line * static_cast<float>(lineCount) + padY * 2.f;
         const wraith::HudPoint at = wraith::hudOrigin(gSet.hudCorner.load(), display.x, display.y,
-            width + padX + padR, height, 20.f);
+            width + padX + padR, height, 20.f, static_cast<float>(gSet.hudOffsetX.load()),
+            static_cast<float>(gSet.hudOffsetY.load()));
         pillMin = ImVec2(at.x, at.y);
         pillMax = ImVec2(at.x + width + padX + padR, at.y + height);
         havePill = true;
@@ -555,23 +565,25 @@ void drawWatermark()
         ImGui::GetIO().Framerate, gSet.watermarkClock.load() && clockOk,
         clockOk ? parts.tm_hour : 0, clockOk ? parts.tm_min : 0);
     ImFont* font = theme::fontSmall;
-    const float px = 14.f;
+    // 1.58.0: watermark scale zooms the pill, the dot and the text together.
+    const float scale = wraith::watermarkScaleFactor(gSet.watermarkScale.load());
+    const float px = 14.f * scale;
     const ImVec2 size = font ? font->CalcTextSizeA(px, 100000.f, 0.f, line.c_str())
                              : ImGui::CalcTextSize(line.c_str());
-    const float padX = 14.f;
-    const float padY = 6.f;
-    const float w = size.x + padX * 2.f + 10.f;
+    const float padX = 14.f * scale;
+    const float padY = 6.f * scale;
+    const float w = size.x + padX * 2.f + 10.f * scale;
     const float h = px + padY * 2.f;
     const wraith::HudPoint at = wraith::watermarkOrigin(gSet.watermarkSpot.load(),
         display.x, display.y, w, h, 10.f);
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     draw->AddRectFilled(ImVec2(at.x, at.y), ImVec2(at.x + w, at.y + h),
-        IM_COL32(11, 14, 20, 190), 8.f);
+        IM_COL32(11, 14, 20, 190), 8.f * scale);
     draw->AddRect(ImVec2(at.x, at.y), ImVec2(at.x + w, at.y + h),
-        IM_COL32(148, 163, 184, 70), 8.f, 0, 1.f);
-    draw->AddCircleFilled(ImVec2(at.x + padX, at.y + h * 0.5f), 3.f,
+        IM_COL32(148, 163, 184, 70), 8.f * scale, 0, 1.f);
+    draw->AddCircleFilled(ImVec2(at.x + padX, at.y + h * 0.5f), 3.f * scale,
         IM_COL32(46, 230, 200, 230), 10);
-    const ImVec2 textAt(at.x + padX + 10.f, at.y + padY);
+    const ImVec2 textAt(at.x + padX + 10.f * scale, at.y + padY);
     if (font) draw->AddText(font, px, textAt, IM_COL32(220, 226, 236, 235), line.c_str());
     else draw->AddText(textAt, IM_COL32(220, 226, 236, 235), line.c_str());
 }
@@ -649,7 +661,10 @@ void drawCompass()
         const float px = wraith::compassX(off, halfSpan, width);
         if (px < 0.f) continue;
         const bool locked = gAimTarget.load() != 0 && p.root == gAimTarget.load();
-        const ImU32 color = mate ? IM_COL32(120, 190, 255, 235)
+        // 1.58.0: the compass mate mark follows the team colour setting, like
+        // the ESP box, the offscreen arrow and the radar mate dot.
+        const esp::Rgb mateRgb = esp::teamColor(gSet.teamColor.load());
+        const ImU32 color = mate ? IM_COL32(mateRgb.r, mateRgb.g, mateRgb.b, 235)
             : (locked ? lockedColor()
                       : enemyColor(gSet.espColor.load(), p.team, clock));
         const float mx = x + px;
@@ -734,7 +749,11 @@ void drawEsp()
     // switch draws a faint disc inside the ring.
     if (gSet.aimbot.load() && gSet.fovCircle.load()
         && (!gSet.fovOnlyAim.load() || gAimActive.load())) {
-        const float fov = gSet.aimFov.load();
+        // 1.58.0: aim fov scale keeps the same angle when the camera fov
+        // changes, so the ring and the aim pick stay in step.
+        const float baseFov = gSet.aimFov.load();
+        const float fov = gSet.aimFovScale.load()
+            ? wraith::scaledAimFov(baseFov, cam.fovY) : baseFov;
         const ImVec2 center(cx, cy);
         const float ringW = esp::fovLineWidth(gSet.fovThickness.load());
         const int fillAlpha = esp::fovFillAlpha(gSet.fovFill.load());
@@ -999,6 +1018,61 @@ void drawEsp()
         }
     }
 
+    // 1.58.0: death mark. A small X stays at the last body spot of a dead
+    // player and fades over the mark time after the body leaves the list.
+    if (gSet.deathMark.load()) {
+        struct DeadMark {
+            wraith::Vec3 pos{};
+            double at = 0.0;
+            int team = 0;
+            bool inList = false;
+        };
+        static std::unordered_map<uintptr_t, DeadMark> deadMarks;
+        const double now = clipClock();
+        const double life = wraith::markLifeMs(gSet.markSeconds.load());
+        for (auto& item : deadMarks) item.second.inList = false;
+        for (const auto& p : st.players) {
+            if (p.root == st.me) continue;
+            const bool mate = skipMates && p.team != 0 && p.team == myTeam;
+            if (mate && !gSet.teamEsp.load()) continue;
+            if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) continue;
+            if (!std::isfinite(p.health) || p.health < 0.f) continue;
+            if (p.health > 0.f) {
+                deadMarks.erase(p.root);
+                continue;
+            }
+            DeadMark& mark = deadMarks[p.root];
+            if (p.hasBody) mark.pos = p.body;
+            mark.at = now;
+            mark.team = p.team;
+            mark.inList = true;
+        }
+        for (auto it = deadMarks.begin(); it != deadMarks.end();) {
+            const DeadMark& mark = it->second;
+            if (!mark.inList && now - mark.at > life) {
+                it = deadMarks.erase(it);
+                continue;
+            }
+            const int alpha = wraith::deathMarkAlpha((now - mark.at) * 1000.0, life);
+            if (alpha <= 0) {
+                ++it;
+                continue;
+            }
+            float sx = 0.f, sy = 0.f;
+            if (wraith::worldToScreen(cam, mark.pos, sx, sy)) {
+                const esp::Rgb rgb = esp::enemyColor(gSet.espColor.load(), mark.team, clock);
+                const ImU32 color = IM_COL32(rgb.r, rgb.g, rgb.b, alpha);
+                const ImU32 edge = IM_COL32(0, 0, 0, alpha * 3 / 4);
+                const float r = 6.f;
+                draw->AddLine(ImVec2(sx - r, sy - r), ImVec2(sx + r, sy + r), edge, 4.f);
+                draw->AddLine(ImVec2(sx - r, sy + r), ImVec2(sx + r, sy - r), edge, 4.f);
+                draw->AddLine(ImVec2(sx - r, sy - r), ImVec2(sx + r, sy + r), color, 2.f);
+                draw->AddLine(ImVec2(sx - r, sy + r), ImVec2(sx + r, sy - r), color, 2.f);
+            }
+            ++it;
+        }
+    }
+
     // 1.42.0: aim line from the bottom, the crosshair or the top to the
     // locked target aim point. It follows the aim point setting.
     if (gSet.aimLine.load() && target != 0) {
@@ -1183,7 +1257,7 @@ void drawRadar()
     if (gSet.radarAuto.load()) {
         float farthest = 0.f;
         for (const auto& p : st.players) {
-            if (p.root == st.me) continue;
+            if (p.root == st.me || !p.hasBody) continue;
             const bool mate = skipMates && p.team != 0 && p.team == myTeam;
             if (mate && !showMates) continue;
             const wraith::Vec3 delta = p.body - origin;
@@ -1390,16 +1464,43 @@ void drawRadar()
     } else if (!headings.empty()) {
         headings.clear();
     }
+    // 1.58.0: radar last seen. A dim ring stays at the last known radar spot
+    // for a few seconds after an enemy leaves the range or the list.
+    struct LastSeen {
+        wraith::Vec3 pos{};
+        double at = 0.0;
+        bool live = false;
+    };
+    static std::unordered_map<uintptr_t, LastSeen> lastSeen;
+    const bool lastSeenOn = gSet.radarLastSeen.load();
+    const double lastSeenNow = clipClock();
+    const double markLife = wraith::markLifeMs(gSet.markSeconds.load());
+    if (lastSeenOn) {
+        for (auto& item : lastSeen) item.second.live = false;
+        for (auto it = lastSeen.begin(); it != lastSeen.end();) {
+            if (lastSeenNow - it->second.at > markLife) it = lastSeen.erase(it);
+            else ++it;
+        }
+    } else if (!lastSeen.empty()) {
+        lastSeen.clear();
+    }
     for (const auto& p : st.players) {
-        if (p.root == st.me) continue;
+        if (p.root == st.me || !p.hasBody) continue;
         const bool mate = skipMates && p.team != 0 && p.team == myTeam;
         if (mate && !showMates) continue;
         const wraith::Vec3 delta = p.body - origin;
         const float lx = wraith::dot(delta, right);
         const float lz = wraith::dot(delta, forward);
+        if (!std::isfinite(lx) || !std::isfinite(lz)) continue;
         // 1.37.0: the dot stays inside the round radar.
         // 1.39.0: a square radar keeps the dot inside the square.
         if (!wraith::radarInRangeShape(lx, lz, range, square)) continue;
+        if (lastSeenOn) {
+            LastSeen& entry = lastSeen[p.root];
+            entry.pos = p.body;
+            entry.at = lastSeenNow;
+            entry.live = true;
+        }
 
         const ImVec2 dot(center.x + lx * scale, center.y - lz * scale);
         // 1.38.0: teammates show as small green dots when radar mates is on.
@@ -1528,6 +1629,26 @@ void drawRadar()
         }
     }
 
+    // 1.58.0: radar last seen rings for enemies that left the range or the
+    // list. The ring sits at the last known spot and fades with the mark time.
+    if (lastSeenOn) {
+        for (const auto& item : lastSeen) {
+            const LastSeen& entry = item.second;
+            if (entry.live) continue;
+            const int alpha = wraith::radarLastSeenAlpha((lastSeenNow - entry.at) * 1000.0,
+                markLife);
+            if (alpha <= 0) continue;
+            const wraith::Vec3 delta = entry.pos - origin;
+            const float lx = wraith::dot(delta, right);
+            const float lz = wraith::dot(delta, forward);
+            if (!std::isfinite(lx) || !std::isfinite(lz)) continue;
+            if (!wraith::radarInRangeShape(lx, lz, range, square)) continue;
+            const ImVec2 at(center.x + lx * scale, center.y - lz * scale);
+            draw->AddCircle(at, 4.6f, IM_COL32(11, 14, 20, 200 * alpha / 255), 14, 2.4f);
+            draw->AddCircle(at, 4.6f, IM_COL32(200, 210, 225, alpha), 14, 1.4f);
+        }
+    }
+
     // Own facing marker: up in rotate mode, turned with the yaw in north-up mode.
     draw->AddTriangleFilled(
         ImVec2(center.x + faceX * 9.f, center.y + faceY * 9.f),
@@ -1571,7 +1692,35 @@ void drawTargetHud()
     // 1.57.0: the pill can show only the locked aim target.
     const bool lockedTarget = locked != 0 && target.found && target.root == locked;
     if (gSet.targetHudLocked.load() && !lockedTarget) return;
-    const std::string line = wraith::targetHudText(target);
+    // 1.58.0: target speed from the last body spot of the target.
+    std::string line;
+    if (gSet.targetHudSpeed.load()) {
+        struct SpeedSample {
+            wraith::Vec3 pos{};
+            double ms = 0.0;
+            bool has = false;
+        };
+        static std::unordered_map<uintptr_t, SpeedSample> speedSamples;
+        const double nowMs = clipClock() * 1000.0;
+        float speed = 0.f;
+        bool known = false;
+        for (const auto& p : st.players) {
+            if (p.root != target.root || !p.hasBody) continue;
+            SpeedSample& sample = speedSamples[p.root];
+            if (sample.has) {
+                speed = wraith::localSpeedMps(sample.pos.x, sample.pos.y, sample.pos.z,
+                    p.body.x, p.body.y, p.body.z, nowMs - sample.ms);
+                known = true;
+            }
+            sample.pos = p.body;
+            sample.ms = nowMs;
+            sample.has = true;
+            break;
+        }
+        line = wraith::targetHudSpeedText(target, speed, known);
+    } else {
+        line = wraith::targetHudText(target);
+    }
     if (line.empty()) return;
     ImFont* font = theme::fontSmall;
     const float px = 13.f;
@@ -1998,6 +2147,12 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
     draw::List list;
     menu::build(host, state, input, list);
     menu::transform(list, fit.scale);
+    // 1.58.0: menu dim. A dark scrim sits behind the open menu so the panel
+    // reads over a bright game; the menu list draws on top of it.
+    if (app::gSet.menuDim.load()) {
+        ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(0.f, 0.f), io.DisplaySize,
+            IM_COL32(4, 6, 10, 120));
+    }
     menu::replay(list, origin, ImGui::GetForegroundDrawList());
 
     gMenuPage = state.page;

@@ -193,8 +193,12 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     // 1.44.0: the sticky FOV keeps the locked target past the FOV edge.
     // 1.47.0: lock strictness and closest bone.
     // 1.50.0: aim 360 ignores the FOV circle and picks any target on screen.
+    // 1.58.0: aim fov scale keeps the same angle when the camera fov changes.
+    const float baseFov = gSet.aimFov.load();
+    const float aimFov = gSet.aimFovScale.load()
+        ? wraith::scaledAimFov(baseFov, cam.fovY) : baseFov;
     const wraith::AimPick target = wraith::pickAimTargetSticky(players, cam, me,
-        wraith::aimFovFor(gSet.aim360.load(), gSet.aimFov.load()), range, myTeam,
+        wraith::aimFovFor(gSet.aim360.load(), aimFov), range, myTeam,
         gSet.aimPriority.load(),
         gSet.aimPoint.load(), sticky, nowMs, gSet.aimStickyMs.load(),
         gSet.aimStickPct.load(), gSet.aimLockPct.load(), gSet.aimClosest.load());
@@ -382,7 +386,9 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     const float roll01 = (nextAimRoll() + 1.f) * 0.5f;
     const int wait = wraith::triggerWaitMs(delay, gSet.triggerJitterMs.load(), roll01);
     const int myTeam = gSet.teamCheck.load() ? wraith::teamOf(players, me) : 0;
-    const float range = wraith::aimRange(gSet.aimDistance.load(), gSet.maxDistance.load());
+    // 1.58.0: trigger distance caps the trigger range in meters.
+    const float range = wraith::triggerRange(static_cast<float>(gSet.triggerDistance.load()),
+        wraith::aimRange(gSet.aimDistance.load(), gSet.maxDistance.load()));
     const wraith::AimPick pick = wraith::pickAimTarget(players, cam, me,
         gSet.triggerRadius.load(), range, myTeam, wraith::aimCrosshair, gSet.aimPoint.load());
     const bool inside = pick.found;

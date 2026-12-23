@@ -1,7 +1,19 @@
 # Check Combat Wraith
 
-The current version is `1.52.0`. These steps use a saved trace, so they need no
+The current version is `1.58.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## View page 1.58.0
+
+1. Open the view page (advanced mode, page 21). It holds three cards: `tracking`, `readouts` and `look extras`, with eleven rows in total.
+2. Turn on `radar last seen` and `death mark`. Set `mark time` to 4 s. An enemy that leaves the shown list keeps a fading ring on the radar, and an enemy that dies or leaves keeps a fading cross on the ESP; both fade out after 4 s.
+3. Turn on `target speed` and `hud fov`. The target pill adds `spd 4.2` (or `spd ?` when the speed is not known) and the HUD pill adds a `fov 60` line from the camera field of view.
+4. Move `hud offset x` and `hud offset y`. The HUD pill moves from its corner and stops at the screen edge.
+5. Set `watermark scale` to 120 %. Turn on `menu dim`. The watermark pill grows and a dark scrim sits behind the menu.
+6. Turn on `aim fov scale`. The aim FOV in pixels follows the camera field of view so the angle stays the same. Set `trigger distance` to 30 m: the trigger never fires past 30 m; 0 keeps the aim range.
+7. Save and run `combat-wraith.exe --settings-check`: the file carries the eleven keys and the check names no clamped value. A file with `"mark_seconds": 99` clamps to 10, `"hud_offset_x": 999` to 400, `"hud_offset_y": -999` to -300, `"watermark_scale": 50` to 80 and `"trigger_distance": 999` to 200.
+8. Run `combat-wraith.exe --shot view.png --page 21` and `--shot search.png --page 22 --query mark_seconds`. The first shot shows the view page; the second shows the mark time row in the search results.
+9. `combat-wraith-tests` covers the mark time clamp, mark fade, radar last seen and death mark alpha, target speed line, HUD fov line, watermark scale, HUD offset, aim fov scale and trigger range helpers plus the eleven settings.
 
 ## Fixes 1.32.0
 

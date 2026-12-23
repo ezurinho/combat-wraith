@@ -13,6 +13,7 @@
 #include "hud.hpp"
 #include "jsonfields.hpp"
 #include "keys.hpp"
+#include "marks.hpp"
 #include "memory.hpp"
 #include "offscreen.hpp"
 #include "offsets_default_embedded.hpp"
@@ -4733,6 +4734,237 @@ void testRound157Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound158Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+
+    // Tracking marks: mark time clamps to 1..10 s and the fade runs from the
+    // peak alpha down to zero at the life end.
+    check(wraith::clampMarkSeconds(-1) == 1, "mark time: a negative value clamps to 1 s");
+    check(wraith::clampMarkSeconds(0) == 1, "mark time: zero clamps to 1 s");
+    check(wraith::clampMarkSeconds(4) == 4, "mark time: 4 s stays 4 s");
+    check(wraith::clampMarkSeconds(10) == 10, "mark time: 10 s stays 10 s");
+    check(wraith::clampMarkSeconds(99) == 10, "mark time: a huge value clamps to 10 s");
+    check(wraith::markLifeMs(4) == 4000.0, "mark time: 4 s is 4000 ms");
+    check(wraith::markLifeMs(0) == 1000.0, "mark time: a bad value uses 1 s");
+    check(wraith::markLifeMs(99) == 10000.0, "mark time: a huge value uses 10 s");
+    check(wraith::markFadeAlpha(0.0, 4000.0, 200) == 200, "mark fade: a fresh mark is at peak");
+    check(wraith::markFadeAlpha(2000.0, 4000.0, 200) == 100, "mark fade: half life is half alpha");
+    check(wraith::markFadeAlpha(4000.0, 4000.0, 200) == 0, "mark fade: the life end is gone");
+    check(wraith::markFadeAlpha(5000.0, 4000.0, 200) == 0, "mark fade: an old mark is gone");
+    check(wraith::markFadeAlpha(-1.0, 4000.0, 200) == 0, "mark fade: a negative age reads gone");
+    check(wraith::markFadeAlpha(std::numeric_limits<double>::quiet_NaN(), 4000.0, 200) == 0,
+        "mark fade: a NaN age reads gone");
+    check(wraith::markFadeAlpha(0.0, 0.0, 200) == 0, "mark fade: a zero life reads gone");
+    check(wraith::markFadeAlpha(0.0, 4000.0, 999) == 255, "mark fade: the peak clamps to 255");
+    check(wraith::markFadeAlpha(0.0, 4000.0, -5) == 0, "mark fade: a negative peak reads zero");
+    check(wraith::radarLastSeenAlpha(0.0, 4000.0) == 190, "radar last seen: a fresh ring is at 190");
+    check(wraith::radarLastSeenAlpha(2000.0, 4000.0) == 95, "radar last seen: half life is half alpha");
+    check(wraith::radarLastSeenAlpha(4000.0, 4000.0) == 0, "radar last seen: the life end is gone");
+    check(wraith::deathMarkAlpha(0.0, 4000.0) == 230, "death mark: a fresh mark is at 230");
+    check(wraith::deathMarkAlpha(2000.0, 4000.0) == 115, "death mark: half life is half alpha");
+    check(wraith::deathMarkAlpha(4000.0, 4000.0) == 0, "death mark: the life end is gone");
+
+    // Target speed line: the target pill keeps its text and adds the speed.
+    wraith::ClosestTarget target{};
+    target.found = true;
+    target.distance = 12.f;
+    target.health = 87.f;
+    check(wraith::targetHudSpeedText(target, 4.2f, true)
+            == "target 12 m  hp 87%  spd 4.2",
+        "target speed: a known speed joins the target line");
+    check(wraith::targetHudSpeedText(target, 0.f, true)
+            == "target 12 m  hp 87%  spd 0.0",
+        "target speed: a still target reads 0.0");
+    check(wraith::targetHudSpeedText(target, 4.2f, false)
+            == "target 12 m  hp 87%  spd ?",
+        "target speed: an unknown speed shows a question mark");
+    check(wraith::targetHudSpeedText(target, -1.f, true)
+            == "target 12 m  hp 87%  spd ?",
+        "target speed: a negative speed shows a question mark");
+    check(wraith::targetHudSpeedText(target, nan, true)
+            == "target 12 m  hp 87%  spd ?",
+        "target speed: a NaN speed shows a question mark");
+    target.health = -1.f;
+    check(wraith::targetHudSpeedText(target, 4.2f, true)
+            == "target 12 m  hp ?  spd 4.2",
+        "target speed: unknown health keeps the question mark");
+    const wraith::ClosestTarget none{};
+    check(wraith::targetHudSpeedText(none, 4.2f, true).empty(),
+        "target speed: no target gives no line");
+
+    // HUD fov line.
+    check(wraith::hudFovText(60.f) == "fov 60", "hud fov: 60 reads fov 60");
+    check(wraith::hudFovText(59.6f) == "fov 60", "hud fov: the value rounds to a whole number");
+    check(wraith::hudFovText(90.f) == "fov 90", "hud fov: 90 reads fov 90");
+    check(wraith::hudFovText(0.f) == "fov ?", "hud fov: a zero fov shows a question mark");
+    check(wraith::hudFovText(1.f) == "fov ?", "hud fov: a tiny fov shows a question mark");
+    check(wraith::hudFovText(179.f) == "fov ?", "hud fov: a huge fov shows a question mark");
+    check(wraith::hudFovText(200.f) == "fov ?", "hud fov: a fov past 179 shows a question mark");
+    check(wraith::hudFovText(nan) == "fov ?", "hud fov: a NaN fov shows a question mark");
+
+    // Watermark scale.
+    check(approx(wraith::watermarkScaleFactor(100), 1.f), "watermark scale: 100 keeps the old size");
+    check(approx(wraith::watermarkScaleFactor(80), 0.8f), "watermark scale: 80 is 80 %");
+    check(approx(wraith::watermarkScaleFactor(140), 1.4f), "watermark scale: 140 is 140 %");
+    check(approx(wraith::watermarkScaleFactor(50), 0.8f), "watermark scale: a low value clamps to 80 %");
+    check(approx(wraith::watermarkScaleFactor(200), 1.4f), "watermark scale: a high value clamps to 140 %");
+
+    // HUD offset: the pill moves from its corner and stops at the screen edge.
+    {
+        const wraith::HudPoint moved = wraith::hudOrigin(0, 1920.f, 1080.f, 300.f, 50.f, 20.f, 50.f, -30.f);
+        check(approx(moved.x, 70.f) && approx(moved.y, 0.f),
+            "hud offset: the pill moves right and stops at the top edge");
+        const wraith::HudPoint right = wraith::hudOrigin(1, 1920.f, 1080.f, 300.f, 50.f, 20.f, -100.f, 40.f);
+        check(approx(right.x, 1500.f) && approx(right.y, 56.f),
+            "hud offset: the pill moves left and down from the top right");
+        const wraith::HudPoint edge = wraith::hudOrigin(3, 1920.f, 1080.f, 300.f, 50.f, 20.f, 5000.f, 5000.f);
+        check(approx(edge.x, 1620.f) && approx(edge.y, 1030.f),
+            "hud offset: a huge offset stops at the bottom right edge");
+        const wraith::HudPoint zero = wraith::hudOrigin(2, 1920.f, 1080.f, 300.f, 50.f, 20.f, -5000.f, -5000.f);
+        check(approx(zero.x, 0.f) && approx(zero.y, 0.f),
+            "hud offset: a huge negative offset stops at the top left edge");
+        const wraith::HudPoint bad = wraith::hudOrigin(0, 0.f, 0.f, 300.f, 50.f, 20.f, 50.f, -30.f);
+        check(approx(bad.x, 70.f) && approx(bad.y, 0.f),
+            "hud offset: a bad screen keeps the offset and never goes negative");
+        const wraith::HudPoint clean = wraith::hudOrigin(0, 1920.f, 1080.f, 300.f, 50.f, 20.f, nan, nan);
+        check(approx(clean.x, 20.f) && approx(clean.y, 16.f),
+            "hud offset: a NaN offset keeps the corner spot");
+    }
+
+    // Aim fov scale: the pixel fov follows the camera fov so the angle stays.
+    check(approx(wraith::scaledAimFov(140.f, 60.f), 140.f),
+        "aim fov scale: a 60 degree camera keeps the plain fov");
+    check(approx(wraith::scaledAimFov(140.f, 30.f), 64.974f, 0.01f),
+        "aim fov scale: a 30 degree camera shrinks the fov to 46 %");
+    check(approx(wraith::scaledAimFov(140.f, 90.f), 242.487f, 0.01f),
+        "aim fov scale: a 90 degree camera grows the fov to 173 %");
+    check(approx(wraith::scaledAimFov(600.f, 120.f), 1200.f),
+        "aim fov scale: a huge scaled fov clamps to 1200 px");
+    check(approx(wraith::scaledAimFov(10.f, 20.f), 4.f),
+        "aim fov scale: a tiny scaled fov clamps to 4 px");
+    check(approx(wraith::scaledAimFov(140.f, 0.f), 140.f),
+        "aim fov scale: a zero camera fov keeps the plain fov");
+    check(approx(wraith::scaledAimFov(140.f, nan), 140.f),
+        "aim fov scale: a NaN camera fov keeps the plain fov");
+    check(approx(wraith::scaledAimFov(140.f, 60.f, 0.f), 140.f),
+        "aim fov scale: a bad base fov keeps the plain fov");
+    check(approx(wraith::scaledAimFov(0.f, 30.f), 0.f),
+        "aim fov scale: a zero fov stays zero");
+
+    // Trigger distance: 0 keeps the aim range, a positive value caps it.
+    check(approx(wraith::triggerRange(0.f, 400.f), 400.f),
+        "trigger distance: 0 keeps the aim range");
+    check(approx(wraith::triggerRange(20.f, 400.f), 20.f),
+        "trigger distance: a smaller cap wins");
+    check(approx(wraith::triggerRange(500.f, 400.f), 400.f),
+        "trigger distance: a bigger cap keeps the aim range");
+    check(approx(wraith::triggerRange(20.f, 0.f), 20.f),
+        "trigger distance: a cap with no aim range still caps");
+    check(approx(wraith::triggerRange(0.f, 0.f), 0.f),
+        "trigger distance: 0 with no aim range stays 0");
+    check(approx(wraith::triggerRange(nan, 400.f), 400.f),
+        "trigger distance: a NaN cap keeps the aim range");
+    check(approx(wraith::triggerRange(20.f, nan), 20.f),
+        "trigger distance: a NaN aim range keeps the cap");
+
+    // Settings: load, save, reset, clamp and unknown keys for the new entries.
+    const nlohmann::json doc = { { "settings", {
+        { "radar_last_seen", true }, { "death_mark", true }, { "mark_seconds", 7 },
+        { "target_hud_speed", true }, { "hud_fov", true }, { "hud_offset_x", 120 },
+        { "hud_offset_y", -80 }, { "watermark_scale", 120 }, { "menu_dim", true },
+        { "aim_fov_scale", true }, { "trigger_distance", 45 } } } };
+    std::string report;
+    app::loadSettings(doc, &report);
+    check(app::gSet.radarLastSeen.load(), "round 1.58 settings: radar_last_seen loads");
+    check(app::gSet.deathMark.load(), "round 1.58 settings: death_mark loads");
+    check(app::gSet.markSeconds.load() == 7, "round 1.58 settings: mark_seconds loads");
+    check(app::gSet.targetHudSpeed.load(), "round 1.58 settings: target_hud_speed loads");
+    check(app::gSet.hudFov.load(), "round 1.58 settings: hud_fov loads");
+    check(app::gSet.hudOffsetX.load() == 120, "round 1.58 settings: hud_offset_x loads");
+    check(app::gSet.hudOffsetY.load() == -80, "round 1.58 settings: hud_offset_y loads");
+    check(app::gSet.watermarkScale.load() == 120, "round 1.58 settings: watermark_scale loads");
+    check(app::gSet.menuDim.load(), "round 1.58 settings: menu_dim loads");
+    check(app::gSet.aimFovScale.load(), "round 1.58 settings: aim_fov_scale loads");
+    check(app::gSet.triggerDistance.load() == 45, "round 1.58 settings: trigger_distance loads");
+    check(app::unknownSettingKeys(doc).empty(), "round 1.58 settings: the keys are known");
+
+    const nlohmann::json clamped = { { "settings", {
+        { "mark_seconds", 0 }, { "hud_offset_x", -999 }, { "hud_offset_y", -999 },
+        { "watermark_scale", 50 }, { "trigger_distance", -5 } } } };
+    app::loadSettings(clamped, &report);
+    check(app::gSet.markSeconds.load() == 1, "round 1.58 settings: mark_seconds clamps to 1");
+    check(app::gSet.hudOffsetX.load() == -400, "round 1.58 settings: hud_offset_x clamps to -400");
+    check(app::gSet.hudOffsetY.load() == -300, "round 1.58 settings: hud_offset_y clamps to -300");
+    check(app::gSet.watermarkScale.load() == 80, "round 1.58 settings: watermark_scale clamps to 80");
+    check(app::gSet.triggerDistance.load() == 0, "round 1.58 settings: trigger_distance clamps to 0");
+    const nlohmann::json high = { { "settings", {
+        { "mark_seconds", 99 }, { "hud_offset_x", 999 }, { "hud_offset_y", 999 },
+        { "watermark_scale", 200 }, { "trigger_distance", 999 } } } };
+    app::loadSettings(high, &report);
+    check(app::gSet.markSeconds.load() == 10, "round 1.58 settings: mark_seconds clamps to 10");
+    check(app::gSet.hudOffsetX.load() == 400, "round 1.58 settings: hud_offset_x clamps to 400");
+    check(app::gSet.hudOffsetY.load() == 300, "round 1.58 settings: hud_offset_y clamps to 300");
+    check(app::gSet.watermarkScale.load() == 140, "round 1.58 settings: watermark_scale clamps to 140");
+    check(app::gSet.triggerDistance.load() == 200, "round 1.58 settings: trigger_distance clamps to 200");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-158";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(!app::gSet.radarLastSeen.load() && !app::gSet.deathMark.load()
+            && app::gSet.markSeconds.load() == 4 && !app::gSet.targetHudSpeed.load()
+            && !app::gSet.hudFov.load() && app::gSet.hudOffsetX.load() == 0
+            && app::gSet.hudOffsetY.load() == 0 && app::gSet.watermarkScale.load() == 100
+            && !app::gSet.menuDim.load() && !app::gSet.aimFovScale.load()
+            && app::gSet.triggerDistance.load() == 0,
+        "round 1.58 settings: the defaults are off, 4 s, 0 px, 100 % and 0 m");
+    app::gSet.radarLastSeen = true;
+    app::gSet.deathMark = true;
+    app::gSet.markSeconds = 8;
+    app::gSet.targetHudSpeed = true;
+    app::gSet.hudFov = true;
+    app::gSet.hudOffsetX = 60;
+    app::gSet.hudOffsetY = -40;
+    app::gSet.watermarkScale = 130;
+    app::gSet.menuDim = true;
+    app::gSet.aimFovScale = true;
+    app::gSet.triggerDistance = 30;
+    check(app::saveSettings(file), "round 1.58 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("radar_last_seen") && block["radar_last_seen"] == true
+            && block.contains("death_mark") && block["death_mark"] == true
+            && block.contains("mark_seconds") && block["mark_seconds"] == 8
+            && block.contains("target_hud_speed") && block["target_hud_speed"] == true
+            && block.contains("hud_fov") && block["hud_fov"] == true
+            && block.contains("hud_offset_x") && block["hud_offset_x"] == 60
+            && block.contains("hud_offset_y") && block["hud_offset_y"] == -40
+            && block.contains("watermark_scale") && block["watermark_scale"] == 130
+            && block.contains("menu_dim") && block["menu_dim"] == true
+            && block.contains("aim_fov_scale") && block["aim_fov_scale"] == true
+            && block.contains("trigger_distance") && block["trigger_distance"] == 30,
+        "round 1.58 settings: the saved file carries the eleven keys");
+    app::resetSettings();
+    check(!app::gSet.radarLastSeen.load() && app::gSet.markSeconds.load() == 4
+            && app::gSet.watermarkScale.load() == 100 && app::gSet.triggerDistance.load() == 0,
+        "reset: tracking marks, readouts and extras go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.radarLastSeen.load() && app::gSet.deathMark.load()
+            && app::gSet.markSeconds.load() == 8 && app::gSet.targetHudSpeed.load()
+            && app::gSet.hudFov.load() && app::gSet.hudOffsetX.load() == 60
+            && app::gSet.hudOffsetY.load() == -40 && app::gSet.watermarkScale.load() == 130
+            && app::gSet.menuDim.load() && app::gSet.aimFovScale.load()
+            && app::gSet.triggerDistance.load() == 30,
+        "round 1.58 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -4846,6 +5078,8 @@ int main(int argc, char** argv)
     testRound156Settings();
     std::printf("[round 1.57 settings]\n");
     testRound157Settings();
+    std::printf("[round 1.58 settings]\n");
+    testRound158Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

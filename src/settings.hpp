@@ -212,6 +212,16 @@ inline constexpr int eventLogSecondsMin = 2;
 inline constexpr int eventLogSecondsMax = 30;
 inline constexpr int eventLogOpacityMin = 10;
 inline constexpr int eventLogOpacityMax = 100;
+inline constexpr int markSecondsMin = 1;
+inline constexpr int markSecondsMax = 10;
+inline constexpr int hudOffsetXMin = -400;
+inline constexpr int hudOffsetXMax = 400;
+inline constexpr int hudOffsetYMin = -300;
+inline constexpr int hudOffsetYMax = 300;
+inline constexpr int watermarkScaleMin = 80;
+inline constexpr int watermarkScaleMax = 140;
+inline constexpr int triggerDistanceMin = 0;
+inline constexpr int triggerDistanceMax = 200;
 } // namespace limits
 
 namespace key {
@@ -620,6 +630,27 @@ struct Settings {
     std::atomic<int> eventLogCorner{ 0 };
     std::atomic<int> eventLogSeconds{ 6 };
     std::atomic<int> eventLogOpacity{ 100 };
+    // 1.58.0: tracking marks. Radar last seen keeps a dim marker at the last
+    // known radar spot; death mark draws an X where a player died; mark time
+    // sets how long both marks stay.
+    std::atomic<bool> radarLastSeen{ false };
+    std::atomic<bool> deathMark{ false };
+    std::atomic<int> markSeconds{ 4 };
+    // 1.58.0: readouts. Target speed adds the target speed to the target
+    // pill; hud fov adds the camera fov line to the HUD; hud offset moves the
+    // HUD pill away from its corner.
+    std::atomic<bool> targetHudSpeed{ false };
+    std::atomic<bool> hudFov{ false };
+    std::atomic<int> hudOffsetX{ 0 };
+    std::atomic<int> hudOffsetY{ 0 };
+    // 1.58.0: extras. Watermark scale zooms the watermark pill; menu dim
+    // darkens the game behind the open menu; aim fov scale keeps the aim fov
+    // angle when the camera fov changes; trigger distance limits the trigger
+    // to a range in meters.
+    std::atomic<int> watermarkScale{ 100 };
+    std::atomic<bool> menuDim{ false };
+    std::atomic<bool> aimFovScale{ false };
+    std::atomic<int> triggerDistance{ 0 };
 };
 
 extern Settings gSet;
