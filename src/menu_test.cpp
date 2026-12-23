@@ -547,9 +547,10 @@ int main()
     {
         menu::State state;
         menu::build(host, state, clickAt(menu::layout::nav(1)), list);
+        // 1.41.0: the preset segment is row 0 inside the aim card, y 161..189.
         // The last segment cell starts at 178 + 13 + 2 * 116. Its centre is
         // 481; 539 is the far edge of the track and belongs to no cell.
-        menu::build(host, state, clickAt(draw::Rect{ 423.f, 122.f, 116.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 423.f, 161.f, 116.f, 28.f }), list);
         check(host.appliedPreset == 2, "the aim preset segment applies rage");
     }
 
@@ -579,28 +580,71 @@ int main()
         const int before = app::gSet.aimMethod.load();
         const bool espBefore = app::gSet.esp.load();
         const bool radarBefore = app::gSet.radar.load();
-        menu::build(host, state, clickAt(draw::Rect{ 180.f, 233.f, 120.f, 28.f }, 1.5f), list, 1.5f);
+        // 1.41.0: the preset row moved in, so the method row is row 2 at
+        // y 217..245 and the fov row is row 3 at y 245..273.
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 217.f, 120.f, 28.f }, 1.5f), list, 1.5f);
         check(app::gSet.aimMethod.load() == (before + 1) % 2,
             "aim: a click on the Method label flips the method once at 150%");
         check(app::gSet.esp.load() == espBefore && app::gSet.radar.load() == radarBefore,
             "aim: the Method click leaves the other rows alone");
-        menu::build(host, state, clickAt(draw::Rect{ 180.f, 261.f, 120.f, 28.f }, 1.5f), list, 1.5f);
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 245.f, 120.f, 28.f }, 1.5f), list, 1.5f);
         check(app::gSet.aimMethod.load() == (before + 1) % 2,
             "aim: a click on the FOV row does not flip the method");
-        menu::build(host, state, clickAt(draw::Rect{ 407.f, 233.f, 132.f, 28.f }, 1.5f), list, 1.5f);
+        menu::build(host, state, clickAt(draw::Rect{ 407.f, 217.f, 132.f, 28.f }, 1.5f), list, 1.5f);
         check(app::gSet.aimMethod.load() == before,
             "aim: the combo flips the method once, not twice");
     }
 
-    // Aim page: the aim toggle row flips the saved aim key mode once.
+    // 1.41.0: the activation segment replaces the aim toggle row. Four cells
+    // of 59 px at x 303..539, row 6 at y 329..357.
     {
+        app::gSet.aimMode = 0;
         app::gSet.aimToggle = false;
         menu::State state;
         menu::build(host, state, clickAt(menu::layout::nav(1)), list);
-        menu::build(host, state, clickAt(draw::Rect{ 180.f, 345.f, 120.f, 28.f }), list);
-        check(app::gSet.aimToggle.load(), "aim: the aim toggle row turns the toggle mode on");
-        menu::build(host, state, clickAt(draw::Rect{ 180.f, 345.f, 120.f, 28.f }), list);
-        check(!app::gSet.aimToggle.load(), "aim: a second click turns the toggle mode off");
+        bool sawActivation = false, sawHold = false, sawToggle = false, sawEither = false, sawAlways = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "activation") sawActivation = true;
+            if (t.text == "hold" && t.size == 13.f) sawHold = true;
+            if (t.text == "toggle" && t.size == 13.f) sawToggle = true;
+            if (t.text == "either" && t.size == 13.f) sawEither = true;
+            if (t.text == "always" && t.size == 13.f) sawAlways = true;
+        }
+        check(sawActivation && sawHold && sawToggle && sawEither && sawAlways,
+            "aim: the activation segment lists hold, toggle, either and always");
+        menu::build(host, state, clickAt(draw::Rect{ 362.f, 329.f, 59.f, 28.f }), list);
+        check(app::gSet.aimToggle.load() && app::gSet.aimMode.load() == 0,
+            "aim: the toggle cell turns the toggle mode on");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 329.f, 59.f, 28.f }), list);
+        check(!app::gSet.aimToggle.load() && app::gSet.aimMode.load() == 0,
+            "aim: the hold cell turns the toggle mode off");
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 329.f, 59.f, 28.f }), list);
+        check(app::gSet.aimMode.load() == 1 && !app::gSet.aimToggle.load(),
+            "aim: the either cell picks aim mode 1");
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 329.f, 59.f, 28.f }), list);
+        check(app::gSet.aimMode.load() == 2 && !app::gSet.aimToggle.load(),
+            "aim: the always cell picks aim mode 2");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 329.f, 59.f, 28.f }), list);
+        check(app::gSet.aimMode.load() == 0 && !app::gSet.aimToggle.load(),
+            "aim: the hold cell returns to aim mode 0");
+    }
+
+    // 1.41.0: the aim curve slider sits on row 8 of the aim card, track
+    // y 396..402. Half way is 50 %.
+    {
+        app::gSet.aimCurve = 0;
+        menu::State state;
+        state.page = 1;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawCurve = false;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "aim curve") sawCurve = true;
+        check(sawCurve, "aim: the aim curve row is drawn");
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 399.f, 4.f, 4.f }), list);
+        check(app::gSet.aimCurve.load() > 40 && app::gSet.aimCurve.load() < 60,
+            "aim: the aim curve slider sets a percent");
+        app::gSet.aimCurve = 0;
     }
 
     // A slider drag at 150% must use the same converted point as the hit
@@ -610,9 +654,9 @@ int main()
         menu::State state;
         draw::Input drag;
         drag.mouseX = 385.f * 1.5f;
-        // 1.39.0: the elements card uses 28 px rows; max distance is row 10,
-        // track y 452..458.
-        drag.mouseY = 455.f * 1.5f;
+        // 1.41.0: the elements card uses 28 px rows; health text moved in, so
+        // max distance is row 11, track y 480..486.
+        drag.mouseY = 483.f * 1.5f;
         drag.down = true;
         menu::build(host, state, drag, list, 1.5f);
         const float value = app::gSet.maxDistance.load();
@@ -658,13 +702,33 @@ int main()
             if (t.text == "head size") sawSize = true;
         }
         check(sawDot && sawSize, "visuals: the head dot and head size rows are drawn");
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 469.f, 374.f, 28.f }), list);
+        // 1.41.0: health text moved in, so head dot is row 12 at y 497..525
+        // and head size is row 13, track y 536..542.
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 497.f, 374.f, 28.f }), list);
         check(app::gSet.headDot.load(), "visuals: the head dot row flips the switch");
-        // Row 12 track: x 303..467, y 508..514. Half is 5 px.
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 511.f, 4.f, 4.f }), list);
+        // Row 13 track: x 303..467, y 536..542. Half is 5 px.
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 539.f, 4.f, 4.f }), list);
         check(app::gSet.headDotSize.load() == 5, "visuals: the head size slider sets 5 px");
         app::gSet.headDot = false;
         app::gSet.headDotSize = 4;
+    }
+
+    // 1.41.0: the health text switch moved from the tuning page to the
+    // visuals elements card, row 6 at y 329..357.
+    {
+        app::gSet.uiMode = 1;
+        app::gSet.healthText = false;
+        menu::State state;
+        state.page = 0;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawHealthText = false;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "health text") sawHealthText = true;
+        check(sawHealthText, "visuals: the health text row is drawn");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 329.f, 374.f, 28.f }), list);
+        check(app::gSet.healthText.load(), "visuals: the health text row flips the switch");
+        app::gSet.healthText = false;
     }
 
     // Box style segment on the visuals page: the label sits on the left and
@@ -1255,9 +1319,11 @@ int main()
         for (const draw::Text& text : list.texts)
             if (text.text == "offscreen arrows") sawOffscreen = true;
         check(sawOffscreen, "visuals: the offscreen arrows row is drawn");
-        menu::build(host, state, clickAt(draw::Rect{ 200.f, 413.f, 120.f, 28.f }), list);
+        // 1.41.0: health text moved in, so offscreen arrows is row 10 at
+        // y 441..469.
+        menu::build(host, state, clickAt(draw::Rect{ 200.f, 441.f, 120.f, 28.f }), list);
         check(app::gSet.offscreen.load(), "visuals: the offscreen arrows row turns the arrows on");
-        menu::build(host, state, clickAt(draw::Rect{ 200.f, 413.f, 120.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 200.f, 441.f, 120.f, 28.f }), list);
         check(!app::gSet.offscreen.load(), "visuals: a second click turns the arrows off");
     }
 
@@ -1285,12 +1351,13 @@ int main()
             if (r.x == 178.f && r.w == 374.f && r.h > 100.f && r.y + r.h > bottom)
                 bottom = r.y + r.h;
         check(bottom <= 640.f, "aim: the aim and trigger cards end above the footer");
-        // Priority segment row 6: x 191..539, three cells of 116; y 373..401.
-        menu::build(host, state, clickAt(draw::Rect{ 307.f, 373.f, 116.f, 28.f }), list);
+        // 1.41.0: priority segment row 7: x 191..539, three cells of 116;
+        // y 357..385.
+        menu::build(host, state, clickAt(draw::Rect{ 307.f, 357.f, 116.f, 28.f }), list);
         check(app::gSet.aimPriority.load() == 1, "aim: the nearest cell picks priority 1");
-        menu::build(host, state, clickAt(draw::Rect{ 423.f, 373.f, 116.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 423.f, 357.f, 116.f, 28.f }), list);
         check(app::gSet.aimPriority.load() == 2, "aim: the health cell picks priority 2");
-        menu::build(host, state, clickAt(draw::Rect{ 191.f, 373.f, 116.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 357.f, 116.f, 28.f }), list);
         check(app::gSet.aimPriority.load() == 0, "aim: the crosshair cell picks priority 0");
 
         app::gSet.uiMode = 0;
@@ -1514,9 +1581,9 @@ int main()
         state.page = 0;
         draw::Input drag;
         drag.mouseX = 385.f;
-        // 1.39.0: the visuals elements card uses 28 px rows; max distance is
-        // row 10, track y 452..458.
-        drag.mouseY = 455.f;
+        // 1.41.0: the visuals elements card uses 28 px rows; max distance is
+        // row 11, track y 480..486.
+        drag.mouseY = 483.f;
         drag.down = true;
         list.clear();
         menu::build(host, state, drag, list);
@@ -1664,8 +1731,9 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawPoint = false, sawSticky = false, sawStart = false;
         bool sawOffset = false, sawSmooth = false, sawStep = false, sawZone = false;
-        bool sawPrediction = false, sawSide = false, sawThickness = false;
+        bool sawPrediction = false, sawDistance = false, sawSide = false, sawThickness = false;
         bool sawOrigin = false, sawHealth = false, sawDot = false, sawFov = false, sawNorth = false;
+        bool sawNote = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "tuning") sawTitle = true;
             if (t.text == "aim point") sawPoint = true;
@@ -1676,6 +1744,7 @@ int main()
             if (t.text == "max step") sawStep = true;
             if (t.text == "deadzone") sawZone = true;
             if (t.text == "prediction") sawPrediction = true;
+            if (t.text == "aim distance") sawDistance = true;
             if (t.text == "health side") sawSide = true;
             if (t.text == "bar thickness") sawThickness = true;
             if (t.text == "snapline from") sawOrigin = true;
@@ -1683,18 +1752,21 @@ int main()
             if (t.text == "head dot") sawDot = true;
             if (t.text == "fov only aim") sawFov = true;
             if (t.text == "radar north up") sawNorth = true;
+            if (t.text == "0 m uses the max distance") sawNote = true;
         }
         check(sawTitle, "tuning: the page paints its title");
         check(sawPoint && sawSticky && sawStart && sawOffset && sawSmooth && sawStep && sawZone
-                && sawPrediction,
-            "tuning: the aim card lists the eight aim rows");
-        check(sawOrigin && sawHealth && sawSide && sawThickness,
-            "tuning: the esp card lists the four esp rows");
+                && sawPrediction && sawDistance,
+            "tuning: the aim card lists the nine aim rows");
+        check(sawNote, "tuning: the aim distance note sits under the aim card");
+        check(sawOrigin && sawSide && sawThickness,
+            "tuning: the esp card lists the three esp rows");
+        check(!sawHealth, "tuning: the health text row moved to the visuals page");
         check(!sawDot, "tuning: the head dot row moved to the visuals page");
         check(!sawFov && !sawNorth, "tuning: the world rows moved to the radar page");
         float tuningBottom = 0.f;
         for (const draw::Rect& r : list.rects)
-            if (r.x == 178.f && r.w == 374.f && r.y == 410.f) tuningBottom = r.y + r.h;
+            if (r.x == 178.f && r.w == 374.f && r.y == 458.f) tuningBottom = r.y + r.h;
         check(tuningBottom > 0.f && tuningBottom <= 596.f,
             "tuning: the esp card ends above the status toast");
 
@@ -1716,34 +1788,41 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 385.f, 371.f, 4.f, 4.f }), list);
         check(app::gSet.aimPrediction.load() > 80 && app::gSet.aimPrediction.load() < 120,
             "tuning: the prediction slider sets a lead time");
+        // 1.41.0: row 8 is the aim distance slider, track y 396..402. Half is
+        // 500 m.
+        app::gSet.aimDistance = 0.f;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 399.f, 4.f, 4.f }), list);
+        check(app::gSet.aimDistance.load() > 450.f && app::gSet.aimDistance.load() < 550.f,
+            "tuning: the aim distance slider sets a range");
         app::gSet.aimOffsetY = 0;
         app::gSet.aimSmoothVar = 0;
         app::gSet.aimPrediction = 0;
+        app::gSet.aimDistance = 0.f;
 
+        // 1.41.0: the esp card sits at 458, so the snapline origin segment is
+        // row 0 at y 497..525.
         app::gSet.snaplineOrigin = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 470.f, 449.f, 60.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 470.f, 497.f, 60.f, 28.f }), list);
         check(app::gSet.snaplineOrigin.load() == 2, "tuning: the top cell sets snapline origin 2");
-        menu::build(host, state, clickAt(draw::Rect{ 390.f, 449.f, 60.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 390.f, 497.f, 60.f, 28.f }), list);
         check(app::gSet.snaplineOrigin.load() == 1, "tuning: the center cell sets snapline origin 1");
-        menu::build(host, state, clickAt(draw::Rect{ 310.f, 449.f, 60.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 310.f, 497.f, 60.f, 28.f }), list);
         check(app::gSet.snaplineOrigin.load() == 0, "tuning: the bottom cell sets snapline origin 0");
 
-        app::gSet.healthText = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 477.f, 374.f, 28.f }), list);
-        check(app::gSet.healthText.load(), "tuning: the health text row flips the switch");
         app::gSet.healthSide = 0;
-        // 1.40.0: the health side segment has four cells of 59 px.
-        menu::build(host, state, clickAt(draw::Rect{ 362.f, 505.f, 59.f, 28.f }), list);
+        // 1.41.0: the health side segment is row 1 at y 525..553, four cells
+        // of 59 px.
+        menu::build(host, state, clickAt(draw::Rect{ 362.f, 525.f, 59.f, 28.f }), list);
         check(app::gSet.healthSide.load() == 1, "tuning: the right cell sets health side 1");
-        menu::build(host, state, clickAt(draw::Rect{ 421.f, 505.f, 59.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 525.f, 59.f, 28.f }), list);
         check(app::gSet.healthSide.load() == 2, "tuning: the top cell sets health side 2");
-        menu::build(host, state, clickAt(draw::Rect{ 480.f, 505.f, 59.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 525.f, 59.f, 28.f }), list);
         check(app::gSet.healthSide.load() == 3, "tuning: the bottom cell sets health side 3");
-        menu::build(host, state, clickAt(draw::Rect{ 303.f, 505.f, 59.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 525.f, 59.f, 28.f }), list);
         check(app::gSet.healthSide.load() == 0, "tuning: the left cell sets health side 0");
-        // Row 3 track: x 303..467, y 544..550. Three quarters is 4 px.
+        // Row 2 track: x 303..467, y 564..570. Three quarters is 4 px.
         app::gSet.healthThickness = 3;
-        menu::build(host, state, clickAt(draw::Rect{ 426.f, 547.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 567.f, 4.f, 4.f }), list);
         check(app::gSet.healthThickness.load() == 4, "tuning: the bar thickness slider sets 4 px");
         app::gSet.healthThickness = 3;
 
@@ -1778,21 +1857,23 @@ int main()
             if (t.text == "jitter") sawJitter = true;
         }
         check(sawToggle && sawJitter, "trigger: the toggle and jitter rows are drawn");
-        menu::build(host, state, clickAt(draw::Rect{ 180.f, 493.f, 120.f, 28.f }), list);
+        // 1.41.0: the trigger card sits at 434, so the trigger toggle row is
+        // row 1 at y 501..529.
+        menu::build(host, state, clickAt(draw::Rect{ 180.f, 501.f, 120.f, 28.f }), list);
         check(app::gSet.triggerToggle.load(), "trigger: the trigger toggle row flips the switch");
-        // Jitter row 4 track: x 303..467, y 588..594. Half way is 100 ms.
+        // Jitter row 4 track: x 303..467, y 596..602. Half way is 100 ms.
         draw::Input drag;
         drag.mouseX = 385.f;
-        drag.mouseY = 591.f;
+        drag.mouseY = 599.f;
         drag.down = true;
         menu::build(host, state, drag, list);
         check(app::gSet.triggerJitterMs.load() > 90 && app::gSet.triggerJitterMs.load() < 110,
             "trigger: a drag on the jitter track sets the jitter");
         app::gSet.triggerToggle = false;
         app::gSet.triggerJitterMs = 0;
-        // Delay row 3 track: y 560..566. A 150% drag lands at the same fraction.
+        // Delay row 3 track: y 568..574. A 150% drag lands at the same fraction.
         drag.mouseX = 385.f * 1.5f;
-        drag.mouseY = 563.f * 1.5f;
+        drag.mouseY = 571.f * 1.5f;
         drag.down = true;
         list.clear();
         menu::build(host, state, drag, list, 1.5f);
@@ -1897,6 +1978,8 @@ int main()
     }
 
     // 1.40.0: the esp page holds the target rows and the box rows.
+    // 1.41.0: the box card gains the enemy colour row and a live preview
+    // card sits under it.
     {
         app::gSet.uiMode = 1;
         check(menu::pageVisible(11), "esp: advanced mode lists the esp page");
@@ -1906,7 +1989,10 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawTargets = false, sawBox = false;
         bool sawMax = false, sawDead = false, sawFade = false, sawUnit = false;
-        bool sawCorner = false, sawFill = false, sawSnap = false;
+        bool sawCorner = false, sawFill = false, sawSnap = false, sawColor = false;
+        bool sawAll = false, sawPreview = false, sawLive = false;
+        bool sawTeam = false, sawRed = false, sawGreen = false, sawCyan = false;
+        bool sawWhite = false, sawRgb = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "esp") sawTitle = true;
             if (t.text == "targets, box and distance options") sawHint = true;
@@ -1919,18 +2005,37 @@ int main()
             if (t.text == "corner size") sawCorner = true;
             if (t.text == "fill strength") sawFill = true;
             if (t.text == "snapline width") sawSnap = true;
+            if (t.text == "enemy color") sawColor = true;
+            if (t.text == "0 draws all") sawAll = true;
+            if (t.text == "preview") sawPreview = true;
+            if (t.text == "live") sawLive = true;
+            if (t.text == "team" && t.size == 13.f) sawTeam = true;
+            if (t.text == "red" && t.size == 13.f) sawRed = true;
+            if (t.text == "green" && t.size == 13.f) sawGreen = true;
+            if (t.text == "cyan" && t.size == 13.f) sawCyan = true;
+            if (t.text == "white" && t.size == 13.f) sawWhite = true;
+            if (t.text == "rgb" && t.size == 13.f) sawRgb = true;
         }
         check(sawTitle && sawHint, "esp: the page paints its title and hint");
         check(sawTargets && sawBox, "esp: the page paints the targets and box cards");
+        check(sawAll, "esp: the targets card hint says 0 draws all");
         check(sawMax && sawDead && sawFade && sawUnit,
             "esp: the targets card lists the four target rows");
-        check(sawCorner && sawFill && sawSnap,
-            "esp: the box card lists the three box rows");
+        check(sawCorner && sawFill && sawSnap && sawColor,
+            "esp: the box card lists the four box rows");
+        check(sawTeam && sawRed && sawGreen && sawCyan && sawWhite && sawRgb,
+            "esp: the enemy color segment lists the six cells");
+        check(sawPreview && sawLive, "esp: the preview card paints its title and live tag");
         float boxBottom = 0.f;
         for (const draw::Rect& r : list.rects)
-            if (r.x == 178.f && r.w == 374.f && r.y == 298.f) boxBottom = r.y + r.h;
+            if (r.x == 178.f && r.w == 374.f && r.y == 294.f) boxBottom = r.y + r.h;
         check(boxBottom > 0.f && boxBottom <= 596.f,
             "esp: the box card ends above the status toast");
+        float previewBottom = 0.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.y == 466.f) previewBottom = r.y + r.h;
+        check(previewBottom > 0.f && previewBottom <= 596.f,
+            "esp: the preview card ends above the status toast");
 
         // Row 0 is the max targets slider, track y 172..178. Half is 16.
         app::gSet.maxTargets = 0;
@@ -1950,21 +2055,121 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 303.f, 245.f, 118.f, 28.f }), list);
         check(app::gSet.distanceUnit.load() == 0, "esp: the m cell sets distance unit 0");
 
-        // Box card row 0 is the corner size slider, track y 348..354.
+        // Box card row 0 is the corner size slider, track y 344..350.
         app::gSet.cornerSize = 28;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 351.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 347.f, 4.f, 4.f }), list);
         check(app::gSet.cornerSize.load() > 32 && app::gSet.cornerSize.load() < 38,
             "esp: the corner size slider sets a percent");
-        // Row 1 is the fill strength slider, track y 376..382.
+        // Row 1 is the fill strength slider, track y 372..378.
         app::gSet.boxFillAlpha = 11;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 379.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 375.f, 4.f, 4.f }), list);
         check(app::gSet.boxFillAlpha.load() > 30 && app::gSet.boxFillAlpha.load() < 36,
             "esp: the fill strength slider sets a percent");
-        // Row 2 is the snapline width slider, track y 404..410. Half is 2.5.
+        // Row 2 is the snapline width slider, track y 400..406. Half is 2.5.
         app::gSet.snaplineWidth = 1;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 407.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 403.f, 4.f, 4.f }), list);
         check(app::gSet.snaplineWidth.load() == 2 || app::gSet.snaplineWidth.load() == 3,
             "esp: the snapline width slider sets a width");
+        // Row 3 is the enemy color segment, six cells of 39 px at x 303..539,
+        // y 417..445.
+        app::gSet.espColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 342.f, 417.f, 39.f, 28.f }), list);
+        check(app::gSet.espColor.load() == 1, "esp: the red cell sets enemy color 1");
+        menu::build(host, state, clickAt(draw::Rect{ 382.f, 417.f, 39.f, 28.f }), list);
+        check(app::gSet.espColor.load() == 2, "esp: the green cell sets enemy color 2");
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 417.f, 39.f, 28.f }), list);
+        check(app::gSet.espColor.load() == 3, "esp: the cyan cell sets enemy color 3");
+        menu::build(host, state, clickAt(draw::Rect{ 460.f, 417.f, 39.f, 28.f }), list);
+        check(app::gSet.espColor.load() == 4, "esp: the white cell sets enemy color 4");
+        menu::build(host, state, clickAt(draw::Rect{ 500.f, 417.f, 39.f, 28.f }), list);
+        check(app::gSet.espColor.load() == 5, "esp: the rgb cell sets enemy color 5");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 417.f, 39.f, 28.f }), list);
+        check(app::gSet.espColor.load() == 0, "esp: the team cell sets enemy color 0");
+
+        // 1.41.0: the preview draws the box, the health bar, the distance
+        // text and the head dot with the current settings.
+        app::gSet.espColor = 0;
+        app::gSet.esp = true;
+        app::gSet.box = true;
+        app::gSet.boxFilled = false;
+        app::gSet.boxStyle = 0;
+        app::gSet.healthBar = true;
+        app::gSet.healthSide = 0;
+        app::gSet.healthThickness = 3;
+        app::gSet.distance = true;
+        app::gSet.distanceUnit = 0;
+        app::gSet.snaplines = false;
+        app::gSet.headDot = true;
+        app::gSet.headDotSize = 4;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool previewBox = false, previewBar = false, previewText = false, previewDot = false;
+        for (const draw::Line& l : list.lines)
+            if (l.x1 == 354.f && l.y1 == 516.f && l.x2 == 376.f && l.y2 == 516.f
+                && l.color.r == 255 && l.color.g == 90 && l.color.b == 90)
+                previewBox = true;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 345.f && r.y == 515.f && r.w == 5.f && r.h == 46.f) previewBar = true;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "42 m" && t.x == 354.f && t.y == 563.f && t.size == 13.f) previewText = true;
+        for (const draw::Circle& dot : list.circles)
+            if (dot.x == 365.f && dot.y == 516.f && std::fabs(dot.radius - 2.8f) < 0.01f)
+                previewDot = true;
+        check(previewBox, "esp preview: the box is drawn at the preview spot");
+        check(previewBar, "esp preview: the health bar sits on the left of the box");
+        check(previewText, "esp preview: the distance text sits under the box");
+        check(previewDot, "esp preview: the head dot sits on the top of the box");
+
+        // The preview follows the settings: a bottom bar pushes the text
+        // down, a top bar sits above the box, and the ft unit changes the
+        // label.
+        app::gSet.healthSide = 3;
+        app::gSet.distanceUnit = 1;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool bottomBar = false, ftText = false;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 353.f && r.y == 564.f && r.w == 24.f && r.h == 5.f) bottomBar = true;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "138 ft" && t.y == 571.f) ftText = true;
+        check(bottomBar, "esp preview: a bottom health bar sits under the box");
+        check(ftText, "esp preview: the ft unit moves the text below the bar");
+        app::gSet.healthSide = 2;
+        app::gSet.distanceUnit = 0;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool topBar = false, topText = false;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 353.f && r.y == 507.f && r.w == 24.f && r.h == 5.f) topBar = true;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "42 m" && t.y == 563.f) topText = true;
+        check(topBar, "esp preview: a top health bar sits above the box");
+        check(topText, "esp preview: the text stays under the box for a top bar");
+
+        // The snapline starts at the bottom origin under the box.
+        app::gSet.healthSide = 0;
+        app::gSet.snaplines = true;
+        app::gSet.snaplineOrigin = 0;
+        app::gSet.snaplineWidth = 2;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool previewSnap = false;
+        for (const draw::Line& l : list.lines)
+            if (l.x1 == 365.f && l.y1 == 581.f && l.x2 == 365.f && l.y2 == 560.f) previewSnap = true;
+        check(previewSnap, "esp preview: the snapline starts under the box");
+
+        // The enemy color cell changes the preview box colour.
+        app::gSet.espColor = 2;
+        app::gSet.snaplines = false;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool greenBox = false;
+        for (const draw::Line& l : list.lines)
+            if (l.x1 == 354.f && l.y1 == 516.f && l.x2 == 376.f && l.y2 == 516.f
+                && l.color.r == 90 && l.color.g == 235 && l.color.b == 130)
+                greenBox = true;
+        check(greenBox, "esp preview: the green enemy color tints the box");
+
         app::gSet.maxTargets = 0;
         app::gSet.hideDead = false;
         app::gSet.fadeDistance = false;
@@ -1972,6 +2177,14 @@ int main()
         app::gSet.cornerSize = 28;
         app::gSet.boxFillAlpha = 11;
         app::gSet.snaplineWidth = 1;
+        app::gSet.espColor = 0;
+        app::gSet.healthSide = 0;
+        app::gSet.healthThickness = 3;
+        app::gSet.snaplines = false;
+        app::gSet.headDot = false;
+        app::gSet.headDotSize = 4;
+        app::gSet.boxStyle = 0;
+        app::gSet.boxFilled = false;
 
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(11), "esp: simple mode hides the esp page");

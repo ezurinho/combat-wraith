@@ -1,6 +1,8 @@
 #include "menu.hpp"
 
 #include "accent.hpp"
+#include "esp_color.hpp"
+#include "esp_shape.hpp"
 #include "keys.hpp"
 #include "settings.hpp"
 #include "xhair.hpp"
@@ -882,11 +884,14 @@ void pageVisuals(Canvas& c, float clock)
     // above the status toast.
     // 1.39.0: rows are 28 px high, so the card also holds the head dot switch
     // and the head size slider, and still ends above the status toast.
-    Card elements = card(c, 178.f, 122.f, 374.f, 13.f, "elements", 0, "per-player drawing", true, 28.f);
+    // 1.41.0: the health text switch moved here from the tuning page, next to
+    // the health bars switch, so the card holds fourteen rows and ends at 586.
+    Card elements = card(c, 178.f, 122.f, 374.f, 14.f, "elements", 0, "per-player drawing", true, 28.f);
     bool esp = app::gSet.esp.load();
     bool box = app::gSet.box.load();
     bool boxFilled = app::gSet.boxFilled.load();
     bool health = app::gSet.healthBar.load();
+    bool healthText = app::gSet.healthText.load();
     bool distance = app::gSet.distance.load();
     bool snaplines = app::gSet.snaplines.load();
     bool team = app::gSet.teamCheck.load();
@@ -910,23 +915,25 @@ void pageVisuals(Canvas& c, float clock)
     app::gSet.boxThickness = static_cast<int>(std::lround(boxThickness));
     toggleRow(c, elements, 4.f, "box fill", boxFilled);
     toggleRow(c, elements, 5.f, "health bars", health);
-    toggleRow(c, elements, 6.f, "distance", distance);
-    toggleRow(c, elements, 7.f, "snaplines", snaplines);
-    toggleRow(c, elements, 8.f, "team filter", team);
-    toggleRow(c, elements, 9.f, "offscreen arrows", offscreen);
+    toggleRow(c, elements, 6.f, "health text", healthText);
+    toggleRow(c, elements, 7.f, "distance", distance);
+    toggleRow(c, elements, 8.f, "snaplines", snaplines);
+    toggleRow(c, elements, 9.f, "team filter", team);
+    toggleRow(c, elements, 10.f, "offscreen arrows", offscreen);
     float maxDistance = app::gSet.maxDistance.load();
-    sliderRow(c, elements, 10.f, "max distance", maxDistance, 0.f, 1000.f, " m", 0);
+    sliderRow(c, elements, 11.f, "max distance", maxDistance, 0.f, 1000.f, " m", 0);
     // 1.39.0: the head dot switch moved here from the tuning page, next to
     // the head size slider.
-    toggleRow(c, elements, 11.f, "head dot", headDot);
+    toggleRow(c, elements, 12.f, "head dot", headDot);
     float headSize = static_cast<float>(app::gSet.headDotSize.load());
-    sliderRow(c, elements, 12.f, "head size", headSize,
+    sliderRow(c, elements, 13.f, "head size", headSize,
         static_cast<float>(app::limits::headDotSizeMin),
         static_cast<float>(app::limits::headDotSizeMax), " px", 0);
     app::gSet.esp = esp;
     app::gSet.box = box;
     app::gSet.boxFilled = boxFilled;
     app::gSet.healthBar = health;
+    app::gSet.healthText = healthText;
     app::gSet.distance = distance;
     app::gSet.snaplines = snaplines;
     app::gSet.teamCheck = team;
@@ -937,63 +944,85 @@ void pageVisuals(Canvas& c, float clock)
     cardNote(c, elements, "0 m draws every player the list holds");
 }
 
+// 1.41.0: aim activation. The segment has four cells: hold, toggle, either
+// and always. Toggle stays in settings.json as aim_toggle, so an old file
+// keeps its mode.
+int aimActivation()
+{
+    const int mode = app::gSet.aimMode.load();
+    if (mode == 2) return 3;
+    if (mode == 1) return 2;
+    return app::gSet.aimToggle.load() ? 1 : 0;
+}
+
+void setAimActivation(int activation)
+{
+    app::gSet.aimMode = activation == 3 ? 2 : (activation == 2 ? 1 : 0);
+    app::gSet.aimToggle = activation == 1;
+}
+
 void pageAim(Canvas& c, Host& host, State& state)
 {
     static const char* priorities[] = { "crosshair", "nearest", "health" };
+    static const char* activations[] = { "hold", "toggle", "either", "always" };
     if (simpleMode()) {
-        // Simple: aim on/off, fov, smoothing, the toggle mode and the target
-        // pick. Presets and the trigger card stay in advanced mode.
+        // Simple: aim on/off, fov, smoothing, the activation mode and the
+        // target pick. Presets and the trigger card stay in advanced mode.
         Card aim = card(c, 178.f, 122.f, 374.f, 5.f, "aim", 1);
         bool aimbot = app::gSet.aimbot.load();
-        bool aimToggle = app::gSet.aimToggle.load();
         float fov = app::gSet.aimFov.load();
         float smooth = app::gSet.aimSmooth.load();
         toggleRow(c, aim, 0.f, "aimbot", aimbot);
         sliderRow(c, aim, 1.f, "fov", fov, 10.f, 600.f, " px", 0);
         sliderRow(c, aim, 2.f, "smooth x", smooth, 1.f, 30.f, "", 0);
-        toggleRow(c, aim, 3.f, "aim toggle", aimToggle);
+        // 1.41.0: activation replaces the aim toggle switch.
+        Card activationCard = aim;
+        activationCard.rowY = aim.rowY + 3.f * aim.rowH;
+        c.text(aim.x + 13.f, activationCard.rowY + 8.f, 15.f, "activation", kText);
+        int activation = aimActivation();
+        if (segment(c, activationCard, activations, 4, activation, 236.f,
+                aim.x + 13.f + 112.f, 13.f))
+            setAimActivation(activation);
         app::gSet.aimbot = aimbot;
-        app::gSet.aimToggle = aimToggle;
         app::gSet.aimFov = fov;
         app::gSet.aimSmooth = smooth;
         app::gSet.aimSmoothY = smooth;
         // 1.30.0: row 4 picks the aim target.
         Card priorityCard = aim;
-        priorityCard.rowY = aim.rowY + 4.f * 34.f;
+        priorityCard.rowY = aim.rowY + 4.f * aim.rowH;
         int priority = app::gSet.aimPriority.load();
         if (segment(c, priorityCard, priorities, 3, priority, 348.f))
             app::gSet.aimPriority = priority;
         return;
     }
     static const char* presets[] = { "legit", "semi-rage", "rage" };
-    Card preset{ 178.f, 122.f, 374.f, 28.f, 122.f, 122.f };
-    int current = host.preset();
-    if (segment(c, preset, presets, 3, current, 348.f)) {
-        host.applyPreset(current);
-        state.status = std::string("preset applied: ") + presets[current];
-    }
-
     int method = app::gSet.aimMethod.load();
     const char* methodHint = (method == 1 && !host.angleWriteReady()) ? "needs write chains" : nullptr;
     // 1.30.0: the old custom line moved into the card hint.
-    // 1.37.0: max step and deadzone moved to the tuning page, so the aim card
-    // holds seven rows at 28 px (aimbot, method, fov, smooth x, smooth y, aim
-    // toggle, priority) and the trigger card holds five rows (triggerbot,
-    // trigger toggle, pixel radius, delay, jitter). The cards end at 414 and
-    // 618, above the footer.
+    // 1.37.0: max step and deadzone moved to the tuning page.
+    // 1.41.0: the preset segment moved into the aim card as row 0, so the
+    // card holds nine rows at 28 px (preset, aimbot, method, fov, smooth x,
+    // smooth y, activation, priority, aim curve) and the trigger card holds
+    // five rows. The cards end at 426 and 626, above the footer.
     const char* aimHint = methodHint ? methodHint
         : (host.preset() < 0 ? "custom: no preset" : nullptr);
-    Card aim = card(c, 178.f, 166.f, 374.f, 7.f, "aim", 1, aimHint, false, 28.f);
+    Card aim = card(c, 178.f, 122.f, 374.f, 9.f, "aim", 1, aimHint, false, 28.f);
+    Card presetCard = aim;
+    presetCard.rowY = aim.rowY;
+    int current = host.preset();
+    if (segment(c, presetCard, presets, 3, current, 348.f)) {
+        host.applyPreset(current);
+        state.status = std::string("preset applied: ") + presets[current];
+    }
     bool aimbot = app::gSet.aimbot.load();
-    bool aimToggle = app::gSet.aimToggle.load();
     float fov = app::gSet.aimFov.load();
     float smooth = app::gSet.aimSmooth.load();
     float smoothY = app::gSet.aimSmoothY.load();
-    toggleRow(c, aim, 0.f, "aimbot", aimbot);
+    toggleRow(c, aim, 1.f, "aimbot", aimbot);
     // The Method row is one hit area. Its combo is only 24 px tall, so a click
     // on the label or on the row above the combo did nothing. One click on the
     // row flips the method once, the same as every toggle row.
-    const draw::Rect methodRow{ aim.x, aim.rowY + aim.rowH, aim.w, aim.rowH };
+    const draw::Rect methodRow{ aim.x, aim.rowY + 2.f * aim.rowH, aim.w, aim.rowH };
     if (c.hot(methodRow)) c.rect(methodRow.x, methodRow.y, methodRow.w, methodRow.h, 4.f, kHover);
     c.text(aim.x + 13.f, methodRow.y + 8.f, 15.f, "method", kText);
     const draw::Rect combo{ aim.x + aim.w - 13.f - 132.f,
@@ -1003,25 +1032,37 @@ void pageAim(Canvas& c, Host& host, State& state)
     c.line(combo.x + combo.w - 18.f, combo.y + 10.f, combo.x + combo.w - 14.f, combo.y + 14.f, kDim, 1.3f);
     c.line(combo.x + combo.w - 14.f, combo.y + 14.f, combo.x + combo.w - 10.f, combo.y + 10.f, kDim, 1.3f);
     if (c.clicked(methodRow)) method = (method + 1) % 2;
-    sliderRow(c, aim, 2.f, "fov", fov, 10.f, 600.f, " px", 0);
-    sliderRow(c, aim, 3.f, "smooth x", smooth, 1.f, 30.f, "", 0);
-    sliderRow(c, aim, 4.f, "smooth y", smoothY, 1.f, 30.f, "", 0);
-    toggleRow(c, aim, 5.f, "aim toggle", aimToggle);
+    sliderRow(c, aim, 3.f, "fov", fov, 10.f, 600.f, " px", 0);
+    sliderRow(c, aim, 4.f, "smooth x", smooth, 1.f, 30.f, "", 0);
+    sliderRow(c, aim, 5.f, "smooth y", smoothY, 1.f, 30.f, "", 0);
+    // 1.41.0: activation replaces the aim toggle switch.
+    Card activationCard = aim;
+    activationCard.rowY = aim.rowY + 6.f * aim.rowH;
+    c.text(aim.x + 13.f, activationCard.rowY + 8.f, 15.f, "activation", kText);
+    int activation = aimActivation();
+    if (segment(c, activationCard, activations, 4, activation, 236.f,
+            aim.x + 13.f + 112.f, 13.f))
+        setAimActivation(activation);
     app::gSet.aimbot = aimbot;
     app::gSet.aimMethod = method;
-    app::gSet.aimToggle = aimToggle;
     app::gSet.aimFov = fov;
     app::gSet.aimSmooth = smooth;
     app::gSet.aimSmoothY = smoothY;
-    // 1.30.0: row 6 picks the aim target: closest to the crosshair (the old
+    // 1.30.0: row 7 picks the aim target: closest to the crosshair (the old
     // rule), nearest in the world or lowest health.
     Card priorityCard = aim;
-    priorityCard.rowY = aim.rowY + 6.f * aim.rowH;
+    priorityCard.rowY = aim.rowY + 7.f * aim.rowH;
     int priority = app::gSet.aimPriority.load();
     if (segment(c, priorityCard, priorities, 3, priority, 348.f))
         app::gSet.aimPriority = priority;
+    // 1.41.0: aim curve, 0..100 %. 0 moves in a straight line.
+    float curve = static_cast<float>(app::gSet.aimCurve.load());
+    sliderRow(c, aim, 8.f, "aim curve", curve,
+        static_cast<float>(app::limits::aimCurveMin),
+        static_cast<float>(app::limits::aimCurveMax), " %", 0);
+    app::gSet.aimCurve = static_cast<int>(std::lround(curve));
 
-    Card trigger = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 5.f, "trigger", 6, nullptr, false, 28.f);
+    Card trigger = card(c, 178.f, aim.y + aim.h + 8.f, 374.f, 5.f, "trigger", 6, nullptr, false, 28.f);
     bool triggerbot = app::gSet.triggerbot.load();
     bool triggerToggle = app::gSet.triggerToggle.load();
     float radius = app::gSet.triggerRadius.load();
@@ -1059,7 +1100,10 @@ void pageTuning(Canvas& c)
     static const char* sides[] = { "left", "right", "top", "bottom" };
     // 1.39.0: rows are 28 px high, so the aim card holds eight rows and the
     // esp card four rows, both above the status toast.
-    Card aim = card(c, 178.f, 122.f, 374.f, 8.f, "aim", 1, "fine tuning", false, 28.f);
+    // 1.41.0: the aim card gains aim distance (nine rows plus the note) and
+    // the esp card loses health text (three rows), so both still end above
+    // the status toast.
+    Card aim = card(c, 178.f, 122.f, 374.f, 9.f, "aim", 1, "fine tuning", true, 28.f);
     c.text(aim.x + 13.f, aim.rowY + 8.f, 15.f, "aim point", kText);
     Card pointCard = aim;
     pointCard.rowY = aim.rowY;
@@ -1092,6 +1136,11 @@ void pageTuning(Canvas& c)
     sliderRow(c, aim, 7.f, "prediction", prediction,
         static_cast<float>(app::limits::aimPredictionMin),
         static_cast<float>(app::limits::aimPredictionMax), " ms", 0);
+    // 1.41.0: aim range in meters. 0 uses the max distance.
+    float aimDistance = app::gSet.aimDistance.load();
+    sliderRow(c, aim, 8.f, "aim distance", aimDistance,
+        static_cast<float>(app::limits::aimDistanceMin),
+        static_cast<float>(app::limits::aimDistanceMax), " m", 0);
     app::gSet.aimStickyMs = static_cast<int>(std::lround(sticky));
     app::gSet.aimDelayMs = static_cast<int>(std::lround(delay));
     app::gSet.aimOffsetY = static_cast<int>(std::lround(offset));
@@ -1099,30 +1148,29 @@ void pageTuning(Canvas& c)
     app::gSet.aimMaxStep = maxStep;
     app::gSet.aimDeadzone = deadzone;
     app::gSet.aimPrediction = static_cast<int>(std::lround(prediction));
+    app::gSet.aimDistance = aimDistance;
+    cardNote(c, aim, "0 m uses the max distance");
 
-    Card esp = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 4.f, "esp", 0, nullptr, false, 28.f);
+    Card esp = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 3.f, "esp", 0, nullptr, false, 28.f);
     c.text(esp.x + 13.f, esp.rowY + 8.f, 15.f, "snapline from", kText);
     Card originCard = esp;
     originCard.rowY = esp.rowY;
     int origin = app::gSet.snaplineOrigin.load();
     if (segment(c, originCard, origins, 3, origin, 236.f, esp.x + 13.f + 112.f))
         app::gSet.snaplineOrigin = origin;
-    bool healthText = app::gSet.healthText.load();
-    toggleRow(c, esp, 1.f, "health text", healthText);
     // 1.39.0: the health bar sits on the left or the right of the box.
     // 1.40.0: the bar can also sit above or below the box.
     Card sideCard = esp;
-    sideCard.rowY = esp.rowY + 2.f * esp.rowH;
+    sideCard.rowY = esp.rowY + 1.f * esp.rowH;
     c.text(esp.x + 13.f, sideCard.rowY + 8.f, 15.f, "health side", kText);
     int side = app::gSet.healthSide.load();
     if (segment(c, sideCard, sides, 4, side, 236.f, esp.x + 13.f + 112.f, 13.f))
         app::gSet.healthSide = side;
     // 1.39.0: the health bar width, 1..5 px.
     float barThickness = static_cast<float>(app::gSet.healthThickness.load());
-    sliderRow(c, esp, 3.f, "bar thickness", barThickness,
+    sliderRow(c, esp, 2.f, "bar thickness", barThickness,
         static_cast<float>(app::limits::healthThicknessMin),
         static_cast<float>(app::limits::healthThicknessMax), " px", 0);
-    app::gSet.healthText = healthText;
     app::gSet.healthThickness = static_cast<int>(std::lround(barThickness));
 }
 
@@ -1189,12 +1237,80 @@ void pageRadar(Canvas& c)
     cardNote(c, extras, "fov ring sits at the screen centre, radar turns with your yaw");
 }
 
+// 1.41.0: live preview of the ESP box, health bar, head dot, snapline and
+// distance text with the current settings. `top` is the top of the preview
+// box and `cx` the centre of the preview column.
+void espPreview(Canvas& c, float top, float cx, float clock)
+{
+    const float w = 22.f;
+    const float h = 44.f;
+    const float left = cx - w * 0.5f;
+    const esp::Rgb rgb = esp::enemyColor(app::gSet.espColor.load(), 1, clock);
+    const draw::Color color = draw::rgba(rgb.r, rgb.g, rgb.b, 235);
+    const int side = app::gSet.healthSide.load();
+    const int thickness = app::gSet.healthThickness.load();
+    const bool barOn = app::gSet.healthBar.load();
+    const float hp = 70.f;
+
+    if (app::gSet.box.load()) {
+        if (app::gSet.boxFilled.load()) {
+            const int alpha = esp::boxFillAlpha(app::gSet.boxFillAlpha.load());
+            c.rect(left, top, w, h, 0.f, draw::rgba(rgb.r, rgb.g, rgb.b, alpha));
+        }
+        const esp::BoxLines lines = esp::boxLines(app::gSet.boxStyle.load(), left, top, w, h,
+            app::gSet.cornerSize.load());
+        const float thick = esp::boxLineWidth(app::gSet.boxThickness.load(), false);
+        for (int i = 0; i < lines.count; ++i) {
+            const esp::Seg& s = lines.segs[i];
+            c.line(s.x1, s.y1, s.x2, s.y2, draw::rgba(0, 0, 0, 120), thick + 2.2f);
+        }
+        for (int i = 0; i < lines.count; ++i) {
+            const esp::Seg& s = lines.segs[i];
+            c.line(s.x1, s.y1, s.x2, s.y2, color, thick);
+        }
+    }
+    if (barOn) {
+        const esp::Rect bar = esp::healthBarRect(left, top, w, h, side, thickness);
+        c.rect(bar.x - 1.f, bar.y - 1.f, bar.w + 2.f, bar.h + 2.f, 1.5f, draw::rgba(0, 0, 0, 150));
+        const esp::Rgb hpRgb = esp::healthColor(hp);
+        const draw::Color hpColor = draw::rgba(hpRgb.r, hpRgb.g, hpRgb.b, 240);
+        if (side >= 2)
+            c.rect(bar.x, bar.y, bar.w * (hp / 100.f), bar.h, 1.f, hpColor);
+        else
+            c.rect(bar.x, bar.y + bar.h * (1.f - hp / 100.f), bar.w, bar.h * (hp / 100.f),
+                1.f, hpColor);
+    }
+    if (app::gSet.snaplines.load()) {
+        const int origin = app::gSet.snaplineOrigin.load();
+        const esp::Point from = esp::snaplineStart(origin, cx, top + h * 0.5f, top + h + 21.f);
+        const float fromY = origin == 2 ? top - 11.f : from.y;
+        c.line(from.x, fromY, cx, top + h, color,
+            esp::snaplineWidth(app::gSet.snaplineWidth.load()));
+    }
+    if (app::gSet.distance.load()) {
+        const int unit = app::gSet.distanceUnit.load();
+        char text[32]{};
+        std::snprintf(text, sizeof(text), "%.0f %s",
+            esp::distanceValue(42.f, unit), esp::distanceUnitName(unit));
+        const float y = top + h + esp::distanceTextOffset(side, thickness, barOn);
+        c.text(left, y, 13.f, text, color);
+    }
+    if (app::gSet.headDot.load()) {
+        const float r = esp::headDotRadius(app::gSet.headDotSize.load());
+        c.circle(cx, top, r + 1.4f, draw::rgba(0, 0, 0, 150));
+        c.circle(cx, top, r, color);
+    }
+}
+
 // 1.40.0: targets, box and distance options that do not fit on the visuals
 // page. Advanced mode only.
-void pageEsp(Canvas& c)
+// 1.41.0: the box card gains the enemy colour row and a live preview card
+// sits under it.
+void pageEsp(Canvas& c, float clock)
 {
     static const char* units[] = { "m", "ft" };
-    Card targets = card(c, 178.f, 122.f, 374.f, 4.f, "targets", 0, "who is drawn", false, 28.f);
+    static const char* colors[] = { "team", "red", "green", "cyan", "white", "rgb" };
+    Card targets = card(c, 178.f, 122.f, 374.f, 4.f, "targets", 0, "0 draws all", false, 28.f);
     float maxTargets = static_cast<float>(app::gSet.maxTargets.load());
     sliderRow(c, targets, 0.f, "max targets", maxTargets,
         static_cast<float>(app::limits::maxTargetsMin),
@@ -1212,9 +1328,8 @@ void pageEsp(Canvas& c)
     app::gSet.maxTargets = static_cast<int>(std::lround(maxTargets));
     app::gSet.hideDead = hideDead;
     app::gSet.fadeDistance = fadeDistance;
-    cardNote(c, targets, "0 targets draws every player the list holds");
 
-    Card box = card(c, 178.f, targets.y + targets.h + 12.f, 374.f, 3.f, "box and lines", 4,
+    Card box = card(c, 178.f, targets.y + targets.h + 8.f, 374.f, 4.f, "box and lines", 4,
         nullptr, false, 28.f);
     float corner = static_cast<float>(app::gSet.cornerSize.load());
     sliderRow(c, box, 0.f, "corner size", corner,
@@ -1228,9 +1343,29 @@ void pageEsp(Canvas& c)
     sliderRow(c, box, 2.f, "snapline width", snapWidth,
         static_cast<float>(app::limits::snaplineWidthMin),
         static_cast<float>(app::limits::snaplineWidthMax), " px", 0);
+    // 1.41.0: enemy colour: team, red, green, cyan, white or rgb cycle.
+    Card colorCard = box;
+    colorCard.rowY = box.rowY + 3.f * box.rowH;
+    c.text(box.x + 13.f, colorCard.rowY + 8.f, 15.f, "enemy color", kText);
+    int color = app::gSet.espColor.load();
+    if (segment(c, colorCard, colors, 6, color, 236.f, box.x + 13.f + 112.f, 13.f))
+        app::gSet.espColor = color;
     app::gSet.cornerSize = static_cast<int>(std::lround(corner));
     app::gSet.boxFillAlpha = static_cast<int>(std::lround(fill));
     app::gSet.snaplineWidth = static_cast<int>(std::lround(snapWidth));
+
+    // 1.41.0: live preview card, so the box, fill, corners, health bar, head
+    // dot, snapline and distance text can be tuned without hiding the game.
+    const float previewY = box.y + box.h + 8.f;
+    const float previewH = 128.f;
+    c.rect(178.f, previewY, 374.f, previewH, 8.f, kCard, kBorder, 1.f);
+    c.line(188.f, previewY + 1.5f, 178.f + 374.f - 10.f, previewY + 1.5f, kHighlight, 1.f);
+    icon(c, 11, 178.f + 22.f, previewY + 13.f + 10.f, 14.f, kAccent);
+    c.text(178.f + 36.f, previewY + 13.f + 2.f, 15.f, "preview", kText, true);
+    c.text(178.f + 36.f + textWidth("preview", 15.f) + 10.f, previewY + 13.f + 3.f, 13.f, "live", kDim);
+    c.line(178.f + 13.f, previewY + 13.f + 26.f - 0.5f, 178.f + 374.f - 13.f,
+        previewY + 13.f + 26.f - 0.5f, kRowLine, 1.f);
+    espPreview(c, previewY + 50.f, 178.f + 374.f * 0.5f, clock);
 }
 
 void pagePatches(Canvas& c, Host& host, State& state)
@@ -1870,7 +2005,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 8: pageCrosshair(c, clock); break;
     case 9: pageTuning(c); break;
     case 10: pageProfiles(c, host, state); break;
-    case 11: pageEsp(c); break;
+    case 11: pageEsp(c, clock); break;
     default: pageBinds(c); break;
     }
     if (state.pageFade < 1.f) {

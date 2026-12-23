@@ -1,0 +1,57 @@
+#pragma once
+
+// Enemy colour for the ESP, the radar dots and the HUD line. Pure values so
+// the overlay, the menu preview and the native tests share one rule.
+
+#include "xhair.hpp"
+
+namespace esp {
+
+struct Rgb {
+    int r = 235;
+    int g = 235;
+    int b = 235;
+};
+
+// 1.41.0: enemy colour. 0 keeps the team rule (team 1 red, team 2 blue,
+// other white), 1 red, 2 green, 3 cyan, 4 white, 5 rgb cycles the hue once
+// every 6 seconds. `seconds` only matters for the rgb setting.
+inline Rgb enemyColor(int setting, int team, float seconds = 0.f)
+{
+    switch (setting) {
+    case 1: return { 255, 90, 90 };
+    case 2: return { 90, 235, 130 };
+    case 3: return { 90, 215, 235 };
+    case 4: return { 235, 235, 235 };
+    case 5: {
+        const xhair::Rgb rgb = xhair::wheel(seconds / 6.f);
+        return { rgb.r, rgb.g, rgb.b };
+    }
+    default:
+        if (team == 1) return { 255, 90, 90 };
+        if (team == 2) return { 90, 170, 255 };
+        return { 235, 235, 235 };
+    }
+}
+
+inline const char* enemyColorName(int setting)
+{
+    switch (setting) {
+    case 1: return "red";
+    case 2: return "green";
+    case 3: return "cyan";
+    case 4: return "white";
+    case 5: return "rgb";
+    default: return "team";
+    }
+}
+
+// 1.41.0: health bar colour: green at full health, amber near half, red when
+// nearly dead. The overlay and the menu preview share this rule.
+inline Rgb healthColor(float hp)
+{
+    const float t = hp <= 0.f ? 0.f : (hp >= 100.f ? 1.f : hp / 100.f);
+    return { static_cast<int>(235.f * (1.f - t)), static_cast<int>(200.f * t), 45 };
+}
+
+} // namespace esp

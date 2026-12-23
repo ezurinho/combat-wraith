@@ -44,6 +44,14 @@ inline constexpr int aimSmoothVarMin = 0;
 inline constexpr int aimSmoothVarMax = 50;
 inline constexpr int aimPredictionMin = 0;
 inline constexpr int aimPredictionMax = 200;
+inline constexpr int aimModeMin = 0;
+inline constexpr int aimModeMax = 2;
+inline constexpr int aimCurveMin = 0;
+inline constexpr int aimCurveMax = 100;
+inline constexpr float aimDistanceMin = 0.f;
+inline constexpr float aimDistanceMax = 1000.f;
+inline constexpr int espColorMin = 0;
+inline constexpr int espColorMax = 5;
 inline constexpr int healthSideMin = 0;
 inline constexpr int healthSideMax = 3;
 inline constexpr int healthThicknessMin = 1;
@@ -167,6 +175,18 @@ struct Settings {
     // 1.39.0: aim prediction in ms (0..200). The aim leads a moving target by
     // its speed times this time. 0 aims at the point itself.
     std::atomic<int> aimPrediction{ 0 };
+    // 1.41.0: aim activation: 0 aim key (hold or toggle per aimToggle),
+    // 1 aim key or trigger key, 2 always on.
+    std::atomic<int> aimMode{ 0 };
+    // 1.41.0: aim curve in percent (0..100). 0 moves in a straight line; a
+    // higher value bends the path while the target is far and straightens as
+    // the aim gets close.
+    std::atomic<int> aimCurve{ 0 };
+    // 1.41.0: aim range in meters (0..1000). 0 uses max distance.
+    std::atomic<float> aimDistance{ 0.f };
+    // 1.41.0: enemy colour: 0 team (the old rule), 1 red, 2 green, 3 cyan,
+    // 4 white, 5 rgb cycle.
+    std::atomic<int> espColor{ 0 };
     // 1.39.0: health bar side: 0 left (the old rule), 1 right.
     // 1.40.0: 2 top, 3 bottom.
     std::atomic<int> healthSide{ 0 };

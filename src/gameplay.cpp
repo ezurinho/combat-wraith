@@ -102,6 +102,7 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         tracks[p.root] = Track{ p.body, nowMs };
     }
     const bool aimKeyDown = keyDown(gSet.aimKey.load());
+    const bool triggerKeyDown = keyDown(gSet.triggerKey.load());
     // The menu, panic hide and the aimbot switch all drop the toggle latch,
     // so closing the menu never resumes an aim the user did not ask for. The
     // key state keeps tracking, so a held key does not count as a new press.
@@ -113,17 +114,11 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         sticky = wraith::StickyTarget{};
         return;
     }
-    bool active = false;
-    if (gSet.aimToggle.load()) {
-        // Toggle mode: each press flips the aim latch, the key does not need
-        // to stay down while the mouse moves.
-        if (aimKeyDown && !aimKeyWasDown) aimLatched = !aimLatched;
-        aimKeyWasDown = aimKeyDown;
-        active = aimLatched;
-    } else {
-        aimKeyWasDown = aimKeyDown;
-        active = aimKeyDown;
-    }
+    // 1.41.0: activation mode. 0 aim key (hold or toggle), 1 either key,
+    // 2 always on. Toggle mode flips the latch on each aim key press.
+    const bool active = wraith::aimActive(gSet.aimMode.load(), gSet.aimToggle.load(),
+        aimKeyDown, triggerKeyDown, aimLatched, aimKeyWasDown);
+    aimKeyWasDown = aimKeyDown;
     gAimActive = active;
     if (!active) {
         aimWasActive = false;
@@ -144,10 +139,12 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     if (!cam.valid || cam.width <= 0) return;
 
     const int myTeam = gSet.teamCheck.load() ? wraith::teamOf(players, me) : 0;
+    // 1.41.0: aim range. 0 uses the ESP max distance.
+    const float range = wraith::aimRange(gSet.aimDistance.load(), gSet.maxDistance.load());
     // 1.35.0: aim point and sticky target. The sticky hold keeps the current
     // target for a moment before it switches to a better one.
     const wraith::AimPick target = wraith::pickAimTargetSticky(players, cam, me,
-        gSet.aimFov.load(), gSet.maxDistance.load(), myTeam, gSet.aimPriority.load(),
+        gSet.aimFov.load(), range, myTeam, gSet.aimPriority.load(),
         gSet.aimPoint.load(), sticky, nowMs, gSet.aimStickyMs.load());
     if (!target.found) return;
     gAimTarget = target.root;
@@ -197,9 +194,11 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         gSet.aimOffsetY.load());
     const wraith::AimStep step = wraith::aimStepPixels(errorX, errorY, smoothX, smoothY,
         gSet.aimMaxStep.load(), gSet.aimDeadzone.load());
+    // 1.41.0: aim curve bends the step while the error is large.
+    const wraith::AimVec curved = wraith::aimCurveStep(step.dx, step.dy, gSet.aimCurve.load());
 
-    const int dx = static_cast<int>(std::lround(step.dx));
-    const int dy = static_cast<int>(std::lround(step.dy));
+    const int dx = static_cast<int>(std::lround(curved.dx));
+    const int dy = static_cast<int>(std::lround(curved.dy));
     if (dx != 0 || dy != 0) moveMouse(dx, dy);
 }
 
@@ -241,8 +240,9 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     if (std::chrono::steady_clock::now() - lastShot < std::chrono::milliseconds(wait)) return;
 
     const int myTeam = gSet.teamCheck.load() ? wraith::teamOf(players, me) : 0;
+    const float range = wraith::aimRange(gSet.aimDistance.load(), gSet.maxDistance.load());
     if (wraith::pickAimTarget(players, cam, me, gSet.triggerRadius.load(),
-            gSet.maxDistance.load(), myTeam, wraith::aimCrosshair, gSet.aimPoint.load()).found) {
+            range, myTeam, wraith::aimCrosshair, gSet.aimPoint.load()).found) {
         click();
         lastShot = std::chrono::steady_clock::now();
     }

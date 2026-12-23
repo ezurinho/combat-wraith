@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.41.0 - 2026-12-23
+
+- **Enemy colour**: a new `enemy color` segment on the esp page `box and lines` card (`team`, `red`, `green`, `cyan`, `white`, `rgb`, saved as `esp_color` 0..5, default 0 keeps the old team rule). `rgb` cycles the hue once every 6 s. The ESP box, fill, snapline, distance text, head dot, offscreen arrows, radar enemy dots and the HUD closest line follow it; a locked target stays gold. Pure helpers `esp::enemyColor`, `esp::enemyColorName` and `esp::healthColor` in `src/esp_color.hpp`.
+- **Aim max distance**: a new `aim distance` slider on the tuning page aim card (0..1000 m, saved as `aim_distance`, default 0 uses the ESP max distance). The aim and the trigger only pick targets inside the range. Pure helper `wraith::aimRange` in `src/aim_curve.hpp`.
+- **Ignore downed**: the aim already skips a downed player when health reads and a sticky target drops at once when it dies; the existing tests cover both, and the rule is now written down in `docs/RESEARCH-R89.md`.
+- **Aim activation**: a new `activation` segment on the aim page in simple and advanced mode (`hold`, `toggle`, `either`, `always`, saved as `aim_mode` 0..2; `toggle` keeps using `aim_toggle`). `either` aims while the aim key or the trigger key is down; `always` aims without a key. Pure helper `wraith::aimActive`.
+- **Aim curve**: a new `aim curve` slider on the aim page (0..100 %, saved as `aim_curve`, default 0 moves in a straight line). A higher value bends the step up to 0.45 rad while the error is large and straightens as the aim gets close; the step length stays the same. Pure helper `wraith::aimCurveStep`.
+- **ESP preview**: a new live `preview` card under the esp page box card draws the box, fill, corners, health bar, head dot, snapline and distance text with the current settings and the current enemy colour.
+- **Text overlap fix**: the distance text and the health number no longer overlap a bottom or top health bar. Pure helpers `esp::distanceTextOffset` and `esp::healthTextOffset` in `src/esp_shape.hpp`.
+- **Layout**: the preset segment moves into the aim card as row 0, so the aim card holds nine rows and the trigger card five rows; the `health text` switch moves from the tuning page to the visuals elements card next to `health bars`; the tuning aim card holds nine rows plus the note and the tuning esp card three rows.
+- **Tests**: `tests.cpp` adds the aim curve, aim activation, aim range, enemy colour, health colour and text offset checks and the four settings (clamp, save, load, reset); `src/menu_test.cpp` updates the aim, visuals, tuning and esp rows and adds the activation, aim curve, enemy colour and preview checks. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R89.md`.
+
 ## 1.40.0 - 2026-12-23
 
 - **Health bar on all four sides**: the tuning page esp card `health side` segment now has four cells (`left`, `right`, `top`, `bottom`, saved as `health_side` 0..3). Top and bottom bars fill from the left. Pure helper `esp::healthBarRect` in `src/esp_shape.hpp`.

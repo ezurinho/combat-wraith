@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "drawlist.h"
+#include "esp_color.hpp"
 #include "esp_shape.hpp"
 #include "highlight.hpp"
 #include "menu.hpp"
@@ -96,20 +97,19 @@ bool snapshotReady()
     return gSnapshot.ready;
 }
 
-ImU32 teamColor(int team)
+// 1.41.0: the enemy colour follows the esp color setting. 0 keeps the old
+// team rule, 5 cycles the hue with the overlay clock.
+ImU32 enemyColor(int setting, int team, float seconds)
 {
-    if (team == 1) return IM_COL32(255, 90, 90, 235);
-    if (team == 2) return IM_COL32(90, 170, 255, 235);
-    return IM_COL32(235, 235, 235, 235);
+    const esp::Rgb rgb = esp::enemyColor(setting, team, seconds);
+    return IM_COL32(rgb.r, rgb.g, rgb.b, 235);
 }
 
 // Green at full health, amber near half, red when nearly dead.
 ImU32 healthColor(float hp)
 {
-    const float t = hp <= 0.f ? 0.f : (hp >= 100.f ? 1.f : hp / 100.f);
-    const int r = static_cast<int>(235.f * (1.f - t));
-    const int g = static_cast<int>(200.f * t);
-    return IM_COL32(r, g, 45, 240);
+    const esp::Rgb rgb = esp::healthColor(hp);
+    return IM_COL32(rgb.r, rgb.g, rgb.b, 240);
 }
 
 const char* keyName(int vk)
@@ -222,7 +222,8 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
     const wraith::ClosestTarget closest = wraith::closestTarget(st.players, st.me,
         teamCheck, myTeam, gSet.maxDistance.load());
     const std::string targetLine = wraith::closestTargetText(closest);
-    const ImU32 targetColor = closest.found ? teamColor(closest.team)
+    const ImU32 targetColor = closest.found
+        ? enemyColor(gSet.espColor.load(), closest.team, static_cast<float>(clipClock()))
         : ImGui::GetColorU32(theme::textDim);
 
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
@@ -278,6 +279,7 @@ void drawEsp()
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const float cx = display.x * 0.5f;
     const float cy = display.y * 0.5f;
+    const float clock = static_cast<float>(clipClock());
     const uintptr_t target = gAimTarget.load();
     const bool skipMates = gSet.teamCheck.load();
     const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
@@ -335,7 +337,8 @@ void drawEsp()
         if (width < 6.f) width = 6.f;
 
         const bool locked = target != 0 && p.root == target;
-        const ImU32 color = locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team);
+        const ImU32 color = locked ? IM_COL32(255, 205, 70, 255)
+            : enemyColor(gSet.espColor.load(), p.team, clock);
         const float fade = (locked || fadeOn <= 0.f) ? 1.f
             : esp::fadeAlpha(p.distance, gSet.maxDistance.load());
         const ImU32 drawColor = fade < 1.f
@@ -394,11 +397,14 @@ void drawEsp()
         }
         // 1.36.0: the health number sits above the box and draws even when the
         // health bar is off.
+        // 1.41.0: a top health bar pushes the number up, so they never overlap.
         if (gSet.healthText.load() && p.health >= 0.f) {
             const float hp = p.health > 100.f ? 100.f : p.health;
             char hpText[16]{};
             std::snprintf(hpText, sizeof(hpText), "%.0f", hp);
-            const ImVec2 at(hx - width * 0.5f, hy - 14.f);
+            const float hpY = hy + esp::healthTextOffset(gSet.healthSide.load(),
+                gSet.healthThickness.load(), gSet.healthBar.load() && p.health >= 0.f);
+            const ImVec2 at(hx - width * 0.5f, hpY);
             draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 170), hpText);
             draw->AddText(at, healthColor(hp), hpText);
         }
@@ -416,7 +422,10 @@ void drawEsp()
             // 1.40.0: the distance text follows the distance unit setting.
             std::snprintf(text, sizeof(text), "%.0f %s",
                 esp::distanceValue(p.distance, distanceUnit), esp::distanceUnitName(distanceUnit));
-            const ImVec2 at(hx - width * 0.5f, hy + height + 3.f);
+            // 1.41.0: a bottom health bar pushes the distance text down.
+            const float distY = hy + height + esp::distanceTextOffset(gSet.healthSide.load(),
+                gSet.healthThickness.load(), gSet.healthBar.load() && p.health >= 0.f);
+            const ImVec2 at(hx - width * 0.5f, distY);
             draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 160), text);
             draw->AddText(at, drawColor, text);
         }
@@ -461,7 +470,8 @@ void drawEsp()
 
         ImFont* font = theme::fontSmall;
         for (const Marker& item : markers) {
-            const ImU32 color = item.locked ? IM_COL32(255, 205, 70, 255) : teamColor(item.team);
+            const ImU32 color = item.locked ? IM_COL32(255, 205, 70, 255)
+                : enemyColor(gSet.espColor.load(), item.team, clock);
             const ImU32 edge = IM_COL32(0, 0, 0, 190);
             const wraith::ArrowShape outer = wraith::arrowShape(item.edge.x, item.edge.y,
                 item.edge.dirX, item.edge.dirY, 11.5f);
@@ -673,7 +683,8 @@ void drawRadar()
         draw->AddCircleFilled(dot, wraith::radarDotOuter(dotSize, locked),
             IM_COL32(11, 14, 20, 220), 16);
         draw->AddCircleFilled(dot, wraith::radarDotRadius(dotSize, locked),
-            locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team), 16);
+            locked ? IM_COL32(255, 205, 70, 255)
+                   : enemyColor(gSet.espColor.load(), p.team, static_cast<float>(clipClock())), 16);
     }
 
     // Own facing marker: up in rotate mode, turned with the yaw in north-up mode.
