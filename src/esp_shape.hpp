@@ -317,6 +317,31 @@ inline int fovAlpha(int baseAlpha, int opacityPct)
     return (baseAlpha * opacityPct + 50) / 100;
 }
 
+// 1.47.0: low hp mark. When the threshold is above 0 and the health is at or
+// below it, the health bar turns red and blinks. 0 turns it off, and a
+// negative health (not readable) never marks.
+inline bool lowHpActive(float health, int thresholdPct)
+{
+    if (thresholdPct <= 0) return false;
+    if (!std::isfinite(health) || health < 0.f) return false;
+    if (thresholdPct > 100) thresholdPct = 100;
+    return health <= static_cast<float>(thresholdPct);
+}
+
+// The blink runs at 2 Hz and keeps the alpha between 55% and 100% of the base
+// value, so the bar stays readable while it marks a low target. A bad clock
+// keeps the base alpha.
+inline int lowHpAlpha(int baseAlpha, float health, int thresholdPct, float clockSec)
+{
+    if (!lowHpActive(health, thresholdPct)) return baseAlpha;
+    if (baseAlpha < 0) baseAlpha = 0;
+    if (baseAlpha > 255) baseAlpha = 255;
+    if (!std::isfinite(clockSec)) return baseAlpha;
+    const float wave = 0.5f + 0.5f * std::sin(clockSec * 12.566f);
+    const float scale = 0.55f + 0.45f * wave;
+    return static_cast<int>(std::lround(static_cast<float>(baseAlpha) * scale));
+}
+
 // 1.42.0: target marker ring around the locked aim point, plus four ticks
 // just outside the ring.
 inline float markerRadius()

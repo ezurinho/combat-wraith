@@ -169,10 +169,11 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     // 1.35.0: aim point and sticky target. The sticky hold keeps the current
     // target for a moment before it switches to a better one.
     // 1.44.0: the sticky FOV keeps the locked target past the FOV edge.
+    // 1.47.0: lock strictness and closest bone.
     const wraith::AimPick target = wraith::pickAimTargetSticky(players, cam, me,
         gSet.aimFov.load(), range, myTeam, gSet.aimPriority.load(),
         gSet.aimPoint.load(), sticky, nowMs, gSet.aimStickyMs.load(),
-        gSet.aimStickPct.load());
+        gSet.aimStickPct.load(), gSet.aimLockPct.load(), gSet.aimClosest.load());
     if (!target.found) {
         lastTarget = 0;
         return;
@@ -231,16 +232,20 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
 
     // 1.43.0: aim jitter adds a small random offset to both axes, so the
     // path is not a perfect line. 0 keeps the old error.
+    // 1.47.0: aim tremor adds a slow hand wobble on both axes.
     const int jitterPx = gSet.aimJitter.load();
+    const int tremorPx = gSet.aimTremor.load();
     const float errorX = std::tan(wrapDegrees(desiredYaw - cam.yaw) * 3.14159265f / 180.f)
         / tanHalfX * (static_cast<float>(cam.width) * 0.5f)
-        + wraith::aimJitterPx(jitterPx, nextAimRoll());
+        + wraith::aimJitterPx(jitterPx, nextAimRoll())
+        + wraith::aimTremorPx(tremorPx, nowMs, 0.f);
     // 1.36.0: the aim offset shifts the vertical error: positive aims lower.
     const float errorY = wraith::aimOffsetError(
         std::tan(wrapDegrees(desiredPitch - cam.pitch) * 3.14159265f / 180.f)
             / tanHalfY * (static_cast<float>(cam.height) * 0.5f),
         gSet.aimOffsetY.load())
-        + wraith::aimJitterPx(jitterPx, nextAimRoll());
+        + wraith::aimJitterPx(jitterPx, nextAimRoll())
+        + wraith::aimTremorPx(tremorPx, nowMs, 1.5707963f);
     // 1.42.0: the smoothing curve picks how much of the error one tick moves.
     const wraith::AimStep step = wraith::aimStepPixels(errorX, errorY, smoothX, smoothY,
         gSet.aimMaxStep.load(), gSet.aimDeadzone.load(), gSet.aimSmoothMode.load());
@@ -367,6 +372,24 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     lastShot = now;
 }
 
+void recoilStep()
+{
+    static double lastMs = 0.0;
+    const auto now = std::chrono::steady_clock::now();
+    const double nowMs = msSinceEpoch(now);
+    const double dtMs = lastMs > 0.0 ? nowMs - lastMs : 8.0;
+    lastMs = nowMs;
+    const int pull = gSet.recoilPull.load();
+    if (pull <= 0 || gMenuOpen.load() || gPanic.load()) return;
+    // 1.47.0: recoil pull. The left button is down while the trigger fires or
+    // while the player shoots by hand, so one check covers both.
+    if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0) return;
+    const float roll = (nextAimRoll() + 1.f) * 0.5f;
+    const float dy = wraith::recoilStep(pull, roll, static_cast<float>(dtMs));
+    const int move = static_cast<int>(std::lround(dy));
+    if (move != 0) moveMouse(0, move);
+}
+
 void cheatLoop(wraith::Game& game)
 {
     auto next = std::chrono::steady_clock::now();
@@ -392,6 +415,7 @@ void cheatLoop(wraith::Game& game)
             }
             aimStep(game, st.camera, st.me, st.players);
             triggerStep(st.camera, st.me, st.players);
+            recoilStep();
         }
 
         std::this_thread::sleep_until(next);

@@ -94,4 +94,19 @@ inline RadarCenter radarCenter(int corner, float displayW, float displayH, float
     return { left, bottom };
 }
 
+// 1.47.0: radar trail. Each enemy leaves a short line of fading dots behind
+// it on the radar. A sample is kept every 90 ms and the dots fade out over
+// 1200 ms, so the trail shows where a player came from without filling the
+// radar.
+inline constexpr double radarTrailLifeMs = 1200.0;
+inline constexpr double radarTrailStepMs = 90.0;
+
+inline int radarTrailAlpha(double ageMs, double lifeMs = radarTrailLifeMs)
+{
+    if (!std::isfinite(ageMs) || !std::isfinite(lifeMs) || !(lifeMs > 0.0)) return 0;
+    if (ageMs < 0.0 || ageMs >= lifeMs) return 0;
+    const float t = static_cast<float>(1.0 - ageMs / lifeMs);
+    return static_cast<int>(std::lround(160.f * t));
+}
+
 } // namespace wraith

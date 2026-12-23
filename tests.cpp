@@ -3146,6 +3146,206 @@ void testProfiles()
     fs::remove_all(dir, ec);
 }
 
+void testRound147Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    // Aim tremor: a slow hand wobble on both axes.
+    check(wraith::aimTremorPx(0, 1000.0, 0.f) == 0.f, "tremor: 0 keeps the error");
+    check(wraith::aimTremorPx(-3, 1000.0, 0.f) == 0.f, "tremor: a negative value gives no wobble");
+    check(approx(wraith::aimTremorPx(3, 0.0, 0.f), 0.f), "tremor: the wobble starts at zero");
+    check(approx(wraith::aimTremorPx(3, 261.799, 0.f), 3.f, 0.01f),
+        "tremor: the wobble reaches the full size");
+    check(approx(wraith::aimTremorPx(3, 0.0, 1.5707963f), 3.f, 0.01f),
+        "tremor: the y phase starts at the full size");
+    check(approx(wraith::aimTremorPx(99, 261.799, 0.f), 5.f, 0.01f),
+        "tremor: the value clamps to 5 px");
+    check(wraith::aimTremorPx(3, std::numeric_limits<double>::quiet_NaN(), 0.f) == 0.f,
+        "tremor: a NaN clock gives no wobble");
+
+    // Recoil pull: the mouse moves down while the left button is held.
+    check(wraith::recoilStep(0, 0.5f, 8.f) == 0.f, "recoil: 0 keeps the mouse still");
+    check(approx(wraith::recoilStep(100, 0.5f, 8.f), 2.f), "recoil: 100 % pulls 2 px per tick");
+    check(approx(wraith::recoilStep(50, 0.5f, 8.f), 1.f), "recoil: 50 % pulls 1 px per tick");
+    check(approx(wraith::recoilStep(100, 0.f, 8.f), 1.6f), "recoil: a low roll pulls 80 %");
+    check(approx(wraith::recoilStep(100, 1.f, 8.f), 2.4f), "recoil: a high roll pulls 120 %");
+    check(approx(wraith::recoilStep(100, 0.5f, 16.f), 4.f), "recoil: a longer tick pulls more");
+    check(approx(wraith::recoilStep(100, 0.5f, 100.f), 10.f), "recoil: the tick clamps to 40 ms");
+    check(approx(wraith::recoilStep(100, 0.5f, 0.f), 2.f), "recoil: a bad tick falls back to 8 ms");
+    check(approx(wraith::recoilStep(999, 0.5f, 8.f), 2.f), "recoil: the pull clamps to 100 %");
+    check(approx(wraith::recoilStep(50, nan, 8.f), 1.f), "recoil: a bad roll keeps the base step");
+
+    // Lock strictness: another target must be closer by this share.
+    check(wraith::clampLockPct(50) == 100 && wraith::clampLockPct(999) == 350
+            && wraith::clampLockPct(200) == 200,
+        "lock strictness: the value clamps to 100..350");
+    wraith::AimPick held{};
+    held.found = true;
+    held.root = 2;
+    held.screenDistance = 100.f;
+    held.distance = 30.f;
+    held.health = 80.f;
+    wraith::AimPick fresh{};
+    fresh.found = true;
+    fresh.root = 3;
+    fresh.screenDistance = 80.f;
+    fresh.distance = 20.f;
+    fresh.health = 40.f;
+    check(!wraith::lockKeepsHeld(wraith::aimCrosshair, held, fresh, 100),
+        "lock strictness: 100 keeps the old switch rule");
+    check(wraith::lockKeepsHeld(wraith::aimCrosshair, held, fresh, 200),
+        "lock strictness: 200 keeps the held target when the new one is not twice as close");
+    wraith::AimPick close = fresh;
+    close.screenDistance = 40.f;
+    check(!wraith::lockKeepsHeld(wraith::aimCrosshair, held, close, 200),
+        "lock strictness: a target twice as close takes the lock");
+    check(wraith::lockKeepsHeld(wraith::aimNearest, held, fresh, 200),
+        "lock strictness: nearest uses the world distance");
+    wraith::AimPick nearFresh = fresh;
+    nearFresh.distance = 10.f;
+    check(!wraith::lockKeepsHeld(wraith::aimNearest, held, nearFresh, 200),
+        "lock strictness: a much nearer target takes the lock");
+    check(wraith::lockKeepsHeld(wraith::aimLowestHealth, held, fresh, 200),
+        "lock strictness: health uses the health value");
+    wraith::AimPick lowFresh = fresh;
+    lowFresh.health = 30.f;
+    check(!wraith::lockKeepsHeld(wraith::aimLowestHealth, held, lowFresh, 200),
+        "lock strictness: a much lower health takes the lock");
+    check(wraith::lockKeepsHeld(wraith::aimCrosshair, held, held, 200),
+        "lock strictness: the same target keeps the lock");
+    check(!wraith::lockKeepsHeld(wraith::aimCrosshair, held, fresh, 50),
+        "lock strictness: a low value falls back to the old rule");
+
+    // Closest bone: the pick uses the bone point nearest the crosshair.
+    {
+        const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+        const std::vector<wraith::Player> players = {
+            makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+            makePlayer(2, 2, 100.f, 10.f, { 0.f, 2.f, 10.f }),
+        };
+        const wraith::AimPick head = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+            wraith::aimCrosshair, wraith::aimHead, 0, false);
+        check(head.found && approx(head.point.y, 2.f), "closest bone: off keeps the aim point");
+        const wraith::AimPick closest = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+            wraith::aimCrosshair, wraith::aimHead, 0, true);
+        check(closest.found && approx(closest.point.y, -0.1f),
+            "closest bone: on picks the legs when they are nearest the crosshair");
+        check(closest.screenDistance < head.screenDistance,
+            "closest bone: the pick is nearer the crosshair than the head");
+    }
+
+    // Sticky pick with lock strictness.
+    {
+        const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+        const std::vector<wraith::Player> players = {
+            makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+            makePlayer(2, 2, 100.f, 30.f, { 0.5f, 0.f, 10.f }),
+            makePlayer(3, 2, 100.f, 20.f, { 0.3f, 0.f, 10.f }),
+        };
+        wraith::StickyTarget sticky{};
+        sticky.root = 2;
+        sticky.sinceMs = 1000.0;
+        const wraith::AimPick loose = wraith::pickAimTargetSticky(players, cam, 1, 600.f, 0.f, 1,
+            wraith::aimCrosshair, wraith::aimHead, sticky, 1000.0, 0, 100, 100);
+        check(loose.found && loose.root == 3, "lock strictness: 100 switches to the closer target");
+        sticky.root = 2;
+        sticky.sinceMs = 1000.0;
+        const wraith::AimPick strict = wraith::pickAimTargetSticky(players, cam, 1, 600.f, 0.f, 1,
+            wraith::aimCrosshair, wraith::aimHead, sticky, 1000.0, 0, 100, 200);
+        check(strict.found && strict.root == 2, "lock strictness: 200 keeps the held target");
+        sticky.root = 2;
+        sticky.sinceMs = 1000.0;
+        const wraith::AimPick mid = wraith::pickAimTargetSticky(players, cam, 1, 600.f, 0.f, 1,
+            wraith::aimCrosshair, wraith::aimHead, sticky, 1000.0, 0, 100, 150);
+        check(mid.found && mid.root == 3, "lock strictness: 150 switches when the new one is much closer");
+    }
+
+    // Radar trail: dots fade out over the trail life.
+    check(wraith::radarTrailLifeMs == 1200.0 && wraith::radarTrailStepMs == 90.0,
+        "radar trail: the life and step stay fixed");
+    check(wraith::radarTrailAlpha(0.0) == 160, "radar trail: a fresh dot is at full alpha");
+    check(wraith::radarTrailAlpha(600.0) == 80, "radar trail: half the life is half the alpha");
+    check(wraith::radarTrailAlpha(1200.0) == 0 && wraith::radarTrailAlpha(1500.0) == 0,
+        "radar trail: a dot past the life is gone");
+    check(wraith::radarTrailAlpha(-1.0) == 0
+            && wraith::radarTrailAlpha(std::numeric_limits<double>::quiet_NaN()) == 0
+            && wraith::radarTrailAlpha(300.0, 0.0) == 0,
+        "radar trail: a bad age or life gives no dot");
+    check(wraith::radarTrailAlpha(300.0, 600.0) == 80, "radar trail: a custom life scales the fade");
+
+    // Low hp mark: the health bar turns red and blinks.
+    check(!esp::lowHpActive(20.f, 0), "low hp: 0 turns the mark off");
+    check(esp::lowHpActive(20.f, 25) && esp::lowHpActive(25.f, 25),
+        "low hp: health at or below the mark is active");
+    check(!esp::lowHpActive(26.f, 25), "low hp: health above the mark is normal");
+    check(!esp::lowHpActive(-1.f, 25), "low hp: an unreadable health never marks");
+    check(esp::lowHpActive(20.f, 200), "low hp: the mark clamps to 100 %");
+    check(esp::lowHpAlpha(255, 20.f, 25, 0.f) == 198,
+        "low hp: the blink starts at 78 % of the base alpha");
+    check(esp::lowHpAlpha(255, 20.f, 25, 0.125f) == 255,
+        "low hp: the blink reaches the base alpha");
+    check(esp::lowHpAlpha(255, 80.f, 25, 0.125f) == 255,
+        "low hp: a normal target keeps the base alpha");
+    check(esp::lowHpAlpha(255, 20.f, 25, nan) == 255,
+        "low hp: a bad clock keeps the base alpha");
+    check(esp::lowHpAlpha(300, 20.f, 25, 0.125f) == 255,
+        "low hp: the base alpha clamps to 255");
+
+    // Settings: clamp, save, reset and load back.
+    const nlohmann::json limits = { { "settings", {
+        { "aim_lock_pct", 9999 }, { "aim_tremor", 99 }, { "aim_closest", true },
+        { "recoil_pull", 999 }, { "radar_trail", true }, { "low_hp", 999 } } } };
+    std::string report;
+    app::loadSettings(limits, &report);
+    check(app::gSet.aimLockPct.load() == 350, "round 1.47 settings: aim_lock_pct clamps to 350");
+    check(app::gSet.aimTremor.load() == 5, "round 1.47 settings: aim_tremor clamps to 5");
+    check(app::gSet.aimClosest.load(), "round 1.47 settings: aim_closest loads");
+    check(app::gSet.recoilPull.load() == 100, "round 1.47 settings: recoil_pull clamps to 100");
+    check(app::gSet.radarTrail.load(), "round 1.47 settings: radar_trail loads");
+    check(app::gSet.lowHp.load() == 100, "round 1.47 settings: low_hp clamps to 100");
+    check(app::unknownSettingKeys(limits).empty(), "round 1.47 settings: all keys are known");
+    check(report.find("aim_lock_pct") != std::string::npos
+            && report.find("recoil_pull") != std::string::npos
+            && report.find("low_hp") != std::string::npos,
+        "round 1.47 settings: the clamp report names the new keys");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-147";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.aimLockPct = 200;
+    app::gSet.aimTremor = 3;
+    app::gSet.aimClosest = true;
+    app::gSet.recoilPull = 60;
+    app::gSet.radarTrail = true;
+    app::gSet.lowHp = 30;
+    check(app::saveSettings(file), "round 1.47 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("aim_lock_pct") && block["aim_lock_pct"] == 200
+            && block.contains("aim_tremor") && block["aim_tremor"] == 3
+            && block.contains("aim_closest") && block["aim_closest"] == true
+            && block.contains("recoil_pull") && block["recoil_pull"] == 60
+            && block.contains("radar_trail") && block["radar_trail"] == true
+            && block.contains("low_hp") && block["low_hp"] == 30,
+        "round 1.47 settings: the saved file carries the six keys");
+    app::resetSettings();
+    check(app::gSet.aimLockPct.load() == 100 && app::gSet.aimTremor.load() == 0
+            && !app::gSet.aimClosest.load() && app::gSet.recoilPull.load() == 0
+            && !app::gSet.radarTrail.load() && app::gSet.lowHp.load() == 0,
+        "reset: the round 1.47 settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.aimLockPct.load() == 200 && app::gSet.aimTremor.load() == 3
+            && app::gSet.aimClosest.load() && app::gSet.recoilPull.load() == 60
+            && app::gSet.radarTrail.load() && app::gSet.lowHp.load() == 30,
+        "round 1.47 settings: the six keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -3237,6 +3437,8 @@ int main(int argc, char** argv)
     testRound145Settings();
     std::printf("[round 1.46 settings]\n");
     testRound146Settings();
+    std::printf("[round 1.47 settings]\n");
+    testRound147Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

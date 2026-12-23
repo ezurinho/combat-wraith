@@ -815,10 +815,12 @@ int main()
         // 1.39.0: the world card uses 28 px rows and gains radar square.
         // 1.40.0: the radar card uses 28 px rows too, and the world card gains
         // the radar corner segment and the radar background switch.
+        // 1.47.0: the radar card gains radar trail (five rows at 28 px) and
+        // the world card uses 27 px rows without a note.
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawFov = false, sawOnly = false, sawNorth = false, sawMates = false;
-        bool sawSquare = false, sawCorner = false, sawBg = false;
+        bool sawSquare = false, sawCorner = false, sawBg = false, sawTrail = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "fov circle") sawFov = true;
             if (t.text == "fov only aim") sawOnly = true;
@@ -827,43 +829,48 @@ int main()
             if (t.text == "radar square") sawSquare = true;
             if (t.text == "corner") sawCorner = true;
             if (t.text == "radar background") sawBg = true;
+            if (t.text == "radar trail") sawTrail = true;
         }
         check(sawFov && sawOnly && sawNorth && sawMates && sawSquare && sawCorner && sawBg,
             "radar: the world card lists the seven world rows");
+        check(sawTrail, "radar: the radar card lists the radar trail row");
         float worldBottom = 0.f;
         for (const draw::Rect& r : list.rects)
-            if (r.x == 178.f && r.w == 374.f && r.y == 298.f) worldBottom = r.y + r.h;
+            if (r.x == 178.f && r.w == 374.f && r.y == 326.f) worldBottom = r.y + r.h;
         check(worldBottom > 0.f && worldBottom <= 596.f,
             "radar: the world card ends above the status toast");
+        app::gSet.radarTrail = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 273.f, 374.f, 28.f }), list);
+        check(app::gSet.radarTrail.load(), "radar: the radar trail row flips the switch");
         app::gSet.fovOnlyAim = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 365.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 392.f, 374.f, 27.f }), list);
         check(app::gSet.fovOnlyAim.load(), "radar: the fov only aim row flips the switch");
         app::gSet.radarNorth = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 393.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 419.f, 374.f, 27.f }), list);
         check(app::gSet.radarNorth.load(), "radar: the radar north up row flips the switch");
         app::gSet.radarMates = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 421.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 446.f, 374.f, 27.f }), list);
         check(app::gSet.radarMates.load(), "radar: the radar mates row flips the switch");
         app::gSet.radarSquare = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 449.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 473.f, 374.f, 27.f }), list);
         check(app::gSet.radarSquare.load(), "radar: the radar square row flips the switch");
-        // 1.39.0: row 5 is the dot size slider, track y 488..494. Half is 5 px.
+        // 1.47.0: row 5 is the dot size slider, track y 510.5..516.5. Half is 5 px.
         app::gSet.radarDotSize = 3;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 491.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 511.f, 4.f, 4.f }), list);
         check(app::gSet.radarDotSize.load() == 5, "radar: the dot size slider sets 5 px");
-        // 1.40.0: row 6 is the corner segment, four cells of 59 px.
+        // 1.47.0: row 6 is the corner segment, four cells of 59 px, 26 px tall.
         app::gSet.radarCorner = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 362.f, 505.f, 59.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 362.f, 530.f, 59.f, 26.f }), list);
         check(app::gSet.radarCorner.load() == 1, "radar: the right cell sets corner 1");
-        menu::build(host, state, clickAt(draw::Rect{ 421.f, 505.f, 59.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 530.f, 59.f, 26.f }), list);
         check(app::gSet.radarCorner.load() == 2, "radar: the top cell sets corner 2");
-        menu::build(host, state, clickAt(draw::Rect{ 480.f, 505.f, 59.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 530.f, 59.f, 26.f }), list);
         check(app::gSet.radarCorner.load() == 3, "radar: the bottom cell sets corner 3");
-        menu::build(host, state, clickAt(draw::Rect{ 303.f, 505.f, 59.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 530.f, 59.f, 26.f }), list);
         check(app::gSet.radarCorner.load() == 0, "radar: the left cell sets corner 0");
-        // 1.40.0: row 7 is the radar background switch.
+        // 1.47.0: row 7 is the radar background switch.
         app::gSet.radarBg = true;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 533.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 554.f, 374.f, 27.f }), list);
         check(!app::gSet.radarBg.load(), "radar: the radar background row flips the switch");
         app::gSet.fovOnlyAim = false;
         app::gSet.radarNorth = false;
@@ -872,6 +879,7 @@ int main()
         app::gSet.radarDotSize = 3;
         app::gSet.radarCorner = 0;
         app::gSet.radarBg = true;
+        app::gSet.radarTrail = false;
     }
 
     {
@@ -2444,6 +2452,8 @@ int main()
     // health colour, the text size and scale, and the FOV ring options.
     // 1.44.0: the box card gains box outline and bar thickness; the text
     // card gains text outline.
+    // 1.47.0: the box card gains low hp mark (eight rows at 27 px) and the
+    // text and fov card uses 27 px rows with the scale hint in the title.
     {
         app::gSet.uiMode = 1;
         check(menu::pageVisible(13), "overlay: advanced mode lists the overlay page");
@@ -2453,9 +2463,9 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawBoxCard = false, sawTextCard = false;
         bool sawHeight = false, sawBoxWidth = false, sawOffset = false, sawRounding = false;
-        bool sawBoxOutline = false, sawBarThick = false;
+        bool sawBoxOutline = false, sawBarThick = false, sawLowHp = false;
         bool sawHealth = false, sawText = false, sawScale = false, sawTextOutline = false;
-        bool sawFovW = false, sawFovFill = false;
+        bool sawFovW = false, sawFovFill = false, sawScaleHint = false;
         bool sawAuto = false, sawGreen = false, sawRed = false, sawWhite = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "overlay") sawTitle = true;
@@ -2468,12 +2478,14 @@ int main()
             if (t.text == "box rounding") sawRounding = true;
             if (t.text == "box outline") sawBoxOutline = true;
             if (t.text == "bar thickness") sawBarThick = true;
+            if (t.text == "low hp mark") sawLowHp = true;
             if (t.text == "health color") sawHealth = true;
             if (t.text == "text size") sawText = true;
             if (t.text == "text scale") sawScale = true;
             if (t.text == "text outline") sawTextOutline = true;
             if (t.text == "fov thickness") sawFovW = true;
             if (t.text == "fov fill") sawFovFill = true;
+            if (t.text == "scale shrinks text") sawScaleHint = true;
             if (t.text == "auto" && t.size == 13.f) sawAuto = true;
             if (t.text == "green" && t.size == 13.f) sawGreen = true;
             if (t.text == "red" && t.size == 13.f) sawRed = true;
@@ -2482,70 +2494,74 @@ int main()
         check(sawTitle && sawHint, "overlay: the page paints its title and hint");
         check(sawBoxCard && sawTextCard, "overlay: the page paints the box and text cards");
         check(sawHeight && sawBoxWidth && sawOffset && sawRounding && sawBoxOutline
-                && sawHealth && sawBarThick,
-            "overlay: the box card lists the seven box rows");
-        check(sawText && sawScale && sawTextOutline && sawFovW && sawFovFill,
-            "overlay: the text and fov card lists the five rows");
+                && sawHealth && sawBarThick && sawLowHp,
+            "overlay: the box card lists the eight box rows");
+        check(sawText && sawScale && sawTextOutline && sawFovW && sawFovFill && sawScaleHint,
+            "overlay: the text and fov card lists the five rows and the scale hint");
         check(sawAuto && sawGreen && sawRed && sawWhite,
             "overlay: the health color segment lists auto, green, red and white");
         float boxBottom = 0.f, textBottom = 0.f;
         for (const draw::Rect& r : list.rects) {
             if (r.x == 178.f && r.w == 374.f && r.y == 122.f) boxBottom = r.y + r.h;
-            if (r.x == 178.f && r.w == 374.f && r.y == 378.f) textBottom = r.y + r.h;
+            if (r.x == 178.f && r.w == 374.f && r.y == 398.f) textBottom = r.y + r.h;
         }
         check(boxBottom > 0.f && boxBottom <= 596.f, "overlay: the box card ends above the toast");
         check(textBottom > 0.f && textBottom <= 596.f,
             "overlay: the text card ends above the status toast");
 
-        // Box card rows at 161 + i * 28: box height 161 (track y 172..178),
-        // box width 189 (200..206), box offset 217 (228..234), box rounding
-        // 245 (256..262), box outline 273, health color 301, bar thickness
-        // 329 (track y 340..346).
+        // Box card rows at 161 + i * 27: box height 161 (track y 171.5..177.5),
+        // box width 188 (198.5..204.5), box offset 215 (225.5..231.5), box
+        // rounding 242 (252.5..258.5), box outline 269, health color 296
+        // (26 px segment), bar thickness 323 (333.5..339.5), low hp mark 350
+        // (360.5..366.5).
         app::gSet.boxHeight = 100;
-        menu::build(host, state, clickAt(draw::Rect{ 424.f, 175.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 424.f, 174.f, 4.f, 4.f }), list);
         check(app::gSet.boxHeight.load() == 125, "overlay: the box height slider sets 125 %");
         app::gSet.boxWidth = 100;
-        menu::build(host, state, clickAt(draw::Rect{ 342.f, 203.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 342.f, 201.f, 4.f, 4.f }), list);
         check(app::gSet.boxWidth.load() == 75, "overlay: the box width slider sets 75 %");
         app::gSet.boxOffsetY = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 424.f, 231.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 424.f, 228.f, 4.f, 4.f }), list);
         check(app::gSet.boxOffsetY.load() == 20, "overlay: the box offset slider sets 20 px");
         app::gSet.boxRounding = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 383.f, 259.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 383.f, 255.f, 4.f, 4.f }), list);
         check(app::gSet.boxRounding.load() == 6, "overlay: the box rounding slider sets 6 px");
         app::gSet.boxOutline = true;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 273.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 269.f, 374.f, 27.f }), list);
         check(!app::gSet.boxOutline.load(), "overlay: the box outline row flips the switch");
         app::gSet.healthColor = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 362.f, 301.f, 59.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 362.f, 299.f, 59.f, 26.f }), list);
         check(app::gSet.healthColor.load() == 1, "overlay: the green cell picks health color 1");
-        menu::build(host, state, clickAt(draw::Rect{ 421.f, 301.f, 59.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 299.f, 59.f, 26.f }), list);
         check(app::gSet.healthColor.load() == 2, "overlay: the red cell picks health color 2");
-        menu::build(host, state, clickAt(draw::Rect{ 480.f, 301.f, 59.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 299.f, 59.f, 26.f }), list);
         check(app::gSet.healthColor.load() == 3, "overlay: the white cell picks health color 3");
-        menu::build(host, state, clickAt(draw::Rect{ 303.f, 301.f, 59.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 299.f, 59.f, 26.f }), list);
         check(app::gSet.healthColor.load() == 0, "overlay: the auto cell picks health color 0");
         app::gSet.healthThickness = 3;
-        menu::build(host, state, clickAt(draw::Rect{ 342.f, 343.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 342.f, 336.f, 4.f, 4.f }), list);
         check(app::gSet.healthThickness.load() == 2, "overlay: the bar thickness slider sets 2 px");
+        app::gSet.lowHp = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 424.f, 363.f, 4.f, 4.f }), list);
+        check(app::gSet.lowHp.load() == 75, "overlay: the low hp mark slider sets 75 %");
 
-        // Text card rows at 417 + i * 28: text size 417 (track y 428..434),
-        // text scale 445, text outline 473, fov thickness 501 (512..518),
-        // fov fill 529.
+        // Text card rows at 437 + i * 27: text size 437 (track y 447.5..453.5),
+        // text scale 464, text outline 491, fov thickness 518 (528.5..534.5),
+        // fov fill 545.
         app::gSet.textSize = 17;
-        menu::build(host, state, clickAt(draw::Rect{ 424.f, 431.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 424.f, 450.f, 4.f, 4.f }), list);
         check(app::gSet.textSize.load() == 21, "overlay: the text size slider sets 21 px");
         app::gSet.textScale = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 445.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 464.f, 374.f, 27.f }), list);
         check(app::gSet.textScale.load(), "overlay: the text scale row flips the switch");
         app::gSet.textOutline = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 473.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 491.f, 374.f, 27.f }), list);
         check(app::gSet.textOutline.load(), "overlay: the text outline row flips the switch");
         app::gSet.fovThickness = 1;
-        menu::build(host, state, clickAt(draw::Rect{ 424.f, 515.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 424.f, 531.f, 4.f, 4.f }), list);
         check(app::gSet.fovThickness.load() == 3, "overlay: the fov thickness slider sets 3 px");
         app::gSet.fovFill = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 529.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 545.f, 374.f, 27.f }), list);
         check(app::gSet.fovFill.load(), "overlay: the fov fill row flips the switch");
 
         app::gSet.boxHeight = 100;
@@ -2555,6 +2571,7 @@ int main()
         app::gSet.boxOutline = true;
         app::gSet.healthColor = 0;
         app::gSet.healthThickness = 3;
+        app::gSet.lowHp = 0;
         app::gSet.textSize = 17;
         app::gSet.textScale = false;
         app::gSet.textOutline = false;
@@ -2579,16 +2596,23 @@ int main()
     // color and radar opacity.
     // 1.46.0: two cards: aim (axis, flick, switch pause) and trigger and look
     // (still, grounded, fov color, fov opacity, radar opacity).
+    // 1.47.0: the aim card gains lock strictness, aim tremor and closest bone
+    // (six rows); the trigger and look card gains recoil pull (six rows plus
+    // the note).
     {
         app::gSet.uiMode = 1;
         app::gSet.aimAxis = 0;
         app::gSet.aimFlick = 0;
         app::gSet.aimSwitchMs = 0;
+        app::gSet.aimLockPct = 100;
+        app::gSet.aimTremor = 0;
+        app::gSet.aimClosest = false;
         app::gSet.triggerStill = false;
         app::gSet.triggerGround = false;
         app::gSet.fovColor = 0;
         app::gSet.fovOpacity = 100;
         app::gSet.radarOpacity = 100;
+        app::gSet.recoilPull = 0;
         check(menu::pageVisible(14), "more: advanced mode lists the more page");
         menu::State state;
         state.page = 14;
@@ -2597,29 +2621,34 @@ int main()
         bool sawTitle = false, sawHint = false, sawAimCard = false, sawLookCard = false, sawNote = false;
         bool sawAxis = false, sawFlick = false, sawSwitch = false, sawStill = false;
         bool sawGround = false, sawColor = false, sawFovOpacity = false, sawOpacity = false;
+        bool sawLock = false, sawTremor = false, sawClosest = false, sawRecoil = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "more") sawTitle = true;
-            if (t.text == "aim axis, flick, switch, trigger, fov and radar") sawHint = true;
+            if (t.text == "flick, lock, tremor, trigger, recoil, fov, radar") sawHint = true;
             if (t.text == "aim") sawAimCard = true;
             if (t.text == "trigger and look") sawLookCard = true;
-            if (t.text == "still and grounded hold the shot; flick snaps") sawNote = true;
+            if (t.text == "still and grounded hold the shot; recoil pulls down") sawNote = true;
             if (t.text == "aim axis") sawAxis = true;
             if (t.text == "aim flick") sawFlick = true;
             if (t.text == "switch pause") sawSwitch = true;
+            if (t.text == "lock strictness") sawLock = true;
+            if (t.text == "aim tremor") sawTremor = true;
+            if (t.text == "closest bone") sawClosest = true;
             if (t.text == "trigger still") sawStill = true;
             if (t.text == "trigger grounded") sawGround = true;
             if (t.text == "fov color") sawColor = true;
             if (t.text == "fov opacity") sawFovOpacity = true;
             if (t.text == "radar opacity") sawOpacity = true;
+            if (t.text == "recoil pull") sawRecoil = true;
         }
         check(sawTitle && sawHint, "more: the page paints its title and hint");
         check(sawAimCard && sawLookCard && sawNote, "more: the page paints both cards and the note");
-        check(sawAxis && sawFlick && sawSwitch && sawStill && sawGround && sawColor
-                && sawFovOpacity && sawOpacity,
-            "more: the cards paint all eight rows");
+        check(sawAxis && sawFlick && sawSwitch && sawLock && sawTremor && sawClosest
+                && sawStill && sawGround && sawColor && sawFovOpacity && sawOpacity && sawRecoil,
+            "more: the cards paint all twelve rows");
         float lookBottom = 0.f;
         for (const draw::Rect& r : list.rects)
-            if (r.x == 178.f && r.w == 374.f && r.y == 266.f) lookBottom = r.y + r.h;
+            if (r.x == 178.f && r.w == 374.f && r.y == 350.f) lookBottom = r.y + r.h;
         check(lookBottom > 0.f && lookBottom <= 596.f,
             "more: the trigger and look card ends above the status toast");
 
@@ -2637,27 +2666,45 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 357.67f, 228.f, 1.f, 6.f }), list);
         check(app::gSet.aimSwitchMs.load() >= 98 && app::gSet.aimSwitchMs.load() <= 102,
             "more: the switch pause slider sets about 100 ms");
+        // lock strictness: a click at the middle of the track sets about 225 %.
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 256.f, 1.f, 6.f }), list);
+        check(app::gSet.aimLockPct.load() >= 224 && app::gSet.aimLockPct.load() <= 226,
+            "more: the lock strictness slider sets about 225 %");
+        // aim tremor: a click at three quarters of the track sets 4 px.
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 424.f, 284.f, 1.f, 6.f }), list);
+        check(app::gSet.aimTremor.load() == 4, "more: the aim tremor slider sets 4 px");
+        // closest bone: a click on the row flips the switch.
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 301.f, 374.f, 28.f }), list);
+        check(app::gSet.aimClosest.load(), "more: the closest bone switch turns on");
         // trigger still and grounded: a click on the row flips each switch.
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 305.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 389.f, 374.f, 28.f }), list);
         check(app::gSet.triggerStill.load(), "more: the trigger still switch turns on");
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 333.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 417.f, 374.f, 28.f }), list);
         check(app::gSet.triggerGround.load(), "more: the trigger grounded switch turns on");
         // fov color: the fourth cell picks cyan.
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 480.f, 361.f, 59.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 448.f, 59.f, 28.f }), list);
         check(app::gSet.fovColor.load() == 3, "more: the fov color segment picks cyan");
         // fov opacity: a click at a quarter of the track sets about 40 %.
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 344.f, 400.f, 1.f, 6.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 344.f, 484.f, 1.f, 6.f }), list);
         check(app::gSet.fovOpacity.load() >= 39 && app::gSet.fovOpacity.load() <= 41,
             "more: the fov opacity slider sets about 40 %");
         // radar opacity: a click at a quarter of the track sets about 40 %.
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 344.f, 428.f, 1.f, 6.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 344.f, 512.f, 1.f, 6.f }), list);
         check(app::gSet.radarOpacity.load() >= 39 && app::gSet.radarOpacity.load() <= 41,
             "more: the radar opacity slider sets about 40 %");
+        // recoil pull: a click at the middle of the track sets about 50 %.
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 540.f, 1.f, 6.f }), list);
+        check(app::gSet.recoilPull.load() >= 49 && app::gSet.recoilPull.load() <= 51,
+            "more: the recoil pull slider sets about half");
 
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(14), "more: simple mode hides the more page");
@@ -2674,11 +2721,15 @@ int main()
         app::gSet.aimAxis = 0;
         app::gSet.aimFlick = 0;
         app::gSet.aimSwitchMs = 0;
+        app::gSet.aimLockPct = 100;
+        app::gSet.aimTremor = 0;
+        app::gSet.aimClosest = false;
         app::gSet.triggerStill = false;
         app::gSet.triggerGround = false;
         app::gSet.fovColor = 0;
         app::gSet.fovOpacity = 100;
         app::gSet.radarOpacity = 100;
+        app::gSet.recoilPull = 0;
     }
 
     // 1.43.0: the search page finds any row by name and jumps to its page.
@@ -2740,6 +2791,27 @@ int main()
         check(!keyFovOpacity.empty() && keyFovOpacity[0].name == "fov opacity"
                 && keyFovOpacity[0].page == 14,
             "search: fov_opacity finds the fov opacity row");
+        // 1.47.0: the new keys find their rows too.
+        const std::vector<menu::SearchHit> keyLock = menu::searchRows("aim_lock_pct");
+        check(!keyLock.empty() && keyLock[0].name == "lock strictness"
+                && keyLock[0].page == 14,
+            "search: aim_lock_pct finds the lock strictness row");
+        const std::vector<menu::SearchHit> keyTremor = menu::searchRows("aim_tremor");
+        check(!keyTremor.empty() && keyTremor[0].name == "aim tremor" && keyTremor[0].page == 14,
+            "search: aim_tremor finds the aim tremor row");
+        const std::vector<menu::SearchHit> keyClosest = menu::searchRows("aim_closest");
+        check(!keyClosest.empty() && keyClosest[0].name == "closest bone"
+                && keyClosest[0].page == 14,
+            "search: aim_closest finds the closest bone row");
+        const std::vector<menu::SearchHit> keyRecoil = menu::searchRows("recoil_pull");
+        check(!keyRecoil.empty() && keyRecoil[0].name == "recoil pull" && keyRecoil[0].page == 14,
+            "search: recoil_pull finds the recoil pull row");
+        const std::vector<menu::SearchHit> keyTrail = menu::searchRows("radar_trail");
+        check(!keyTrail.empty() && keyTrail[0].name == "radar trail" && keyTrail[0].page == 2,
+            "search: radar_trail finds the radar trail row");
+        const std::vector<menu::SearchHit> keyLowHp = menu::searchRows("low_hp");
+        check(!keyLowHp.empty() && keyLowHp[0].name == "low hp mark" && keyLowHp[0].page == 13,
+            "search: low_hp finds the low hp mark row");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -2754,7 +2826,8 @@ int main()
                  "box_fill_alpha", "esp_color", "aim_line_from", "aim_line_width",
                  "aim_smooth_mode", "trigger_entry", "trigger_react_ms", "trigger_hold_ms",
                  "trigger_cooldown_ms", "trigger_chance", "box_offset_y", "health_thickness",
-                 "aim_switch_ms", "trigger_ground" }) {
+                 "aim_switch_ms", "trigger_ground", "aim_lock_pct", "aim_tremor", "aim_closest",
+                 "recoil_pull", "radar_trail", "low_hp" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -2823,6 +2896,17 @@ int main()
         check(state.page == 12, "search: a click on a result opens its page");
         check(state.status == "opened extras", "search: the status names the opened page");
         check(!state.searchEdit, "search: opening a result drops the field focus");
+        // 1.47.0: the row opened from the search page is highlighted on its page.
+        check(state.highlightRow == "aim jitter",
+            "search: the opened row is remembered for the highlight");
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawHighlight = false;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 182.f && r.w == 366.f && r.y == 302.f && r.h == 26.f
+                && r.strokeWidth == 1.5f)
+                sawHighlight = true;
+        check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
         state.page = 15;
@@ -2859,6 +2943,45 @@ int main()
         menu::build(host, state, enter, list);
         check(state.page == 13, "search: enter opens the first match");
         check(state.status == "opened overlay", "search: enter names the opened page");
+        check(state.highlightRow == "box rounding", "search: enter remembers the opened row");
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawRoundingHighlight = false;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 182.f && r.w == 366.f && r.y == 243.f && r.h == 26.f
+                && r.strokeWidth == 1.5f)
+                sawRoundingHighlight = true;
+        check(sawRoundingHighlight, "search: enter highlights the row on the overlay page");
+
+        // 1.47.0: the highlight fades after 1.6 s on a running clock.
+        struct HighlightClock : TestHost {
+            float t = 0.f;
+            float animationTime() const override { return t; }
+        };
+        HighlightClock clockHost;
+        menu::State hs;
+        hs.page = 15;
+        hs.searchQuery = "aim jitter";
+        hs.searchEdit = false;
+        hs.searchPick = 0;
+        list.clear();
+        menu::build(clockHost, hs, clickAt(draw::Rect{ 178.f, 249.f, 374.f, 28.f }), list);
+        check(hs.page == 12 && hs.highlightRow == "aim jitter",
+            "highlight: the click sets the row");
+        clockHost.t = 0.5f;
+        list.clear();
+        menu::build(clockHost, hs, draw::Input{}, list);
+        bool stillLit = false;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 182.f && r.w == 366.f && r.strokeWidth == 1.5f) stillLit = true;
+        check(stillLit, "highlight: the outline stays for a moment");
+        clockHost.t = 2.0f;
+        list.clear();
+        menu::build(clockHost, hs, draw::Input{}, list);
+        bool gone = true;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 182.f && r.w == 366.f && r.strokeWidth == 1.5f) gone = false;
+        check(gone && hs.highlightRow.empty(), "highlight: the outline fades after 1.6 s");
 
         // 1.45.0: a star on every row pins it; pinned rows show first when
         // the field is empty.

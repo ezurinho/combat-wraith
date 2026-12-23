@@ -147,6 +147,12 @@ nlohmann::json settingsMap()
         { "aim_switch_ms", gSet.aimSwitchMs.load() },
         { "trigger_ground", gSet.triggerGround.load() },
         { "fov_opacity", gSet.fovOpacity.load() },
+        { "aim_lock_pct", gSet.aimLockPct.load() },
+        { "aim_tremor", gSet.aimTremor.load() },
+        { "aim_closest", gSet.aimClosest.load() },
+        { "recoil_pull", gSet.recoilPull.load() },
+        { "radar_trail", gSet.radarTrail.load() },
+        { "low_hp", gSet.lowHp.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -211,6 +217,7 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "aim_stick_pct", "box_outline", "text_outline",
         "aim_axis", "aim_flick", "trigger_still", "fov_color", "radar_opacity",
         "aim_switch_ms", "trigger_ground", "fov_opacity",
+        "aim_lock_pct", "aim_tremor", "aim_closest", "recoil_pull", "radar_trail", "low_hp",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -387,6 +394,15 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("trigger_ground", "trigger_ground", gSet.triggerGround);
     loadInt("fov_opacity", "fov_opacity", gSet.fovOpacity,
         limits::fovOpacityMin, limits::fovOpacityMax);
+    loadInt("aim_lock_pct", "aim_lock_pct", gSet.aimLockPct,
+        limits::aimLockMin, limits::aimLockMax);
+    loadInt("aim_tremor", "aim_tremor", gSet.aimTremor,
+        limits::aimTremorMin, limits::aimTremorMax);
+    loadBool("aim_closest", "aim_closest", gSet.aimClosest);
+    loadInt("recoil_pull", "recoil_pull", gSet.recoilPull,
+        limits::recoilPullMin, limits::recoilPullMax);
+    loadBool("radar_trail", "radar_trail", gSet.radarTrail);
+    loadInt("low_hp", "low_hp", gSet.lowHp, limits::lowHpMin, limits::lowHpMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -707,6 +723,13 @@ void applyPreset(int preset)
     gSet.aimSwitchMs = 0;
     gSet.triggerGround = false;
     gSet.fovOpacity = 100;
+    // 1.47.0: the new aim, recoil, radar and health rows start at defaults.
+    gSet.aimLockPct = 100;
+    gSet.aimTremor = 0;
+    gSet.aimClosest = false;
+    gSet.recoilPull = 0;
+    gSet.radarTrail = false;
+    gSet.lowHp = 0;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
@@ -868,6 +891,12 @@ void resetSettings()
     gSet.aimSwitchMs = 0;
     gSet.triggerGround = false;
     gSet.fovOpacity = 100;
+    gSet.aimLockPct = 100;
+    gSet.aimTremor = 0;
+    gSet.aimClosest = false;
+    gSet.recoilPull = 0;
+    gSet.radarTrail = false;
+    gSet.lowHp = 0;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;
