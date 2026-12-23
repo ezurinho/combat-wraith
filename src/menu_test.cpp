@@ -1839,10 +1839,18 @@ int main()
         check(tuningBottom > 0.f && tuningBottom <= 596.f,
             "tuning: the esp card ends above the status toast");
 
+        // 1.46.0: five aim point cells in top-to-bottom order: head, neck,
+        // chest, waist and legs. Chest keeps the old body value 1.
         app::gSet.aimPoint = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 421.f, 161.f, 118.f, 28.f }), list);
-        check(app::gSet.aimPoint.load() == 1, "tuning: the body cell sets aim point 1");
-        menu::build(host, state, clickAt(draw::Rect{ 303.f, 161.f, 118.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 397.4f, 161.f, 47.2f, 28.f }), list);
+        check(app::gSet.aimPoint.load() == 1, "tuning: the chest cell sets aim point 1");
+        menu::build(host, state, clickAt(draw::Rect{ 350.2f, 161.f, 47.2f, 28.f }), list);
+        check(app::gSet.aimPoint.load() == 2, "tuning: the neck cell sets aim point 2");
+        menu::build(host, state, clickAt(draw::Rect{ 444.6f, 161.f, 47.2f, 28.f }), list);
+        check(app::gSet.aimPoint.load() == 3, "tuning: the waist cell sets aim point 3");
+        menu::build(host, state, clickAt(draw::Rect{ 491.8f, 161.f, 47.2f, 28.f }), list);
+        check(app::gSet.aimPoint.load() == 4, "tuning: the legs cell sets aim point 4");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 161.f, 47.2f, 28.f }), list);
         check(app::gSet.aimPoint.load() == 0, "tuning: the head cell sets aim point 0");
 
         app::gSet.aimOffsetY = 0;
@@ -2569,35 +2577,51 @@ int main()
 
     // 1.45.0: the more page holds aim axis, aim flick, trigger still, fov
     // color and radar opacity.
+    // 1.46.0: two cards: aim (axis, flick, switch pause) and trigger and look
+    // (still, grounded, fov color, fov opacity, radar opacity).
     {
         app::gSet.uiMode = 1;
         app::gSet.aimAxis = 0;
         app::gSet.aimFlick = 0;
+        app::gSet.aimSwitchMs = 0;
         app::gSet.triggerStill = false;
+        app::gSet.triggerGround = false;
         app::gSet.fovColor = 0;
+        app::gSet.fovOpacity = 100;
         app::gSet.radarOpacity = 100;
         check(menu::pageVisible(14), "more: advanced mode lists the more page");
         menu::State state;
         state.page = 14;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
-        bool sawTitle = false, sawHint = false, sawCard = false, sawNote = false;
-        bool sawAxis = false, sawFlick = false, sawStill = false, sawColor = false, sawOpacity = false;
+        bool sawTitle = false, sawHint = false, sawAimCard = false, sawLookCard = false, sawNote = false;
+        bool sawAxis = false, sawFlick = false, sawSwitch = false, sawStill = false;
+        bool sawGround = false, sawColor = false, sawFovOpacity = false, sawOpacity = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "more") sawTitle = true;
-            if (t.text == "aim axis, flick, trigger still, fov and radar") sawHint = true;
-            if (t.text == "more options") sawCard = true;
-            if (t.text == "flick snaps on a new target; still waits for no move") sawNote = true;
+            if (t.text == "aim axis, flick, switch, trigger, fov and radar") sawHint = true;
+            if (t.text == "aim") sawAimCard = true;
+            if (t.text == "trigger and look") sawLookCard = true;
+            if (t.text == "still and grounded hold the shot; flick snaps") sawNote = true;
             if (t.text == "aim axis") sawAxis = true;
             if (t.text == "aim flick") sawFlick = true;
+            if (t.text == "switch pause") sawSwitch = true;
             if (t.text == "trigger still") sawStill = true;
+            if (t.text == "trigger grounded") sawGround = true;
             if (t.text == "fov color") sawColor = true;
+            if (t.text == "fov opacity") sawFovOpacity = true;
             if (t.text == "radar opacity") sawOpacity = true;
         }
         check(sawTitle && sawHint, "more: the page paints its title and hint");
-        check(sawCard && sawNote, "more: the page paints the card and its note");
-        check(sawAxis && sawFlick && sawStill && sawColor && sawOpacity,
-            "more: the card paints all five rows");
+        check(sawAimCard && sawLookCard && sawNote, "more: the page paints both cards and the note");
+        check(sawAxis && sawFlick && sawSwitch && sawStill && sawGround && sawColor
+                && sawFovOpacity && sawOpacity,
+            "more: the cards paint all eight rows");
+        float lookBottom = 0.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.y == 266.f) lookBottom = r.y + r.h;
+        check(lookBottom > 0.f && lookBottom <= 596.f,
+            "more: the trigger and look card ends above the status toast");
 
         // aim axis: the third cell picks vertical.
         list.clear();
@@ -2608,17 +2632,30 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 385.f, 200.f, 1.f, 6.f }), list);
         check(app::gSet.aimFlick.load() >= 49 && app::gSet.aimFlick.load() <= 51,
             "more: the aim flick slider sets about half");
-        // trigger still: a click on the row flips the switch.
+        // switch pause: a click at a third of the track sets about 100 ms.
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 217.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 357.67f, 228.f, 1.f, 6.f }), list);
+        check(app::gSet.aimSwitchMs.load() >= 98 && app::gSet.aimSwitchMs.load() <= 102,
+            "more: the switch pause slider sets about 100 ms");
+        // trigger still and grounded: a click on the row flips each switch.
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 305.f, 374.f, 28.f }), list);
         check(app::gSet.triggerStill.load(), "more: the trigger still switch turns on");
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 333.f, 374.f, 28.f }), list);
+        check(app::gSet.triggerGround.load(), "more: the trigger grounded switch turns on");
         // fov color: the fourth cell picks cyan.
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 480.f, 245.f, 59.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 361.f, 59.f, 28.f }), list);
         check(app::gSet.fovColor.load() == 3, "more: the fov color segment picks cyan");
+        // fov opacity: a click at a quarter of the track sets about 40 %.
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 344.f, 400.f, 1.f, 6.f }), list);
+        check(app::gSet.fovOpacity.load() >= 39 && app::gSet.fovOpacity.load() <= 41,
+            "more: the fov opacity slider sets about 40 %");
         // radar opacity: a click at a quarter of the track sets about 40 %.
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 344.f, 284.f, 1.f, 6.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 344.f, 428.f, 1.f, 6.f }), list);
         check(app::gSet.radarOpacity.load() >= 39 && app::gSet.radarOpacity.load() <= 41,
             "more: the radar opacity slider sets about 40 %");
 
@@ -2636,8 +2673,11 @@ int main()
         check(last.y + last.h <= btn.y, "the fifteenth rail slot stays above the update button");
         app::gSet.aimAxis = 0;
         app::gSet.aimFlick = 0;
+        app::gSet.aimSwitchMs = 0;
         app::gSet.triggerStill = false;
+        app::gSet.triggerGround = false;
         app::gSet.fovColor = 0;
+        app::gSet.fovOpacity = 100;
         app::gSet.radarOpacity = 100;
     }
 
@@ -2669,6 +2709,68 @@ int main()
             if (hit.name == "dot size" && hit.page == 2) sawDotSize = true;
         check(sawDotSize, "search: a page name finds the rows on that page");
         check(menu::searchRows("zzzz").empty(), "search: an unknown query finds nothing");
+
+        // 1.46.0: a settings key finds its row. Underscores and dashes count
+        // as spaces and the alias table maps the keys whose row name differs.
+        const std::vector<menu::SearchHit> keyFlick = menu::searchRows("aim_flick");
+        check(!keyFlick.empty() && keyFlick[0].name == "aim flick" && keyFlick[0].page == 14,
+            "search: aim_flick finds the aim flick row");
+        const std::vector<menu::SearchHit> keyOutline = menu::searchRows("box_outline");
+        check(!keyOutline.empty() && keyOutline[0].name == "box outline"
+                && keyOutline[0].page == 13,
+            "search: box_outline finds the box outline row");
+        const std::vector<menu::SearchHit> keyCooldown = menu::searchRows("trigger_cooldown_ms");
+        check(!keyCooldown.empty() && keyCooldown[0].name == "shot cooldown"
+                && keyCooldown[0].page == 12,
+            "search: trigger_cooldown_ms finds the shot cooldown row");
+        const std::vector<menu::SearchHit> keyStick = menu::searchRows("aim_stick_pct");
+        check(!keyStick.empty() && keyStick[0].name == "aim stick" && keyStick[0].page == 9,
+            "search: aim_stick_pct finds the aim stick row");
+        const std::vector<menu::SearchHit> keyBg = menu::searchRows("radar_bg");
+        check(!keyBg.empty() && keyBg[0].name == "radar background" && keyBg[0].page == 2,
+            "search: radar_bg finds the radar background row");
+        const std::vector<menu::SearchHit> keySwitch = menu::searchRows("aim_switch_ms");
+        check(!keySwitch.empty() && keySwitch[0].name == "switch pause" && keySwitch[0].page == 14,
+            "search: aim_switch_ms finds the switch pause row");
+        const std::vector<menu::SearchHit> keyGround = menu::searchRows("trigger_ground");
+        check(!keyGround.empty() && keyGround[0].name == "trigger grounded"
+                && keyGround[0].page == 14,
+            "search: trigger_ground finds the trigger grounded row");
+        const std::vector<menu::SearchHit> keyFovOpacity = menu::searchRows("fov_opacity");
+        check(!keyFovOpacity.empty() && keyFovOpacity[0].name == "fov opacity"
+                && keyFovOpacity[0].page == 14,
+            "search: fov_opacity finds the fov opacity row");
+        // Every alias names a row that exists, and a key hit never repeats.
+        bool aliasRowsOk = true;
+        for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
+                 "aim_mode", "aim_priority", "trigger_radius", "trigger_delay_ms",
+                 "trigger_jitter_ms", "radar_cone", "radar_size", "radar_range", "radar_north",
+                 "radar_dot_size", "radar_corner", "radar_bg", "dark", "crosshair_style",
+                 "crosshair_color", "crosshair_length", "crosshair_gap", "crosshair_thickness",
+                 "crosshair_dot", "crosshair_outline", "crosshair_breathe", "crosshair_edge",
+                 "crosshair_shadow", "crosshair_opacity", "aim_sticky_ms", "aim_delay_ms",
+                 "aim_offset_y", "aim_smooth_var", "aim_max_step", "aim_deadzone",
+                 "aim_prediction", "aim_stick_pct", "snapline_origin", "fade_distance",
+                 "box_fill_alpha", "esp_color", "aim_line_from", "aim_line_width",
+                 "aim_smooth_mode", "trigger_entry", "trigger_react_ms", "trigger_hold_ms",
+                 "trigger_cooldown_ms", "trigger_chance", "box_offset_y", "health_thickness",
+                 "aim_switch_ms", "trigger_ground" }) {
+            const std::vector<menu::SearchHit> hits = menu::searchRows(key);
+            if (hits.empty()) {
+                std::printf("FAIL search alias '%s' finds no row\n", key);
+                ++failures;
+                aliasRowsOk = false;
+            }
+            for (size_t i = 0; i < hits.size(); ++i)
+                for (size_t j = i + 1; j < hits.size(); ++j)
+                    if (hits[i].name == hits[j].name) {
+                        std::printf("FAIL search alias '%s' repeats row '%s'\n", key,
+                            hits[i].name.c_str());
+                        ++failures;
+                        aliasRowsOk = false;
+                    }
+        }
+        check(aliasRowsOk, "search: every settings key alias finds its row once");
 
         menu::State state;
         state.page = 15;

@@ -143,7 +143,7 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "the dot in the middle of your screen", "fine tuning for aim, esp and radar",
     "save and load named settings", "targets, box and distance options",
     "aim line, marker, jitter and trigger timing", "box, text, health and fov ring",
-    "aim axis, flick, trigger still, fov and radar", "find any row by name" };
+    "aim axis, flick, switch, trigger, fov and radar", "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -1180,7 +1180,11 @@ void pageAim(Canvas& c, Host& host, State& state)
 // snapline origin, health text and head dot. Advanced mode only.
 void pageTuning(Canvas& c)
 {
-    static const char* points[] = { "head", "body" };
+    // 1.46.0: five aim points in top-to-bottom order. The stored values keep
+    // 0 head and 1 chest (the old body point), so an old file aims at the
+    // same spot.
+    static const char* points[] = { "head", "neck", "chest", "waist", "legs" };
+    static const int pointValues[] = { 0, 2, 1, 3, 4 };
     static const char* origins[] = { "bottom", "center", "top" };
     // 1.40.0: the health bar can sit on all four sides of the box.
     static const char* sides[] = { "left", "right", "top", "bottom" };
@@ -1196,9 +1200,11 @@ void pageTuning(Canvas& c)
     c.text(aim.x + 13.f, aim.rowY + 8.f, 15.f, "aim point", kText);
     Card pointCard = aim;
     pointCard.rowY = aim.rowY;
-    int point = app::gSet.aimPoint.load();
-    if (segment(c, pointCard, points, 2, point, 236.f, aim.x + 13.f + 112.f))
-        app::gSet.aimPoint = point;
+    int pointIndex = 0;
+    for (int i = 0; i < 5; ++i)
+        if (pointValues[i] == app::gSet.aimPoint.load()) pointIndex = i;
+    if (segment(c, pointCard, points, 5, pointIndex, 236.f, aim.x + 13.f + 112.f, 13.f))
+        app::gSet.aimPoint = pointValues[pointIndex];
     float sticky = static_cast<float>(app::gSet.aimStickyMs.load());
     sliderRow(c, aim, 1.f, "switch delay", sticky, static_cast<float>(app::limits::aimStickyMin),
         static_cast<float>(app::limits::aimStickyMax), " ms", 0);
@@ -1641,38 +1647,58 @@ void pageOverlay(Canvas& c)
 }
 
 // 1.45.0: aim axis, aim flick, trigger still, fov color and radar opacity.
+// 1.46.0: the card splits in two: aim (axis, flick, switch pause) and
+// trigger and look (still, grounded, fov color, fov opacity, radar opacity).
 // Advanced mode only.
 void pageMore(Canvas& c)
 {
     static const char* axes[] = { "both", "horizontal", "vertical" };
     static const char* fovColors[] = { "gold", "enemy", "white", "cyan" };
-    Card more = card(c, 178.f, 122.f, 374.f, 5.f, "more options", 14,
-        "aim, trigger, fov and radar", true, 28.f);
-    Card axisCard = more;
-    c.text(more.x + 13.f, axisCard.rowY + 8.f, 15.f, "aim axis", kText);
+    Card aim = card(c, 178.f, 122.f, 374.f, 3.f, "aim", 1, "axis, flick and switch", false, 28.f);
+    Card axisCard = aim;
+    c.text(aim.x + 13.f, axisCard.rowY + 8.f, 15.f, "aim axis", kText);
     int axis = app::gSet.aimAxis.load();
-    if (segment(c, axisCard, axes, 3, axis, 236.f, more.x + 13.f + 112.f, 13.f))
+    if (segment(c, axisCard, axes, 3, axis, 236.f, aim.x + 13.f + 112.f, 13.f))
         app::gSet.aimAxis = axis;
     float flick = static_cast<float>(app::gSet.aimFlick.load());
-    sliderRow(c, more, 1.f, "aim flick", flick,
+    sliderRow(c, aim, 1.f, "aim flick", flick,
         static_cast<float>(app::limits::aimFlickMin),
         static_cast<float>(app::limits::aimFlickMax), " %", 0);
+    // 1.46.0: a short pause after the locked target changes.
+    float switchMs = static_cast<float>(app::gSet.aimSwitchMs.load());
+    sliderRow(c, aim, 2.f, "switch pause", switchMs,
+        static_cast<float>(app::limits::aimSwitchMin),
+        static_cast<float>(app::limits::aimSwitchMax), " ms", 0);
+    app::gSet.aimFlick = static_cast<int>(std::lround(flick));
+    app::gSet.aimSwitchMs = static_cast<int>(std::lround(switchMs));
+
+    Card look = card(c, 178.f, aim.y + aim.h + 8.f, 374.f, 5.f, "trigger and look", 0,
+        "still, grounded, fov, radar", true, 28.f);
     bool still = app::gSet.triggerStill.load();
-    toggleRow(c, more, 2.f, "trigger still", still);
-    Card fovCard = more;
-    fovCard.rowY = more.rowY + 3.f * more.rowH;
-    c.text(more.x + 13.f, fovCard.rowY + 8.f, 15.f, "fov color", kText);
+    toggleRow(c, look, 0.f, "trigger still", still);
+    // 1.46.0: fire only while the local player is on the ground.
+    bool ground = app::gSet.triggerGround.load();
+    toggleRow(c, look, 1.f, "trigger grounded", ground);
+    Card fovCard = look;
+    fovCard.rowY = look.rowY + 2.f * look.rowH;
+    c.text(look.x + 13.f, fovCard.rowY + 8.f, 15.f, "fov color", kText);
     int fovColor = app::gSet.fovColor.load();
-    if (segment(c, fovCard, fovColors, 4, fovColor, 236.f, more.x + 13.f + 112.f, 13.f))
+    if (segment(c, fovCard, fovColors, 4, fovColor, 236.f, look.x + 13.f + 112.f, 13.f))
         app::gSet.fovColor = fovColor;
-    float opacity = static_cast<float>(app::gSet.radarOpacity.load());
-    sliderRow(c, more, 4.f, "radar opacity", opacity,
+    // 1.46.0: one opacity slider fades the FOV ring, fill, ticks and dot.
+    float fovOpacity = static_cast<float>(app::gSet.fovOpacity.load());
+    sliderRow(c, look, 3.f, "fov opacity", fovOpacity,
+        static_cast<float>(app::limits::fovOpacityMin),
+        static_cast<float>(app::limits::fovOpacityMax), " %", 0);
+    float radarOpacity = static_cast<float>(app::gSet.radarOpacity.load());
+    sliderRow(c, look, 4.f, "radar opacity", radarOpacity,
         static_cast<float>(app::limits::radarOpacityMin),
         static_cast<float>(app::limits::radarOpacityMax), " %", 0);
-    app::gSet.aimFlick = static_cast<int>(std::lround(flick));
     app::gSet.triggerStill = still;
-    app::gSet.radarOpacity = static_cast<int>(std::lround(opacity));
-    cardNote(c, more, "flick snaps on a new target; still waits for no move");
+    app::gSet.triggerGround = ground;
+    app::gSet.fovOpacity = static_cast<int>(std::lround(fovOpacity));
+    app::gSet.radarOpacity = static_cast<int>(std::lround(radarOpacity));
+    cardNote(c, look, "still and grounded hold the shot; flick snaps");
 }
 
 // 1.43.0: every row the search page can find, in page order. The menu test
@@ -1725,8 +1751,47 @@ const SearchRow kSearchRows[] = {
     { "box rounding", 13 }, { "box outline", 13 }, { "health color", 13 },
     { "bar thickness", 13 }, { "text size", 13 }, { "text scale", 13 },
     { "text outline", 13 }, { "fov thickness", 13 }, { "fov fill", 13 },
-    { "aim axis", 14 }, { "aim flick", 14 }, { "trigger still", 14 },
-    { "fov color", 14 }, { "radar opacity", 14 }
+    { "aim axis", 14 }, { "aim flick", 14 }, { "switch pause", 14 },
+    { "trigger still", 14 }, { "trigger grounded", 14 }, { "fov color", 14 },
+    { "fov opacity", 14 }, { "radar opacity", 14 }
+};
+
+// 1.46.0: settings keys whose row name is not the key with spaces, so typing
+// a key from settings.json (trigger_cooldown_ms) still finds its row.
+struct SearchAlias {
+    const char* key;
+    const char* row;
+};
+
+const SearchAlias kSearchAliases[] = {
+    { "aimbot_method", "method" }, { "aim_fov", "fov" }, { "aim_smooth", "smooth x" },
+    { "aim_smooth_y", "smooth y" }, { "aim_mode", "activation" },
+    { "aim_priority", "priority" }, { "trigger_radius", "pixel radius" },
+    { "trigger_delay_ms", "delay" }, { "trigger_jitter_ms", "jitter" },
+    { "radar_cone", "view cone" }, { "radar_size", "size" }, { "radar_range", "range" },
+    { "radar_north", "radar north up" }, { "radar_dot_size", "dot size" },
+    { "radar_corner", "corner" }, { "radar_bg", "radar background" },
+    { "dark", "dark theme" },
+    { "crosshair_style", "style" }, { "crosshair_color", "color" },
+    { "crosshair_length", "length" }, { "crosshair_gap", "gap" },
+    { "crosshair_thickness", "thickness" }, { "crosshair_dot", "centre dot" },
+    { "crosshair_outline", "outline" }, { "crosshair_breathe", "breathe" },
+    { "crosshair_edge", "outline px" }, { "crosshair_shadow", "shadow" },
+    { "crosshair_opacity", "opacity" },
+    { "aim_sticky_ms", "switch delay" }, { "aim_delay_ms", "start delay" },
+    { "aim_offset_y", "aim offset" }, { "aim_smooth_var", "smooth variation" },
+    { "aim_max_step", "max step" }, { "aim_deadzone", "deadzone" },
+    { "aim_prediction", "prediction" }, { "aim_stick_pct", "aim stick" },
+    { "snapline_origin", "snapline from" },
+    { "fade_distance", "fade with distance" }, { "box_fill_alpha", "fill strength" },
+    { "esp_color", "enemy color" },
+    { "aim_line_from", "line from" }, { "aim_line_width", "line width" },
+    { "aim_smooth_mode", "smoothing" },
+    { "trigger_entry", "trigger on entry" }, { "trigger_react_ms", "react delay" },
+    { "trigger_hold_ms", "hold time" }, { "trigger_cooldown_ms", "shot cooldown" },
+    { "trigger_chance", "hit chance" },
+    { "box_offset_y", "box offset" }, { "health_thickness", "bar thickness" },
+    { "aim_switch_ms", "switch pause" }, { "trigger_ground", "trigger grounded" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2334,12 +2399,16 @@ void pageBinds(Canvas& c)
 
 std::vector<SearchHit> searchRows(const std::string& query, const std::vector<std::string>& pinned)
 {
+    // 1.46.0: a settings key finds its row too. Underscores and dashes count
+    // as spaces, so aim_flick matches aim flick and trigger_cooldown_ms
+    // matches shot cooldown through the alias table.
     std::string q;
     for (char ch : query) {
-        if (ch >= 'A' && ch <= 'Z') q.push_back(static_cast<char>(ch - 'A' + 'a'));
-        else q.push_back(ch);
+        if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+        if (ch == '_' || ch == '-') ch = ' ';
+        if (ch == ' ' && (q.empty() || q.back() == ' ')) continue;
+        q.push_back(ch);
     }
-    while (!q.empty() && q.front() == ' ') q.erase(q.begin());
     while (!q.empty() && q.back() == ' ') q.pop_back();
     std::vector<SearchHit> out;
     if (q.empty()) {
@@ -2370,6 +2439,22 @@ std::vector<SearchHit> searchRows(const std::string& query, const std::vector<st
         if (std::string(row.name).find(q) != std::string::npos) continue;
         if (std::string(kPages[row.page]).find(q) == std::string::npos) continue;
         out.push_back({ row.name, row.page });
+    }
+    for (const SearchAlias& alias : kSearchAliases) {
+        std::string key;
+        for (char ch : std::string(alias.key)) {
+            if (ch == '_' || ch == '-') ch = ' ';
+            key.push_back(ch);
+        }
+        if (key.find(q) == std::string::npos) continue;
+        for (const SearchRow& row : kSearchRows) {
+            if (std::string(row.name) != alias.row) continue;
+            bool dup = false;
+            for (const SearchHit& hit : out)
+                if (hit.name == row.name) { dup = true; break; }
+            if (!dup) out.push_back({ row.name, row.page });
+            break;
+        }
     }
     return out;
 }

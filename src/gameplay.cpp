@@ -98,6 +98,8 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     static wraith::StickyTarget sticky{};
     // 1.45.0: the last locked target, so a new lock can roll a fast flick.
     static uintptr_t lastTarget = 0;
+    // 1.46.0: when the locked target last changed, for the switch pause.
+    static double switchAtMs = 0.0;
     // 1.39.0: aim prediction. Keep the last body point and time of every
     // player, so the aim can lead a moving target. The table updates on every
     // tick, even while the menu is open, so the first aim tick has a speed.
@@ -177,8 +179,13 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     }
     gAimTarget = target.root;
     // 1.45.0: a new target lock can roll a fast flick for this tick.
+    // 1.46.0: a switch from one target to another can pause the aim first.
     const bool newLock = target.root != lastTarget;
+    const bool switched = lastTarget != 0 && newLock;
+    if (switched) switchAtMs = nowMs;
     lastTarget = target.root;
+    if (switched && !wraith::aimSwitchReady(nowMs - switchAtMs, gSet.aimSwitchMs.load()))
+        return;
 
     // 1.39.0: lead a moving target by its speed times the prediction time.
     wraith::Vec3 aimPoint = target.point;
@@ -303,6 +310,9 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     const double localMs = msSinceEpoch(now);
     const bool still = !gSet.triggerStill.load() || !haveLocal
         || wraith::localStill(lastLocal, local, localMs - lastLocalMs);
+    // 1.46.0: trigger grounded. A jump or a fall holds the shot.
+    const bool grounded = !gSet.triggerGround.load() || !haveLocal
+        || wraith::localGrounded(lastLocal, local, localMs - lastLocalMs);
     lastLocal = local;
     lastLocalMs = localMs;
     haveLocal = true;
@@ -330,7 +340,8 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     triggerWasReady = ready;
     if (!fire) return;
     // 1.45.0: trigger still. A moving local player holds the shot.
-    if (!still) return;
+    // 1.46.0: trigger grounded. A jump or a fall holds the shot.
+    if (!still || !grounded) return;
     // 1.44.0: shot cooldown. The trigger waits this long after the last shot
     // before the next one, so two shots never land on the same tick.
     if (!wraith::triggerCooldownReady(msSinceEpoch(now), msSinceEpoch(lastShot),

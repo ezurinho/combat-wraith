@@ -1665,8 +1665,12 @@ void testTuning()
     check(fallback.found && fallback.root == 7 && approx(fallback.point.y, -1.f),
         "aim point: head falls back to the body point when no head is known");
     check(std::string(wraith::aimPointName(0)) == "head"
-            && std::string(wraith::aimPointName(1)) == "body"
-            && std::string(wraith::aimPointName(9)) == "head" && wraith::clampAimPoint(-2) == 0,
+            && std::string(wraith::aimPointName(1)) == "chest"
+            && std::string(wraith::aimPointName(2)) == "neck"
+            && std::string(wraith::aimPointName(3)) == "waist"
+            && std::string(wraith::aimPointName(4)) == "legs"
+            && std::string(wraith::aimPointName(9)) == "head" && wraith::clampAimPoint(-2) == 0
+            && wraith::clampAimPoint(4) == 4,
         "aim point: names and clamps");
 
     // 1.35.0: sticky target. The old target holds inside the delay, then the
@@ -2135,7 +2139,7 @@ void testTuning()
         { "box_thickness", 9 }, { "radar_mates", true } } } };
     std::string report;
     app::loadSettings(limits, &report);
-    check(app::gSet.aimPoint.load() == 1, "tuning settings: aim_point clamps to body");
+    check(app::gSet.aimPoint.load() == 4, "tuning settings: aim_point clamps to legs");
     check(app::gSet.aimStickyMs.load() == 1000, "tuning settings: aim_sticky_ms clamps to 1000");
     check(app::gSet.aimDelayMs.load() == 0, "tuning settings: aim_delay_ms clamps to 0");
     check(app::gSet.snaplineOrigin.load() == 2, "tuning settings: snapline_origin clamps to top");
@@ -2970,6 +2974,135 @@ void testRound145Settings()
     fs::remove_all(dir, ec);
 }
 
+// 1.46.0: aim bones, target switch pause, trigger grounded and fov opacity.
+void testRound146Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    // Aim bones: the extra points follow the head-to-body line.
+    const wraith::Vec3 head{ 0.f, 2.f, 0.f };
+    const wraith::Vec3 body{ 0.f, 1.f, 0.f };
+    check(approx(wraith::aimBonePoint(head, body, wraith::aimHead).y, 2.f),
+        "aim bone: head keeps the head point");
+    check(approx(wraith::aimBonePoint(head, body, wraith::aimBody).y, 1.f),
+        "aim bone: chest keeps the old body point");
+    check(approx(wraith::aimBonePoint(head, body, wraith::aimNeck).y, 1.65f),
+        "aim bone: neck sits 35% from the head to the body");
+    check(approx(wraith::aimBonePoint(head, body, wraith::aimWaist).y, 0.45f),
+        "aim bone: waist sits 55% past the body");
+    check(approx(wraith::aimBonePoint(head, body, wraith::aimLegs).y, -0.1f),
+        "aim bone: legs sit 110% past the body");
+    check(approx(wraith::aimBonePoint(head, body, 99).y, 2.f),
+        "aim bone: an unknown point falls back to the head");
+
+    // pickAimTarget uses the bone point.
+    {
+        const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+        const std::vector<wraith::Player> players = {
+            makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+            makePlayer(2, 2, 100.f, 10.f, { 0.f, 0.f, 10.f }),
+        };
+        const wraith::AimPick neck = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+            wraith::aimCrosshair, wraith::aimNeck);
+        check(neck.found && neck.root == 2 && approx(neck.point.y, -0.35f),
+            "aim bone: the pick uses the neck point");
+        const wraith::AimPick waist = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+            wraith::aimCrosshair, wraith::aimWaist);
+        check(waist.found && approx(waist.point.y, -1.55f),
+            "aim bone: the pick uses the waist point");
+        const wraith::AimPick legs = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+            wraith::aimCrosshair, wraith::aimLegs);
+        check(legs.found && approx(legs.point.y, -2.1f),
+            "aim bone: the pick uses the legs point");
+        const wraith::AimPick chest = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+            wraith::aimCrosshair, wraith::aimBody);
+        check(chest.found && approx(chest.point.y, -1.f),
+            "aim bone: the chest pick keeps the old body point");
+    }
+
+    // Target switch pause.
+    check(wraith::aimSwitchReady(0.0, 0) && wraith::aimSwitchReady(0.0, -5),
+        "switch pause: 0 moves at once");
+    check(!wraith::aimSwitchReady(0.0, 200) && !wraith::aimSwitchReady(199.9, 200),
+        "switch pause: the aim waits before the pause ends");
+    check(wraith::aimSwitchReady(200.0, 200), "switch pause: the aim moves when the pause ends");
+    check(wraith::aimSwitchReady(5000.0, 999) && !wraith::aimSwitchReady(299.0, 999),
+        "switch pause: the pause clamps to 300 ms");
+    check(!wraith::aimSwitchReady(std::numeric_limits<double>::quiet_NaN(), 200),
+        "switch pause: a NaN clock never moves");
+
+    // Trigger grounded.
+    const wraith::LeadVec ground{ 0.f, 1.f, 0.f };
+    check(wraith::localGrounded(ground, ground, 8.0),
+        "grounded: the same point counts as grounded");
+    check(wraith::localGrounded({ 0.f, 1.f, 0.f }, { 0.02f, 1.f, 0.f }, 8.0),
+        "grounded: a flat run counts as grounded");
+    check(!wraith::localGrounded({ 0.f, 1.f, 0.f }, { 0.f, 1.02f, 0.f }, 8.0),
+        "grounded: a 2.5 m/s jump counts as in the air");
+    check(wraith::localGrounded({ 0.f, 1.f, 0.f }, { 0.f, 1.01f, 0.f }, 8.0),
+        "grounded: a 1.25 m/s step counts as grounded");
+    check(wraith::localGrounded({ 0.f, 1.f, 0.f }, { 0.f, 1.02f, 0.f }, 0.0)
+            && wraith::localGrounded({ 0.f, 1.f, 0.f }, { 0.f, 1.02f, 0.f }, 500.0)
+            && wraith::localGrounded({ 0.f, 1.f, 0.f }, { 0.f, 1.02f, 0.f }, nan),
+        "grounded: a bad time counts as grounded");
+    check(wraith::localGrounded({ 0.f, 1.f, 0.f }, { 0.f, 100.f, 0.f }, 8.0),
+        "grounded: a teleport counts as grounded");
+    check(!wraith::localGrounded({ 0.f, 1.f, 0.f }, { 0.f, 1.02f, 0.f }, 8.0, 0.f),
+        "grounded: a bad max speed falls back to 2 m/s");
+
+    // FOV opacity.
+    check(esp::fovAlpha(120, 100) == 120 && esp::fovAlpha(120, 50) == 60
+            && esp::fovAlpha(190, 20) == 38 && esp::fovAlpha(120, 5) == 24
+            && esp::fovAlpha(120, 999) == 120 && esp::fovAlpha(300, 100) == 255
+            && esp::fovAlpha(-5, 100) == 0,
+        "fov opacity: 20..100 % scales one alpha and clamps");
+
+    // Settings: clamp, save, reset and load back.
+    const nlohmann::json limits = { { "settings", {
+        { "aim_switch_ms", 9999 }, { "trigger_ground", true }, { "fov_opacity", 5 },
+        { "aim_point", 3 } } } };
+    std::string report;
+    app::loadSettings(limits, &report);
+    check(app::gSet.aimSwitchMs.load() == 300, "round 1.46 settings: aim_switch_ms clamps to 300");
+    check(app::gSet.triggerGround.load(), "round 1.46 settings: trigger_ground loads");
+    check(app::gSet.fovOpacity.load() == 20, "round 1.46 settings: fov_opacity clamps to 20");
+    check(app::gSet.aimPoint.load() == 3, "round 1.46 settings: aim_point loads waist");
+    check(app::unknownSettingKeys(limits).empty(), "round 1.46 settings: all keys are known");
+    check(report.find("aim_switch_ms") != std::string::npos
+            && report.find("fov_opacity") != std::string::npos,
+        "round 1.46 settings: the clamp report names the new keys");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-146";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.aimPoint = 2;
+    app::gSet.aimSwitchMs = 150;
+    app::gSet.triggerGround = true;
+    app::gSet.fovOpacity = 60;
+    check(app::saveSettings(file), "round 1.46 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("aim_point") && block["aim_point"] == 2
+            && block.contains("aim_switch_ms") && block["aim_switch_ms"] == 150
+            && block.contains("trigger_ground") && block["trigger_ground"] == true
+            && block.contains("fov_opacity") && block["fov_opacity"] == 60,
+        "round 1.46 settings: the saved file carries the four keys");
+    app::resetSettings();
+    check(app::gSet.aimPoint.load() == 0 && app::gSet.aimSwitchMs.load() == 0
+            && !app::gSet.triggerGround.load() && app::gSet.fovOpacity.load() == 100,
+        "reset: the round 1.46 settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.aimPoint.load() == 2 && app::gSet.aimSwitchMs.load() == 150
+            && app::gSet.triggerGround.load() && app::gSet.fovOpacity.load() == 60,
+        "round 1.46 settings: the four keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 // 1.39.0: named profiles stored in settings.json under "profiles".
 void testProfiles()
 {
@@ -3102,6 +3235,8 @@ int main(int argc, char** argv)
     testRound144Settings();
     std::printf("[round 1.45 settings]\n");
     testRound145Settings();
+    std::printf("[round 1.46 settings]\n");
+    testRound146Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

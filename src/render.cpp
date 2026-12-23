@@ -321,22 +321,28 @@ void drawEsp()
         // 1.45.0: the ring colour follows the fov color segment.
         const esp::Rgb ring = esp::fovColor(gSet.fovColor.load(),
             esp::enemyColor(gSet.espColor.load(), 1, clock));
+        // 1.46.0: one opacity slider fades the ring, the fill, the ticks and
+        // the centre dot together.
+        const int opacity = gSet.fovOpacity.load();
         if (fillAlpha > 0)
-            draw->AddCircleFilled(center, fov, IM_COL32(ring.r, ring.g, ring.b, fillAlpha), 48);
+            draw->AddCircleFilled(center, fov,
+                IM_COL32(ring.r, ring.g, ring.b, esp::fovAlpha(fillAlpha, opacity)), 48);
         const int segments = 36;
         for (int i = 0; i < segments; ++i) {
             const float a0 = static_cast<float>(i) * 6.2831853f / static_cast<float>(segments) + 0.035f;
             const float a1 = static_cast<float>(i + 1) * 6.2831853f / static_cast<float>(segments) - 0.035f;
             draw->PathArcTo(center, fov, a0, a1, 5);
-            draw->PathStroke(IM_COL32(ring.r, ring.g, ring.b, 120), 0, ringW);
+            draw->PathStroke(IM_COL32(ring.r, ring.g, ring.b, esp::fovAlpha(120, opacity)), 0, ringW);
         }
         for (int i = 0; i < 4; ++i) {
             const float a = static_cast<float>(i) * 1.5707963f;
             const float dx = std::cos(a), dy = std::sin(a);
             draw->AddLine(ImVec2(cx + dx * (fov - 5.f), cy + dy * (fov - 5.f)),
-                ImVec2(cx + dx * (fov + 5.f), cy + dy * (fov + 5.f)), IM_COL32(ring.r, ring.g, ring.b, 190), ringW);
+                ImVec2(cx + dx * (fov + 5.f), cy + dy * (fov + 5.f)),
+                IM_COL32(ring.r, ring.g, ring.b, esp::fovAlpha(190, opacity)), ringW);
         }
-        draw->AddCircleFilled(center, 2.f, IM_COL32(ring.r, ring.g, ring.b, 200));
+        draw->AddCircleFilled(center, 2.f,
+            IM_COL32(ring.r, ring.g, ring.b, esp::fovAlpha(200, opacity)));
     }
 
     // 1.40.0: hide dead targets, cap the count and fade with distance.

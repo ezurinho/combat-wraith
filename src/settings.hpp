@@ -31,7 +31,7 @@ inline constexpr float aimMaxStepMax = 200.f;
 inline constexpr float aimDeadzoneMin = 0.f;
 inline constexpr float aimDeadzoneMax = 20.f;
 inline constexpr int aimPointMin = 0;
-inline constexpr int aimPointMax = 1;
+inline constexpr int aimPointMax = 4;
 inline constexpr int aimStickyMin = 0;
 inline constexpr int aimStickyMax = 1000;
 inline constexpr int aimDelayMin = 0;
@@ -96,6 +96,10 @@ inline constexpr int fovColorMin = 0;
 inline constexpr int fovColorMax = 3;
 inline constexpr int radarOpacityMin = 20;
 inline constexpr int radarOpacityMax = 100;
+inline constexpr int aimSwitchMin = 0;
+inline constexpr int aimSwitchMax = 300;
+inline constexpr int fovOpacityMin = 20;
+inline constexpr int fovOpacityMax = 100;
 inline constexpr int healthSideMin = 0;
 inline constexpr int healthSideMax = 3;
 inline constexpr int healthThicknessMin = 1;
@@ -198,6 +202,8 @@ struct Settings {
     std::atomic<float> aimMaxStep{ 0.f };
     std::atomic<float> aimDeadzone{ 0.f };
     // 1.35.0: aim point: 0 head (head when known, else body), 1 body.
+    // 1.46.0: 1 is the chest point (the old body point), 2 neck, 3 waist,
+    // 4 legs. The extra points follow the head-to-body line.
     std::atomic<int> aimPoint{ 0 };
     // 1.35.0: sticky target. Hold the current target for this many ms before
     // switching to a better one. 0 switches at once.
@@ -306,6 +312,14 @@ struct Settings {
     // 1.45.0: radar background opacity in percent (20..100). 100 keeps the
     // old dark panel.
     std::atomic<int> radarOpacity{ 100 };
+    // 1.46.0: target switch pause in ms (0..300). After the locked target
+    // changes the aim waits this long before it moves. 0 moves at once.
+    std::atomic<int> aimSwitchMs{ 0 };
+    // 1.46.0: trigger grounded. Fire only while the local player is on the
+    // ground, not jumping or falling.
+    std::atomic<bool> triggerGround{ false };
+    // 1.46.0: FOV ring opacity in percent (20..100). 100 keeps the old ring.
+    std::atomic<int> fovOpacity{ 100 };
     // 1.39.0: health bar side: 0 left (the old rule), 1 right.
     // 1.40.0: 2 top, 3 bottom.
     std::atomic<int> healthSide{ 0 };

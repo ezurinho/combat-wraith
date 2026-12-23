@@ -84,20 +84,47 @@ inline const char* aimPriorityName(int priority)
 
 // 1.35.0: aim point. Head is the default (head when known, else body); body
 // aims at the body point when it is known, else the head.
+// 1.46.0: the body point is the chest transform, so the extra points follow
+// the head-to-body line: 1 chest (the old body point), 2 neck, 3 waist and
+// 4 legs.
 enum AimPoint {
     aimHead = 0,
     aimBody = 1,
-    aimPointCount = 2,
+    aimNeck = 2,
+    aimWaist = 3,
+    aimLegs = 4,
+    aimPointCount = 5,
 };
 
 inline int clampAimPoint(int point)
 {
-    return point == aimBody ? aimBody : aimHead;
+    return point >= 0 && point < aimPointCount ? point : aimHead;
 }
 
 inline const char* aimPointName(int point)
 {
-    return clampAimPoint(point) == aimBody ? "body" : "head";
+    switch (clampAimPoint(point)) {
+    case aimBody: return "chest";
+    case aimNeck: return "neck";
+    case aimWaist: return "waist";
+    case aimLegs: return "legs";
+    default: return "head";
+    }
+}
+
+// 1.46.0: the aim point for one player. `head` and `body` are the two points
+// the game gives us; neck sits 35% of the way from the head to the body,
+// waist 55% past the body and legs 110% past the body, so every bone stays on
+// the same torso line. A missing head or body point falls back to the other.
+inline Vec3 aimBonePoint(const Vec3& head, const Vec3& body, int point)
+{
+    const int mode = clampAimPoint(point);
+    if (mode == aimHead) return head;
+    if (mode == aimBody) return body;
+    const float t = mode == aimNeck ? 0.35f : (mode == aimWaist ? 0.55f : 1.1f);
+    const Vec3 base = mode == aimNeck ? head : body;
+    const Vec3 dir{ body.x - head.x, body.y - head.y, body.z - head.z };
+    return { base.x + dir.x * t, base.y + dir.y * t, base.z + dir.z * t };
 }
 
 struct AimPick {
@@ -145,8 +172,10 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
         if (myTeam != 0 && p.team != 0 && p.team == myTeam) continue;
         if (maxDistance > 0.f && p.distance > maxDistance) continue;
 
-        const Vec3 point = (pointMode == aimBody && p.hasBody) ? p.body
-            : (p.hasHead ? p.head : p.body);
+        // 1.46.0: every aim point follows the head-to-body line, so a missing
+        // head or body point falls back to the other.
+        const Vec3 point = aimBonePoint(p.hasHead ? p.head : p.body,
+            p.hasBody ? p.body : p.head, pointMode);
         float sx = 0.f, sy = 0.f;
         if (!worldToScreen(cam, point, sx, sy)) continue;
         const float dx = sx - cx;

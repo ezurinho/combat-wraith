@@ -144,6 +144,9 @@ nlohmann::json settingsMap()
         { "trigger_still", gSet.triggerStill.load() },
         { "fov_color", gSet.fovColor.load() },
         { "radar_opacity", gSet.radarOpacity.load() },
+        { "aim_switch_ms", gSet.aimSwitchMs.load() },
+        { "trigger_ground", gSet.triggerGround.load() },
+        { "fov_opacity", gSet.fovOpacity.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -207,6 +210,7 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "health_color", "trigger_cooldown_ms", "trigger_chance", "aim_overshoot",
         "aim_stick_pct", "box_outline", "text_outline",
         "aim_axis", "aim_flick", "trigger_still", "fov_color", "radar_opacity",
+        "aim_switch_ms", "trigger_ground", "fov_opacity",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -378,6 +382,11 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadInt("fov_color", "fov_color", gSet.fovColor, limits::fovColorMin, limits::fovColorMax);
     loadInt("radar_opacity", "radar_opacity", gSet.radarOpacity,
         limits::radarOpacityMin, limits::radarOpacityMax);
+    loadInt("aim_switch_ms", "aim_switch_ms", gSet.aimSwitchMs,
+        limits::aimSwitchMin, limits::aimSwitchMax);
+    loadBool("trigger_ground", "trigger_ground", gSet.triggerGround);
+    loadInt("fov_opacity", "fov_opacity", gSet.fovOpacity,
+        limits::fovOpacityMin, limits::fovOpacityMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -695,6 +704,9 @@ void applyPreset(int preset)
     gSet.triggerStill = false;
     gSet.fovColor = 0;
     gSet.radarOpacity = 100;
+    gSet.aimSwitchMs = 0;
+    gSet.triggerGround = false;
+    gSet.fovOpacity = 100;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
@@ -853,6 +865,9 @@ void resetSettings()
     gSet.triggerStill = false;
     gSet.fovColor = 0;
     gSet.radarOpacity = 100;
+    gSet.aimSwitchMs = 0;
+    gSet.triggerGround = false;
+    gSet.fovOpacity = 100;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;
