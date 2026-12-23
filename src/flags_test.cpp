@@ -76,10 +76,12 @@ int main()
     check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "15" }),
         "the hud page is a valid shot page");
     check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "16" }),
+        "the misc page is a valid shot page");
+    check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "17" }),
         "the search page is a valid shot page");
-    check(!parse({ "combat-wraith", "--shot", "menu.png", "--page", "17" }),
+    check(!parse({ "combat-wraith", "--shot", "menu.png", "--page", "18" }),
         "a page past the search page is rejected");
-    check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "16", "--query", "fov" }),
+    check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "17", "--query", "fov" }),
         "--query with --shot is accepted");
     check(!parse({ "combat-wraith", "--query", "fov" }),
         "--query without --shot is rejected");

@@ -111,7 +111,7 @@ bool importSettingsFromFile(const std::string& path, std::string& status);
 // overlayKey and panicKey are optional so an older caller still compiles;
 // 0 means unset.
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey,
-    int overlayKey = 0, int panicKey = 0);
+    int overlayKey = 0, int panicKey = 0, int blockKey = 0);
 // 0 legit, 1 semi-rage, 2 rage: rewrites the aim/trigger/ESP sliders in one go
 // and saves them straight away. -1 means the sliders match no preset.
 void applyPreset(int preset);
@@ -125,6 +125,13 @@ std::vector<std::string> profileNames(const std::string& path);
 bool saveProfile(const std::string& path, const std::string& name);
 bool loadProfile(const std::string& path, const std::string& name);
 bool deleteProfile(const std::string& path, const std::string& name);
+// 1.49.0: the default profile, stored in settings.json under "default_profile".
+// toggleDefaultProfile returns 1 when the profile is now the default, 0 when
+// the default is cleared and -1 when the file could not be written.
+// applyDefaultProfile loads the default at start and returns true when it did.
+std::string defaultProfileName(const std::string& path);
+int toggleDefaultProfile(const std::string& path, const std::string& name);
+bool applyDefaultProfile(const std::string& path);
 // 1.45.0: pinned rows on the search page, stored in settings.json under
 // "favorites" as a list of row names. toggleFavorite returns 1 when the row
 // is now pinned, 0 when it is unpinned and -1 when the file could not be

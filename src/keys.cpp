@@ -8,6 +8,7 @@ const char* label(int vk)
 {
     static char buffer[24];
     switch (vk) {
+    case 0: return "none";
     case 0x01: return "MOUSE1";
     case 0x02: return "MOUSE2";
     case 0x04: return "MOUSE3";

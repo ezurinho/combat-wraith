@@ -452,4 +452,69 @@ inline float recoilStep(int pullPct, float roll01, float dtMs = 8.f)
     return static_cast<float>(pullPct) / 100.f * 2.f * (dtMs / 8.f) * jitter;
 }
 
+// 1.49.0: trigger block key. While the block key is held the trigger holds
+// its fire. 0 or less means no block key, so the trigger is never blocked.
+inline bool triggerBlocked(int blockKey, bool blockDown)
+{
+    if (blockKey <= 0) return false;
+    return blockDown;
+}
+
+// 1.49.0: trigger burst. A burst is 1..5 shots; 1 keeps single shots. The
+// pause after a burst clamps to 0..1000 ms.
+inline int clampBurst(int shots)
+{
+    if (shots < 1) return 1;
+    if (shots > 5) return 5;
+    return shots;
+}
+
+inline int clampBurstPause(int pauseMs)
+{
+    if (pauseMs < 0) return 0;
+    if (pauseMs > 1000) return 1000;
+    return pauseMs;
+}
+
+// 1.49.0: true when the burst has fired all its shots.
+inline bool triggerBurstDone(int shots, int burst)
+{
+    return shots >= clampBurst(burst);
+}
+
+// 1.49.0: true when the pause after a burst is over. A bad clock never blocks
+// the trigger.
+inline bool triggerBurstReady(double nowMs, double pauseUntilMs)
+{
+    if (!std::isfinite(nowMs) || !std::isfinite(pauseUntilMs)) return true;
+    return nowMs >= pauseUntilMs;
+}
+
+// 1.49.0: trigger magnet. The pull clamps to 0..100 percent. Each tick the
+// mouse moves a share of the error toward the target, capped at 10 px, so the
+// pull is a gentle nudge and never a snap.
+inline int clampMagnet(int pct)
+{
+    if (pct < 0) return 0;
+    if (pct > 100) return 100;
+    return pct;
+}
+
+inline AimVec magnetStep(float errorX, float errorY, int pct)
+{
+    const int value = clampMagnet(pct);
+    if (value <= 0) return {};
+    if (!std::isfinite(errorX) || !std::isfinite(errorY)) return {};
+    const float share = static_cast<float>(value) / 100.f * 0.2f;
+    float dx = errorX * share;
+    float dy = errorY * share;
+    const float length = std::sqrt(dx * dx + dy * dy);
+    if (length > 10.f) {
+        const float scale = 10.f / length;
+        dx *= scale;
+        dy *= scale;
+    }
+    return { dx, dy };
+}
+
 } // namespace wraith

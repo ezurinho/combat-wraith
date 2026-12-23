@@ -168,6 +168,7 @@ void pollKeyCapture()
                 else if (state.slot == 2) gSet.triggerKey = vk;
                 else if (state.slot == 3) gSet.overlayKey = vk;
                 else if (state.slot == 4) gSet.panicKey = vk;
+                else if (state.slot == 5) gSet.blockKey = vk;
             }
             state.slot = -1;
         }
@@ -379,6 +380,30 @@ void drawEsp()
     const float cy = display.y * 0.5f;
     const float clock = static_cast<float>(clipClock());
     const uintptr_t target = gAimTarget.load();
+    // 1.49.0: prediction dot. Keep the last body point and time of every
+    // player, so the dot can sit on the predicted aim point.
+    struct PredSample {
+        wraith::Vec3 pos{};
+        double ms = 0.0;
+    };
+    static std::unordered_map<uintptr_t, PredSample> predSamples;
+    std::unordered_map<uintptr_t, wraith::Vec3> predSpeeds;
+    const int leadMs = gSet.aimPrediction.load();
+    if (gSet.predictionDot.load() && leadMs > 0) {
+        const double nowMs = clipClock() * 1000.0;
+        for (const auto& p : st.players) {
+            if (p.root == st.me || !p.hasBody) continue;
+            const auto it = predSamples.find(p.root);
+            if (it != predSamples.end()) {
+                const wraith::LeadVec v = wraith::aimVelocity(
+                    { it->second.pos.x, it->second.pos.y, it->second.pos.z },
+                    { p.body.x, p.body.y, p.body.z }, nowMs - it->second.ms);
+                if (v.x != 0.f || v.y != 0.f || v.z != 0.f)
+                    predSpeeds[p.root] = wraith::Vec3{ v.x, v.y, v.z };
+            }
+            predSamples[p.root] = PredSample{ p.body, nowMs };
+        }
+    }
     const bool skipMates = gSet.teamCheck.load();
     const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
 
@@ -418,12 +443,30 @@ void drawEsp()
             IM_COL32(ring.r, ring.g, ring.b, esp::fovAlpha(200, opacity)));
     }
 
+    // 1.49.0: trigger circle. A thin ring around the crosshair shows the
+    // trigger radius while the triggerbot is on.
+    if (gSet.triggerbot.load() && gSet.triggerCircle.load()) {
+        const float radius = gSet.triggerRadius.load();
+        const ImVec2 center(cx, cy);
+        const esp::Rgb ring = esp::fovColor(gSet.fovColor.load(),
+            esp::enemyColor(gSet.espColor.load(), 1, clock));
+        draw->AddCircle(center, radius, IM_COL32(ring.r, ring.g, ring.b, 150), 32, 1.4f);
+        for (int i = 0; i < 4; ++i) {
+            const float a = static_cast<float>(i) * 1.5707963f;
+            const float dx = std::cos(a), dy = std::sin(a);
+            draw->AddLine(ImVec2(cx + dx * (radius - 3.f), cy + dy * (radius - 3.f)),
+                ImVec2(cx + dx * (radius + 3.f), cy + dy * (radius + 3.f)),
+                IM_COL32(ring.r, ring.g, ring.b, 190), 1.4f);
+        }
+    }
+
     // 1.40.0: hide dead targets, cap the count and fade with distance.
     std::vector<const wraith::Player*> shown;
     shown.reserve(st.players.size());
     for (const auto& p : st.players) {
         if (p.root == st.me) continue;
-        if (skipMates && p.team != 0 && p.team == myTeam) continue;
+        const bool mate = skipMates && p.team != 0 && p.team == myTeam;
+        if (mate && !gSet.teamEsp.load()) continue;
         if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) continue;
         if (esp::hideDeadPlayer(p.health, gSet.hideDead.load())) continue;
         shown.push_back(&p);
@@ -462,8 +505,11 @@ void drawEsp()
         ImFont* textFont = theme::fontBody;
 
         const bool locked = target != 0 && p.root == target;
+        // 1.49.0: team esp draws teammates in blue when the team check is on.
+        const bool mate = skipMates && p.team != 0 && p.team == myTeam;
         const ImU32 color = locked ? IM_COL32(255, 205, 70, 255)
-            : enemyColor(gSet.espColor.load(), p.team, clock);
+            : (mate ? IM_COL32(120, 170, 255, 235)
+                    : enemyColor(gSet.espColor.load(), p.team, clock));
         const float fade = (locked || fadeOn <= 0.f) ? 1.f
             : esp::fadeAlpha(p.distance, gSet.maxDistance.load());
         const ImU32 drawColor = fade < 1.f
@@ -588,6 +634,23 @@ void drawEsp()
             draw->AddCircle(ImVec2(hx, hy), ringR, drawColor, 16, 1.6f);
         }
 
+        // 1.49.0: prediction dot on the predicted aim point.
+        if (gSet.predictionDot.load() && leadMs > 0) {
+            const auto it = predSpeeds.find(p.root);
+            if (it != predSpeeds.end()) {
+                const bool headAim = gSet.aimPoint.load() == 0 && p.hasHead;
+                const wraith::Vec3 base = headAim ? p.head : p.body;
+                const wraith::LeadVec lead = wraith::aimLeadPoint(
+                    { base.x, base.y, base.z },
+                    { it->second.x, it->second.y, it->second.z }, leadMs);
+                float px = 0.f, py = 0.f;
+                if (wraith::worldToScreen(cam, wraith::Vec3{ lead.x, lead.y, lead.z }, px, py)) {
+                    draw->AddCircleFilled(ImVec2(px, py), 4.2f, IM_COL32(0, 0, 0, 160), 12);
+                    draw->AddCircleFilled(ImVec2(px, py), 2.6f, drawColor, 12);
+                }
+            }
+        }
+
         if (locked) {
             if (p.hasHead)
                 draw->AddCircle(ImVec2(hx, hy), 4.f, IM_COL32(255, 205, 70, 220), 12, 1.6f);
@@ -633,17 +696,19 @@ void drawEsp()
             float distance = 0.f;
             int team = 0;
             bool locked = false;
+            bool mate = false;
         };
         std::vector<Marker> markers;
         for (const auto& p : st.players) {
             if (p.root == st.me) continue;
-            if (skipMates && p.team != 0 && p.team == myTeam) continue;
+            const bool mate = skipMates && p.team != 0 && p.team == myTeam;
+            if (mate && !gSet.teamEsp.load()) continue;
             if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) continue;
             if (esp::hideDeadPlayer(p.health, gSet.hideDead.load())) continue;
             const wraith::Vec3 point = p.hasHead ? p.head : p.body;
             const wraith::EdgeMarker m = wraith::edgeMarker(cam, point, 28.f);
             if (!m.visible) continue;
-            markers.push_back(Marker{ m, p.distance, p.team, target != 0 && p.root == target });
+            markers.push_back(Marker{ m, p.distance, p.team, target != 0 && p.root == target, mate });
         }
         std::sort(markers.begin(), markers.end(),
             [](const Marker& a, const Marker& b) { return a.distance < b.distance; });
@@ -652,7 +717,8 @@ void drawEsp()
         ImFont* font = theme::fontSmall;
         for (const Marker& item : markers) {
             const ImU32 color = item.locked ? IM_COL32(255, 205, 70, 255)
-                : enemyColor(gSet.espColor.load(), item.team, clock);
+                : (item.mate ? IM_COL32(120, 170, 255, 235)
+                             : enemyColor(gSet.espColor.load(), item.team, clock));
             const ImU32 edge = IM_COL32(0, 0, 0, 190);
             const wraith::ArrowShape outer = wraith::arrowShape(item.edge.x, item.edge.y,
                 item.edge.dirX, item.edge.dirY, 11.5f);
@@ -1045,6 +1111,14 @@ struct WinHost : menu::Host {
     std::string deleteProfile(const std::string& name) override
     {
         return app::deleteProfile(configPath, name) ? "deleted profile " + name : "delete failed";
+    }
+    // 1.49.0: the default profile, loaded at start.
+    std::string defaultProfile() const override { return app::defaultProfileName(configPath); }
+    std::string setDefaultProfile(const std::string& name) override
+    {
+        const int result = app::toggleDefaultProfile(configPath, name);
+        if (result < 0) return "default profile failed";
+        return result == 1 ? "default profile: " + name : "default profile cleared";
     }
     // 1.45.0: pinned rows on the search page.
     std::vector<std::string> favorites() const override { return app::favoriteNames(configPath); }

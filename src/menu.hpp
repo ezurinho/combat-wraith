@@ -77,6 +77,9 @@ public:
     virtual std::string saveProfile(const std::string&) { return "profiles unavailable"; }
     virtual std::string loadProfile(const std::string&) { return "profiles unavailable"; }
     virtual std::string deleteProfile(const std::string&) { return "profiles unavailable"; }
+    // 1.49.0: the default profile, loaded at start.
+    virtual std::string defaultProfile() const { return {}; }
+    virtual std::string setDefaultProfile(const std::string&) { return "default profile unavailable"; }
 
     // 1.45.0: pinned rows on the search page, stored in settings.json.
     virtual std::vector<std::string> favorites() const { return {}; }

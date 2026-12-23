@@ -446,9 +446,9 @@ int main(int argc, char** argv)
             std::printf("[settings] %d value(s) ignored for the wrong type:\n%s",
                 fields, ignored.c_str());
         }
-        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X · overlay 0x%02X · panic 0x%02X\n",
+        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X · overlay 0x%02X · panic 0x%02X · block 0x%02X\n",
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load(),
-            app::gSet.overlayKey.load(), app::gSet.panicKey.load());
+            app::gSet.overlayKey.load(), app::gSet.panicKey.load(), app::gSet.blockKey.load());
         const std::string why = app::presetCustomReason();
         std::printf("[settings] preset: %s%s\n", app::presetName(app::detectPreset()),
             why.empty() ? "" : (" (" + why + ")").c_str());
@@ -460,7 +460,7 @@ int main(int argc, char** argv)
         }
         const std::string conflicts = app::keyConflictReport(
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load(),
-            app::gSet.overlayKey.load(), app::gSet.panicKey.load());
+            app::gSet.overlayKey.load(), app::gSet.panicKey.load(), app::gSet.blockKey.load());
         if (!conflicts.empty()) {
             std::printf("[settings] keys that do two things:\n%s", conflicts.c_str());
             return 6;
@@ -558,6 +558,8 @@ int main(int argc, char** argv)
         app::saveSettings(settingsPath);
     }
     app::loadPatches(config);
+    // 1.49.0: a profile marked as the default loads at start.
+    app::applyDefaultProfile(settingsPath);
 
     // --shot renders the menu with no game attached: it needs the config for the
     // patch table but never opens a process or the overlay.

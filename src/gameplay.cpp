@@ -212,6 +212,19 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
 
     // 1.39.0: lead a moving target by its speed times the prediction time.
     wraith::Vec3 aimPoint = target.point;
+    // 1.49.0: random bone. Each new lock picks one of the five bones, so the
+    // aim point moves around the body. Closest bone still wins when it is on.
+    if (newLock && gSet.aimRandomBone.load() && !gSet.aimClosest.load()) {
+        const int bone = wraith::randomBone((nextAimRoll() + 1.f) * 0.5f);
+        for (const auto& p : players) {
+            if (p.root != target.root) continue;
+            if (!p.hasHead && !p.hasBody) break;
+            const wraith::Vec3 head = p.hasHead ? p.head : p.body;
+            const wraith::Vec3 body = p.hasBody ? p.body : p.head;
+            aimPoint = wraith::aimBonePoint(head, body, bone);
+            break;
+        }
+    }
     const int leadMs = gSet.aimPrediction.load();
     if (leadMs > 0) {
         const auto it = speeds.find(target.root);
@@ -257,8 +270,12 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     // 1.47.0: aim tremor adds a slow hand wobble on both axes.
     const int jitterPx = gSet.aimJitter.load();
     const int tremorPx = gSet.aimTremor.load();
-    const float errorX = std::tan(wrapDegrees(desiredYaw - cam.yaw) * 3.14159265f / 180.f)
-        / tanHalfX * (static_cast<float>(cam.width) * 0.5f)
+    // 1.49.0: the horizontal offset shifts the horizontal error: positive
+    // aims right.
+    const float errorX = wraith::aimOffsetError(
+        std::tan(wrapDegrees(desiredYaw - cam.yaw) * 3.14159265f / 180.f)
+            / tanHalfX * (static_cast<float>(cam.width) * 0.5f),
+        gSet.aimOffsetX.load())
         + wraith::aimJitterPx(jitterPx, nextAimRoll())
         + wraith::aimTremorPx(tremorPx, nowMs, 0.f);
     // 1.36.0: the aim offset shifts the vertical error: positive aims lower.
@@ -294,6 +311,9 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     static bool triggerWasReady = false;
     static bool triggerInside = false;
     static std::chrono::steady_clock::time_point insideSince{};
+    // 1.49.0: burst shots fired in the current burst and the pause end time.
+    static int burstShots = 0;
+    static std::chrono::steady_clock::time_point burstPauseUntil{};
     const auto now = std::chrono::steady_clock::now();
     // 1.43.0: the hold time keeps the button down across ticks. Release it
     // here first, so a trigger that turns off never leaves the button down.
@@ -307,6 +327,8 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
         triggerKeyWasDown = triggerKeyDown;
         triggerWasReady = false;
         triggerInside = false;
+        burstShots = 0;
+        burstPauseUntil = {};
         return;
     }
     // 1.42.0: trigger mode: 0 hold (or toggle per triggerToggle), 1 toggle,
@@ -317,8 +339,14 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     if (!active) {
         triggerWasReady = false;
         triggerInside = false;
+        burstShots = 0;
+        burstPauseUntil = {};
         return;
     }
+    // 1.49.0: trigger block key. While the block key is held the trigger
+    // holds its fire.
+    const int blockVk = gSet.blockKey.load();
+    if (wraith::triggerBlocked(blockVk, blockVk > 0 && keyDown(blockVk))) return;
 
     cam.width = gScreenWidth.load();
     cam.height = gScreenHeight.load();
@@ -353,8 +381,23 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     const int wait = wraith::triggerWaitMs(delay, gSet.triggerJitterMs.load(), roll01);
     const int myTeam = gSet.teamCheck.load() ? wraith::teamOf(players, me) : 0;
     const float range = wraith::aimRange(gSet.aimDistance.load(), gSet.maxDistance.load());
-    const bool inside = wraith::pickAimTarget(players, cam, me, gSet.triggerRadius.load(),
-        range, myTeam, wraith::aimCrosshair, gSet.aimPoint.load()).found;
+    const wraith::AimPick pick = wraith::pickAimTarget(players, cam, me,
+        gSet.triggerRadius.load(), range, myTeam, wraith::aimCrosshair, gSet.aimPoint.load());
+    const bool inside = pick.found;
+    // 1.49.0: trigger magnet. While a target is inside the trigger radius the
+    // mouse pulls a little toward it.
+    const int magnet = gSet.triggerMagnet.load();
+    if (inside && magnet > 0) {
+        float tx = 0.f, ty = 0.f;
+        if (wraith::worldToScreen(cam, pick.point, tx, ty)) {
+            const float cx = static_cast<float>(cam.width) * 0.5f;
+            const float cy = static_cast<float>(cam.height) * 0.5f;
+            const wraith::AimVec step = wraith::magnetStep(tx - cx, ty - cy, magnet);
+            const int dx = static_cast<int>(std::lround(step.dx));
+            const int dy = static_cast<int>(std::lround(step.dy));
+            if (dx != 0 || dy != 0) moveMouse(dx, dy);
+        }
+    }
     // 1.43.0: react delay. The trigger waits after a target enters the box
     // before the first shot. 0 fires at once, like before.
     if (inside && !triggerInside) insideSince = now;
@@ -366,6 +409,11 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     const bool fire = wraith::triggerEntry(ready, triggerWasReady, gSet.triggerEntry.load());
     triggerWasReady = ready;
     if (!fire) return;
+    // 1.49.0: burst pause. After a full burst the trigger waits this long
+    // before the next shot.
+    const int burst = wraith::clampBurst(gSet.triggerBurst.load());
+    if (burst > 1 && !wraith::triggerBurstReady(msSinceEpoch(now), msSinceEpoch(burstPauseUntil)))
+        return;
     // 1.45.0: trigger still. A moving local player holds the shot.
     // 1.46.0: trigger grounded. A jump or a fall holds the shot.
     if (!still || !grounded) return;
@@ -394,6 +442,15 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
         gMouseReleaseAt = now + std::chrono::milliseconds(holdMs);
     }
     lastShot = now;
+    // 1.49.0: count the shot in the burst; a full burst starts the pause.
+    if (burst > 1) {
+        ++burstShots;
+        if (wraith::triggerBurstDone(burstShots, burst)) {
+            burstShots = 0;
+            burstPauseUntil = now + std::chrono::milliseconds(
+                wraith::clampBurstPause(gSet.triggerBurstPause.load()));
+        }
+    }
 }
 
 void recoilStep()

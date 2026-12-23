@@ -75,6 +75,18 @@ struct TestHost : menu::Host {
         names.erase(std::remove(names.begin(), names.end(), name), names.end());
         return "deleted profile " + name;
     }
+    // 1.49.0: the default profile in memory.
+    std::string defaultName;
+    std::string defaultProfile() const override { return defaultName; }
+    std::string setDefaultProfile(const std::string& name) override
+    {
+        if (defaultName == name) {
+            defaultName.clear();
+            return "default profile cleared";
+        }
+        defaultName = name;
+        return "default profile: " + name;
+    }
     // 1.45.0: pinned rows in memory.
     std::vector<std::string> pinned;
     std::vector<std::string> favorites() const override { return pinned; }
@@ -186,15 +198,20 @@ int main()
         check(state.page == 14, "the next arrow moves from overlay to more");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 15, "the next arrow moves from more to hud");
+        // 1.49.0: the misc page sits between hud and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 16, "the next arrow moves from hud to search");
+        check(state.page == 16, "the next arrow moves from hud to misc");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 17, "the next arrow moves from misc to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 16, "the previous arrow wraps to search");
+        check(state.page == 17, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 15, "the previous arrow moves from search to hud");
+        check(state.page == 16, "the previous arrow moves from search to misc");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 15, "the previous arrow moves from misc to hud");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 14, "the previous arrow moves from hud to more");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -266,8 +283,8 @@ int main()
                 && !menu::pageVisible(6) && !menu::pageVisible(7) && !menu::pageVisible(8)
                 && !menu::pageVisible(9) && !menu::pageVisible(10) && !menu::pageVisible(11)
                 && !menu::pageVisible(12) && !menu::pageVisible(13) && !menu::pageVisible(14)
-                && !menu::pageVisible(15) && !menu::pageVisible(16),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud and search");
+                && !menu::pageVisible(15) && !menu::pageVisible(16) && !menu::pageVisible(17),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -813,7 +830,7 @@ int main()
         check(host.imported == 1 && state.status.find("imported") == 0, "config: import config calls the host");
         float appearanceBottom = 0.f;
         for (const draw::Rect& r : list.rects)
-            if (r.x == 178.f && r.w == 374.f && r.y == 352.f) appearanceBottom = r.y + r.h;
+            if (r.x == 178.f && r.w == 374.f && r.y == 344.f) appearanceBottom = r.y + r.h;
         check(appearanceBottom > 0.f && appearanceBottom <= 596.f,
             "config: the appearance card ends above the status toast");
         app::gSet.accent = 0;
@@ -908,19 +925,25 @@ int main()
     {
         menu::State state;
         menu::build(host, state, clickAt(menu::layout::nav(4)), list);
-        menu::build(host, state, clickAt(draw::Rect{ 401.f, 161.f, 132.f, 24.f }), list);
+        // 1.49.0: six chips at 27 px rows.
+        menu::build(host, state, clickAt(draw::Rect{ 401.f, 163.f, 132.f, 24.f }), list);
         check(host.startedCapture == 0, "the config page starts key capture");
         check(state.status.find("press a key") != std::string::npos, "key capture explains the next step");
         host.startedCapture = -1;
-        menu::build(host, state, clickAt(draw::Rect{ 401.f, 263.f, 132.f, 24.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 401.f, 244.f, 132.f, 24.f }), list);
         check(host.startedCapture == 3, "the overlay key chip starts the fourth capture slot");
         check(state.status.find("overlay toggle") != std::string::npos,
             "the overlay key chip names the overlay toggle");
         host.startedCapture = -1;
-        menu::build(host, state, clickAt(draw::Rect{ 401.f, 302.f, 132.f, 24.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 401.f, 271.f, 132.f, 24.f }), list);
         check(host.startedCapture == 4, "the panic key chip starts the fifth capture slot");
         check(state.status.find("panic") != std::string::npos,
             "the panic key chip names panic hide");
+        host.startedCapture = -1;
+        menu::build(host, state, clickAt(draw::Rect{ 401.f, 298.f, 132.f, 24.f }), list);
+        check(host.startedCapture == 5, "the block key chip starts the sixth capture slot");
+        check(state.status.find("block") != std::string::npos,
+            "the block key chip names the trigger block");
     }
 
     {
@@ -960,16 +983,19 @@ int main()
         menu::build(host, state, clickAt(menu::layout::nav(7)), list);
         check(state.page == 7, "the rail switches to binds");
         bool sawTitle = false, sawOverlayKey = false, sawPanic = false, sawSpace = false, sawHeat = false;
+        bool sawBlock = false;
         for (const draw::Text& text : list.texts) {
             if (text.text == "binds") sawTitle = true;
             if (text.text == "overlay toggle") sawOverlayKey = true;
             if (text.text == "panic hide") sawPanic = true;
+            if (text.text == "block") sawBlock = true;
             if (text.text == "Space") sawSpace = true;
             if (text.text == "damage heatmap") sawHeat = true;
         }
         check(sawTitle, "the binds page paints its title");
         check(sawOverlayKey, "the binds page lists the overlay toggle key");
         check(sawPanic, "the binds page lists the panic hide key");
+        check(sawBlock, "the binds page lists the block key");
         check(sawSpace && sawHeat, "the binds page lists the replay keys");
         const draw::Rect last = menu::layout::nav(7);
         const draw::Rect pager = menu::layout::pager();
@@ -2086,6 +2112,14 @@ int main()
             if (t.text == "second") sawSecond = true;
         }
         check(sawMai && sawSecond, "profiles: the list shows both saved names");
+        // 1.49.0: the star marks the default profile, loaded at start.
+        host.defaultName.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 373.f, 297.f, 26.f, 26.f }), list);
+        check(host.defaultName == "Mai" && state.status == "default profile: Mai",
+            "profiles: the star sets the default profile");
+        menu::build(host, state, clickAt(draw::Rect{ 373.f, 297.f, 26.f, 26.f }), list);
+        check(host.defaultName.empty() && state.status == "default profile cleared",
+            "profiles: a second star click clears the default");
         menu::build(host, state, clickAt(draw::Rect{ 407.f, 297.f, 62.f, 26.f }), list);
         check(state.status == "loaded profile Mai", "profiles: the load button loads the row");
         menu::build(host, state, clickAt(draw::Rect{ 477.f, 297.f, 62.f, 26.f }), list);
@@ -2906,10 +2940,107 @@ int main()
         app::gSet.hudScale = 100;
     }
 
+    // 1.49.0: the misc page holds the trigger burst, magnet and circle rows,
+    // the aim marks and the team ESP switch.
+    {
+        app::gSet.uiMode = 1;
+        app::gSet.triggerBurst = 1;
+        app::gSet.triggerBurstPause = 0;
+        app::gSet.triggerMagnet = 0;
+        app::gSet.triggerCircle = false;
+        app::gSet.aimOffsetX = 0;
+        app::gSet.predictionDot = false;
+        app::gSet.aimRandomBone = false;
+        app::gSet.teamEsp = false;
+        check(menu::pageVisible(16), "misc: advanced mode lists the misc page");
+        menu::State state;
+        state.page = 16;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawHint = false, sawTrigger = false, sawMarks = false, sawTeam = false;
+        bool sawBurst = false, sawPause = false, sawMagnet = false, sawCircle = false;
+        bool sawOffset = false, sawDot = false, sawBone = false, sawTeamEsp = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "misc" && t.size == 24.f) sawTitle = true;
+            if (t.text == "trigger burst, magnet, circle and aim marks") sawHint = true;
+            if (t.text == "trigger" && t.size == 15.f) sawTrigger = true;
+            if (t.text == "aim marks" && t.size == 15.f) sawMarks = true;
+            if (t.text == "team" && t.size == 15.f) sawTeam = true;
+            if (t.text == "burst shots") sawBurst = true;
+            if (t.text == "burst pause") sawPause = true;
+            if (t.text == "magnet") sawMagnet = true;
+            if (t.text == "trigger circle") sawCircle = true;
+            if (t.text == "aim offset x") sawOffset = true;
+            if (t.text == "prediction dot") sawDot = true;
+            if (t.text == "random bone") sawBone = true;
+            if (t.text == "team esp") sawTeamEsp = true;
+        }
+        check(sawTitle && sawHint, "misc: the page paints its title and hint");
+        check(sawTrigger && sawMarks && sawTeam, "misc: the page paints its three cards");
+        check(sawBurst && sawPause && sawMagnet && sawCircle && sawOffset && sawDot && sawBone
+                && sawTeamEsp,
+            "misc: the cards list all eight rows");
+        float teamBottom = 0.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.y == 438.f) teamBottom = r.y + r.h;
+        check(teamBottom > 0.f && teamBottom <= 596.f, "misc: the last card ends above the toast");
+
+        // Rows at 28 px: trigger card at 122 (rows 161, 189, 217, 245), aim
+        // marks at 294 (rows 333, 361, 389), team at 438 (row 477).
+        app::gSet.triggerBurst = 1;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 174.5f, 4.f, 4.f }), list);
+        check(app::gSet.triggerBurst.load() > 1 && app::gSet.triggerBurst.load() < 5,
+            "misc: the burst shots slider adds shots");
+        app::gSet.triggerBurstPause = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 202.5f, 4.f, 4.f }), list);
+        check(app::gSet.triggerBurstPause.load() > 300 && app::gSet.triggerBurstPause.load() < 700,
+            "misc: the burst pause slider sets a pause");
+        app::gSet.triggerMagnet = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 230.5f, 4.f, 4.f }), list);
+        check(app::gSet.triggerMagnet.load() > 30 && app::gSet.triggerMagnet.load() < 70,
+            "misc: the magnet slider sets a pull");
+        app::gSet.triggerCircle = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 245.f, 374.f, 28.f }), list);
+        check(app::gSet.triggerCircle.load(), "misc: the trigger circle row flips the switch");
+        app::gSet.aimOffsetX = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 346.5f, 4.f, 4.f }), list);
+        check(app::gSet.aimOffsetX.load() > 0, "misc: the aim offset x slider aims right");
+        app::gSet.predictionDot = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 361.f, 374.f, 28.f }), list);
+        check(app::gSet.predictionDot.load(), "misc: the prediction dot row flips the switch");
+        app::gSet.aimRandomBone = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 389.f, 374.f, 28.f }), list);
+        check(app::gSet.aimRandomBone.load(), "misc: the random bone row flips the switch");
+        app::gSet.teamEsp = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 477.f, 374.f, 28.f }), list);
+        check(app::gSet.teamEsp.load(), "misc: the team esp row flips the switch");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(16), "misc: simple mode hides the misc page");
+        menu::State fallback;
+        fallback.page = 16;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "misc: simple mode falls back to visuals from misc");
+        app::gSet.uiMode = 1;
+
+        const draw::Rect last = menu::layout::nav(16);
+        const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
+        check(last.y + last.h <= btn.y, "the seventeenth rail slot stays above the update button");
+        app::gSet.triggerBurst = 1;
+        app::gSet.triggerBurstPause = 0;
+        app::gSet.triggerMagnet = 0;
+        app::gSet.triggerCircle = false;
+        app::gSet.aimOffsetX = 0;
+        app::gSet.predictionDot = false;
+        app::gSet.aimRandomBone = false;
+        app::gSet.teamEsp = false;
+    }
+
     // 1.43.0: the search page finds any row by name and jumps to its page.
     {
         app::gSet.uiMode = 1;
-        check(menu::pageVisible(16), "search: advanced mode lists the search page");
+        check(menu::pageVisible(17), "search: advanced mode lists the search page");
         const std::vector<menu::SearchHit> all = menu::searchRows("");
         check(all.size() >= 120, "search: an empty query lists every row");
         const std::vector<menu::SearchHit> line = menu::searchRows("aim line");
@@ -3011,6 +3142,39 @@ int main()
         const std::vector<menu::SearchHit> keyHeadRing = menu::searchRows("head_ring");
         check(!keyHeadRing.empty() && keyHeadRing[0].name == "head ring" && keyHeadRing[0].page == 0,
             "search: head_ring finds the head ring row");
+        // 1.49.0: the new keys find their rows too.
+        const std::vector<menu::SearchHit> keyBlock = menu::searchRows("block_key");
+        check(!keyBlock.empty() && keyBlock[0].name == "block key" && keyBlock[0].page == 4,
+            "search: block_key finds the block key row");
+        const std::vector<menu::SearchHit> keyBurst = menu::searchRows("trigger_burst");
+        check(!keyBurst.empty() && keyBurst[0].name == "burst shots" && keyBurst[0].page == 16,
+            "search: trigger_burst finds the burst shots row");
+        const std::vector<menu::SearchHit> keyBurstPause = menu::searchRows("trigger_burst_pause");
+        check(!keyBurstPause.empty() && keyBurstPause[0].name == "burst pause"
+                && keyBurstPause[0].page == 16,
+            "search: trigger_burst_pause finds the burst pause row");
+        const std::vector<menu::SearchHit> keyMagnet = menu::searchRows("trigger_magnet");
+        check(!keyMagnet.empty() && keyMagnet[0].name == "magnet" && keyMagnet[0].page == 16,
+            "search: trigger_magnet finds the magnet row");
+        const std::vector<menu::SearchHit> keyCircle = menu::searchRows("trigger_circle");
+        check(!keyCircle.empty() && keyCircle[0].name == "trigger circle"
+                && keyCircle[0].page == 16,
+            "search: trigger_circle finds the trigger circle row");
+        const std::vector<menu::SearchHit> keyOffsetX = menu::searchRows("aim_offset_x");
+        check(!keyOffsetX.empty() && keyOffsetX[0].name == "aim offset x"
+                && keyOffsetX[0].page == 16,
+            "search: aim_offset_x finds the aim offset x row");
+        const std::vector<menu::SearchHit> keyPredDot = menu::searchRows("prediction_dot");
+        check(!keyPredDot.empty() && keyPredDot[0].name == "prediction dot"
+                && keyPredDot[0].page == 16,
+            "search: prediction_dot finds the prediction dot row");
+        const std::vector<menu::SearchHit> keyRandomBone = menu::searchRows("aim_random_bone");
+        check(!keyRandomBone.empty() && keyRandomBone[0].name == "random bone"
+                && keyRandomBone[0].page == 16,
+            "search: aim_random_bone finds the random bone row");
+        const std::vector<menu::SearchHit> keyTeamEsp = menu::searchRows("team_esp");
+        check(!keyTeamEsp.empty() && keyTeamEsp[0].name == "team esp" && keyTeamEsp[0].page == 16,
+            "search: team_esp finds the team esp row");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -3028,7 +3192,10 @@ int main()
                  "aim_switch_ms", "trigger_ground", "aim_lock_pct", "aim_tremor", "aim_closest",
                  "recoil_pull", "radar_trail", "low_hp",
                  "aim_delay_var", "aim_hold_ms", "trigger_hold_var", "hud_corner", "hud_target",
-                 "hud_speed", "hud_keys", "near_alert", "hud_scale", "head_ring" }) {
+                 "hud_speed", "hud_keys", "near_alert", "hud_scale", "head_ring",
+                 "block_key", "trigger_burst", "trigger_burst_pause", "trigger_magnet",
+                 "trigger_circle", "aim_offset_x", "prediction_dot", "aim_random_bone",
+                 "team_esp" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -3047,7 +3214,7 @@ int main()
         check(aliasRowsOk, "search: every settings key alias finds its row once");
 
         menu::State state;
-        state.page = 16;
+        state.page = 17;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -3110,7 +3277,7 @@ int main()
         check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 16;
+        state.page = 17;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -3134,7 +3301,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 16;
+        state.page = 17;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -3161,7 +3328,7 @@ int main()
         };
         HighlightClock clockHost;
         menu::State hs;
-        hs.page = 16;
+        hs.page = 17;
         hs.searchQuery = "aim jitter";
         hs.searchEdit = false;
         hs.searchPick = 0;
@@ -3204,7 +3371,7 @@ int main()
         check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
             "search: pins do not change a typed query");
 
-        state.page = 16;
+        state.page = 17;
         state.searchQuery.clear();
         state.searchEdit = false;
         state.searchPick = 0;
@@ -3236,26 +3403,26 @@ int main()
             "search: a click on the row still opens its page");
 
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(16), "search: simple mode hides the search page");
+        check(!menu::pageVisible(17), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 16;
+        fallback.page = 17;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(16);
+        const draw::Rect last = menu::layout::nav(17);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the seventeenth rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the seventeenth rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the eighteenth rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the eighteenth rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 15; ++page) {
+        for (int page = 0; page <= 16; ++page) {
             menu::State state;
             state.page = page;
             list.clear();
