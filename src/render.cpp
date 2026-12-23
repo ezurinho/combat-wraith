@@ -1027,6 +1027,62 @@ void drawRadar()
 // The live adapter for menu::Host. The menu itself never sees these types.
 namespace {
 
+// 1.51.0: clipboard text for the share buttons. No window is opened and no
+// message box is shown; a busy clipboard is retried a few times and then the
+// button reports a short status line.
+bool clipboardWrite(const std::string& text)
+{
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        if (!OpenClipboard(nullptr)) {
+            Sleep(5);
+            continue;
+        }
+        EmptyClipboard();
+        const std::wstring wide = app::widen(text);
+        const size_t bytes = (wide.size() + 1) * sizeof(wchar_t);
+        HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        bool ok = false;
+        if (mem) {
+            void* dst = GlobalLock(mem);
+            if (dst) {
+                std::memcpy(dst, wide.c_str(), bytes);
+                GlobalUnlock(mem);
+                if (SetClipboardData(CF_UNICODETEXT, mem)) ok = true;
+                else GlobalFree(mem);
+            } else {
+                GlobalFree(mem);
+            }
+        }
+        CloseClipboard();
+        return ok;
+    }
+    return false;
+}
+
+std::string clipboardRead()
+{
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        if (!OpenClipboard(nullptr)) {
+            Sleep(5);
+            continue;
+        }
+        std::string out;
+        if (IsClipboardFormatAvailable(CF_UNICODETEXT)) {
+            HANDLE data = GetClipboardData(CF_UNICODETEXT);
+            if (data) {
+                const wchar_t* text = static_cast<const wchar_t*>(GlobalLock(data));
+                if (text) {
+                    out = app::toNarrow(text);
+                    GlobalUnlock(data);
+                }
+            }
+        }
+        CloseClipboard();
+        return out;
+    }
+    return {};
+}
+
 struct WinHost : menu::Host {
     wraith::Process& process;
     wraith::Game& game;
@@ -1127,6 +1183,28 @@ struct WinHost : menu::Host {
         theme::usePalette(app::gSet.dark.load(), app::gSet.accent.load(), theme::animationTime());
         const bool saved = app::saveSettings(configPath);
         return saved ? status + " · saved" : status + " · save failed";
+    }
+    // 1.51.0: share the config as text through the clipboard.
+    std::string copyConfig() override
+    {
+        std::string text;
+        std::string status;
+        if (!app::exportSettingsText(text, status)) return status;
+        if (!clipboardWrite(text)) return "copy failed: clipboard busy";
+        return status;
+    }
+    std::string pasteConfig() override
+    {
+        std::string status;
+        if (!app::importSettingsText(clipboardRead(), status)) return status;
+        theme::usePalette(app::gSet.dark.load(), app::gSet.accent.load(), theme::animationTime());
+        const bool saved = app::saveSettings(configPath);
+        return saved ? status + " · saved" : status + " · save failed";
+    }
+    std::string copyText(const std::string& text) override
+    {
+        if (!clipboardWrite(text)) return "copy failed: clipboard busy";
+        return "copied to clipboard";
     }
 
     wraith::update::Info updateInfo() const override { return wraith::update::snapshot(); }

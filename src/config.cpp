@@ -180,6 +180,7 @@ nlohmann::json settingsMap()
         { "aim_360", gSet.aim360.load() },
         { "team_color", gSet.teamColor.load() },
         { "hud_enemies", gSet.hudEnemies.load() },
+        { "feature_keys_hold", gSet.featureKeysHold.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -250,7 +251,7 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "block_key", "trigger_burst", "trigger_burst_pause", "trigger_magnet",
         "trigger_circle", "aim_offset_x", "prediction_dot", "aim_random_bone", "team_esp",
         "esp_key", "aimbot_key", "triggerbot_key", "radar_key", "crosshair_key",
-        "aim_360", "team_color", "hud_enemies",
+        "aim_360", "team_color", "hud_enemies", "feature_keys_hold",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -476,6 +477,7 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadInt("team_color", "team_color", gSet.teamColor,
         limits::teamColorMin, limits::teamColorMax);
     loadBool("hud_enemies", "hud_enemies", gSet.hudEnemies);
+    loadBool("feature_keys_hold", "feature_keys_hold", gSet.featureKeysHold);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -587,12 +589,67 @@ bool saveSettings(const std::string& path)
     return writeFileAtomic(path, j.dump(2));
 }
 
-bool exportSettingsToFile(const std::string& path, std::string& status)
+namespace {
+
+// 1.51.0: one import path for a file and for clipboard text. Both read the
+// same document shape and report the same clamp and skip counts.
+bool applySettingsDoc(const nlohmann::json& doc, const char* okWord, const char* failWord,
+    std::string& status)
+{
+    if (!doc.is_object() || !doc.contains("settings") || !doc["settings"].is_object()) {
+        status = std::string(failWord) + ": no settings block";
+        return false;
+    }
+    std::string report;
+    std::string ignored;
+    loadSettings(doc, &report, &ignored);
+    const std::string unknown = unknownSettingKeys(doc);
+    const auto lines = [](const std::string& text) {
+        int count = 0;
+        for (char c : text) if (c == '\n') ++count;
+        return count;
+    };
+    const int clamped = lines(report);
+    const int skipped = lines(ignored) + lines(unknown);
+    status = okWord;
+    if (clamped > 0) status += ", " + std::to_string(clamped) + " clamped";
+    if (skipped > 0) status += ", " + std::to_string(skipped) + " skipped";
+    return true;
+}
+
+} // namespace
+
+bool exportSettingsText(std::string& out, std::string& status)
 {
     nlohmann::json doc = nlohmann::json::object();
     doc["app"] = "combat-wraith";
     doc["settings"] = settingsMap();
-    if (!writeFileAtomic(path, doc.dump(2))) {
+    out = doc.dump(2);
+    status = "copied config";
+    return true;
+}
+
+bool importSettingsText(const std::string& text, std::string& status)
+{
+    if (text.empty()) {
+        status = "paste failed: clipboard is empty";
+        return false;
+    }
+    nlohmann::json doc;
+    try {
+        doc = nlohmann::json::parse(text);
+    } catch (const std::exception&) {
+        status = "paste failed: not valid JSON";
+        return false;
+    }
+    return applySettingsDoc(doc, "pasted config", "paste failed", status);
+}
+
+bool exportSettingsToFile(const std::string& path, std::string& status)
+{
+    std::string text;
+    if (!exportSettingsText(text, status)) return false;
+    if (!writeFileAtomic(path, text)) {
         status = "export failed: cannot write file";
         return false;
     }
@@ -614,25 +671,7 @@ bool importSettingsFromFile(const std::string& path, std::string& status)
         status = "import failed: not valid JSON";
         return false;
     }
-    if (!doc.is_object() || !doc.contains("settings") || !doc["settings"].is_object()) {
-        status = "import failed: no settings block";
-        return false;
-    }
-    std::string report;
-    std::string ignored;
-    loadSettings(doc, &report, &ignored);
-    const std::string unknown = unknownSettingKeys(doc);
-    const auto lines = [](const std::string& text) {
-        int count = 0;
-        for (char c : text) if (c == '\n') ++count;
-        return count;
-    };
-    const int clamped = lines(report);
-    const int skipped = lines(ignored) + lines(unknown);
-    status = "imported";
-    if (clamped > 0) status += ", " + std::to_string(clamped) + " clamped";
-    if (skipped > 0) status += ", " + std::to_string(skipped) + " skipped";
-    return true;
+    return applySettingsDoc(doc, "imported", "import failed", status);
 }
 
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overlayKey,
@@ -1038,6 +1077,8 @@ void resetSettings()
     gSet.aim360 = false;
     gSet.teamColor = 0;
     gSet.hudEnemies = false;
+    // 1.51.0: feature keys start in toggle mode.
+    gSet.featureKeysHold = false;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

@@ -432,6 +432,9 @@ struct Settings {
     std::atomic<int> teamColor{ 0 };
     // 1.50.0: show the enemy count line in the HUD.
     std::atomic<bool> hudEnemies{ false };
+    // 1.51.0: feature keys hold. On: a feature switch is on only while its
+    // key is down. Off: a press flips the switch.
+    std::atomic<bool> featureKeysHold{ false };
     // 1.39.0: health bar side: 0 left (the old rule), 1 right.
     // 1.40.0: 2 top, 3 bottom.
     std::atomic<int> healthSide{ 0 };

@@ -145,7 +145,7 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "save and load named settings", "targets, box and distance options",
     "aim line, marker, jitter and trigger timing", "box, text, health and fov ring",
     "flick, lock, tremor, trigger, recoil, fov, radar", "the status line over the game",
-    "trigger burst, magnet, circle and aim marks", "flip switches with a key",
+    "trigger burst, magnet, circle and aim marks", "flip or hold switches with a key",
     "find any row by name" };
 
 float textWidth(const char* text, float size)
@@ -2012,7 +2012,9 @@ void pageMisc(Canvas& c)
 // 1.50.0: feature toggle keys. A press flips the matching switch.
 void pageHotkeys(Canvas& c, Host& host, State& state)
 {
-    Card keys = card(c, 178.f, 122.f, 374.f, 5.f, "feature keys", 18,
+    // 1.51.0: the feature keys card uses the key cap icon, and a second card
+    // picks toggle or hold for the five feature keys.
+    Card keys = card(c, 178.f, 122.f, 374.f, 5.f, "feature keys", 17,
         "press to flip the switch", true, 28.f);
     bool pressed = false;
     keyChip(c, keys, 0.f, "esp key", keys::label(app::gSet.espKey.load()),
@@ -2037,6 +2039,13 @@ void pageHotkeys(Canvas& c, Host& host, State& state)
         state.status = "press a key for the crosshair switch";
     }
     cardNote(c, keys, "a key press flips its switch; 0 means no key");
+
+    Card mode = card(c, 178.f, keys.y + keys.h + 8.f, 374.f, 1.f, "key mode", 7,
+        nullptr, true, 34.f);
+    bool hold = app::gSet.featureKeysHold.load();
+    toggleRow(c, mode, 0.f, "hold feature keys", hold);
+    app::gSet.featureKeysHold = hold;
+    cardNote(c, mode, "hold keeps a switch on while the key is down");
 }
 
 // 1.43.0: every row the search page can find, in page order. The menu test
@@ -2063,9 +2072,10 @@ const SearchRow kSearchRows[] = {
     { "menu key", 4 }, { "aim key", 4 }, { "trigger key", 4 }, { "overlay key", 4 },
     { "panic key", 4 }, { "block key", 4 }, { "dark theme", 4 }, { "accent", 4 }, { "save settings", 4 },
     { "save highlight clip", 4 }, { "export config", 4 }, { "import config", 4 },
+    { "copy config", 4 }, { "paste config", 4 },
     { "pid", 5 }, { "module", 5 }, { "base", 5 }, { "static block", 5 },
     { "local player", 5 }, { "players", 5 }, { "camera", 5 }, { "aim target", 5 },
-    { "patches", 5 }, { "quit overlay", 5 }, { "reset settings", 5 },
+    { "patches", 5 }, { "quit overlay", 5 }, { "reset settings", 5 }, { "copy report", 5 },
     { "installed", 6 }, { "latest", 6 }, { "status", 6 }, { "release page", 6 },
     { "check now", 6 }, { "open release page", 6 }, { "install now and restart", 6 },
     { "menu", 7 }, { "aim", 7 }, { "trigger", 7 }, { "overlay toggle", 7 },
@@ -2079,7 +2089,7 @@ const SearchRow kSearchRows[] = {
     { "aim offset", 9 },
     { "smooth variation", 9 }, { "max step", 9 }, { "deadzone", 9 }, { "prediction", 9 },
     { "aim distance", 9 }, { "aim stick", 9 }, { "snapline from", 9 }, { "health side", 9 },
-    { "profile name", 10 }, { "save profile", 10 }, { "clear name", 10 },
+    { "profile name", 10 }, { "save profile", 10 }, { "quick save", 10 }, { "clear name", 10 },
     { "max targets", 11 }, { "hide dead", 11 }, { "fade with distance", 11 },
     { "distance unit", 11 }, { "corner size", 11 }, { "fill strength", 11 },
     { "snapline width", 11 }, { "enemy color", 11 },
@@ -2103,7 +2113,7 @@ const SearchRow kSearchRows[] = {
     { "aim offset x", 16 }, { "prediction dot", 16 }, { "random bone", 16 }, { "aim 360", 16 },
     { "team esp", 16 }, { "team color", 16 },
     { "esp key", 17 }, { "aimbot key", 17 }, { "triggerbot key", 17 }, { "radar key", 17 },
-    { "crosshair key", 17 }
+    { "crosshair key", 17 }, { "hold feature keys", 17 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2150,7 +2160,7 @@ const SearchAlias kSearchAliases[] = {
     { "aim_360", "aim 360" }, { "team_color", "team color" }, { "hud_enemies", "hud enemies" },
     { "esp_key", "esp key" }, { "aimbot_key", "aimbot key" },
     { "triggerbot_key", "triggerbot key" }, { "radar_key", "radar key" },
-    { "crosshair_key", "crosshair key" }
+    { "crosshair_key", "crosshair key" }, { "feature_keys_hold", "hold feature keys" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2350,7 +2360,7 @@ void pageConfig(Canvas& c, Host& host, State& state)
     if (pressed) { host.startKeyCapture(5); state.status = "press a key for the trigger block"; }
 
     Card save = card(c, 178.f, keys.y + keys.h + 8.f, 374.f, simpleMode() ? 4.f : 5.f,
-        "appearance", 5, nullptr, !simpleMode());
+        "appearance", 5, simpleMode() ? nullptr : "copy and paste share text", !simpleMode());
     bool dark = app::gSet.dark.load();
     if (toggleRow(c, save, 0.f, "dark theme", dark)) {
         app::gSet.dark = dark;
@@ -2378,7 +2388,11 @@ void pageConfig(Canvas& c, Host& host, State& state)
         state.status = host.exportConfig();
     if (ghostButton(c, save.x + 13.f + 178.f, save.rowY + 4.f * 34.f + 2.f, 170.f, 28.f, "import config"))
         state.status = host.importConfig();
-    cardNote(c, save, "export writes settings.export.json beside the exe");
+    // 1.51.0: copy and paste share the config as text through the clipboard.
+    if (ghostButton(c, save.x + 13.f, save.noteY - 2.f, 170.f, 24.f, "copy config"))
+        state.status = host.copyConfig();
+    if (ghostButton(c, save.x + 13.f + 178.f, save.noteY - 2.f, 170.f, 24.f, "paste config"))
+        state.status = host.pasteConfig();
 }
 
 void pageInfo(Canvas& c, Host& host, State& state)
@@ -2421,6 +2435,22 @@ void pageInfo(Canvas& c, Host& host, State& state)
             state.status = "click reset again to clear every setting";
         }
     }
+    // 1.51.0: copy a short report for a bug report.
+    if (ghostButton(c, info.x + 13.f, info.y + info.h + 48.f, 170.f, 28.f, "copy report")) {
+        char report[512]{};
+        std::snprintf(report, sizeof(report),
+            "combat-wraith %s\npid %lu module %s\nbase 0x%llX static 0x%llX\n"
+            "local 0x%llX aim 0x%llX\nplayers %zu camera %s\npatches %zu/%zu",
+            WRAITH_VERSION, host.pid(), host.moduleName().c_str(),
+            static_cast<unsigned long long>(host.base()),
+            static_cast<unsigned long long>(host.staticBlock()),
+            static_cast<unsigned long long>(host.localPlayer()),
+            static_cast<unsigned long long>(host.aimTarget()),
+            host.playerCount(), host.cameraMatrix() ? "matrix" : "transform",
+            host.appliedPatches(), host.patchCount());
+        state.status = host.copyText(report);
+    }
+    c.text(info.x + 13.f + 178.f, info.y + info.h + 56.f, 13.f, "version and process state", kDim);
 }
 
 void pageUpdate(Canvas& c, Host& host, State& state)
@@ -2695,7 +2725,7 @@ void pageProfiles(Canvas& c, Host& host, State& state)
         if (c.input().backspace && !state.profileName.empty()) state.profileName.pop_back();
     }
     const float buttonY = nameCard.rowY + 34.f + 3.f;
-    if (accentButton(c, nameCard.x + 13.f, buttonY, 170.f, 28.f, "save profile")) {
+    if (accentButton(c, nameCard.x + 13.f, buttonY, 112.f, 28.f, "save profile")) {
         if (state.profileName.empty()) {
             state.status = "type a profile name first";
         } else {
@@ -2703,7 +2733,13 @@ void pageProfiles(Canvas& c, Host& host, State& state)
             state.profileEdit = false;
         }
     }
-    if (ghostButton(c, nameCard.x + 13.f + 178.f, buttonY, 170.f, 28.f, "clear name")) {
+    // 1.51.0: quick save writes the current sliders into the default profile.
+    if (ghostButton(c, nameCard.x + 13.f + 118.f, buttonY, 112.f, 28.f, "quick save")) {
+        const std::string def = host.defaultProfile();
+        if (def.empty()) state.status = "star a profile first";
+        else state.status = host.saveProfile(def);
+    }
+    if (ghostButton(c, nameCard.x + 13.f + 236.f, buttonY, 112.f, 28.f, "clear name")) {
         state.profileName.clear();
         state.profileEdit = false;
     }
@@ -2747,7 +2783,7 @@ void pageProfiles(Canvas& c, Host& host, State& state)
         std::snprintf(note, sizeof(note), "showing 6 of %zu profiles", names.size());
         cardNote(c, list, note);
     } else {
-        cardNote(c, list, "load applies at once; the star loads at start");
+        cardNote(c, list, "the star loads at start; quick save writes it");
     }
 }
 
