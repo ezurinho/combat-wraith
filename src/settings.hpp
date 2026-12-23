@@ -254,6 +254,22 @@ inline constexpr int moveArrowColorMin = 0;
 inline constexpr int moveArrowColorMax = 3;
 inline constexpr int radarColorMin = 0;
 inline constexpr int radarColorMax = 5;
+inline constexpr int aimStrengthMin = 10;
+inline constexpr int aimStrengthMax = 100;
+inline constexpr int aimVerticalMin = 0;
+inline constexpr int aimVerticalMax = 200;
+inline constexpr int aimEdgeCurveMin = 0;
+inline constexpr int aimEdgeCurveMax = 2;
+inline constexpr int aimSettleMin = 60;
+inline constexpr int aimSettleMax = 600;
+inline constexpr int aimDampingMin = 30;
+inline constexpr int aimDampingMax = 150;
+inline constexpr int triggerTargetMin = 0;
+inline constexpr int triggerTargetMax = 3;
+inline constexpr int triggerSlackMin = 0;
+inline constexpr int triggerSlackMax = 20;
+inline constexpr int triggerReactVarMin = 0;
+inline constexpr int triggerReactVarMax = 200;
 } // namespace limits
 
 namespace key {
@@ -718,6 +734,22 @@ struct Settings {
     std::atomic<bool> moveArrowMove{ true };
     std::atomic<int> radarColor{ 0 };
     std::atomic<bool> radarFrame{ true };
+    // 1.61.0: feel page. Aim strength scales the aim step; vertical scale
+    // scales the vertical step; edge curve shapes the aim edge fade (0 soft,
+    // 1 linear, 2 sharp). Spring moves the aim with a damped spring: settle
+    // time sets how long a correction takes and damping how it arrives.
+    // Trigger target picks the point the trigger tests (0 aim, 1 head,
+    // 2 chest, 3 box); box slack adds pixels around the trigger box; react
+    // var adds a random wait on top of the react delay.
+    std::atomic<int> aimStrength{ 100 };
+    std::atomic<int> aimVertical{ 100 };
+    std::atomic<int> aimEdgeCurve{ 0 };
+    std::atomic<bool> aimSpring{ false };
+    std::atomic<int> aimSettle{ 160 };
+    std::atomic<int> aimDamping{ 100 };
+    std::atomic<int> triggerTarget{ 0 };
+    std::atomic<int> triggerSlack{ 0 };
+    std::atomic<int> triggerReactVar{ 0 };
 };
 
 extern Settings gSet;

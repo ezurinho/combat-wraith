@@ -1,7 +1,17 @@
 # Check Combat Wraith
 
-The current version is `1.60.0`. These steps use a saved trace, so they need no
+The current version is `1.61.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Feel page 1.61.0
+
+1. Open the feel page (advanced mode, page 24). It holds three cards: `aim pull`, `aim spring` and `trigger target`, with nine rows in total.
+2. Set `aim strength` to 60 % and `vertical scale` to 140 %. The aim step gets softer and the vertical step grows. Pick `edge curve` (`soft`, `linear` or `sharp`): the aim edge fade changes shape, and `soft` keeps the old rule.
+3. Turn on `spring`. Set `settle time` to 160 ms and `damping` to 100 %: the aim glides to the target and lands clean. Lower the damping to 70 % for a small overshoot or raise it to 130 % for a slower arrival.
+4. Pick `trigger target` (`aim`, `head`, `chest` or `box`). With `box` the trigger fires while the crosshair sits inside the box the ESP draws. Set `box slack` to 8 px to add a small margin, and `react var` to 90 ms so each entry waits a random extra time on top of the react delay.
+5. Save and run `combat-wraith.exe --settings-check`: the file carries the nine keys and the check names no clamped value. A file with `"aim_strength": 1` clamps to 10, `"aim_vertical": 999` to 200, `"aim_edge_curve": 9` to 2, `"aim_settle": 10` to 60, `"aim_damping": 999` to 150, `"trigger_target": 9` to 3, `"trigger_slack": 999` to 20 and `"trigger_react_var": 999` to 200.
+6. Run `combat-wraith.exe --shot feel.png --page 24` and `--shot search.png --page 25 --query aim_strength`. The first shot shows the feel page; the second shows the aim strength row in the search results.
+7. `combat-wraith-tests` covers the aim strength, vertical scale, edge curve, aim spring, trigger react variance, trigger target, box rect and trigger pick helpers plus the nine settings.
 
 ## Trail page 1.60.0
 

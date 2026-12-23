@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.61.0 - 2026-12-23
+
+- **Feel page**: a new `feel` page (advanced mode, page 24) sits between trail and search and holds three cards at 24 px rows: `aim pull`, `aim spring` and `trigger target`.
+- **Aim pull**: the `aim pull` card holds `aim strength` (10..100 %, `aim_strength`, default 100: scales the whole aim step), `vertical scale` (0..200 %, `aim_vertical`, default 100: scales the vertical step) and `edge curve` (`soft`, `linear`, `sharp`, `aim_edge_curve` 0..2, default 0: shapes the aim edge fade). Pure helpers `wraith::aimStrengthFactor`, `wraith::aimVerticalFactor` and `wraith::aimEdgeFactor` with a curve in `src/aim_curve.hpp`.
+- **Aim spring**: the `aim spring` card holds `spring` (`aim_spring`, default off: a damped spring moves the aim instead of the smooth step), `settle time` (60..600 ms, `aim_settle`, default 160) and `damping` (30..150 %, `aim_damping`, default 100: under 100 overshoots a little, 100 lands clean and over 100 drags). Pure helpers `wraith::clampAimSettle`, `wraith::clampAimDamping` and `wraith::aimSpringStep` in `src/aim_curve.hpp`; the aim loop keeps the spring speed across ticks and starts from rest on a new lock or a flick.
+- **Trigger target**: the `trigger target` card holds `trigger target` (`aim`, `head`, `chest`, `box`, `trigger_target` 0..3, default 0: the trigger tests the aim point, the head, the chest or the whole screen box the ESP draws), `box slack` (0..20 px, `trigger_slack`, default 0: extra pixels around the trigger box) and `react var` (0..200 ms, `trigger_react_var`, default 0: a random extra wait on top of the react delay). Pure helpers `wraith::pickTriggerTarget`, `wraith::clampTriggerTarget`, `wraith::triggerTargetName`, `wraith::triggerReactWaitMs` and `esp::boxRect` in `src/targetinfo.hpp` and `src/esp_shape.hpp`.
+- **Fixes**: the aim line, the target marker and the prediction dot now sit on the real aim bone point (neck, chest, waist and legs) instead of only head or body; the radar view cone and the radar last seen ring follow the radar colour; the HUD speed line drops its old sample when it is off; the compass hides dead players with the same rule as the ESP.
+- **Layout**: the `feel` page uses 24 px rows, so the three cards end at 246, 378 and 510, all above the status toast. The rail fits twenty-six slots at 17 px steps and `--page` accepts 0..25; search is page 25.
+- **Search**: the index adds the nine feel rows and the aliases `aim_strength`, `aim_vertical`, `aim_edge_curve`, `aim_spring`, `aim_settle`, `aim_damping`, `trigger_target`, `trigger_slack` and `trigger_react_var`.
+- **Tests**: `tests.cpp` adds `testRound161Settings` with the aim strength, vertical scale, edge curve, aim spring, trigger react variance, trigger target, box rect and trigger pick cases plus the nine settings (load, save, reset, clamp, unknown keys); `src/menu_test.cpp` adds the feel page rows, segment, sliders and clicks, the new search rows and aliases, the page step and rail slot updates, and simple mode hiding the feel and search pages; `src/flags_test.cpp` accepts page 24 and 25 and rejects page 26.
+
 ## 1.60.0 - 2026-12-23
 
 - **Trail page**: a new `trail` page (advanced mode, page 23) sits between fov and search and holds three cards at 24 px rows: `esp trail`, `move arrow` and `radar color`.

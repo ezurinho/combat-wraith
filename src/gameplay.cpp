@@ -104,6 +104,11 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     static uintptr_t lastTarget = 0;
     // 1.46.0: when the locked target last changed, for the switch pause.
     static double switchAtMs = 0.0;
+    // 1.61.0: aim spring speed and the last tick time, so the spring step
+    // knows how much time passed.
+    static float springVelX = 0.f;
+    static float springVelY = 0.f;
+    static double lastTickMs = 0.0;
     // 1.39.0: aim prediction. Keep the last body point and time of every
     // player, so the aim can lead a moving target. The table updates on every
     // tick, even while the menu is open, so the first aim tick has a speed.
@@ -146,6 +151,8 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         gAimActive = false;
         sticky = wraith::StickyTarget{};
         lastTarget = 0;
+        springVelX = 0.f;
+        springVelY = 0.f;
         return;
     }
     // 1.41.0: activation mode. 0 aim key (hold or toggle), 1 either key,
@@ -170,6 +177,8 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         gAimActive = false;
         sticky = wraith::StickyTarget{};
         lastTarget = 0;
+        springVelX = 0.f;
+        springVelY = 0.f;
         return;
     }
     if (active) aimHolding = false;
@@ -178,6 +187,9 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         aimWasActive = true;
         aimStart = now;
         sticky = wraith::StickyTarget{};
+        springVelX = 0.f;
+        springVelY = 0.f;
+        lastTickMs = nowMs;
         // 1.48.0: start delay variance. Each start rolls its own extra wait.
         aimWaitMs = wraith::aimDelayWaitMs(gSet.aimDelayMs.load(), gSet.aimDelayVar.load(),
             (nextAimRoll() + 1.f) * 0.5f);
@@ -275,7 +287,9 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     float smoothY = wraith::aimSmoothWithVariation(gSet.aimSmoothY.load(), smoothVar, nextAimRoll());
     // 1.45.0: aim flick. On a new target lock a roll can snap with smooth 1
     // for this tick, so the aim jumps to the target instead of gliding.
-    if (newLock && wraith::aimFlickRoll(gSet.aimFlick.load(), (nextAimRoll() + 1.f) * 0.5f)) {
+    const bool flick = newLock && wraith::aimFlickRoll(gSet.aimFlick.load(),
+        (nextAimRoll() + 1.f) * 0.5f);
+    if (flick) {
         smoothX = 1.f;
         smoothY = 1.f;
     }
@@ -301,8 +315,27 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         + wraith::aimJitterPx(jitterPx, nextAimRoll())
         + wraith::aimTremorPx(tremorPx, nowMs, 1.5707963f);
     // 1.42.0: the smoothing curve picks how much of the error one tick moves.
-    const wraith::AimStep step = wraith::aimStepPixels(errorX, errorY, smoothX, smoothY,
-        gSet.aimMaxStep.load(), gSet.aimDeadzone.load(), gSet.aimSmoothMode.load());
+    // 1.61.0: aim spring moves the aim with a damped spring instead; the
+    // speed carries across ticks and starts from rest on a new lock or a
+    // flick. The old smooth step stays for every other case.
+    const double tickDtMs = lastTickMs > 0.0 ? nowMs - lastTickMs : 8.0;
+    lastTickMs = nowMs;
+    if (newLock || !gSet.aimSpring.load()) {
+        springVelX = 0.f;
+        springVelY = 0.f;
+    }
+    wraith::AimStep step;
+    if (gSet.aimSpring.load() && !flick) {
+        const wraith::AimVec spring = wraith::aimSpringStep(errorX, errorY,
+            springVelX, springVelY, static_cast<float>(tickDtMs),
+            gSet.aimSettle.load(), gSet.aimDamping.load(),
+            gSet.aimMaxStep.load(), gSet.aimDeadzone.load());
+        step.dx = spring.dx;
+        step.dy = spring.dy;
+    } else {
+        step = wraith::aimStepPixels(errorX, errorY, smoothX, smoothY,
+            gSet.aimMaxStep.load(), gSet.aimDeadzone.load(), gSet.aimSmoothMode.load());
+    }
     // 1.41.0: aim curve bends the step while the error is large.
     const wraith::AimVec curved = wraith::aimCurveStep(step.dx, step.dy, gSet.aimCurve.load());
     // 1.44.0: overshoot. On a big snap the step can pass the target by a
@@ -328,11 +361,16 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
             const float rx = aimFov > 0.f ? aimFov : 1.f;
             const float ry = wraith::fovRadiusY(rx, gSet.fovHeight.load());
             const float norm = wraith::fovNormDistance(tx - fcx, ty - fcy, rx, ry);
-            edgeFactor = wraith::aimEdgeFactor(norm, edgePct);
+            edgeFactor = wraith::aimEdgeFactor(norm, edgePct, gSet.aimEdgeCurve.load());
         }
     }
-    const int dx = static_cast<int>(std::lround(axisStep.dx * edgeFactor));
-    const int dy = static_cast<int>(std::lround(axisStep.dy * edgeFactor));
+    // 1.61.0: aim strength scales the whole step and vertical scale scales
+    // the vertical step, so the pull can be softer or leave the vertical
+    // to the hand.
+    const float strength = wraith::aimStrengthFactor(gSet.aimStrength.load());
+    const float vertical = wraith::aimVerticalFactor(gSet.aimVertical.load());
+    const int dx = static_cast<int>(std::lround(axisStep.dx * edgeFactor * strength));
+    const int dy = static_cast<int>(std::lround(axisStep.dy * edgeFactor * strength * vertical));
     if (dx != 0 || dy != 0) moveMouse(dx, dy);
 }
 
@@ -343,6 +381,8 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     static bool triggerWasReady = false;
     static bool triggerInside = false;
     static std::chrono::steady_clock::time_point insideSince{};
+    // 1.61.0: the rolled react wait for the current entry.
+    static int reactWaitMs = 0;
     // 1.49.0: burst shots fired in the current burst and the pause end time.
     static int burstShots = 0;
     static std::chrono::steady_clock::time_point burstPauseUntil{};
@@ -415,8 +455,12 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     // 1.58.0: trigger distance caps the trigger range in meters.
     const float range = wraith::triggerRange(static_cast<float>(gSet.triggerDistance.load()),
         wraith::aimRange(gSet.aimDistance.load(), gSet.maxDistance.load()));
-    const wraith::AimPick pick = wraith::pickAimTarget(players, cam, me,
-        gSet.triggerRadius.load(), range, myTeam, wraith::aimCrosshair, gSet.aimPoint.load());
+    // 1.61.0: trigger target. The trigger tests the aim point, the head, the
+    // chest or the whole screen box the ESP draws, plus the box slack.
+    const wraith::AimPick pick = wraith::pickTriggerTarget(players, cam, me,
+        gSet.triggerRadius.load(), range, myTeam, gSet.triggerTarget.load(),
+        gSet.aimPoint.load(), gSet.triggerSlack.load(), gSet.boxHeight.load(),
+        gSet.boxWidth.load(), gSet.boxOffsetY.load());
     const bool inside = pick.found;
     // 1.49.0: trigger magnet. While a target is inside the trigger radius the
     // mouse pulls a little toward it.
@@ -434,11 +478,16 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     }
     // 1.43.0: react delay. The trigger waits after a target enters the box
     // before the first shot. 0 fires at once, like before.
-    if (inside && !triggerInside) insideSince = now;
+    // 1.61.0: react variance rolls its own extra wait on each entry.
+    if (inside && !triggerInside) {
+        insideSince = now;
+        reactWaitMs = wraith::triggerReactWaitMs(gSet.triggerReactMs.load(),
+            gSet.triggerReactVar.load(), (nextAimRoll() + 1.f) * 0.5f);
+    }
     triggerInside = inside;
     const double insideMs = inside
         ? std::chrono::duration<double, std::milli>(now - insideSince).count() : 0.0;
-    const bool ready = inside && wraith::triggerReactReady(insideMs, gSet.triggerReactMs.load());
+    const bool ready = inside && wraith::triggerReactReady(insideMs, reactWaitMs);
     // 1.42.0: on box entry fires only on the tick a target enters the box.
     const bool fire = wraith::triggerEntry(ready, triggerWasReady, gSet.triggerEntry.load());
     triggerWasReady = ready;
