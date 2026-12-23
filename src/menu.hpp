@@ -84,6 +84,15 @@ public:
     virtual std::string saveProfile(const std::string&) { return "profiles unavailable"; }
     virtual std::string loadProfile(const std::string&) { return "profiles unavailable"; }
     virtual std::string deleteProfile(const std::string&) { return "profiles unavailable"; }
+    // 1.55.0: rename or copy a saved profile.
+    virtual std::string renameProfile(const std::string&, const std::string&)
+    {
+        return "profiles unavailable";
+    }
+    virtual std::string duplicateProfile(const std::string&, const std::string&)
+    {
+        return "profiles unavailable";
+    }
     // 1.49.0: the default profile, loaded at start.
     virtual std::string defaultProfile() const { return {}; }
     virtual std::string setDefaultProfile(const std::string&) { return "default profile unavailable"; }
@@ -111,6 +120,8 @@ struct State {
     // 1.39.0: the profile name field on the profiles page.
     bool profileEdit = false;
     std::string profileName;
+    // 1.55.0: the profile picked in the list for rename or duplicate.
+    std::string profilePick;
     // 1.43.0: the search field on the search page.
     bool searchEdit = false;
     std::string searchQuery;

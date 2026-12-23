@@ -159,4 +159,29 @@ inline float radarHealthFrac(float health)
     return health / 100.f;
 }
 
+// 1.55.0: radar icon style: 0 dot (the old rule), 1 arrow, 2 ring. A bad
+// value falls back to the dot.
+inline int radarIconKind(int style)
+{
+    if (style < 0) return 0;
+    if (style > 2) return 2;
+    return style;
+}
+
+// 1.55.0: direction for the arrow icon. It follows the heading when known,
+// else it points up.
+inline void radarIconDir(bool hasHeading, float headingX, float headingY, float& x, float& y)
+{
+    if (hasHeading && std::isfinite(headingX) && std::isfinite(headingY)) {
+        const float len = std::sqrt(headingX * headingX + headingY * headingY);
+        if (len > 1e-4f) {
+            x = headingX / len;
+            y = headingY / len;
+            return;
+        }
+    }
+    x = 0.f;
+    y = -1.f;
+}
+
 } // namespace wraith

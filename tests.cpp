@@ -4,6 +4,7 @@
 #include "accent.hpp"
 #include "aim_curve.hpp"
 #include "app.hpp"
+#include "compass.hpp"
 #include "esp_color.hpp"
 #include "esp_shape.hpp"
 #include "fileio.hpp"
@@ -4300,6 +4301,146 @@ void testRound154Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound155Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+
+    // Compass math: fold, turn, strip position, bearing and cardinals.
+    check(approx(wraith::compassNormalize(0.f), 0.f), "compass: zero stays zero");
+    check(approx(wraith::compassNormalize(370.f), 10.f), "compass: 370 folds to 10");
+    check(approx(wraith::compassNormalize(-10.f), 350.f), "compass: -10 folds to 350");
+    check(approx(wraith::compassNormalize(720.f), 0.f), "compass: 720 folds to 0");
+    check(approx(wraith::compassNormalize(nan), 0.f), "compass: a NaN degree reads 0");
+    check(approx(wraith::compassOffset(350.f, 10.f), -20.f),
+        "compass: a mark left of the yaw reads negative");
+    check(approx(wraith::compassOffset(10.f, 350.f), 20.f),
+        "compass: a mark right of the yaw reads positive");
+    check(approx(wraith::compassOffset(90.f, 0.f), 90.f), "compass: east is 90 right of north");
+    check(approx(wraith::compassOffset(270.f, 0.f), -90.f), "compass: west is 90 left of north");
+    check(approx(wraith::compassX(0.f, 90.f, 360.f), 180.f),
+        "compass: the centre mark sits in the middle");
+    check(approx(wraith::compassX(-90.f, 90.f, 360.f), 0.f),
+        "compass: the left edge mark sits at 0");
+    check(approx(wraith::compassX(90.f, 90.f, 360.f), 360.f),
+        "compass: the right edge mark sits at the width");
+    check(wraith::compassX(91.f, 90.f, 360.f) < 0.f,
+        "compass: a mark past the right edge is hidden");
+    check(wraith::compassX(-91.f, 90.f, 360.f) < 0.f,
+        "compass: a mark past the left edge is hidden");
+    check(wraith::compassX(0.f, 0.f, 360.f) < 0.f, "compass: a zero span hides every mark");
+    check(wraith::compassX(nan, 90.f, 360.f) < 0.f, "compass: a NaN offset is hidden");
+    check(approx(wraith::compassBearing({ 0.f, 0.f, 0.f }, { 0.f, 0.f, 10.f }), 0.f),
+        "compass: +z is north");
+    check(approx(wraith::compassBearing({ 0.f, 0.f, 0.f }, { 10.f, 0.f, 0.f }), 90.f),
+        "compass: +x is east");
+    check(approx(wraith::compassBearing({ 0.f, 0.f, 0.f }, { 0.f, 0.f, -10.f }), 180.f),
+        "compass: -z is south");
+    check(approx(wraith::compassBearing({ 0.f, 0.f, 0.f }, { -10.f, 0.f, 0.f }), 270.f),
+        "compass: -x is west");
+    check(approx(wraith::compassBearing({ 1.f, 0.f, 1.f }, { 1.f, 0.f, 1.f }), 0.f),
+        "compass: the same point reads north");
+    check(approx(wraith::compassBearing({ 0.f, 0.f, 0.f }, { nan, 0.f, 1.f }), 0.f),
+        "compass: a NaN point reads north");
+    check(std::strcmp(wraith::compassCardinal(0.f), "N") == 0, "compass: 0 is N");
+    check(std::strcmp(wraith::compassCardinal(45.f), "NE") == 0, "compass: 45 is NE");
+    check(std::strcmp(wraith::compassCardinal(90.f), "E") == 0, "compass: 90 is E");
+    check(std::strcmp(wraith::compassCardinal(135.f), "SE") == 0, "compass: 135 is SE");
+    check(std::strcmp(wraith::compassCardinal(180.f), "S") == 0, "compass: 180 is S");
+    check(std::strcmp(wraith::compassCardinal(225.f), "SW") == 0, "compass: 225 is SW");
+    check(std::strcmp(wraith::compassCardinal(270.f), "W") == 0, "compass: 270 is W");
+    check(std::strcmp(wraith::compassCardinal(315.f), "NW") == 0, "compass: 315 is NW");
+    check(std::strcmp(wraith::compassCardinal(350.f), "N") == 0, "compass: 350 wraps to N");
+
+    // Radar icon style: clamp and arrow direction.
+    check(wraith::radarIconKind(-1) == 0, "radar icon: a negative style falls back to the dot");
+    check(wraith::radarIconKind(0) == 0, "radar icon: 0 is the dot");
+    check(wraith::radarIconKind(1) == 1, "radar icon: 1 is the arrow");
+    check(wraith::radarIconKind(2) == 2, "radar icon: 2 is the ring");
+    check(wraith::radarIconKind(9) == 2, "radar icon: a high style clamps to the ring");
+    float dirX = 0.f, dirY = 0.f;
+    wraith::radarIconDir(false, 0.f, 0.f, dirX, dirY);
+    check(approx(dirX, 0.f) && approx(dirY, -1.f), "radar icon: no heading points up");
+    wraith::radarIconDir(true, 0.f, 0.f, dirX, dirY);
+    check(approx(dirX, 0.f) && approx(dirY, -1.f), "radar icon: a zero heading points up");
+    wraith::radarIconDir(true, 3.f, 4.f, dirX, dirY);
+    check(approx(dirX, 0.6f) && approx(dirY, 0.8f), "radar icon: the arrow follows the heading");
+    wraith::radarIconDir(true, nan, 1.f, dirX, dirY);
+    check(approx(dirX, 0.f) && approx(dirY, -1.f), "radar icon: a NaN heading points up");
+
+    // Settings: clamp, save, load and reset for the two new keys.
+    const nlohmann::json doc = { { "settings", {
+        { "radar_icon", 9 }, { "compass", true } } } };
+    std::string report;
+    app::loadSettings(doc, &report);
+    check(app::gSet.radarIcon.load() == 2, "round 1.55 settings: radar_icon clamps to 2");
+    check(app::gSet.compass.load(), "round 1.55 settings: compass loads");
+    check(app::unknownSettingKeys(doc).empty(), "round 1.55 settings: the keys are known");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-155";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(app::gSet.radarIcon.load() == 0 && !app::gSet.compass.load(),
+        "round 1.55 settings: the defaults are dot icons and no compass");
+    app::gSet.radarIcon = 2;
+    app::gSet.compass = true;
+    check(app::saveSettings(file), "round 1.55 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("radar_icon") && block["radar_icon"] == 2
+            && block.contains("compass") && block["compass"] == true,
+        "round 1.55 settings: the saved file carries the two keys");
+    app::resetSettings();
+    check(app::gSet.radarIcon.load() == 0 && !app::gSet.compass.load(),
+        "reset: the radar icon and compass go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.radarIcon.load() == 2 && app::gSet.compass.load(),
+        "round 1.55 settings: the keys load back");
+
+    // Profiles: rename and duplicate keep the saved settings and the default.
+    app::resetSettings();
+    app::gSet.aimFov = 200.f;
+    check(app::saveProfile(file, "legit"), "profiles: the first profile saves");
+    app::gSet.aimFov = 120.f;
+    check(app::saveProfile(file, "rage"), "profiles: the second profile saves");
+    check(app::toggleDefaultProfile(file, "legit") == 1, "profiles: legit is the default");
+    check(app::renameProfile(file, "legit", "main"), "profiles: rename writes the file");
+    const std::vector<std::string> renamed = app::profileNames(file);
+    check(renamed.size() == 2 && renamed[0] == "main" && renamed[1] == "rage",
+        "profiles: rename moves the key and keeps the other profile");
+    check(app::defaultProfileName(file) == "main",
+        "profiles: the default profile follows the new name");
+    check(!app::renameProfile(file, "missing", "x"), "profiles: rename needs the old name");
+    check(!app::renameProfile(file, "main", "rage"), "profiles: rename needs a free new name");
+    check(!app::renameProfile(file, "main", "main"), "profiles: rename needs a new name");
+    check(!app::renameProfile(file, "main", "  "), "profiles: rename needs a real new name");
+    check(app::duplicateProfile(file, "main", "copy"), "profiles: duplicate writes the file");
+    const std::vector<std::string> copied = app::profileNames(file);
+    check(copied.size() == 3 && copied[0] == "copy" && copied[1] == "main" && copied[2] == "rage",
+        "profiles: duplicate adds the copy and keeps the source");
+    check(app::defaultProfileName(file) == "main",
+        "profiles: duplicate keeps the default profile");
+    check(!app::duplicateProfile(file, "main", "copy"), "profiles: duplicate needs a free new name");
+    check(!app::duplicateProfile(file, "missing", "x"), "profiles: duplicate needs the old name");
+    check(!app::duplicateProfile(file, "main", "main"), "profiles: duplicate needs a new name");
+    app::gSet.aimFov = 120.f;
+    check(app::loadProfile(file, "copy"), "profiles: the copy loads");
+    check(approx(app::gSet.aimFov.load(), 200.f), "profiles: the copy holds the source settings");
+    check(app::renameProfile(file, "main", "  new name! "), "profiles: rename cleans the new name");
+    const std::vector<std::string> cleaned = app::profileNames(file);
+    check(cleaned.size() == 3 && cleaned[0] == "copy" && cleaned[1] == "new name"
+            && cleaned[2] == "rage",
+        "profiles: the cleaned name is saved");
+    check(app::defaultProfileName(file) == "new name",
+        "profiles: the default follows the cleaned name");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -4407,6 +4548,8 @@ int main(int argc, char** argv)
     testRound153Settings();
     std::printf("[round 1.54 settings]\n");
     testRound154Settings();
+    std::printf("[round 1.55 settings]\n");
+    testRound155Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

@@ -202,6 +202,8 @@ inline constexpr int distanceSideMin = 0;
 inline constexpr int distanceSideMax = 1;
 inline constexpr int profileKeyMin = 0;
 inline constexpr int profileKeyMax = 255;
+inline constexpr int radarIconMin = 0;
+inline constexpr int radarIconMax = 2;
 } // namespace limits
 
 namespace key {
@@ -581,6 +583,11 @@ struct Settings {
     std::atomic<bool> crosshairAimHide{ false };
     // 1.54.0: health ring around each enemy radar dot.
     std::atomic<bool> radarHealth{ false };
+    // 1.55.0: radar icon style: 0 dot (the old rule), 1 arrow, 2 ring.
+    std::atomic<int> radarIcon{ 0 };
+    // 1.55.0: compass bar at the top of the screen. The strip shows the
+    // eight main directions and marks the shown enemies by bearing.
+    std::atomic<bool> compass{ false };
 };
 
 extern Settings gSet;

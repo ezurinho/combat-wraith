@@ -81,6 +81,15 @@ struct PreviewHost : menu::Host {
     {
         return "preview: profile " + name + " not deleted";
     }
+    // 1.55.0: rename and duplicate stay read-only in the preview.
+    std::string renameProfile(const std::string& oldName, const std::string& newName) override
+    {
+        return "preview: profile " + oldName + " not renamed to " + newName;
+    }
+    std::string duplicateProfile(const std::string& oldName, const std::string& newName) override
+    {
+        return "preview: profile " + oldName + " not copied to " + newName;
+    }
     // 1.45.0: two sample pins, so the search page render shows the star and
     // the pinned rows first.
     std::vector<std::string> pinned{ "aim jitter", "box outline" };

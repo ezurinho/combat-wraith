@@ -90,6 +90,32 @@ struct TestHost : menu::Host {
         names.erase(std::remove(names.begin(), names.end(), name), names.end());
         return "deleted profile " + name;
     }
+    // 1.55.0: rename and duplicate in memory.
+    std::string renameProfile(const std::string& oldName, const std::string& newName) override
+    {
+        if (oldName.empty() || newName.empty()) return "type a profile name first";
+        if (oldName == newName) return "type a new name";
+        const auto it = std::find(names.begin(), names.end(), oldName);
+        if (it == names.end()) return "rename failed";
+        if (std::find(names.begin(), names.end(), newName) != names.end())
+            return "name already used";
+        *it = newName;
+        std::sort(names.begin(), names.end());
+        if (defaultName == oldName) defaultName = newName;
+        return "renamed " + oldName + " to " + newName;
+    }
+    std::string duplicateProfile(const std::string& oldName, const std::string& newName) override
+    {
+        if (oldName.empty() || newName.empty()) return "type a profile name first";
+        if (oldName == newName) return "type a new name";
+        if (std::find(names.begin(), names.end(), oldName) == names.end())
+            return "duplicate failed";
+        if (std::find(names.begin(), names.end(), newName) != names.end())
+            return "name already used";
+        names.push_back(newName);
+        std::sort(names.begin(), names.end());
+        return "copied " + oldName + " to " + newName;
+    }
     // 1.49.0: the default profile in memory.
     std::string defaultName;
     std::string defaultProfile() const override { return defaultName; }
@@ -2157,9 +2183,12 @@ int main()
 
     // 1.39.0: the profiles page holds the name field, the save and clear
     // buttons and the saved profile list with load and delete.
+    // 1.55.0: the name card gains rename and duplicate buttons and a click
+    // on a list name picks the profile.
     {
         app::gSet.uiMode = 1;
         host.names.clear();
+        host.defaultName.clear();
         check(menu::pageVisible(10), "profiles: advanced mode lists the profiles page");
         menu::State state;
         state.page = 10;
@@ -2167,6 +2196,7 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawField = false, sawSave = false, sawQuick = false;
         bool sawClear = false, sawList = false, sawProfileKey = false;
+        bool sawRename = false, sawDuplicate = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "profiles") sawTitle = true;
             if (t.text == "profile name") sawField = true;
@@ -2175,10 +2205,14 @@ int main()
             if (t.text == "clear name") sawClear = true;
             if (t.text == "saved profiles") sawList = true;
             if (t.text == "profile key") sawProfileKey = true;
+            if (t.text == "rename") sawRename = true;
+            if (t.text == "duplicate") sawDuplicate = true;
         }
         check(sawTitle && sawField && sawSave && sawQuick && sawClear && sawList,
             "profiles: the page paints the name card and the list card");
         check(sawProfileKey, "profiles: the name card holds the profile key chip");
+        check(sawRename && sawDuplicate,
+            "profiles: the name card holds the rename and duplicate buttons");
         // 1.53.0: the profile key chip starts capture slot 11 at y 234..258.
         host.startedCapture = -1;
         menu::build(host, state, clickAt(draw::Rect{ 407.f, 234.f, 132.f, 24.f }), list);
@@ -2238,30 +2272,92 @@ int main()
             if (t.text == "second") sawSecond = true;
         }
         check(sawMai && sawSecond, "profiles: the list shows both saved names");
+        // 1.55.0: the name card has four rows, so the list starts at 322 and
+        // row 0 sits at y 361..394.
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 361.f, 182.f, 33.f }), list);
+        check(state.profilePick == "Mai" && state.profileName == "Mai"
+                && state.status == "picked Mai",
+            "profiles: a click on a name picks the row and fills the field");
+        // Rename refuses the same name.
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 266.f, 170.f, 28.f }), list);
+        check(state.status == "type a new name" && host.names.size() == 2,
+            "profiles: rename refuses the same name");
+        // Rename the picked profile and keep the default on the new name.
+        host.defaultName = "Mai";
+        menu::build(host, state, clickAt(draw::Rect{ 427.f, 198.f, 112.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 164.f, 348.f, 28.f }), list);
+        draw::Input typedRename;
+        typedRename.typed = "Main";
+        menu::build(host, state, typedRename, list);
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 266.f, 170.f, 28.f }), list);
+        check(host.names.size() == 2 && host.names[0] == "Main" && host.names[1] == "second"
+                && state.status == "renamed Mai to Main" && state.profilePick == "Main"
+                && host.defaultName == "Main",
+            "profiles: the rename button renames the picked profile");
+        // Duplicate the picked profile under a new name.
+        menu::build(host, state, clickAt(draw::Rect{ 427.f, 198.f, 112.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 164.f, 348.f, 28.f }), list);
+        draw::Input typedCopy;
+        typedCopy.typed = "copy";
+        menu::build(host, state, typedCopy, list);
+        menu::build(host, state, clickAt(draw::Rect{ 369.f, 266.f, 170.f, 28.f }), list);
+        check(host.names.size() == 3 && host.names[0] == "Main" && host.names[1] == "copy"
+                && host.names[2] == "second" && state.status == "copied Main to copy"
+                && state.profilePick == "copy",
+            "profiles: the duplicate button copies the picked profile");
+        // Duplicate to a name that is already used is refused.
+        menu::build(host, state, clickAt(draw::Rect{ 427.f, 198.f, 112.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 164.f, 348.f, 28.f }), list);
+        draw::Input typedUsed;
+        typedUsed.typed = "second";
+        menu::build(host, state, typedUsed, list);
+        menu::build(host, state, clickAt(draw::Rect{ 369.f, 266.f, 170.f, 28.f }), list);
+        check(state.status == "name already used" && host.names.size() == 3,
+            "profiles: duplicate refuses a name that is already used");
+        // Rename with no pick asks for a pick first.
+        state.profilePick.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 266.f, 170.f, 28.f }), list);
+        check(state.status == "pick a profile first",
+            "profiles: rename asks for a picked profile first");
+        // Remove the copy so the rest of the block keeps two rows.
+        host.names.erase(std::remove(host.names.begin(), host.names.end(), "copy"),
+            host.names.end());
+        state.profilePick.clear();
         // 1.49.0: the star marks the default profile, loaded at start.
-        // 1.53.0: the profile key row moves the list down 34 px, so row 0
-        // sits at y 331..357.
         host.defaultName.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 373.f, 331.f, 26.f, 26.f }), list);
-        check(host.defaultName == "Mai" && state.status == "default profile: Mai",
+        menu::build(host, state, clickAt(draw::Rect{ 373.f, 365.f, 26.f, 26.f }), list);
+        check(host.defaultName == "Main" && state.status == "default profile: Main",
             "profiles: the star sets the default profile");
         // 1.51.0: quick save writes the current sliders into the default profile.
         menu::build(host, state, clickAt(draw::Rect{ 309.f, 198.f, 112.f, 28.f }), list);
-        check(state.status == "saved profile Mai", "profiles: quick save writes the default profile");
-        menu::build(host, state, clickAt(draw::Rect{ 373.f, 331.f, 26.f, 26.f }), list);
+        check(state.status == "saved profile Main", "profiles: quick save writes the default profile");
+        menu::build(host, state, clickAt(draw::Rect{ 373.f, 365.f, 26.f, 26.f }), list);
         check(host.defaultName.empty() && state.status == "default profile cleared",
             "profiles: a second star click clears the default");
-        menu::build(host, state, clickAt(draw::Rect{ 407.f, 331.f, 62.f, 26.f }), list);
-        check(state.status == "loaded profile Mai", "profiles: the load button loads the row");
-        menu::build(host, state, clickAt(draw::Rect{ 477.f, 331.f, 62.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 407.f, 365.f, 62.f, 26.f }), list);
+        check(state.status == "loaded profile Main", "profiles: the load button loads the row");
+        menu::build(host, state, clickAt(draw::Rect{ 477.f, 365.f, 62.f, 26.f }), list);
         check(host.names.size() == 1 && host.names[0] == "second"
-                && state.status == "deleted profile Mai",
+                && state.status == "deleted profile Main",
             "profiles: the delete button removes the row");
 
-        // Leaving the page drops the field focus.
+        // Six rows and the note still end above the status toast.
+        host.names = { "a", "b", "c", "d", "e", "f" };
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        float listBottom = 0.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.y > 310.f) listBottom = r.y + r.h;
+        check(listBottom > 0.f && listBottom <= 596.f,
+            "profiles: the six row list ends above the status toast");
+        host.names.clear();
+
+        // Leaving the page drops the field focus and the pick.
         state.profileEdit = true;
+        state.profilePick = "a";
         menu::build(host, state, clickAt(menu::layout::nav(0)), list);
-        check(!state.profileEdit, "profiles: leaving the page drops the field focus");
+        check(!state.profileEdit && state.profilePick.empty(),
+            "profiles: leaving the page drops the field focus");
 
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(10), "profiles: simple mode hides the profiles page");
@@ -2958,6 +3054,7 @@ int main()
     }
 
     // 1.48.0: the hud page holds the status pill options and a live preview.
+    // 1.55.0: the compass row joins as row 9 and rows are 24 px high.
     {
         app::gSet.uiMode = 1;
         app::gSet.hud = true;
@@ -2968,6 +3065,7 @@ int main()
         app::gSet.hudEnemies = false;
         app::gSet.nearAlert = 0;
         app::gSet.hudScale = 100;
+        app::gSet.compass = false;
         check(menu::pageVisible(15), "hud: advanced mode lists the hud page");
         menu::State state;
         state.page = 15;
@@ -2976,6 +3074,7 @@ int main()
         bool sawTitle = false, sawHint = false, sawCard = false, sawPreview = false;
         bool sawCorner = false, sawSide = false, sawTarget = false, sawSpeed = false;
         bool sawKeys = false, sawEnemies = false, sawNear = false, sawScale = false;
+        bool sawCompass = false;
         bool sawMove = false;
         bool sawTop = false, sawBottom = false, sawLeft = false, sawRight = false;
         for (const draw::Text& t : list.texts) {
@@ -2991,6 +3090,7 @@ int main()
             if (t.text == "hud enemies") sawEnemies = true;
             if (t.text == "near alert") sawNear = true;
             if (t.text == "hud scale") sawScale = true;
+            if (t.text == "compass") sawCompass = true;
             if (t.text == "moves with the corner") sawMove = true;
             if (t.text == "top" && t.size == 13.f) sawTop = true;
             if (t.text == "bottom" && t.size == 13.f) sawBottom = true;
@@ -3000,25 +3100,25 @@ int main()
         check(sawTitle && sawHint, "hud: the page paints its title and hint");
         check(sawCard && sawPreview && sawMove, "hud: the page paints the card and the preview");
         check(sawCorner && sawSide && sawTarget && sawSpeed && sawKeys && sawEnemies && sawNear
-                && sawScale,
-            "hud: the card lists all nine rows");
+                && sawScale && sawCompass,
+            "hud: the card lists all ten rows");
         check(sawTop && sawBottom && sawLeft && sawRight,
             "hud: the corner and side segments list both cells");
         float cardBottom = 0.f, previewBottom = 0.f;
         for (const draw::Rect& r : list.rects) {
             if (r.x == 178.f && r.w == 374.f && r.y == 122.f) cardBottom = r.y + r.h;
-            if (r.x == 178.f && r.w == 374.f && r.y == 425.f) previewBottom = r.y + r.h;
+            if (r.x == 178.f && r.w == 374.f && r.y == 422.f) previewBottom = r.y + r.h;
         }
         check(cardBottom > 0.f && cardBottom <= 596.f, "hud: the card ends above the toast");
         check(previewBottom > 0.f && previewBottom <= 596.f,
             "hud: the preview card ends above the toast");
 
-        // 1.50.0: rows at 161 + i * 27: hud 161, hud corner 188 (26 px tall),
-        // hud side 215 (26 px tall), hud target 242, hud speed 269, hud keys
-        // 296, hud enemies 323, near alert 350 (track y 360.5..366.5), hud
-        // scale 377 (track y 387.5..393.5).
+        // 1.55.0: rows at 161 + i * 24: hud 161, hud corner 185 (24 px tall),
+        // hud side 209 (24 px tall), hud target 233, hud speed 257, hud keys
+        // 281, hud enemies 305, near alert 329 (track y 338..344), hud scale
+        // 353 (track y 362..368), compass 377.
         app::gSet.hud = true;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 161.f, 374.f, 27.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 161.f, 374.f, 24.f }), list);
         check(!app::gSet.hud.load(), "hud: the hud row flips the switch");
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -3028,34 +3128,39 @@ int main()
         check(sawOff, "hud: the preview names the off state");
         app::gSet.hud = true;
         app::gSet.hudCorner = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 421.f, 188.f, 118.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 185.f, 118.f, 24.f }), list);
         check(app::gSet.hudCorner.load() == 2, "hud: the bottom cell picks corner 2");
-        menu::build(host, state, clickAt(draw::Rect{ 303.f, 188.f, 118.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 185.f, 118.f, 24.f }), list);
         check(app::gSet.hudCorner.load() == 0, "hud: the top cell picks corner 0");
-        menu::build(host, state, clickAt(draw::Rect{ 421.f, 215.f, 118.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 209.f, 118.f, 24.f }), list);
         check(app::gSet.hudCorner.load() == 1, "hud: the right cell picks corner 1");
-        menu::build(host, state, clickAt(draw::Rect{ 303.f, 215.f, 118.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 209.f, 118.f, 24.f }), list);
         check(app::gSet.hudCorner.load() == 0, "hud: the left cell picks corner 0");
         app::gSet.hudTarget = true;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 242.f, 374.f, 27.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 233.f, 374.f, 24.f }), list);
         check(!app::gSet.hudTarget.load(), "hud: the hud target row flips the switch");
         app::gSet.hudSpeed = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 269.f, 374.f, 27.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 257.f, 374.f, 24.f }), list);
         check(app::gSet.hudSpeed.load(), "hud: the hud speed row flips the switch");
         app::gSet.hudKeys = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 296.f, 374.f, 27.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 281.f, 374.f, 24.f }), list);
         check(app::gSet.hudKeys.load(), "hud: the hud keys row flips the switch");
         app::gSet.hudEnemies = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 323.f, 374.f, 27.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 305.f, 374.f, 24.f }), list);
         check(app::gSet.hudEnemies.load(), "hud: the hud enemies row flips the switch");
         app::gSet.nearAlert = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 360.5f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 339.f, 4.f, 4.f }), list);
         check(app::gSet.nearAlert.load() > 40 && app::gSet.nearAlert.load() < 60,
             "hud: the near alert slider sets about 50 m");
         app::gSet.hudScale = 100;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 387.5f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 363.f, 4.f, 4.f }), list);
         check(app::gSet.hudScale.load() > 100 && app::gSet.hudScale.load() < 120,
             "hud: the hud scale slider sets a bigger size");
+        app::gSet.compass = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 377.f, 374.f, 24.f }), list);
+        check(app::gSet.compass.load(), "hud: the compass row turns the compass on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 377.f, 374.f, 24.f }), list);
+        check(!app::gSet.compass.load(), "hud: the compass row turns the compass off");
 
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(15), "hud: simple mode hides the hud page");
@@ -3077,6 +3182,7 @@ int main()
         app::gSet.hudEnemies = false;
         app::gSet.nearAlert = 0;
         app::gSet.hudScale = 100;
+        app::gSet.compass = false;
     }
 
     // 1.49.0: the misc page holds the trigger burst, magnet and circle rows,
@@ -3470,6 +3576,7 @@ int main()
     }
 
     // 1.54.0: the screen page holds capture, menu, aim view and radar marks.
+    // 1.55.0: the radar marks card gains a second row with the icon style.
     {
         app::gSet.uiMode = 1;
         check(menu::pageVisible(19), "screen: advanced mode lists the screen page");
@@ -3479,7 +3586,7 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawCapture = false, sawMenu = false, sawView = false;
         bool sawMarks = false, sawStream = false, sawHold = false, sawHide = false;
-        bool sawRadarHealth = false;
+        bool sawRadarHealth = false, sawRadarIcon = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "screen") sawTitle = true;
             if (t.text == "capture") sawCapture = true;
@@ -3490,11 +3597,12 @@ int main()
             if (t.text == "hold menu key") sawHold = true;
             if (t.text == "hide crosshair") sawHide = true;
             if (t.text == "radar health") sawRadarHealth = true;
+            if (t.text == "radar icon") sawRadarIcon = true;
         }
         check(sawTitle && sawCapture && sawMenu && sawView && sawMarks,
             "screen: the page paints four cards");
-        check(sawStream && sawHold && sawHide && sawRadarHealth,
-            "screen: every card holds its row");
+        check(sawStream && sawHold && sawHide && sawRadarHealth && sawRadarIcon,
+            "screen: every card holds its rows");
         float bottom = 0.f;
         int cards = 0;
         for (const draw::Rect& r : list.rects) {
@@ -3527,6 +3635,14 @@ int main()
         check(app::gSet.radarHealth.load(), "screen: the radar health row turns the ring on");
         menu::build(host, state, clickAt(draw::Rect{ 178.f, 482.f, 374.f, 27.f }), list);
         check(!app::gSet.radarHealth.load(), "screen: the radar health row turns the ring off");
+        // 1.55.0: radar icon segment at y 509, x 303, three 78 px cells.
+        app::gSet.radarIcon = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 382.f, 509.f, 78.f, 26.f }), list);
+        check(app::gSet.radarIcon.load() == 1, "screen: the arrow cell picks the arrow icon");
+        menu::build(host, state, clickAt(draw::Rect{ 461.f, 509.f, 78.f, 26.f }), list);
+        check(app::gSet.radarIcon.load() == 2, "screen: the ring cell picks the ring icon");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 509.f, 78.f, 26.f }), list);
+        check(app::gSet.radarIcon.load() == 0, "screen: the dot cell picks the dot icon");
 
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(19), "screen: simple mode hides the screen page");
@@ -3806,6 +3922,23 @@ int main()
         check(!radarHealthRows.empty() && radarHealthRows[0].name == "radar health"
                 && radarHealthRows[0].page == 19,
             "search: radar_health finds the radar health row");
+        // 1.55.0: the radar icon, compass and profile buttons.
+        const std::vector<menu::SearchHit> radarIconRows = menu::searchRows("radar_icon");
+        check(!radarIconRows.empty() && radarIconRows[0].name == "radar icon"
+                && radarIconRows[0].page == 19,
+            "search: radar_icon finds the radar icon row");
+        const std::vector<menu::SearchHit> compassRows = menu::searchRows("compass");
+        check(!compassRows.empty() && compassRows[0].name == "compass"
+                && compassRows[0].page == 15,
+            "search: compass finds the hud compass row");
+        const std::vector<menu::SearchHit> renameRows = menu::searchRows("rename");
+        check(!renameRows.empty() && renameRows[0].name == "rename"
+                && renameRows[0].page == 10,
+            "search: rename finds the profiles rename button");
+        const std::vector<menu::SearchHit> duplicateRows = menu::searchRows("duplicate");
+        check(!duplicateRows.empty() && duplicateRows[0].name == "duplicate"
+                && duplicateRows[0].page == 10,
+            "search: duplicate finds the profiles duplicate button");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -3832,7 +3965,7 @@ int main()
                  "radar_offset_y", "radar_cross", "arrow_radius", "menu_scale",
                  "overlay_fps", "health_style", "distance_side", "radar_heading",
                  "key_list", "profile_key", "stream_proof", "menu_hold",
-                 "crosshair_aim_hide", "radar_health" }) {
+                 "crosshair_aim_hide", "radar_health", "radar_icon", "compass" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
