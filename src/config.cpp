@@ -99,6 +99,9 @@ nlohmann::json settingsMap()
         { "aim_sticky_ms", gSet.aimStickyMs.load() },
         { "aim_delay_ms", gSet.aimDelayMs.load() },
         { "snapline_origin", gSet.snaplineOrigin.load() },
+        { "aim_offset_y", gSet.aimOffsetY.load() },
+        { "aim_smooth_var", gSet.aimSmoothVar.load() },
+        { "head_dot", gSet.headDot.load() },
         { "health_text", gSet.healthText.load() },
         { "fov_only_aim", gSet.fovOnlyAim.load() },
         { "radar_north", gSet.radarNorth.load() },
@@ -142,7 +145,7 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "aimbot_method", "aim_priority", "aim_toggle", "aim_fov",
         "aim_smooth", "aim_smooth_y", "aim_max_step", "aim_deadzone", "aim_point",
         "aim_sticky_ms", "aim_delay_ms", "snapline_origin", "health_text", "fov_only_aim",
-        "radar_north", "max_distance",
+        "radar_north", "aim_offset_y", "aim_smooth_var", "head_dot", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "fov_circle", "trigger_delay_ms",
         "hud", "dark", "accent", "box_style", "box_filled", "ui_mode",
@@ -252,6 +255,11 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
         limits::aimDelayMin, limits::aimDelayMax);
     loadInt("snapline_origin", "snapline_origin", gSet.snaplineOrigin,
         limits::snaplineOriginMin, limits::snaplineOriginMax);
+    loadInt("aim_offset_y", "aim_offset_y", gSet.aimOffsetY,
+        limits::aimOffsetMin, limits::aimOffsetMax);
+    loadInt("aim_smooth_var", "aim_smooth_var", gSet.aimSmoothVar,
+        limits::aimSmoothVarMin, limits::aimSmoothVarMax);
+    loadBool("head_dot", "head_dot", gSet.headDot);
     loadBool("health_text", "health_text", gSet.healthText);
     loadBool("fov_only_aim", "fov_only_aim", gSet.fovOnlyAim);
     loadBool("radar_north", "radar_north", gSet.radarNorth);
@@ -478,6 +486,9 @@ void applyPreset(int preset)
     gSet.healthText = false;
     gSet.fovOnlyAim = false;
     gSet.radarNorth = false;
+    gSet.aimOffsetY = 0;
+    gSet.aimSmoothVar = 0;
+    gSet.headDot = false;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.

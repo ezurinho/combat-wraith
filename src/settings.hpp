@@ -36,6 +36,10 @@ inline constexpr int aimDelayMin = 0;
 inline constexpr int aimDelayMax = 500;
 inline constexpr int snaplineOriginMin = 0;
 inline constexpr int snaplineOriginMax = 2;
+inline constexpr int aimOffsetMin = -40;
+inline constexpr int aimOffsetMax = 40;
+inline constexpr int aimSmoothVarMin = 0;
+inline constexpr int aimSmoothVarMax = 50;
 inline constexpr float maxDistanceMin = 0.f;
 inline constexpr float maxDistanceMax = 1000.f;
 inline constexpr float triggerRadiusMin = 1.f;
@@ -125,6 +129,15 @@ struct Settings {
     std::atomic<int> aimDelayMs{ 0 };
     // 1.35.0: snapline origin: 0 bottom, 1 center, 2 top.
     std::atomic<int> snaplineOrigin{ 0 };
+    // 1.36.0: vertical aim offset in pixels: positive aims lower, negative
+    // aims higher. 0 aims at the point itself.
+    std::atomic<int> aimOffsetY{ 0 };
+    // 1.36.0: smooth variation in percent (0..50). Each tick the smoothing
+    // value moves up or down by up to this share, so the path is not a
+    // perfect line. 0 keeps the fixed smoothing.
+    std::atomic<int> aimSmoothVar{ 0 };
+    // 1.36.0: draw a small dot on every enemy head.
+    std::atomic<bool> headDot{ false };
     // 1.35.0: draw the health number above the box.
     std::atomic<bool> healthText{ false };
     // 1.35.0: draw the FOV circle only while the aim key is active.

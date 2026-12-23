@@ -356,14 +356,16 @@ void drawEsp()
                 IM_COL32(0, 0, 0, 150), 1.5f);
             draw->AddRectFilled(ImVec2(barX, hy + height * (1.f - hp / 100.f)),
                 ImVec2(barX + 3.f, hy + height), healthColor(hp), 1.f);
-            // 1.35.0: the health number sits above the box when health text is on.
-            if (gSet.healthText.load()) {
-                char hpText[16]{};
-                std::snprintf(hpText, sizeof(hpText), "%.0f", hp);
-                const ImVec2 at(hx - width * 0.5f, hy - 14.f);
-                draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 170), hpText);
-                draw->AddText(at, healthColor(hp), hpText);
-            }
+        }
+        // 1.36.0: the health number sits above the box and draws even when the
+        // health bar is off.
+        if (gSet.healthText.load() && p.health >= 0.f) {
+            const float hp = p.health > 100.f ? 100.f : p.health;
+            char hpText[16]{};
+            std::snprintf(hpText, sizeof(hpText), "%.0f", hp);
+            const ImVec2 at(hx - width * 0.5f, hy - 14.f);
+            draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 170), hpText);
+            draw->AddText(at, healthColor(hp), hpText);
         }
 
         if (gSet.snaplines.load()) {
@@ -378,6 +380,12 @@ void drawEsp()
             const ImVec2 at(hx - width * 0.5f, hy + height + 3.f);
             draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 160), text);
             draw->AddText(at, color, text);
+        }
+
+        // 1.36.0: a small dot on every enemy head.
+        if (gSet.headDot.load() && p.hasHead) {
+            draw->AddCircleFilled(ImVec2(hx, hy), 4.2f, IM_COL32(0, 0, 0, 150), 12);
+            draw->AddCircleFilled(ImVec2(hx, hy), 2.8f, color, 12);
         }
 
         if (locked && p.hasHead) {

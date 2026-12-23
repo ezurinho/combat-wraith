@@ -30,6 +30,33 @@ inline bool aimDelayReady(double elapsedMs, int delayMs)
     return elapsedMs >= static_cast<double>(delayMs);
 }
 
+// 1.36.0: vertical aim offset. The offset is added to the vertical error in
+// pixels: a positive value aims lower, a negative value aims higher. A bad
+// error value stays as it is.
+inline float aimOffsetError(float errorY, int offsetPx)
+{
+    if (!std::isfinite(errorY)) return errorY;
+    return errorY + static_cast<float>(offsetPx);
+}
+
+// 1.36.0: smooth variation. Each tick the smoothing value moves up or down by
+// up to `variationPct` percent of itself, so the aim path is not a perfect
+// line. `roll` is a random value from -1 to 1. The result never drops below
+// 1, and a bad roll keeps the base value.
+inline float aimSmoothWithVariation(float smooth, int variationPct, float roll)
+{
+    if (!std::isfinite(smooth)) return 1.f;
+    const float base = smooth < 1.f ? 1.f : smooth;
+    if (variationPct <= 0) return base;
+    if (variationPct > 50) variationPct = 50;
+    if (!std::isfinite(roll)) return base;
+    if (roll < -1.f) roll = -1.f;
+    if (roll > 1.f) roll = 1.f;
+    const float scale = 1.f + roll * (static_cast<float>(variationPct) / 100.f);
+    const float out = base * scale;
+    return out < 1.f ? 1.f : out;
+}
+
 inline AimStep aimStepPixels(float errorX, float errorY, float smoothX, float smoothY,
     float maxStep, float deadzone)
 {
