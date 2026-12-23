@@ -628,6 +628,25 @@ void testKeyConflicts()
         app::key::insert);
     check(blockMenu.find("menu_key and block_key share 0x2D") != std::string::npos,
         "keys: the block key names a shared menu key");
+    // 1.50.0: the five feature keys join the same conflict check.
+    check(app::keyConflictReport(app::key::insert, app::key::mouseRight,
+            app::key::mouse5, app::key::f8, app::key::end, 0, 0, 0, 0, 0, 0).empty(),
+        "keys: unset feature keys are not a conflict");
+    const std::string espMenu = app::keyConflictReport(
+        app::key::insert, app::key::mouseRight, app::key::mouse5, app::key::f8, app::key::end,
+        0, app::key::insert);
+    check(espMenu.find("menu_key and esp_key share 0x2D") != std::string::npos,
+        "keys: the esp key names a shared menu key");
+    const std::string radarAim = app::keyConflictReport(
+        app::key::insert, app::key::mouseRight, app::key::mouse5, app::key::f8, app::key::end,
+        0, 0, 0, 0, app::key::mouseRight);
+    check(radarAim.find("aim_key and radar_key share 0x02") != std::string::npos,
+        "keys: the radar key names a shared aim key");
+    const std::string featurePair = app::keyConflictReport(
+        app::key::insert, app::key::mouseRight, app::key::mouse5, app::key::f8, app::key::end,
+        0, 0, 0x78, 0x78);
+    check(featurePair.find("aimbot_key and triggerbot_key share 0x78") != std::string::npos,
+        "keys: two feature keys on one key are reported");
 }
 
 void testJsonFields()
@@ -3643,6 +3662,118 @@ void testRound149Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound150Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    // Aim 360: a huge screen radius when on, the FOV radius when off.
+    check(approx(wraith::aimFovFor(false, 120.f), 120.f), "aim 360: off keeps the fov radius");
+    check(wraith::aimFovFor(true, 120.f) >= 1e5f, "aim 360: on opens the screen radius");
+    check(wraith::aimFovFor(false, -5.f) == 0.f && wraith::aimFovFor(false, nan) == 0.f,
+        "aim 360: a bad fov gives zero");
+    const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+    const std::vector<wraith::Player> side = {
+        makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+        makePlayer(20, 2, 100.f, 12.f, { 30.f, 0.f, 10.f }),
+    };
+    const wraith::AimPick narrow = wraith::pickAimTarget(side, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair);
+    check(!narrow.found, "aim 360: a target off the fov circle is skipped");
+    const wraith::AimPick wide = wraith::pickAimTarget(side, cam, 1,
+        wraith::aimFovFor(true, 600.f), 0.f, 1, wraith::aimCrosshair);
+    check(wide.found && wide.root == 20, "aim 360: the wide radius picks the side target");
+
+    // Feature key edge: only the tick the key goes down flips a switch.
+    check(wraith::togglePressed(false, true), "feature key: a press is an edge");
+    check(!wraith::togglePressed(true, true), "feature key: a held key is not an edge");
+    check(!wraith::togglePressed(false, false), "feature key: a free key is not an edge");
+    check(!wraith::togglePressed(true, false), "feature key: a release is not an edge");
+
+    // Team colour: blue, green, cyan, yellow; a bad value keeps blue.
+    const esp::Rgb blue = esp::teamColor(0);
+    const esp::Rgb green = esp::teamColor(1);
+    const esp::Rgb cyan = esp::teamColor(2);
+    const esp::Rgb yellow = esp::teamColor(3);
+    check(blue.r == 120 && blue.g == 170 && blue.b == 255, "team color: 0 is the old blue");
+    check(green.g > green.r && green.g > green.b, "team color: 1 is green");
+    check(cyan.b > cyan.r && cyan.g > cyan.r, "team color: 2 is cyan");
+    check(yellow.r > yellow.b && yellow.g > yellow.b, "team color: 3 is yellow");
+    check(esp::teamColor(99).b == 255 && esp::teamColor(-1).b == 255,
+        "team color: a bad value keeps blue");
+    check(std::string(esp::teamColorName(0)) == "blue"
+            && std::string(esp::teamColorName(1)) == "green"
+            && std::string(esp::teamColorName(2)) == "cyan"
+            && std::string(esp::teamColorName(3)) == "yellow"
+            && std::string(esp::teamColorName(9)) == "blue",
+        "team color: the names match the cells");
+
+    // HUD enemies line.
+    check(wraith::hudEnemiesText(4) == "enemies 4", "hud enemies: the line names the count");
+    check(wraith::hudEnemiesText(0) == "enemies 0", "hud enemies: zero is a valid count");
+    check(wraith::hudEnemiesText(-3) == "enemies 0", "hud enemies: a bad count shows zero");
+
+    // Settings: clamp, save, reset and load back.
+    const nlohmann::json limits = { { "settings", {
+        { "esp_key", 9999 }, { "aimbot_key", -5 }, { "triggerbot_key", 45 },
+        { "radar_key", 119 }, { "crosshair_key", 35 }, { "aim_360", true },
+        { "team_color", 99 }, { "hud_enemies", true } } } };
+    std::string report;
+    app::loadSettings(limits, &report);
+    check(app::gSet.espKey.load() == 255, "round 1.50 settings: esp_key clamps to 255");
+    check(app::gSet.aimbotKey.load() == 0, "round 1.50 settings: aimbot_key clamps to 0");
+    check(app::gSet.triggerbotKey.load() == 45, "round 1.50 settings: triggerbot_key loads");
+    check(app::gSet.radarKey.load() == 119, "round 1.50 settings: radar_key loads");
+    check(app::gSet.crosshairKey.load() == 35, "round 1.50 settings: crosshair_key loads");
+    check(app::gSet.aim360.load(), "round 1.50 settings: aim_360 loads");
+    check(app::gSet.teamColor.load() == 3, "round 1.50 settings: team_color clamps to 3");
+    check(app::gSet.hudEnemies.load(), "round 1.50 settings: hud_enemies loads");
+    check(app::unknownSettingKeys(limits).empty(), "round 1.50 settings: all keys are known");
+    check(report.find("esp_key") != std::string::npos
+            && report.find("team_color") != std::string::npos,
+        "round 1.50 settings: the clamp report names the new keys");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-150";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.espKey = 36;
+    app::gSet.aimbotKey = 37;
+    app::gSet.triggerbotKey = 38;
+    app::gSet.radarKey = 39;
+    app::gSet.crosshairKey = 40;
+    app::gSet.aim360 = true;
+    app::gSet.teamColor = 2;
+    app::gSet.hudEnemies = true;
+    check(app::saveSettings(file), "round 1.50 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("esp_key") && block["esp_key"] == 36
+            && block.contains("aimbot_key") && block["aimbot_key"] == 37
+            && block.contains("triggerbot_key") && block["triggerbot_key"] == 38
+            && block.contains("radar_key") && block["radar_key"] == 39
+            && block.contains("crosshair_key") && block["crosshair_key"] == 40
+            && block.contains("aim_360") && block["aim_360"] == true
+            && block.contains("team_color") && block["team_color"] == 2
+            && block.contains("hud_enemies") && block["hud_enemies"] == true,
+        "round 1.50 settings: the saved file carries the eight keys");
+    app::resetSettings();
+    check(app::gSet.espKey.load() == 0 && app::gSet.aimbotKey.load() == 0
+            && app::gSet.triggerbotKey.load() == 0 && app::gSet.radarKey.load() == 0
+            && app::gSet.crosshairKey.load() == 0 && !app::gSet.aim360.load()
+            && app::gSet.teamColor.load() == 0 && !app::gSet.hudEnemies.load(),
+        "reset: the round 1.50 settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.espKey.load() == 36 && app::gSet.aimbotKey.load() == 37
+            && app::gSet.triggerbotKey.load() == 38 && app::gSet.radarKey.load() == 39
+            && app::gSet.crosshairKey.load() == 40 && app::gSet.aim360.load()
+            && app::gSet.teamColor.load() == 2 && app::gSet.hudEnemies.load(),
+        "round 1.50 settings: the eight keys load back");
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -3740,6 +3871,8 @@ int main(int argc, char** argv)
     testRound148Settings();
     std::printf("[round 1.49 settings]\n");
     testRound149Settings();
+    std::printf("[round 1.50 settings]\n");
+    testRound150Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

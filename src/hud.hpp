@@ -98,4 +98,14 @@ inline std::string hudKeysText(const char* aim, const char* trigger)
     return out;
 }
 
+// 1.50.0: enemy count line for the HUD, e.g. "enemies 4". A negative count
+// shows zero.
+inline std::string hudEnemiesText(int count)
+{
+    if (count < 0) count = 0;
+    char text[48]{};
+    std::snprintf(text, sizeof(text), "enemies %d", count);
+    return text;
+}
+
 } // namespace wraith

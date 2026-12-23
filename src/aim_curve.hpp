@@ -517,4 +517,19 @@ inline AimVec magnetStep(float errorX, float errorY, int pct)
     return { dx, dy };
 }
 
+// 1.50.0: aim 360. On returns a huge screen radius, so the aimbot ignores
+// the FOV circle and can pick any target on screen. Off keeps the FOV radius.
+inline float aimFovFor(bool aim360, float fov)
+{
+    if (aim360) return 1e6f;
+    if (!std::isfinite(fov) || fov < 0.f) return 0.f;
+    return fov;
+}
+
+// 1.50.0: feature key edge. True on the tick a key goes down.
+inline bool togglePressed(bool wasDown, bool down)
+{
+    return down && !wasDown;
+}
+
 } // namespace wraith

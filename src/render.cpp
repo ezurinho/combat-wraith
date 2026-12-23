@@ -169,6 +169,11 @@ void pollKeyCapture()
                 else if (state.slot == 3) gSet.overlayKey = vk;
                 else if (state.slot == 4) gSet.panicKey = vk;
                 else if (state.slot == 5) gSet.blockKey = vk;
+                else if (state.slot == 6) gSet.espKey = vk;
+                else if (state.slot == 7) gSet.aimbotKey = vk;
+                else if (state.slot == 8) gSet.triggerbotKey = vk;
+                else if (state.slot == 9) gSet.radarKey = vk;
+                else if (state.slot == 10) gSet.crosshairKey = vk;
             }
             state.slot = -1;
         }
@@ -177,6 +182,12 @@ void pollKeyCapture()
 }
 
 } // namespace
+
+// 1.50.0: true while the menu waits for a key press.
+bool keyCaptureActive()
+{
+    return capture().slot >= 0;
+}
 
 // One line that answers "is this thing even reading the game?". Without it a
 // silent ESP is indistinguishable from an overlay that never started.
@@ -261,6 +272,20 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
     const std::string speedLine = gSet.hudSpeed.load()
         ? wraith::hudSpeedText(speedMps, speedKnown) : std::string();
     const std::string nearLine = nearOn ? wraith::hudNearText(closest.distance) : std::string();
+    // 1.50.0: enemy count line, same filter as the ESP shown list.
+    int enemyCount = 0;
+    if (gSet.hudEnemies.load()) {
+        for (const auto& p : st.players) {
+            if (p.root == st.me) continue;
+            const bool mate = teamCheck && p.team != 0 && p.team == myTeam;
+            if (mate && !gSet.teamEsp.load()) continue;
+            if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) continue;
+            if (esp::hideDeadPlayer(p.health, gSet.hideDead.load())) continue;
+            ++enemyCount;
+        }
+    }
+    const std::string enemiesLine = gSet.hudEnemies.load()
+        ? wraith::hudEnemiesText(enemyCount) : std::string();
     std::string keysLine;
     if (gSet.hudKeys.load()) {
         const std::string aimLabel = keys::label(gSet.aimKey.load());
@@ -278,14 +303,19 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
                     : ImGui::CalcTextSize(line);
     };
     // 1.48.0: up to five lines: status, target, speed, near alert and keys.
-    const char* lines[5]{};
-    ImU32 lineColors[5]{};
+    // 1.50.0: the enemy count line joins them after the target line.
+    const char* lines[6]{};
+    ImU32 lineColors[6]{};
     int lineCount = 0;
     lines[lineCount] = text;
     lineColors[lineCount++] = color;
     if (gSet.hudTarget.load()) {
         lines[lineCount] = targetLine.c_str();
         lineColors[lineCount++] = targetColor;
+    }
+    if (!enemiesLine.empty()) {
+        lines[lineCount] = enemiesLine.c_str();
+        lineColors[lineCount++] = IM_COL32(220, 226, 236, 235);
     }
     if (!speedLine.empty()) {
         lines[lineCount] = speedLine.c_str();
@@ -506,9 +536,11 @@ void drawEsp()
 
         const bool locked = target != 0 && p.root == target;
         // 1.49.0: team esp draws teammates in blue when the team check is on.
+        // 1.50.0: the team colour setting picks blue, green, cyan or yellow.
         const bool mate = skipMates && p.team != 0 && p.team == myTeam;
+        const esp::Rgb mateRgb = esp::teamColor(gSet.teamColor.load());
         const ImU32 color = locked ? IM_COL32(255, 205, 70, 255)
-            : (mate ? IM_COL32(120, 170, 255, 235)
+            : (mate ? IM_COL32(mateRgb.r, mateRgb.g, mateRgb.b, 235)
                     : enemyColor(gSet.espColor.load(), p.team, clock));
         const float fade = (locked || fadeOn <= 0.f) ? 1.f
             : esp::fadeAlpha(p.distance, gSet.maxDistance.load());
@@ -715,9 +747,10 @@ void drawEsp()
         if (markers.size() > 8) markers.resize(8);
 
         ImFont* font = theme::fontSmall;
+        const esp::Rgb mateRgb = esp::teamColor(gSet.teamColor.load());
         for (const Marker& item : markers) {
             const ImU32 color = item.locked ? IM_COL32(255, 205, 70, 255)
-                : (item.mate ? IM_COL32(120, 170, 255, 235)
+                : (item.mate ? IM_COL32(mateRgb.r, mateRgb.g, mateRgb.b, 235)
                              : enemyColor(gSet.espColor.load(), item.team, clock));
             const ImU32 edge = IM_COL32(0, 0, 0, 190);
             const wraith::ArrowShape outer = wraith::arrowShape(item.edge.x, item.edge.y,
@@ -937,9 +970,11 @@ void drawRadar()
 
         const ImVec2 dot(center.x + lx * scale, center.y - lz * scale);
         // 1.38.0: teammates show as small green dots when radar mates is on.
+        // 1.50.0: the dot follows the team colour setting.
         if (mate) {
+            const esp::Rgb mateRgb = esp::teamColor(gSet.teamColor.load());
             draw->AddCircleFilled(dot, 4.2f, IM_COL32(11, 14, 20, 220), 16);
-            draw->AddCircleFilled(dot, 2.6f, IM_COL32(130, 220, 170, 220), 16);
+            draw->AddCircleFilled(dot, 2.6f, IM_COL32(mateRgb.r, mateRgb.g, mateRgb.b, 220), 16);
             continue;
         }
         const bool locked = gAimTarget.load() != 0 && p.root == gAimTarget.load();

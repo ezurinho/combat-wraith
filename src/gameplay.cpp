@@ -192,8 +192,10 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     // target for a moment before it switches to a better one.
     // 1.44.0: the sticky FOV keeps the locked target past the FOV edge.
     // 1.47.0: lock strictness and closest bone.
+    // 1.50.0: aim 360 ignores the FOV circle and picks any target on screen.
     const wraith::AimPick target = wraith::pickAimTargetSticky(players, cam, me,
-        gSet.aimFov.load(), range, myTeam, gSet.aimPriority.load(),
+        wraith::aimFovFor(gSet.aim360.load(), gSet.aimFov.load()), range, myTeam,
+        gSet.aimPriority.load(),
         gSet.aimPoint.load(), sticky, nowMs, gSet.aimStickyMs.load(),
         gSet.aimStickPct.load(), gSet.aimLockPct.load(), gSet.aimClosest.load());
     if (!target.found) {
