@@ -183,10 +183,81 @@ inline float distanceTextOffset(int healthSide, int thickness, bool barOn)
 
 // 1.41.0: the health number sits above the box. A top health bar pushes it up,
 // so the bar and the number never overlap.
-inline float healthTextOffset(int healthSide, int thickness, bool barOn)
+// 1.42.0: a bigger text size pushes the number up too, so it never overlaps
+// the box. 17 keeps the old -14 px spot.
+inline float healthTextOffset(int healthSide, int thickness, bool barOn, int textPx = 17)
 {
-    if (barOn && healthSide == 2) return -(14.f + 5.f + healthBarWidth(thickness));
-    return -14.f;
+    const float base = -(static_cast<float>(textPx) - 3.f);
+    if (barOn && healthSide == 2) return base - (5.f + healthBarWidth(thickness));
+    return base;
+}
+
+// 1.42.0: box size in percent of the projected box, 50..150. 100 keeps the
+// old box. The box never gets smaller than 12 px high or 6 px wide.
+inline float boxHeight(float height, int pct)
+{
+    if (pct < 50) pct = 50;
+    if (pct > 150) pct = 150;
+    const float out = height * static_cast<float>(pct) / 100.f;
+    return out < 12.f ? 12.f : out;
+}
+
+inline float boxWidth(float width, int pct)
+{
+    if (pct < 50) pct = 50;
+    if (pct > 150) pct = 150;
+    const float out = width * static_cast<float>(pct) / 100.f;
+    return out < 6.f ? 6.f : out;
+}
+
+// 1.42.0: box vertical offset in pixels, -40..40. 0 keeps the old box.
+inline float boxTop(float top, int offsetPx)
+{
+    if (offsetPx < -40) offsetPx = -40;
+    if (offsetPx > 40) offsetPx = 40;
+    return top + static_cast<float>(offsetPx);
+}
+
+// 1.42.0: distance and health text size in pixels, 10..24. 17 keeps the old
+// text.
+inline float textSize(int px)
+{
+    if (px < 10) px = 10;
+    if (px > 24) px = 24;
+    return static_cast<float>(px);
+}
+
+// 1.42.0: FOV ring line width, 1..4. 1 keeps the old 1.6 px ring.
+inline float fovLineWidth(int thickness)
+{
+    if (thickness < 1) thickness = 1;
+    if (thickness > 4) thickness = 4;
+    return 1.6f * static_cast<float>(thickness);
+}
+
+// 1.42.0: faint fill inside the FOV ring. 0 means no fill.
+inline int fovFillAlpha(bool on)
+{
+    return on ? 18 : 0;
+}
+
+// 1.42.0: target marker ring around the locked aim point, plus four ticks
+// just outside the ring.
+inline float markerRadius()
+{
+    return 12.f;
+}
+
+inline BoxLines markerTicks(float cx, float cy, float r)
+{
+    BoxLines out;
+    const float gap = 2.f;
+    const float len = 4.f;
+    out.segs[out.count++] = { cx, cy - r - gap, cx, cy - r - gap - len };
+    out.segs[out.count++] = { cx, cy + r + gap, cx, cy + r + gap + len };
+    out.segs[out.count++] = { cx - r - gap, cy, cx - r - gap - len, cy };
+    out.segs[out.count++] = { cx + r + gap, cy, cx + r + gap + len, cy };
+    return out;
 }
 
 } // namespace esp

@@ -103,8 +103,23 @@ inline LeadVec aimLeadPoint(const LeadVec& point, const LeadVec& velocity, int l
     return { point.x + velocity.x * t, point.y + velocity.y * t, point.z + velocity.z * t };
 }
 
+// 1.42.0: smoothing curve. Returns the share of the error to move this tick.
+// 0 linear (1 / smooth, the old rule), 1 exp, 2 smoothstep, 3 ease out.
+// A smooth value below 1 or a bad value counts as 1, so the aim snaps.
+inline float smoothFactor(int mode, float smooth)
+{
+    if (!std::isfinite(smooth) || smooth < 1.f) smooth = 1.f;
+    const float t = 1.f / smooth;
+    switch (mode) {
+    case 1: return 1.f - std::exp(-t);
+    case 2: return t * t * (3.f - 2.f * t);
+    case 3: return 1.f - (1.f - t) * (1.f - t);
+    default: return t;
+    }
+}
+
 inline AimStep aimStepPixels(float errorX, float errorY, float smoothX, float smoothY,
-    float maxStep, float deadzone)
+    float maxStep, float deadzone, int mode = 0)
 {
     AimStep out;
     if (!std::isfinite(errorX) || !std::isfinite(errorY)) return out;
@@ -117,10 +132,8 @@ inline AimStep aimStepPixels(float errorX, float errorY, float smoothX, float sm
         if (error < deadzone) return out;
     }
 
-    const float sx = smoothX < 1.f ? 1.f : smoothX;
-    const float sy = smoothY < 1.f ? 1.f : smoothY;
-    float dx = errorX / sx;
-    float dy = errorY / sy;
+    float dx = errorX * smoothFactor(mode, smoothX);
+    float dy = errorY * smoothFactor(mode, smoothY);
 
     if (maxStep > 0.f) {
         const float length = std::sqrt(dx * dx + dy * dy);
@@ -176,6 +189,28 @@ inline bool aimActive(int mode, bool aimToggle, bool aimKeyDown, bool triggerKey
 inline float aimRange(float aimDistance, float maxDistance)
 {
     return aimDistance > 0.f ? aimDistance : maxDistance;
+}
+
+// 1.42.0: trigger activation. mode 0 uses the trigger key (hold, or toggle
+// when triggerToggle is on), mode 1 toggle, mode 2 always on. The latch only
+// changes in toggle mode.
+inline bool triggerActive(int mode, bool triggerToggle, bool keyDown, bool& latched,
+    bool wasDown)
+{
+    if (mode == 2) return true;
+    if (mode == 1 || triggerToggle) {
+        if (keyDown && !wasDown) latched = !latched;
+        return latched;
+    }
+    return keyDown;
+}
+
+// 1.42.0: trigger on box entry. When entryOnly is on, the trigger fires only
+// on the tick a target enters the box, not every tick while it stays inside.
+inline bool triggerEntry(bool inside, bool wasInside, bool entryOnly)
+{
+    if (!entryOnly) return inside;
+    return inside && !wasInside;
 }
 
 } // namespace wraith

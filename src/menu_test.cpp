@@ -162,11 +162,16 @@ int main()
         check(state.page == 10, "the next arrow moves from tuning to profiles");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 11, "the next arrow moves from profiles to esp");
+        // 1.42.0: the extras page is the last page now.
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 12, "the next arrow moves from esp to extras");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 11, "the previous arrow wraps to esp");
+        check(state.page == 12, "the previous arrow wraps to extras");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 11, "the previous arrow moves from extras to esp");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 10, "the previous arrow moves from esp to profiles");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -1842,8 +1847,11 @@ int main()
 
     // 1.37.0: the trigger card gains the trigger toggle row and the jitter
     // slider; the trigger delay slider still uses the shared row.
+    // 1.42.0: the trigger toggle switch becomes the trigger mode segment
+    // (hold, toggle, always) on the same row.
     {
         app::gSet.uiMode = 1;
+        app::gSet.triggerMode = 0;
         app::gSet.triggerToggle = false;
         app::gSet.triggerJitterMs = 0;
         app::gSet.triggerDelay = 0;
@@ -1851,16 +1859,28 @@ int main()
         state.page = 1;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
-        bool sawToggle = false, sawJitter = false;
+        bool sawMode = false, sawJitter = false, sawHold = false, sawToggle = false, sawAlways = false;
         for (const draw::Text& t : list.texts) {
-            if (t.text == "trigger toggle") sawToggle = true;
+            if (t.text == "trigger mode") sawMode = true;
             if (t.text == "jitter") sawJitter = true;
+            if (t.text == "hold" && t.size == 13.f) sawHold = true;
+            if (t.text == "toggle" && t.size == 13.f) sawToggle = true;
+            if (t.text == "always" && t.size == 13.f) sawAlways = true;
         }
-        check(sawToggle && sawJitter, "trigger: the toggle and jitter rows are drawn");
-        // 1.41.0: the trigger card sits at 434, so the trigger toggle row is
-        // row 1 at y 501..529.
-        menu::build(host, state, clickAt(draw::Rect{ 180.f, 501.f, 120.f, 28.f }), list);
-        check(app::gSet.triggerToggle.load(), "trigger: the trigger toggle row flips the switch");
+        check(sawMode && sawJitter, "trigger: the mode and jitter rows are drawn");
+        check(sawHold && sawToggle && sawAlways,
+            "trigger: the mode segment lists hold, toggle and always");
+        // 1.41.0: the trigger card sits at 434, so the trigger mode row is
+        // row 1 at y 501..529. Three cells of 78 px at x 303..539.
+        menu::build(host, state, clickAt(draw::Rect{ 382.f, 501.f, 78.f, 28.f }), list);
+        check(app::gSet.triggerMode.load() == 1 && app::gSet.triggerToggle.load(),
+            "trigger: the toggle cell picks trigger mode 1");
+        menu::build(host, state, clickAt(draw::Rect{ 461.f, 501.f, 78.f, 28.f }), list);
+        check(app::gSet.triggerMode.load() == 2 && !app::gSet.triggerToggle.load(),
+            "trigger: the always cell picks trigger mode 2");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 501.f, 78.f, 28.f }), list);
+        check(app::gSet.triggerMode.load() == 0 && !app::gSet.triggerToggle.load(),
+            "trigger: the hold cell picks trigger mode 0");
         // Jitter row 4 track: x 303..467, y 596..602. Half way is 100 ms.
         draw::Input drag;
         drag.mouseX = 385.f;
@@ -2111,7 +2131,7 @@ int main()
         for (const draw::Rect& r : list.rects)
             if (r.x == 345.f && r.y == 515.f && r.w == 5.f && r.h == 46.f) previewBar = true;
         for (const draw::Text& t : list.texts)
-            if (t.text == "42 m" && t.x == 354.f && t.y == 563.f && t.size == 13.f) previewText = true;
+            if (t.text == "42 m" && t.x == 354.f && t.y == 563.f && t.size == 17.f) previewText = true;
         for (const draw::Circle& dot : list.circles)
             if (dot.x == 365.f && dot.y == 516.f && std::fabs(dot.radius - 2.8f) < 0.01f)
                 previewDot = true;
@@ -2198,6 +2218,150 @@ int main()
         const draw::Rect last = menu::layout::nav(11);
         const draw::Rect pager = menu::layout::pager();
         check(last.y + last.h <= pager.y, "the twelfth rail slot stays above the page pager");
+    }
+
+    // 1.42.0: the extras page holds the aim line, target marker, smoothing
+    // curve, trigger on entry, box size and offset, text size and the FOV
+    // ring options.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(12), "extras: advanced mode lists the extras page");
+        menu::State state;
+        state.page = 12;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawHint = false, sawAimCard = false, sawOverlayCard = false;
+        bool sawLine = false, sawFrom = false, sawWidth = false, sawMarker = false;
+        bool sawSmooth = false, sawEntry = false;
+        bool sawHeight = false, sawBoxWidth = false, sawOffset = false, sawText = false;
+        bool sawFovW = false, sawFovFill = false;
+        bool sawBottom = false, sawCrosshair = false, sawTop = false;
+        bool sawLinear = false, sawExp = false, sawSmoothMode = false, sawEase = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "extras") sawTitle = true;
+            if (t.text == "aim line, marker, box size and fov ring") sawHint = true;
+            if (t.text == "aim and trigger") sawAimCard = true;
+            if (t.text == "overlay") sawOverlayCard = true;
+            if (t.text == "aim line") sawLine = true;
+            if (t.text == "line from") sawFrom = true;
+            if (t.text == "line width") sawWidth = true;
+            if (t.text == "target marker") sawMarker = true;
+            if (t.text == "smoothing") sawSmooth = true;
+            if (t.text == "trigger on entry") sawEntry = true;
+            if (t.text == "box height") sawHeight = true;
+            if (t.text == "box width") sawBoxWidth = true;
+            if (t.text == "box offset") sawOffset = true;
+            if (t.text == "text size") sawText = true;
+            if (t.text == "fov thickness") sawFovW = true;
+            if (t.text == "fov fill") sawFovFill = true;
+            if (t.text == "bottom" && t.size == 13.f) sawBottom = true;
+            if (t.text == "crosshair" && t.size == 13.f) sawCrosshair = true;
+            if (t.text == "top" && t.size == 13.f) sawTop = true;
+            if (t.text == "linear" && t.size == 13.f) sawLinear = true;
+            if (t.text == "exp" && t.size == 13.f) sawExp = true;
+            if (t.text == "smooth" && t.size == 13.f) sawSmoothMode = true;
+            if (t.text == "ease" && t.size == 13.f) sawEase = true;
+        }
+        check(sawTitle && sawHint, "extras: the page paints its title and hint");
+        check(sawAimCard && sawOverlayCard, "extras: the page paints the aim and overlay cards");
+        check(sawLine && sawFrom && sawWidth && sawMarker && sawSmooth && sawEntry,
+            "extras: the aim card lists the six aim rows");
+        check(sawHeight && sawBoxWidth && sawOffset && sawText && sawFovW && sawFovFill,
+            "extras: the overlay card lists the six overlay rows");
+        check(sawBottom && sawCrosshair && sawTop,
+            "extras: the line from segment lists bottom, crosshair and top");
+        check(sawLinear && sawExp && sawSmoothMode && sawEase,
+            "extras: the smoothing segment lists linear, exp, smooth and ease");
+        float aimBottom = 0.f, overlayBottom = 0.f;
+        for (const draw::Rect& r : list.rects) {
+            if (r.x == 178.f && r.w == 374.f && r.y == 122.f) aimBottom = r.y + r.h;
+            if (r.x == 178.f && r.w == 374.f && r.y == 350.f) overlayBottom = r.y + r.h;
+        }
+        check(aimBottom > 0.f && aimBottom <= 596.f, "extras: the aim card ends above the toast");
+        check(overlayBottom > 0.f && overlayBottom <= 596.f,
+            "extras: the overlay card ends above the status toast");
+
+        // Aim card rows at 161 + i * 28: aim line 161, line from 189, line
+        // width 217 (track y 228..234), target marker 245, smoothing 273,
+        // trigger on entry 301.
+        app::gSet.aimLine = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 161.f, 374.f, 28.f }), list);
+        check(app::gSet.aimLine.load(), "extras: the aim line row flips the switch");
+        app::gSet.aimLineFrom = 1;
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 189.f, 78.f, 28.f }), list);
+        check(app::gSet.aimLineFrom.load() == 0, "extras: the bottom cell picks line from 0");
+        menu::build(host, state, clickAt(draw::Rect{ 461.f, 189.f, 78.f, 28.f }), list);
+        check(app::gSet.aimLineFrom.load() == 2, "extras: the top cell picks line from 2");
+        menu::build(host, state, clickAt(draw::Rect{ 382.f, 189.f, 78.f, 28.f }), list);
+        check(app::gSet.aimLineFrom.load() == 1, "extras: the crosshair cell picks line from 1");
+        app::gSet.aimLineWidth = 1;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 231.f, 4.f, 4.f }), list);
+        check(app::gSet.aimLineWidth.load() == 3, "extras: the line width slider sets 3 px");
+        app::gSet.targetMarker = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 245.f, 374.f, 28.f }), list);
+        check(app::gSet.targetMarker.load(), "extras: the target marker row flips the switch");
+        app::gSet.aimSmoothMode = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 362.f, 273.f, 59.f, 28.f }), list);
+        check(app::gSet.aimSmoothMode.load() == 1, "extras: the exp cell picks smoothing 1");
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 273.f, 59.f, 28.f }), list);
+        check(app::gSet.aimSmoothMode.load() == 2, "extras: the smooth cell picks smoothing 2");
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 273.f, 59.f, 28.f }), list);
+        check(app::gSet.aimSmoothMode.load() == 3, "extras: the ease cell picks smoothing 3");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 273.f, 59.f, 28.f }), list);
+        check(app::gSet.aimSmoothMode.load() == 0, "extras: the linear cell picks smoothing 0");
+        app::gSet.triggerEntry = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 301.f, 374.f, 28.f }), list);
+        check(app::gSet.triggerEntry.load(), "extras: the trigger on entry row flips the switch");
+
+        // Overlay card rows at 389 + i * 28: box height 389 (track y 400..406),
+        // box width 417 (428..434), box offset 445 (456..462), text size 473
+        // (484..490), fov thickness 501 (512..518), fov fill 529.
+        app::gSet.boxHeight = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 424.f, 403.f, 4.f, 4.f }), list);
+        check(app::gSet.boxHeight.load() == 125, "extras: the box height slider sets 125 %");
+        app::gSet.boxWidth = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 342.f, 431.f, 4.f, 4.f }), list);
+        check(app::gSet.boxWidth.load() == 75, "extras: the box width slider sets 75 %");
+        app::gSet.boxOffsetY = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 424.f, 459.f, 4.f, 4.f }), list);
+        check(app::gSet.boxOffsetY.load() == 20, "extras: the box offset slider sets 20 px");
+        app::gSet.textSize = 17;
+        menu::build(host, state, clickAt(draw::Rect{ 424.f, 487.f, 4.f, 4.f }), list);
+        check(app::gSet.textSize.load() > 19 && app::gSet.textSize.load() < 23,
+            "extras: the text size slider sets a size");
+        app::gSet.fovThickness = 1;
+        menu::build(host, state, clickAt(draw::Rect{ 383.f, 515.f, 4.f, 4.f }), list);
+        check(app::gSet.fovThickness.load() == 2 || app::gSet.fovThickness.load() == 3,
+            "extras: the fov thickness slider sets a width");
+        app::gSet.fovFill = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 529.f, 374.f, 28.f }), list);
+        check(app::gSet.fovFill.load(), "extras: the fov fill row flips the switch");
+
+        app::gSet.aimLine = false;
+        app::gSet.aimLineFrom = 1;
+        app::gSet.aimLineWidth = 1;
+        app::gSet.targetMarker = false;
+        app::gSet.aimSmoothMode = 0;
+        app::gSet.triggerEntry = false;
+        app::gSet.boxHeight = 100;
+        app::gSet.boxWidth = 100;
+        app::gSet.boxOffsetY = 0;
+        app::gSet.textSize = 17;
+        app::gSet.fovThickness = 1;
+        app::gSet.fovFill = false;
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(12), "extras: simple mode hides the extras page");
+        menu::State fallback;
+        fallback.page = 12;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "extras: simple mode falls back to visuals from extras");
+        app::gSet.uiMode = 1;
+
+        const draw::Rect last = menu::layout::nav(12);
+        const draw::Rect pager = menu::layout::pager();
+        check(last.y + last.h <= pager.y, "the thirteenth rail slot stays above the page pager");
     }
 
     if (failures) {

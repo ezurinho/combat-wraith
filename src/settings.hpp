@@ -52,6 +52,24 @@ inline constexpr float aimDistanceMin = 0.f;
 inline constexpr float aimDistanceMax = 1000.f;
 inline constexpr int espColorMin = 0;
 inline constexpr int espColorMax = 5;
+inline constexpr int aimLineFromMin = 0;
+inline constexpr int aimLineFromMax = 2;
+inline constexpr int aimLineWidthMin = 1;
+inline constexpr int aimLineWidthMax = 4;
+inline constexpr int aimSmoothModeMin = 0;
+inline constexpr int aimSmoothModeMax = 3;
+inline constexpr int triggerModeMin = 0;
+inline constexpr int triggerModeMax = 2;
+inline constexpr int boxHeightMin = 50;
+inline constexpr int boxHeightMax = 150;
+inline constexpr int boxWidthMin = 50;
+inline constexpr int boxWidthMax = 150;
+inline constexpr int boxOffsetMin = -40;
+inline constexpr int boxOffsetMax = 40;
+inline constexpr int textSizeMin = 10;
+inline constexpr int textSizeMax = 24;
+inline constexpr int fovThicknessMin = 1;
+inline constexpr int fovThicknessMax = 4;
 inline constexpr int healthSideMin = 0;
 inline constexpr int healthSideMax = 3;
 inline constexpr int healthThicknessMin = 1;
@@ -187,6 +205,34 @@ struct Settings {
     // 1.41.0: enemy colour: 0 team (the old rule), 1 red, 2 green, 3 cyan,
     // 4 white, 5 rgb cycle.
     std::atomic<int> espColor{ 0 };
+    // 1.42.0: draw a line to the locked target. 0 bottom, 1 crosshair, 2 top.
+    std::atomic<bool> aimLine{ false };
+    std::atomic<int> aimLineFrom{ 1 };
+    // 1.42.0: aim line width, 1..4. 1 keeps the old 1.2 px line.
+    std::atomic<int> aimLineWidth{ 1 };
+    // 1.42.0: draw a ring and four ticks on the locked target aim point.
+    std::atomic<bool> targetMarker{ false };
+    // 1.42.0: aim smoothing curve: 0 linear (old), 1 exp, 2 smoothstep,
+    // 3 ease out.
+    std::atomic<int> aimSmoothMode{ 0 };
+    // 1.42.0: trigger mode: 0 hold (or toggle when triggerToggle is on),
+    // 1 toggle, 2 always on.
+    std::atomic<int> triggerMode{ 0 };
+    // 1.42.0: fire only when a target enters the trigger box.
+    std::atomic<bool> triggerEntry{ false };
+    // 1.42.0: box size in percent of the projected box, 50..150. 100 keeps
+    // the old box.
+    std::atomic<int> boxHeight{ 100 };
+    std::atomic<int> boxWidth{ 100 };
+    // 1.42.0: box vertical offset in pixels, -40..40. 0 keeps the old box.
+    std::atomic<int> boxOffsetY{ 0 };
+    // 1.42.0: distance and health text size in pixels, 10..24. 17 keeps the
+    // old text.
+    std::atomic<int> textSize{ 17 };
+    // 1.42.0: FOV ring line width, 1..4. 1 keeps the old 1.6 px ring.
+    std::atomic<int> fovThickness{ 1 };
+    // 1.42.0: faint fill inside the FOV ring.
+    std::atomic<bool> fovFill{ false };
     // 1.39.0: health bar side: 0 left (the old rule), 1 right.
     // 1.40.0: 2 top, 3 bottom.
     std::atomic<int> healthSide{ 0 };
