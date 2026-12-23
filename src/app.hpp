@@ -136,6 +136,12 @@ std::string nextProfileName(const std::vector<std::string>& names,
 bool saveProfile(const std::string& path, const std::string& name);
 bool loadProfile(const std::string& path, const std::string& name);
 bool deleteProfile(const std::string& path, const std::string& name);
+// 1.55.0: rename or copy a saved profile. The old name must exist and the new
+// name must be free; a rename also moves the default profile to the new name.
+bool renameProfile(const std::string& path, const std::string& oldName,
+    const std::string& newName);
+bool duplicateProfile(const std::string& path, const std::string& oldName,
+    const std::string& newName);
 // 1.49.0: the default profile, stored in settings.json under "default_profile".
 // toggleDefaultProfile returns 1 when the profile is now the default, 0 when
 // the default is cleared and -1 when the file could not be written.
@@ -184,6 +190,9 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
 // 1.52.0: small brand line on screen: name, version, and optional fps and
 // local time. Drawn at the top or bottom centre.
 void drawWatermark();
+// 1.55.0: compass strip at the top centre with the main directions and a
+// mark for every shown enemy.
+void drawCompass();
 // 1.53.0: short line near the bottom of the overlay, e.g. "profile main".
 void pushOverlayToast(const std::string& text);
 

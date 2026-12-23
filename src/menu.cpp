@@ -1941,7 +1941,9 @@ void pageHud(Canvas& c)
     // card at 586, above the status toast.
     // 1.50.0: the hud enemies row joins as row 6; rows are 27 px and the
     // preview is 170 px tall, so the card ends at 417 and the preview at 595.
-    Card hud = card(c, 178.f, 122.f, 374.f, 9.f, "hud", 15, "status line over the game", false, 27.f);
+    // 1.55.0: the compass row joins as row 9; rows are 24 px and the preview
+    // stays 170 px tall, so the card ends at 414 and the preview at 592.
+    Card hud = card(c, 178.f, 122.f, 374.f, 10.f, "hud", 15, "status line over the game", false, 24.f);
     bool on = app::gSet.hud.load();
     toggleRow(c, hud, 0.f, "hud", on);
     app::gSet.hud = on;
@@ -1949,13 +1951,13 @@ void pageHud(Canvas& c)
     cornerCard.rowY = hud.rowY + 1.f * hud.rowH;
     c.text(hud.x + 13.f, cornerCard.rowY + 8.f, 15.f, "hud corner", kText);
     int corner = app::gSet.hudCorner.load() >= 2 ? 1 : 0;
-    if (segment(c, cornerCard, corners, 2, corner, 236.f, hud.x + 13.f + 112.f, 13.f, 26.f))
+    if (segment(c, cornerCard, corners, 2, corner, 236.f, hud.x + 13.f + 112.f, 13.f, 24.f))
         app::gSet.hudCorner = (app::gSet.hudCorner.load() % 2) + corner * 2;
     Card sideCard = hud;
     sideCard.rowY = hud.rowY + 2.f * hud.rowH;
     c.text(hud.x + 13.f, sideCard.rowY + 8.f, 15.f, "hud side", kText);
     int side = app::gSet.hudCorner.load() % 2;
-    if (segment(c, sideCard, sides, 2, side, 236.f, hud.x + 13.f + 112.f, 13.f, 26.f))
+    if (segment(c, sideCard, sides, 2, side, 236.f, hud.x + 13.f + 112.f, 13.f, 24.f))
         app::gSet.hudCorner = (app::gSet.hudCorner.load() / 2) * 2 + side;
     bool target = app::gSet.hudTarget.load();
     toggleRow(c, hud, 3.f, "hud target", target);
@@ -1980,6 +1982,10 @@ void pageHud(Canvas& c)
         static_cast<float>(app::limits::hudScaleMin),
         static_cast<float>(app::limits::hudScaleMax), " %", 0);
     app::gSet.hudScale = static_cast<int>(std::lround(scale));
+    // 1.55.0: compass bar at the top centre.
+    bool compass = app::gSet.compass.load();
+    toggleRow(c, hud, 9.f, "compass", compass);
+    app::gSet.compass = compass;
 
     const float previewY = hud.y + hud.h + 8.f;
     const float previewH = 170.f;
@@ -2269,7 +2275,7 @@ const SearchRow kSearchRows[] = {
     { "smooth variation", 9 }, { "max step", 9 }, { "deadzone", 9 }, { "prediction", 9 },
     { "aim distance", 9 }, { "aim stick", 9 }, { "snapline from", 9 }, { "health side", 9 },
     { "profile name", 10 }, { "profile key", 10 }, { "save profile", 10 }, { "quick save", 10 },
-    { "clear name", 10 },
+    { "clear name", 10 }, { "rename", 10 }, { "duplicate", 10 },
     { "max targets", 11 }, { "hide dead", 11 }, { "fade with distance", 11 },
     { "distance unit", 11 }, { "corner size", 11 }, { "fill strength", 11 },
     { "snapline width", 11 }, { "enemy color", 11 },
@@ -2288,7 +2294,7 @@ const SearchRow kSearchRows[] = {
     { "fov opacity", 14 }, { "radar opacity", 14 }, { "recoil pull", 14 },
     { "hud", 15 }, { "hud corner", 15 }, { "hud side", 15 }, { "hud target", 15 },
     { "hud speed", 15 }, { "hud keys", 15 }, { "hud enemies", 15 }, { "near alert", 15 },
-    { "hud scale", 15 },
+    { "hud scale", 15 }, { "compass", 15 },
     { "burst shots", 16 }, { "burst pause", 16 }, { "magnet", 16 }, { "trigger circle", 16 },
     { "aim offset x", 16 }, { "prediction dot", 16 }, { "random bone", 16 }, { "aim 360", 16 },
     { "team esp", 16 }, { "team color", 16 },
@@ -2299,7 +2305,7 @@ const SearchRow kSearchRows[] = {
     { "radar crosshair", 18 }, { "radar heading", 18 }, { "arrow radius", 18 },
     { "menu scale", 18 }, { "overlay fps", 18 },
     { "stream proof", 19 }, { "hold menu key", 19 }, { "hide crosshair", 19 },
-    { "radar health", 19 }
+    { "radar health", 19 }, { "radar icon", 19 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2352,7 +2358,8 @@ const SearchAlias kSearchAliases[] = {
     { "radar_heading", "radar heading" }, { "key_list", "key list" },
     { "profile_key", "profile key" },
     { "stream_proof", "stream proof" }, { "menu_hold", "hold menu key" },
-    { "crosshair_aim_hide", "hide crosshair" }, { "radar_health", "radar health" }
+    { "crosshair_aim_hide", "hide crosshair" }, { "radar_health", "radar health" },
+    { "radar_icon", "radar icon" }, { "compass", "compass" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2386,12 +2393,21 @@ void pageScreen(Canvas& c)
     app::gSet.crosshairAimHide = aimHide;
     cardNote(c, view, "crosshair hides while aiming");
 
-    Card marks = card(c, 178.f, view.y + view.h + 8.f, 374.f, 1.f, "radar marks", 2,
+    // 1.55.0: the radar marks card gains a second row with the icon style.
+    Card marks = card(c, 178.f, view.y + view.h + 8.f, 374.f, 2.f, "radar marks", 2,
         nullptr, true, 27.f);
     bool radarHealth = app::gSet.radarHealth.load();
     toggleRow(c, marks, 0.f, "radar health", radarHealth);
     app::gSet.radarHealth = radarHealth;
-    cardNote(c, marks, "health ring on enemy radar dots");
+    static const char* radarIcons[] = { "dot", "arrow", "ring" };
+    Card iconCard = marks;
+    iconCard.rowY = marks.rowY + 1.f * marks.rowH;
+    c.text(marks.x + 13.f, iconCard.rowY + 8.f, 15.f, "radar icon", kText);
+    int radarIcon = std::clamp(app::gSet.radarIcon.load(), app::limits::radarIconMin,
+        app::limits::radarIconMax);
+    if (segment(c, iconCard, radarIcons, 3, radarIcon, 236.f, marks.x + 13.f + 112.f, 13.f, 26.f))
+        app::gSet.radarIcon = radarIcon;
+    cardNote(c, marks, "health ring and icon style on radar dots");
 }
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
@@ -2934,7 +2950,10 @@ void pageProfiles(Canvas& c, Host& host, State& state)
 {
     // 1.53.0: the name card gains a third row with the profile key chip. A
     // press loads the next saved profile, so profiles swap without the menu.
-    Card nameCard = card(c, 178.f, 122.f, 374.f, 3.f, "profile name", 4,
+    // 1.55.0: a fourth row holds the rename and duplicate buttons. Click a
+    // profile name in the list to pick it, edit the name field, then rename
+    // or duplicate it.
+    Card nameCard = card(c, 178.f, 122.f, 374.f, 4.f, "profile name", 4,
         "letters, digits, space, - and _");
     const draw::Rect field{ nameCard.x + 13.f, nameCard.rowY + 3.f, 348.f, 28.f };
     const bool hotField = c.hot(field);
@@ -2985,20 +3004,70 @@ void pageProfiles(Canvas& c, Host& host, State& state)
         host.startKeyCapture(11);
         state.status = "press a key to load the next profile";
     }
+    // 1.55.0: rename and duplicate the picked profile.
+    const float pickY = nameCard.rowY + 3.f * 34.f + 3.f;
+    if (ghostButton(c, nameCard.x + 13.f, pickY, 170.f, 28.f, "rename")) {
+        if (state.profilePick.empty()) {
+            state.status = "pick a profile first";
+        } else if (state.profileName.empty()) {
+            state.status = "type a profile name first";
+        } else {
+            const std::string old = state.profilePick;
+            state.status = host.renameProfile(old, state.profileName);
+            const std::vector<std::string> after = host.profiles();
+            const bool hasNew = std::find(after.begin(), after.end(), state.profileName)
+                != after.end();
+            const bool hasOld = std::find(after.begin(), after.end(), old) != after.end();
+            if (hasNew && !hasOld) state.profilePick = state.profileName;
+        }
+    }
+    if (ghostButton(c, nameCard.x + 13.f + 178.f, pickY, 170.f, 28.f, "duplicate")) {
+        if (state.profilePick.empty()) {
+            state.status = "pick a profile first";
+        } else if (state.profileName.empty()) {
+            state.status = "type a profile name first";
+        } else {
+            const std::string old = state.profilePick;
+            const std::vector<std::string> before = host.profiles();
+            state.status = host.duplicateProfile(old, state.profileName);
+            const std::vector<std::string> after = host.profiles();
+            const bool hasNew = std::find(after.begin(), after.end(), state.profileName)
+                != after.end();
+            const bool hadNew = std::find(before.begin(), before.end(), state.profileName)
+                != before.end();
+            if (hasNew && !hadNew) state.profilePick = state.profileName;
+        }
+    }
 
     const std::vector<std::string> names = host.profiles();
+    if (!state.profilePick.empty()
+        && std::find(names.begin(), names.end(), state.profilePick) == names.end())
+        state.profilePick.clear();
     const int shown = static_cast<int>(names.size() > 6 ? 6 : names.size());
+    // 1.55.0: list rows are 33 px high, so six rows and the note still end
+    // above the status toast under the taller name card.
     Card list = card(c, 178.f, nameCard.y + nameCard.h + 12.f, 374.f,
-        static_cast<float>(shown > 0 ? shown : 1), "saved profiles", 5, nullptr, true);
+        static_cast<float>(shown > 0 ? shown : 1), "saved profiles", 5, nullptr, true, 33.f);
     if (names.empty()) {
         cardNote(c, list, "no saved profiles yet");
         return;
     }
     const std::string def = host.defaultProfile();
     for (int i = 0; i < shown; ++i) {
-        const float y = list.rowY + static_cast<float>(i) * 34.f;
+        const float y = list.rowY + static_cast<float>(i) * 33.f;
         const std::string& name = names[static_cast<size_t>(i)];
-        c.text(list.x + 13.f, y + 8.f, 15.f, name.c_str(), kText);
+        const bool picked = !state.profilePick.empty() && state.profilePick == name;
+        const draw::Rect nameHit{ list.x + 13.f, y, list.w - 13.f - 13.f - 132.f - 34.f, 33.f };
+        if (picked || c.hot(nameHit))
+            c.rect(list.x + 6.f, y + 1.f, list.w - 6.f - 4.f - 13.f - 132.f - 34.f, 31.f, 6.f,
+                kHover);
+        c.text(list.x + 13.f, y + 8.f, 15.f, name.c_str(), picked ? kAccent : kText);
+        if (c.clicked(nameHit)) {
+            state.profilePick = name;
+            state.profileName = name;
+            state.profileEdit = false;
+            state.status = "picked " + name;
+        }
         // 1.49.0: the star marks the default profile, loaded at start.
         const draw::Rect starHit{ list.x + list.w - 13.f - 132.f - 34.f, y + 4.f, 26.f, 26.f };
         const bool isDefault = !def.empty() && def == name;
@@ -3012,8 +3081,10 @@ void pageProfiles(Canvas& c, Host& host, State& state)
             state.status = host.loadProfile(name);
             applyPalette(app::gSet.dark.load(), app::gSet.accent.load(), host.animationTime());
         }
-        if (ghostButton(c, delHit.x, delHit.y, delHit.w, delHit.h, "delete"))
+        if (ghostButton(c, delHit.x, delHit.y, delHit.w, delHit.h, "delete")) {
             state.status = host.deleteProfile(name);
+            if (state.profilePick == name) state.profilePick.clear();
+        }
         rowLine(c, list, y);
     }
     if (names.size() > 6) {
@@ -3260,7 +3331,10 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.38.0: leaving the info page disarms the reset button.
     if (state.page != 5) state.resetArmed = false;
     // 1.39.0: leaving the profiles page drops the name field focus.
-    if (state.page != 10) state.profileEdit = false;
+    if (state.page != 10) {
+        state.profileEdit = false;
+        state.profilePick.clear();
+    }
     // 1.43.0: leaving the search page drops the search field focus.
     // 1.44.0: the picked row starts at the top when the page opens again.
     // 1.45.0: the pinned rows reload when the page opens again.

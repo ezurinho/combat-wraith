@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "compass.hpp"
 #include "drawlist.h"
 #include "esp_color.hpp"
 #include "esp_shape.hpp"
@@ -494,6 +495,91 @@ void drawWatermark()
     const ImVec2 textAt(at.x + padX + 10.f, at.y + padY);
     if (font) draw->AddText(font, px, textAt, IM_COL32(220, 226, 236, 235), line.c_str());
     else draw->AddText(textAt, IM_COL32(220, 226, 236, 235), line.c_str());
+}
+
+// 1.55.0: compass strip at the top centre. It shows the eight main
+// directions and a small mark for every enemy the ESP would show, placed by
+// bearing from the local player. The strip moves down when the watermark
+// takes the top spot.
+void drawCompass()
+{
+    if (!gSet.compass.load() || !snapshotReady()) return;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (display.x <= 1.f || display.y <= 1.f) return;
+    const State st = copyState();
+    if (!st.camera.valid) return;
+
+    wraith::Vec3 origin = st.camera.origin;
+    for (const auto& p : st.players) {
+        if (p.root == st.me && p.hasBody) { origin = p.body; break; }
+    }
+
+    const float width = std::min(360.f, display.x - 40.f);
+    if (width < 120.f) return;
+    const float height = 26.f;
+    const float x = (display.x - width) * 0.5f;
+    const float y = (gSet.watermark.load() && gSet.watermarkSpot.load() == 0) ? 44.f : 14.f;
+    const float halfSpan = 90.f;
+    const float yaw = st.camera.yaw;
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    draw->AddRectFilled(ImVec2(x, y), ImVec2(x + width, y + height),
+        IM_COL32(11, 14, 20, 190), 8.f);
+    draw->AddRect(ImVec2(x, y), ImVec2(x + width, y + height),
+        IM_COL32(148, 163, 184, 70), 8.f, 0, 1.f);
+
+    ImFont* font = theme::fontSmall;
+    const float labelPx = 12.f;
+    for (int deg = 0; deg < 360; deg += 15) {
+        const float off = wraith::compassOffset(static_cast<float>(deg), yaw);
+        const float px = wraith::compassX(off, halfSpan, width);
+        if (px < 0.f) continue;
+        const bool major = deg % 45 == 0;
+        const float tickH = major ? 7.f : 4.f;
+        draw->AddLine(ImVec2(x + px, y + height - tickH - 2.f),
+            ImVec2(x + px, y + height - 2.f),
+            IM_COL32(148, 163, 184, major ? 170 : 90), 1.f);
+        if (!major) continue;
+        const char* label = wraith::compassCardinal(static_cast<float>(deg));
+        const ImVec2 size = font ? font->CalcTextSizeA(labelPx, 100000.f, 0.f, label)
+                                 : ImGui::CalcTextSize(label);
+        const float lx = x + px - size.x * 0.5f;
+        if (lx < x + 4.f || lx + size.x > x + width - 4.f) continue;
+        if (font) draw->AddText(font, labelPx, ImVec2(lx, y + 3.f),
+            IM_COL32(220, 226, 236, 235), label);
+        else draw->AddText(ImVec2(lx, y + 3.f), IM_COL32(220, 226, 236, 235), label);
+    }
+    draw->AddLine(ImVec2(x + width * 0.5f, y + 1.f), ImVec2(x + width * 0.5f, y + height - 1.f),
+        IM_COL32(46, 230, 200, 220), 1.5f);
+
+    if (!gSet.esp.load()) return;
+    const bool skipMates = gSet.teamCheck.load();
+    const bool showMates = gSet.teamEsp.load();
+    const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
+    const float maxDist = gSet.maxDistance.load();
+    const bool hideDead = gSet.hideDead.load();
+    const float clock = static_cast<float>(clipClock());
+    for (const auto& p : st.players) {
+        if (p.root == st.me) continue;
+        const bool mate = skipMates && p.team != 0 && p.team == myTeam;
+        if (mate && !showMates) continue;
+        if (hideDead && p.health <= 0.f) continue;
+        if (maxDist > 0.f && p.distance > maxDist) continue;
+        const wraith::Vec3 target = p.hasHead ? p.head : p.body;
+        const float bearing = wraith::compassBearing(origin, target);
+        const float off = wraith::compassOffset(bearing, yaw);
+        const float px = wraith::compassX(off, halfSpan, width);
+        if (px < 0.f) continue;
+        const bool locked = gAimTarget.load() != 0 && p.root == gAimTarget.load();
+        const ImU32 color = mate ? IM_COL32(120, 190, 255, 235)
+            : (locked ? IM_COL32(255, 205, 70, 255)
+                      : enemyColor(gSet.espColor.load(), p.team, clock));
+        const float mx = x + px;
+        const float my = y + height - 5.f;
+        draw->AddTriangleFilled(ImVec2(mx, my - 5.f), ImVec2(mx - 4.f, my + 3.f),
+            ImVec2(mx + 4.f, my + 3.f), IM_COL32(11, 14, 20, 220));
+        draw->AddTriangleFilled(ImVec2(mx, my - 3.5f), ImVec2(mx - 2.8f, my + 2.f),
+            ImVec2(mx + 2.8f, my + 2.f), color);
+    }
 }
 
 // 1.44.0: ESP text with a dark edge. The default is one dark copy down and
@@ -1175,25 +1261,6 @@ void drawRadar()
                     (base & 0x00FFFFFFu) | (static_cast<ImU32>(alpha) << 24), 10);
             }
         }
-        // 1.39.0: the dot size follows the radar dot size slider.
-        const int dotSize = gSet.radarDotSize.load();
-        draw->AddCircleFilled(dot, wraith::radarDotOuter(dotSize, locked),
-            IM_COL32(11, 14, 20, 220), 16);
-        draw->AddCircleFilled(dot, wraith::radarDotRadius(dotSize, locked),
-            locked ? IM_COL32(255, 205, 70, 255)
-                   : enemyColor(gSet.espColor.load(), p.team, static_cast<float>(clipClock())), 16);
-        // 1.54.0: health ring around the dot. The arc length follows the
-        // enemy health, so a hurt enemy is easy to read on the radar.
-        if (gSet.radarHealth.load()) {
-            const float frac = wraith::radarHealthFrac(p.health);
-            const float ringR = wraith::radarDotOuter(dotSize, locked) + 2.6f;
-            draw->AddCircle(dot, ringR, IM_COL32(11, 14, 20, 210), 20, 2.8f);
-            if (frac > 0.f) {
-                const float a0 = -1.5707963f;
-                draw->PathArcTo(dot, ringR, a0, a0 + 6.2831853f * frac, 18);
-                draw->PathStroke(healthColor(p.health, gSet.healthColor.load()), 0, 1.8f);
-            }
-        }
         // 1.53.0: heading arrow beyond the dot. A small move keeps the last
         // arrow, so a standing enemy still shows where it walked.
         float headX = 0.f, headY = 0.f;
@@ -1229,7 +1296,46 @@ void drawRadar()
                 haveHeading = true;
             }
         }
-        if (haveHeading) {
+        // 1.39.0: the dot size follows the radar dot size slider.
+        // 1.55.0: the icon style picks a dot, an arrow or a ring.
+        const int dotSize = gSet.radarDotSize.load();
+        const int iconKind = wraith::radarIconKind(gSet.radarIcon.load());
+        const ImU32 dotColor = locked ? IM_COL32(255, 205, 70, 255)
+            : enemyColor(gSet.espColor.load(), p.team, static_cast<float>(clipClock()));
+        if (iconKind == 1) {
+            float dirX = 0.f, dirY = -1.f;
+            wraith::radarIconDir(haveHeading, headX, headY, dirX, dirY);
+            const float len = wraith::radarDotRadius(dotSize, locked) + 2.4f;
+            const wraith::ArrowShape outer = wraith::arrowShape(dot.x, dot.y, dirX, dirY, len + 1.8f);
+            draw->AddTriangleFilled(ImVec2(outer.x[0], outer.y[0]), ImVec2(outer.x[1], outer.y[1]),
+                ImVec2(outer.x[2], outer.y[2]), IM_COL32(11, 14, 20, 220));
+            const wraith::ArrowShape inner = wraith::arrowShape(dot.x, dot.y, dirX, dirY, len);
+            draw->AddTriangleFilled(ImVec2(inner.x[0], inner.y[0]), ImVec2(inner.x[1], inner.y[1]),
+                ImVec2(inner.x[2], inner.y[2]), dotColor);
+        } else if (iconKind == 2) {
+            const float r = wraith::radarDotRadius(dotSize, locked);
+            draw->AddCircleFilled(dot, r + 1.8f, IM_COL32(11, 14, 20, 220), 16);
+            draw->AddCircle(dot, r, dotColor, 16, 2.2f);
+        } else {
+            draw->AddCircleFilled(dot, wraith::radarDotOuter(dotSize, locked),
+                IM_COL32(11, 14, 20, 220), 16);
+            draw->AddCircleFilled(dot, wraith::radarDotRadius(dotSize, locked), dotColor, 16);
+        }
+        // 1.54.0: health ring around the dot. The arc length follows the
+        // enemy health, so a hurt enemy is easy to read on the radar.
+        if (gSet.radarHealth.load()) {
+            const float frac = wraith::radarHealthFrac(p.health);
+            const float ringR = wraith::radarDotOuter(dotSize, locked) + 2.6f;
+            draw->AddCircle(dot, ringR, IM_COL32(11, 14, 20, 210), 20, 2.8f);
+            if (frac > 0.f) {
+                const float a0 = -1.5707963f;
+                draw->PathArcTo(dot, ringR, a0, a0 + 6.2831853f * frac, 18);
+                draw->PathStroke(healthColor(p.health, gSet.healthColor.load()), 0, 1.8f);
+            }
+        }
+        // 1.53.0: heading arrow beyond the dot. The arrow icon already points
+        // along the heading, so the extra arrow is skipped for that style.
+        if (haveHeading && iconKind != 1) {
             const float dr = wraith::radarDotRadius(dotSize, locked);
             const float ax = dot.x + headX * (dr + 4.5f);
             const float ay = dot.y + headY * (dr + 4.5f);
@@ -1466,6 +1572,29 @@ struct WinHost : menu::Host {
     std::string deleteProfile(const std::string& name) override
     {
         return app::deleteProfile(configPath, name) ? "deleted profile " + name : "delete failed";
+    }
+    // 1.55.0: rename or copy a saved profile.
+    std::string renameProfile(const std::string& oldName, const std::string& newName) override
+    {
+        const std::string from = app::cleanProfileName(oldName);
+        const std::string to = app::cleanProfileName(newName);
+        if (from.empty() || to.empty()) return "type a profile name first";
+        if (from == to) return "type a new name";
+        const std::vector<std::string> names = app::profileNames(configPath);
+        if (std::find(names.begin(), names.end(), to) != names.end()) return "name already used";
+        if (!app::renameProfile(configPath, from, to)) return "rename failed";
+        return "renamed " + from + " to " + to;
+    }
+    std::string duplicateProfile(const std::string& oldName, const std::string& newName) override
+    {
+        const std::string from = app::cleanProfileName(oldName);
+        const std::string to = app::cleanProfileName(newName);
+        if (from.empty() || to.empty()) return "type a profile name first";
+        if (from == to) return "type a new name";
+        const std::vector<std::string> names = app::profileNames(configPath);
+        if (std::find(names.begin(), names.end(), to) != names.end()) return "name already used";
+        if (!app::duplicateProfile(configPath, from, to)) return "duplicate failed";
+        return "copied " + from + " to " + to;
     }
     // 1.49.0: the default profile, loaded at start.
     std::string defaultProfile() const override { return app::defaultProfileName(configPath); }

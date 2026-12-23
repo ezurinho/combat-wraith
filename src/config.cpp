@@ -200,6 +200,8 @@ nlohmann::json settingsMap()
         { "menu_hold", gSet.menuHold.load() },
         { "crosshair_aim_hide", gSet.crosshairAimHide.load() },
         { "radar_health", gSet.radarHealth.load() },
+        { "radar_icon", gSet.radarIcon.load() },
+        { "compass", gSet.compass.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -275,7 +277,7 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "radar_offset_x", "radar_offset_y", "radar_cross", "arrow_radius",
         "menu_scale", "overlay_fps", "health_style", "distance_side", "radar_heading",
         "key_list", "profile_key", "stream_proof", "menu_hold", "crosshair_aim_hide",
-        "radar_health",
+        "radar_health", "radar_icon", "compass",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -530,6 +532,9 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("menu_hold", "menu_hold", gSet.menuHold);
     loadBool("crosshair_aim_hide", "crosshair_aim_hide", gSet.crosshairAimHide);
     loadBool("radar_health", "radar_health", gSet.radarHealth);
+    loadInt("radar_icon", "radar_icon", gSet.radarIcon,
+        limits::radarIconMin, limits::radarIconMax);
+    loadBool("compass", "compass", gSet.compass);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1178,6 +1183,9 @@ void resetSettings()
     gSet.menuHold = false;
     gSet.crosshairAimHide = false;
     gSet.radarHealth = false;
+    // 1.55.0: radar dots stay dots and the compass bar starts off.
+    gSet.radarIcon = 0;
+    gSet.compass = false;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;
@@ -1308,6 +1316,44 @@ bool deleteProfile(const std::string& path, const std::string& name)
     if (doc.contains("default_profile") && doc["default_profile"].is_string()
         && cleanProfileName(doc["default_profile"].get<std::string>()) == clean)
         doc.erase("default_profile");
+    return writeFileAtomic(path, doc.dump(2));
+}
+
+// 1.55.0: rename a saved profile. The old name must exist, the new name must
+// be free, and the default profile follows the new name.
+bool renameProfile(const std::string& path, const std::string& oldName,
+    const std::string& newName)
+{
+    const std::string from = cleanProfileName(oldName);
+    const std::string to = cleanProfileName(newName);
+    if (from.empty() || to.empty() || from == to) return false;
+    nlohmann::json doc;
+    if (!readSettingsDoc(path, doc)) return false;
+    if (!doc.contains("profiles") || !doc["profiles"].is_object()) return false;
+    if (!doc["profiles"].contains(from) || !doc["profiles"][from].is_object()) return false;
+    if (doc["profiles"].contains(to)) return false;
+    doc["profiles"][to] = doc["profiles"][from];
+    doc["profiles"].erase(from);
+    if (doc.contains("default_profile") && doc["default_profile"].is_string()
+        && cleanProfileName(doc["default_profile"].get<std::string>()) == from)
+        doc["default_profile"] = to;
+    return writeFileAtomic(path, doc.dump(2));
+}
+
+// 1.55.0: copy a saved profile under a new name. The source must exist and
+// the new name must be free.
+bool duplicateProfile(const std::string& path, const std::string& oldName,
+    const std::string& newName)
+{
+    const std::string from = cleanProfileName(oldName);
+    const std::string to = cleanProfileName(newName);
+    if (from.empty() || to.empty() || from == to) return false;
+    nlohmann::json doc;
+    if (!readSettingsDoc(path, doc)) return false;
+    if (!doc.contains("profiles") || !doc["profiles"].is_object()) return false;
+    if (!doc["profiles"].contains(from) || !doc["profiles"][from].is_object()) return false;
+    if (doc["profiles"].contains(to)) return false;
+    doc["profiles"][to] = doc["profiles"][from];
     return writeFileAtomic(path, doc.dump(2));
 }
 
