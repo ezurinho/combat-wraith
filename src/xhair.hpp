@@ -311,4 +311,11 @@ inline Shape breathed(int style, float length, float gap, float thickness, bool 
     return shape(style, length * scale, gap, thickness, dotOn);
 }
 
+// 1.54.0: hide the custom crosshair while the aim key is held. The switch
+// names the rule, so the overlay and the tests share one place.
+inline bool hiddenWhileAiming(bool setting, bool aimDown)
+{
+    return setting && aimDown;
+}
+
 } // namespace xhair

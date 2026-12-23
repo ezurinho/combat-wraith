@@ -4200,6 +4200,106 @@ void testRound153Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound154Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    // Stream proof: the window affinity is 0x11 while hidden from capture
+    // and none when capture tools may see the overlay again.
+    check(wraith::displayAffinityValue(true) == 0x11ul,
+        "stream proof: on hides the overlay from capture");
+    check(wraith::displayAffinityValue(false) == 0ul,
+        "stream proof: off lets capture tools see the overlay");
+
+    // Menu key: toggle flips on a press edge, hold stays open only while the
+    // key is down, and a closed menu stays closed while the key is held.
+    check(!wraith::menuNext(false, false, false, false), "menu key: toggle stays closed");
+    check(wraith::menuNext(false, true, false, false), "menu key: toggle opens on press");
+    check(wraith::menuNext(false, true, true, true), "menu key: toggle keeps the menu open");
+    check(wraith::menuNext(false, false, true, true), "menu key: toggle waits for the next press");
+    check(!wraith::menuNext(false, true, false, true), "menu key: toggle closes on press");
+    check(wraith::menuNext(true, true, false, false), "menu key: hold opens on press");
+    check(wraith::menuNext(true, true, true, true), "menu key: hold keeps the menu while held");
+    check(!wraith::menuNext(true, false, true, true), "menu key: hold closes on release");
+    check(!wraith::menuNext(true, true, true, false),
+        "menu key: hold stays closed after escape or panic");
+    check(wraith::menuNext(true, true, false, false),
+        "menu key: hold opens again on the next press");
+
+    // Radar health ring fraction: clamped to 0..1, a bad value reads empty.
+    check(approx(wraith::radarHealthFrac(100.f), 1.f), "radar health: full health fills the ring");
+    check(approx(wraith::radarHealthFrac(50.f), 0.5f), "radar health: half health is half a ring");
+    check(approx(wraith::radarHealthFrac(0.f), 0.f), "radar health: zero health is an empty ring");
+    check(approx(wraith::radarHealthFrac(150.f), 1.f), "radar health: health above 100 fills it");
+    check(approx(wraith::radarHealthFrac(-20.f), 0.f), "radar health: negative health is empty");
+    check(approx(wraith::radarHealthFrac(nan), 0.f), "radar health: a NaN health is empty");
+
+    // Hide crosshair while aiming: only hides when both the switch and the
+    // aim key are on.
+    check(!xhair::hiddenWhileAiming(false, true), "aim hide: off keeps the crosshair");
+    check(!xhair::hiddenWhileAiming(true, false), "aim hide: a free aim key keeps it");
+    check(xhair::hiddenWhileAiming(true, true), "aim hide: aiming hides the crosshair");
+
+    // Key list: the active flags skip unbound keys and follow the lines.
+    {
+        const keys::KeyEntry entries[] = {
+            { "esp", 0x70, true }, { "unused", 0, true }, { "radar", 0x71, false },
+        };
+        std::vector<bool> active;
+        const std::vector<std::string> lines = keys::listLines(entries, 3, &active);
+        check(lines.size() == 2 && active.size() == 2 && active[0] && !active[1],
+            "key list: active rows follow the lines and skip unbound keys");
+        const std::vector<std::string> plain = keys::listLines(entries, 3);
+        check(plain.size() == 2 && plain[0] == "esp  F1" && plain[1] == "radar  F2",
+            "key list: the active flags do not change the line text");
+    }
+
+    // Settings: load, save, reset and unknown keys for the four new entries.
+    const nlohmann::json doc = { { "settings", {
+        { "stream_proof", false }, { "menu_hold", true },
+        { "crosshair_aim_hide", true }, { "radar_health", true } } } };
+    std::string report;
+    app::loadSettings(doc, &report);
+    check(!app::gSet.streamProof.load(), "round 1.54 settings: stream_proof loads off");
+    check(app::gSet.menuHold.load(), "round 1.54 settings: menu_hold loads");
+    check(app::gSet.crosshairAimHide.load(), "round 1.54 settings: crosshair_aim_hide loads");
+    check(app::gSet.radarHealth.load(), "round 1.54 settings: radar_health loads");
+    check(app::unknownSettingKeys(doc).empty(), "round 1.54 settings: the keys are known");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-154";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(app::gSet.streamProof.load() && !app::gSet.menuHold.load()
+            && !app::gSet.crosshairAimHide.load() && !app::gSet.radarHealth.load(),
+        "round 1.54 settings: the defaults are stream proof on and the rest off");
+    app::gSet.streamProof = false;
+    app::gSet.menuHold = true;
+    app::gSet.crosshairAimHide = true;
+    app::gSet.radarHealth = true;
+    check(app::saveSettings(file), "round 1.54 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("stream_proof") && block["stream_proof"] == false
+            && block.contains("menu_hold") && block["menu_hold"] == true
+            && block.contains("crosshair_aim_hide") && block["crosshair_aim_hide"] == true
+            && block.contains("radar_health") && block["radar_health"] == true,
+        "round 1.54 settings: the saved file carries the four keys");
+    app::resetSettings();
+    check(app::gSet.streamProof.load() && !app::gSet.menuHold.load()
+            && !app::gSet.crosshairAimHide.load() && !app::gSet.radarHealth.load(),
+        "reset: stream proof, menu hold, aim hide and radar health go to defaults");
+    app::loadSettings(saved);
+    check(!app::gSet.streamProof.load() && app::gSet.menuHold.load()
+            && app::gSet.crosshairAimHide.load() && app::gSet.radarHealth.load(),
+        "round 1.54 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -4305,6 +4405,8 @@ int main(int argc, char** argv)
     testRound152Settings();
     std::printf("[round 1.53 settings]\n");
     testRound153Settings();
+    std::printf("[round 1.54 settings]\n");
+    testRound154Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

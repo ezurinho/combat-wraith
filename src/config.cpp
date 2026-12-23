@@ -196,6 +196,10 @@ nlohmann::json settingsMap()
         { "radar_heading", gSet.radarHeading.load() },
         { "key_list", gSet.keyList.load() },
         { "profile_key", gSet.profileKey.load() },
+        { "stream_proof", gSet.streamProof.load() },
+        { "menu_hold", gSet.menuHold.load() },
+        { "crosshair_aim_hide", gSet.crosshairAimHide.load() },
+        { "radar_health", gSet.radarHealth.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -270,7 +274,8 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "watermark", "watermark_fps", "watermark_clock", "watermark_spot",
         "radar_offset_x", "radar_offset_y", "radar_cross", "arrow_radius",
         "menu_scale", "overlay_fps", "health_style", "distance_side", "radar_heading",
-        "key_list", "profile_key",
+        "key_list", "profile_key", "stream_proof", "menu_hold", "crosshair_aim_hide",
+        "radar_health",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -521,6 +526,10 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("key_list", "key_list", gSet.keyList);
     loadInt("profile_key", "profile_key", gSet.profileKey,
         limits::profileKeyMin, limits::profileKeyMax);
+    loadBool("stream_proof", "stream_proof", gSet.streamProof);
+    loadBool("menu_hold", "menu_hold", gSet.menuHold);
+    loadBool("crosshair_aim_hide", "crosshair_aim_hide", gSet.crosshairAimHide);
+    loadBool("radar_health", "radar_health", gSet.radarHealth);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1163,6 +1172,12 @@ void resetSettings()
     gSet.radarHeading = false;
     gSet.keyList = false;
     gSet.profileKey = 0;
+    // 1.54.0: stream proof on, menu key toggles, crosshair stays while
+    // aiming and no radar health ring.
+    gSet.streamProof = true;
+    gSet.menuHold = false;
+    gSet.crosshairAimHide = false;
+    gSet.radarHealth = false;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;
