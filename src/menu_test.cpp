@@ -202,14 +202,19 @@ int main()
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 16, "the next arrow moves from hud to misc");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 17, "the next arrow moves from misc to search");
+        check(state.page == 17, "the next arrow moves from misc to hotkeys");
+        // 1.50.0: the hotkeys page sits between misc and search.
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 18, "the next arrow moves from hotkeys to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 17, "the previous arrow wraps to search");
+        check(state.page == 18, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 16, "the previous arrow moves from search to misc");
+        check(state.page == 17, "the previous arrow moves from search to hotkeys");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 16, "the previous arrow moves from hotkeys to misc");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 15, "the previous arrow moves from misc to hud");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -283,8 +288,9 @@ int main()
                 && !menu::pageVisible(6) && !menu::pageVisible(7) && !menu::pageVisible(8)
                 && !menu::pageVisible(9) && !menu::pageVisible(10) && !menu::pageVisible(11)
                 && !menu::pageVisible(12) && !menu::pageVisible(13) && !menu::pageVisible(14)
-                && !menu::pageVisible(15) && !menu::pageVisible(16) && !menu::pageVisible(17),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc and search");
+                && !menu::pageVisible(15) && !menu::pageVisible(16) && !menu::pageVisible(17)
+                && !menu::pageVisible(18),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -2834,6 +2840,7 @@ int main()
         app::gSet.hudTarget = true;
         app::gSet.hudSpeed = false;
         app::gSet.hudKeys = false;
+        app::gSet.hudEnemies = false;
         app::gSet.nearAlert = 0;
         app::gSet.hudScale = 100;
         check(menu::pageVisible(15), "hud: advanced mode lists the hud page");
@@ -2843,7 +2850,8 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawPreview = false;
         bool sawCorner = false, sawSide = false, sawTarget = false, sawSpeed = false;
-        bool sawKeys = false, sawNear = false, sawScale = false, sawMove = false;
+        bool sawKeys = false, sawEnemies = false, sawNear = false, sawScale = false;
+        bool sawMove = false;
         bool sawTop = false, sawBottom = false, sawLeft = false, sawRight = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "hud" && t.size == 24.f) sawTitle = true;
@@ -2855,6 +2863,7 @@ int main()
             if (t.text == "hud target") sawTarget = true;
             if (t.text == "hud speed") sawSpeed = true;
             if (t.text == "hud keys") sawKeys = true;
+            if (t.text == "hud enemies") sawEnemies = true;
             if (t.text == "near alert") sawNear = true;
             if (t.text == "hud scale") sawScale = true;
             if (t.text == "moves with the corner") sawMove = true;
@@ -2865,25 +2874,26 @@ int main()
         }
         check(sawTitle && sawHint, "hud: the page paints its title and hint");
         check(sawCard && sawPreview && sawMove, "hud: the page paints the card and the preview");
-        check(sawCorner && sawSide && sawTarget && sawSpeed && sawKeys && sawNear && sawScale,
-            "hud: the card lists all eight rows");
+        check(sawCorner && sawSide && sawTarget && sawSpeed && sawKeys && sawEnemies && sawNear
+                && sawScale,
+            "hud: the card lists all nine rows");
         check(sawTop && sawBottom && sawLeft && sawRight,
             "hud: the corner and side segments list both cells");
         float cardBottom = 0.f, previewBottom = 0.f;
         for (const draw::Rect& r : list.rects) {
             if (r.x == 178.f && r.w == 374.f && r.y == 122.f) cardBottom = r.y + r.h;
-            if (r.x == 178.f && r.w == 374.f && r.y == 406.f) previewBottom = r.y + r.h;
+            if (r.x == 178.f && r.w == 374.f && r.y == 425.f) previewBottom = r.y + r.h;
         }
-        check(cardBottom > 0.f && cardBottom <= 612.f, "hud: the card ends above the toast");
-        check(previewBottom > 0.f && previewBottom <= 612.f,
+        check(cardBottom > 0.f && cardBottom <= 596.f, "hud: the card ends above the toast");
+        check(previewBottom > 0.f && previewBottom <= 596.f,
             "hud: the preview card ends above the toast");
 
-        // Rows at 161 + i * 28: hud 161, hud corner 189 (26 px tall), hud
-        // side 217 (26 px tall), hud target 245, hud speed 273, hud keys 301,
-        // near alert 329 (track y 339.5..345.5), hud scale 357 (track y
-        // 367.5..373.5).
+        // 1.50.0: rows at 161 + i * 27: hud 161, hud corner 188 (26 px tall),
+        // hud side 215 (26 px tall), hud target 242, hud speed 269, hud keys
+        // 296, hud enemies 323, near alert 350 (track y 360.5..366.5), hud
+        // scale 377 (track y 387.5..393.5).
         app::gSet.hud = true;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 161.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 161.f, 374.f, 27.f }), list);
         check(!app::gSet.hud.load(), "hud: the hud row flips the switch");
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -2893,29 +2903,32 @@ int main()
         check(sawOff, "hud: the preview names the off state");
         app::gSet.hud = true;
         app::gSet.hudCorner = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 421.f, 189.f, 118.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 188.f, 118.f, 26.f }), list);
         check(app::gSet.hudCorner.load() == 2, "hud: the bottom cell picks corner 2");
-        menu::build(host, state, clickAt(draw::Rect{ 303.f, 189.f, 118.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 188.f, 118.f, 26.f }), list);
         check(app::gSet.hudCorner.load() == 0, "hud: the top cell picks corner 0");
-        menu::build(host, state, clickAt(draw::Rect{ 421.f, 217.f, 118.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 215.f, 118.f, 26.f }), list);
         check(app::gSet.hudCorner.load() == 1, "hud: the right cell picks corner 1");
-        menu::build(host, state, clickAt(draw::Rect{ 303.f, 217.f, 118.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 215.f, 118.f, 26.f }), list);
         check(app::gSet.hudCorner.load() == 0, "hud: the left cell picks corner 0");
         app::gSet.hudTarget = true;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 245.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 242.f, 374.f, 27.f }), list);
         check(!app::gSet.hudTarget.load(), "hud: the hud target row flips the switch");
         app::gSet.hudSpeed = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 273.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 269.f, 374.f, 27.f }), list);
         check(app::gSet.hudSpeed.load(), "hud: the hud speed row flips the switch");
         app::gSet.hudKeys = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 301.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 296.f, 374.f, 27.f }), list);
         check(app::gSet.hudKeys.load(), "hud: the hud keys row flips the switch");
+        app::gSet.hudEnemies = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 323.f, 374.f, 27.f }), list);
+        check(app::gSet.hudEnemies.load(), "hud: the hud enemies row flips the switch");
         app::gSet.nearAlert = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 342.5f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 360.5f, 4.f, 4.f }), list);
         check(app::gSet.nearAlert.load() > 40 && app::gSet.nearAlert.load() < 60,
             "hud: the near alert slider sets about 50 m");
         app::gSet.hudScale = 100;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 370.5f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 387.5f, 4.f, 4.f }), list);
         check(app::gSet.hudScale.load() > 100 && app::gSet.hudScale.load() < 120,
             "hud: the hud scale slider sets a bigger size");
 
@@ -2936,6 +2949,7 @@ int main()
         app::gSet.hudTarget = true;
         app::gSet.hudSpeed = false;
         app::gSet.hudKeys = false;
+        app::gSet.hudEnemies = false;
         app::gSet.nearAlert = 0;
         app::gSet.hudScale = 100;
     }
@@ -2951,7 +2965,9 @@ int main()
         app::gSet.aimOffsetX = 0;
         app::gSet.predictionDot = false;
         app::gSet.aimRandomBone = false;
+        app::gSet.aim360 = false;
         app::gSet.teamEsp = false;
+        app::gSet.teamColor = 0;
         check(menu::pageVisible(16), "misc: advanced mode lists the misc page");
         menu::State state;
         state.page = 16;
@@ -2959,7 +2975,9 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawTrigger = false, sawMarks = false, sawTeam = false;
         bool sawBurst = false, sawPause = false, sawMagnet = false, sawCircle = false;
-        bool sawOffset = false, sawDot = false, sawBone = false, sawTeamEsp = false;
+        bool sawOffset = false, sawDot = false, sawBone = false, sawAim360 = false;
+        bool sawTeamEsp = false, sawTeamColor = false;
+        bool sawBlue = false, sawGreen = false, sawCyan = false, sawYellow = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "misc" && t.size == 24.f) sawTitle = true;
             if (t.text == "trigger burst, magnet, circle and aim marks") sawHint = true;
@@ -2973,20 +2991,28 @@ int main()
             if (t.text == "aim offset x") sawOffset = true;
             if (t.text == "prediction dot") sawDot = true;
             if (t.text == "random bone") sawBone = true;
+            if (t.text == "aim 360") sawAim360 = true;
             if (t.text == "team esp") sawTeamEsp = true;
+            if (t.text == "team color") sawTeamColor = true;
+            if (t.text == "blue" && t.size == 13.f) sawBlue = true;
+            if (t.text == "green" && t.size == 13.f) sawGreen = true;
+            if (t.text == "cyan" && t.size == 13.f) sawCyan = true;
+            if (t.text == "yellow" && t.size == 13.f) sawYellow = true;
         }
         check(sawTitle && sawHint, "misc: the page paints its title and hint");
         check(sawTrigger && sawMarks && sawTeam, "misc: the page paints its three cards");
         check(sawBurst && sawPause && sawMagnet && sawCircle && sawOffset && sawDot && sawBone
-                && sawTeamEsp,
-            "misc: the cards list all eight rows");
+                && sawAim360 && sawTeamEsp && sawTeamColor,
+            "misc: the cards list all ten rows");
+        check(sawBlue && sawGreen && sawCyan && sawYellow,
+            "misc: the team color segment lists the four cells");
         float teamBottom = 0.f;
         for (const draw::Rect& r : list.rects)
-            if (r.x == 178.f && r.w == 374.f && r.y == 438.f) teamBottom = r.y + r.h;
+            if (r.x == 178.f && r.w == 374.f && r.y == 466.f) teamBottom = r.y + r.h;
         check(teamBottom > 0.f && teamBottom <= 596.f, "misc: the last card ends above the toast");
 
         // Rows at 28 px: trigger card at 122 (rows 161, 189, 217, 245), aim
-        // marks at 294 (rows 333, 361, 389), team at 438 (row 477).
+        // marks at 294 (rows 333, 361, 389, 417), team at 466 (rows 505, 533).
         app::gSet.triggerBurst = 1;
         menu::build(host, state, clickAt(draw::Rect{ 385.f, 174.5f, 4.f, 4.f }), list);
         check(app::gSet.triggerBurst.load() > 1 && app::gSet.triggerBurst.load() < 5,
@@ -3011,9 +3037,21 @@ int main()
         app::gSet.aimRandomBone = false;
         menu::build(host, state, clickAt(draw::Rect{ 178.f, 389.f, 374.f, 28.f }), list);
         check(app::gSet.aimRandomBone.load(), "misc: the random bone row flips the switch");
+        app::gSet.aim360 = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 417.f, 374.f, 28.f }), list);
+        check(app::gSet.aim360.load(), "misc: the aim 360 row flips the switch");
         app::gSet.teamEsp = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 477.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 505.f, 374.f, 28.f }), list);
         check(app::gSet.teamEsp.load(), "misc: the team esp row flips the switch");
+        app::gSet.teamColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 362.f, 533.f, 59.f, 26.f }), list);
+        check(app::gSet.teamColor.load() == 1, "misc: the green cell sets team color 1");
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 533.f, 59.f, 26.f }), list);
+        check(app::gSet.teamColor.load() == 2, "misc: the cyan cell sets team color 2");
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 533.f, 59.f, 26.f }), list);
+        check(app::gSet.teamColor.load() == 3, "misc: the yellow cell sets team color 3");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 533.f, 59.f, 26.f }), list);
+        check(app::gSet.teamColor.load() == 0, "misc: the blue cell sets team color 0");
 
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(16), "misc: simple mode hides the misc page");
@@ -3034,13 +3072,87 @@ int main()
         app::gSet.aimOffsetX = 0;
         app::gSet.predictionDot = false;
         app::gSet.aimRandomBone = false;
+        app::gSet.aim360 = false;
         app::gSet.teamEsp = false;
+        app::gSet.teamColor = 0;
+    }
+
+    // 1.50.0: the hotkeys page holds the five feature toggle keys.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(17), "hotkeys: advanced mode lists the hotkeys page");
+        menu::State state;
+        state.page = 17;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawHint = false, sawCard = false, sawNote = false;
+        bool sawEsp = false, sawAimbot = false, sawTriggerbot = false, sawRadar = false;
+        bool sawCrosshair = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "hotkeys" && t.size == 24.f) sawTitle = true;
+            if (t.text == "flip switches with a key") sawHint = true;
+            if (t.text == "feature keys") sawCard = true;
+            if (t.text == "a key press flips its switch; 0 means no key") sawNote = true;
+            if (t.text == "esp key") sawEsp = true;
+            if (t.text == "aimbot key") sawAimbot = true;
+            if (t.text == "triggerbot key") sawTriggerbot = true;
+            if (t.text == "radar key") sawRadar = true;
+            if (t.text == "crosshair key") sawCrosshair = true;
+        }
+        check(sawTitle && sawHint, "hotkeys: the page paints its title and hint");
+        check(sawCard && sawNote, "hotkeys: the page paints the card and the note");
+        check(sawEsp && sawAimbot && sawTriggerbot && sawRadar && sawCrosshair,
+            "hotkeys: the card lists all five feature keys");
+        float cardBottom = 0.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.y == 122.f) cardBottom = r.y + r.h;
+        check(cardBottom > 0.f && cardBottom <= 596.f, "hotkeys: the card ends above the toast");
+
+        // Rows at 161 + i * 28; the chip is 132 x 24 at the right edge.
+        host.startedCapture = -1;
+        menu::build(host, state, clickAt(draw::Rect{ 401.f, 163.f, 132.f, 24.f }), list);
+        check(host.startedCapture == 6, "hotkeys: the esp key chip starts capture slot 6");
+        check(state.status == "press a key for the esp switch",
+            "hotkeys: the esp key chip names the esp switch");
+        host.startedCapture = -1;
+        menu::build(host, state, clickAt(draw::Rect{ 401.f, 191.f, 132.f, 24.f }), list);
+        check(host.startedCapture == 7, "hotkeys: the aimbot key chip starts capture slot 7");
+        check(state.status == "press a key for the aimbot switch",
+            "hotkeys: the aimbot key chip names the aimbot switch");
+        host.startedCapture = -1;
+        menu::build(host, state, clickAt(draw::Rect{ 401.f, 219.f, 132.f, 24.f }), list);
+        check(host.startedCapture == 8, "hotkeys: the triggerbot key chip starts capture slot 8");
+        check(state.status == "press a key for the triggerbot switch",
+            "hotkeys: the triggerbot key chip names the triggerbot switch");
+        host.startedCapture = -1;
+        menu::build(host, state, clickAt(draw::Rect{ 401.f, 247.f, 132.f, 24.f }), list);
+        check(host.startedCapture == 9, "hotkeys: the radar key chip starts capture slot 9");
+        check(state.status == "press a key for the radar switch",
+            "hotkeys: the radar key chip names the radar switch");
+        host.startedCapture = -1;
+        menu::build(host, state, clickAt(draw::Rect{ 401.f, 275.f, 132.f, 24.f }), list);
+        check(host.startedCapture == 10, "hotkeys: the crosshair key chip starts capture slot 10");
+        check(state.status == "press a key for the crosshair switch",
+            "hotkeys: the crosshair key chip names the crosshair switch");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(17), "hotkeys: simple mode hides the hotkeys page");
+        menu::State fallback;
+        fallback.page = 17;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "hotkeys: simple mode falls back to visuals from hotkeys");
+        app::gSet.uiMode = 1;
+
+        const draw::Rect last = menu::layout::nav(17);
+        const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
+        check(last.y + last.h <= btn.y, "the eighteenth rail slot stays above the update button");
     }
 
     // 1.43.0: the search page finds any row by name and jumps to its page.
     {
         app::gSet.uiMode = 1;
-        check(menu::pageVisible(17), "search: advanced mode lists the search page");
+        check(menu::pageVisible(18), "search: advanced mode lists the search page");
         const std::vector<menu::SearchHit> all = menu::searchRows("");
         check(all.size() >= 120, "search: an empty query lists every row");
         const std::vector<menu::SearchHit> line = menu::searchRows("aim line");
@@ -3175,6 +3287,35 @@ int main()
         const std::vector<menu::SearchHit> keyTeamEsp = menu::searchRows("team_esp");
         check(!keyTeamEsp.empty() && keyTeamEsp[0].name == "team esp" && keyTeamEsp[0].page == 16,
             "search: team_esp finds the team esp row");
+        // 1.50.0: the new keys find their rows too.
+        const std::vector<menu::SearchHit> keyAim360 = menu::searchRows("aim_360");
+        check(!keyAim360.empty() && keyAim360[0].name == "aim 360" && keyAim360[0].page == 16,
+            "search: aim_360 finds the aim 360 row");
+        const std::vector<menu::SearchHit> keyTeamColor = menu::searchRows("team_color");
+        check(!keyTeamColor.empty() && keyTeamColor[0].name == "team color"
+                && keyTeamColor[0].page == 16,
+            "search: team_color finds the team color row");
+        const std::vector<menu::SearchHit> keyHudEnemies = menu::searchRows("hud_enemies");
+        check(!keyHudEnemies.empty() && keyHudEnemies[0].name == "hud enemies"
+                && keyHudEnemies[0].page == 15,
+            "search: hud_enemies finds the hud enemies row");
+        const std::vector<menu::SearchHit> keyEsp = menu::searchRows("esp_key");
+        check(!keyEsp.empty() && keyEsp[0].name == "esp key" && keyEsp[0].page == 17,
+            "search: esp_key finds the esp key row");
+        const std::vector<menu::SearchHit> keyAimbot = menu::searchRows("aimbot_key");
+        check(!keyAimbot.empty() && keyAimbot[0].name == "aimbot key" && keyAimbot[0].page == 17,
+            "search: aimbot_key finds the aimbot key row");
+        const std::vector<menu::SearchHit> keyTriggerbot = menu::searchRows("triggerbot_key");
+        check(!keyTriggerbot.empty() && keyTriggerbot[0].name == "triggerbot key"
+                && keyTriggerbot[0].page == 17,
+            "search: triggerbot_key finds the triggerbot key row");
+        const std::vector<menu::SearchHit> keyRadar = menu::searchRows("radar_key");
+        check(!keyRadar.empty() && keyRadar[0].name == "radar key" && keyRadar[0].page == 17,
+            "search: radar_key finds the radar key row");
+        const std::vector<menu::SearchHit> keyCrosshair = menu::searchRows("crosshair_key");
+        check(!keyCrosshair.empty() && keyCrosshair[0].name == "crosshair key"
+                && keyCrosshair[0].page == 17,
+            "search: crosshair_key finds the crosshair key row");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -3195,7 +3336,8 @@ int main()
                  "hud_speed", "hud_keys", "near_alert", "hud_scale", "head_ring",
                  "block_key", "trigger_burst", "trigger_burst_pause", "trigger_magnet",
                  "trigger_circle", "aim_offset_x", "prediction_dot", "aim_random_bone",
-                 "team_esp" }) {
+                 "team_esp", "aim_360", "team_color", "hud_enemies", "esp_key", "aimbot_key",
+                 "triggerbot_key", "radar_key", "crosshair_key" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -3214,7 +3356,7 @@ int main()
         check(aliasRowsOk, "search: every settings key alias finds its row once");
 
         menu::State state;
-        state.page = 17;
+        state.page = 18;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -3277,7 +3419,7 @@ int main()
         check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 17;
+        state.page = 18;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -3301,7 +3443,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 17;
+        state.page = 18;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -3328,7 +3470,7 @@ int main()
         };
         HighlightClock clockHost;
         menu::State hs;
-        hs.page = 17;
+        hs.page = 18;
         hs.searchQuery = "aim jitter";
         hs.searchEdit = false;
         hs.searchPick = 0;
@@ -3371,7 +3513,7 @@ int main()
         check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
             "search: pins do not change a typed query");
 
-        state.page = 17;
+        state.page = 18;
         state.searchQuery.clear();
         state.searchEdit = false;
         state.searchPick = 0;
@@ -3403,26 +3545,26 @@ int main()
             "search: a click on the row still opens its page");
 
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(17), "search: simple mode hides the search page");
+        check(!menu::pageVisible(18), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 17;
+        fallback.page = 18;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(17);
+        const draw::Rect last = menu::layout::nav(18);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the eighteenth rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the eighteenth rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the nineteenth rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the nineteenth rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 16; ++page) {
+        for (int page = 0; page <= 17; ++page) {
             menu::State state;
             state.page = page;
             list.clear();

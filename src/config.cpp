@@ -172,6 +172,14 @@ nlohmann::json settingsMap()
         { "prediction_dot", gSet.predictionDot.load() },
         { "aim_random_bone", gSet.aimRandomBone.load() },
         { "team_esp", gSet.teamEsp.load() },
+        { "esp_key", gSet.espKey.load() },
+        { "aimbot_key", gSet.aimbotKey.load() },
+        { "triggerbot_key", gSet.triggerbotKey.load() },
+        { "radar_key", gSet.radarKey.load() },
+        { "crosshair_key", gSet.crosshairKey.load() },
+        { "aim_360", gSet.aim360.load() },
+        { "team_color", gSet.teamColor.load() },
+        { "hud_enemies", gSet.hudEnemies.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -241,6 +249,8 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "hud_speed", "hud_keys", "near_alert", "hud_scale", "head_ring",
         "block_key", "trigger_burst", "trigger_burst_pause", "trigger_magnet",
         "trigger_circle", "aim_offset_x", "prediction_dot", "aim_random_bone", "team_esp",
+        "esp_key", "aimbot_key", "triggerbot_key", "radar_key", "crosshair_key",
+        "aim_360", "team_color", "hud_enemies",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -455,6 +465,17 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("prediction_dot", "prediction_dot", gSet.predictionDot);
     loadBool("aim_random_bone", "aim_random_bone", gSet.aimRandomBone);
     loadBool("team_esp", "team_esp", gSet.teamEsp);
+    loadInt("esp_key", "esp_key", gSet.espKey, limits::blockKeyMin, limits::blockKeyMax);
+    loadInt("aimbot_key", "aimbot_key", gSet.aimbotKey, limits::blockKeyMin, limits::blockKeyMax);
+    loadInt("triggerbot_key", "triggerbot_key", gSet.triggerbotKey,
+        limits::blockKeyMin, limits::blockKeyMax);
+    loadInt("radar_key", "radar_key", gSet.radarKey, limits::blockKeyMin, limits::blockKeyMax);
+    loadInt("crosshair_key", "crosshair_key", gSet.crosshairKey,
+        limits::blockKeyMin, limits::blockKeyMax);
+    loadBool("aim_360", "aim_360", gSet.aim360);
+    loadInt("team_color", "team_color", gSet.teamColor,
+        limits::teamColorMin, limits::teamColorMax);
+    loadBool("hud_enemies", "hud_enemies", gSet.hudEnemies);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -615,31 +636,33 @@ bool importSettingsFromFile(const std::string& path, std::string& status)
 }
 
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overlayKey,
-    int panicKey, int blockKey)
+    int panicKey, int blockKey, int espKey, int aimbotKey, int triggerbotKey, int radarKey,
+    int crosshairKey)
 {
+    // 1.50.0: every key pair is checked from one table, so the five feature
+    // keys are covered against the six core keys and against each other.
+    struct NamedKey {
+        const char* name;
+        int key;
+    };
+    const NamedKey keys[] = {
+        { "menu_key", menuKey }, { "aim_key", aimKey }, { "trigger_key", triggerKey },
+        { "overlay_key", overlayKey }, { "panic_key", panicKey }, { "block_key", blockKey },
+        { "esp_key", espKey }, { "aimbot_key", aimbotKey }, { "triggerbot_key", triggerbotKey },
+        { "radar_key", radarKey }, { "crosshair_key", crosshairKey },
+    };
     std::string out;
     char line[128]{};
-    const auto note = [&](const char* left, int leftKey, const char* right, int rightKey) {
-        if (leftKey <= 0 || leftKey != rightKey) return;
-        std::snprintf(line, sizeof(line), "  %s and %s share 0x%02X\n",
-            left, right, leftKey);
-        out += line;
-    };
-    note("menu_key", menuKey, "aim_key", aimKey);
-    note("menu_key", menuKey, "trigger_key", triggerKey);
-    note("aim_key", aimKey, "trigger_key", triggerKey);
-    note("menu_key", menuKey, "overlay_key", overlayKey);
-    note("aim_key", aimKey, "overlay_key", overlayKey);
-    note("trigger_key", triggerKey, "overlay_key", overlayKey);
-    note("menu_key", menuKey, "panic_key", panicKey);
-    note("aim_key", aimKey, "panic_key", panicKey);
-    note("trigger_key", triggerKey, "panic_key", panicKey);
-    note("overlay_key", overlayKey, "panic_key", panicKey);
-    note("menu_key", menuKey, "block_key", blockKey);
-    note("aim_key", aimKey, "block_key", blockKey);
-    note("trigger_key", triggerKey, "block_key", blockKey);
-    note("overlay_key", overlayKey, "block_key", blockKey);
-    note("panic_key", panicKey, "block_key", blockKey);
+    const int count = static_cast<int>(sizeof(keys) / sizeof(keys[0]));
+    for (int i = 0; i < count; ++i) {
+        if (keys[i].key <= 0) continue;
+        for (int j = i + 1; j < count; ++j) {
+            if (keys[j].key != keys[i].key) continue;
+            std::snprintf(line, sizeof(line), "  %s and %s share 0x%02X\n",
+                keys[i].name, keys[j].name, keys[i].key);
+            out += line;
+        }
+    }
     return out;
 }
 
@@ -808,6 +831,16 @@ void applyPreset(int preset)
     gSet.predictionDot = false;
     gSet.aimRandomBone = false;
     gSet.teamEsp = false;
+    // 1.50.0: the feature keys, aim 360, team colour and HUD enemies start at
+    // defaults too.
+    gSet.espKey = 0;
+    gSet.aimbotKey = 0;
+    gSet.triggerbotKey = 0;
+    gSet.radarKey = 0;
+    gSet.crosshairKey = 0;
+    gSet.aim360 = false;
+    gSet.teamColor = 0;
+    gSet.hudEnemies = false;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
@@ -995,6 +1028,16 @@ void resetSettings()
     gSet.predictionDot = false;
     gSet.aimRandomBone = false;
     gSet.teamEsp = false;
+    // 1.50.0: the feature keys, aim 360, team colour and HUD enemies start at
+    // defaults too.
+    gSet.espKey = 0;
+    gSet.aimbotKey = 0;
+    gSet.triggerbotKey = 0;
+    gSet.radarKey = 0;
+    gSet.crosshairKey = 0;
+    gSet.aim360 = false;
+    gSet.teamColor = 0;
+    gSet.hudEnemies = false;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

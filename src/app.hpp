@@ -109,9 +109,10 @@ bool importSettingsFromFile(const std::string& path, std::string& status);
 // Two actions on one key do both at once: opening the menu while aiming, or
 // aiming while the trigger fires. Return one line per pair, or an empty string.
 // overlayKey and panicKey are optional so an older caller still compiles;
-// 0 means unset.
+// 0 means unset. 1.50.0: the five feature keys join the same check.
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey,
-    int overlayKey = 0, int panicKey = 0, int blockKey = 0);
+    int overlayKey = 0, int panicKey = 0, int blockKey = 0, int espKey = 0,
+    int aimbotKey = 0, int triggerbotKey = 0, int radarKey = 0, int crosshairKey = 0);
 // 0 legit, 1 semi-rage, 2 rage: rewrites the aim/trigger/ESP sliders in one go
 // and saves them straight away. -1 means the sliders match no preset.
 void applyPreset(int preset);
@@ -184,6 +185,9 @@ void highlightTick();
 std::string saveHighlightClip();
 void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& configPath,
     bool& menuOpen, bool& quit);
+// 1.50.0: true while the menu waits for a key press, so a feature key never
+// flips a switch while it is being bound.
+bool keyCaptureActive();
 
 // ---- modes -----------------------------------------------------------------
 

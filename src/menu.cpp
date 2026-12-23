@@ -23,7 +23,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 18;
+constexpr int kPageCount = 19;
 
 bool simpleMode()
 {
@@ -137,7 +137,7 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -145,7 +145,8 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "save and load named settings", "targets, box and distance options",
     "aim line, marker, jitter and trigger timing", "box, text, health and fov ring",
     "flick, lock, tremor, trigger, recoil, fov, radar", "the status line over the game",
-    "trigger burst, magnet, circle and aim marks", "find any row by name" };
+    "trigger burst, magnet, circle and aim marks", "flip switches with a key",
+    "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -437,6 +438,17 @@ void iconHud(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.line(x + w * 0.38f, y + h * 0.68f, x + w * 0.68f, y + h * 0.68f, color, 1.3f);
 }
 
+// 1.50.0: a key cap with a dot for the hotkeys page.
+void iconHotkeys(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float w = size * 0.86f;
+    const float h = size * 0.62f;
+    const float x = cx - w * 0.5f;
+    const float y = cy - h * 0.5f;
+    c.rect(x, y, w, h, 3.f, draw::rgba(0, 0, 0, 0), color, 1.3f);
+    c.circle(cx, cy, size * 0.12f, color);
+}
+
 // 1.49.0: a circle with a plus for the misc page.
 void iconMisc(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
@@ -490,7 +502,8 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 14: iconMore(c, cx, cy, size, color); break;
     case 15: iconHud(c, cx, cy, size, color); break;
     case 16: iconMisc(c, cx, cy, size, color); break;
-    case 17: iconSearch(c, cx, cy, size, color); break;
+    case 17: iconHotkeys(c, cx, cy, size, color); break;
+    case 18: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -750,9 +763,9 @@ void rail(Canvas& c, Host& host, State& state)
         } else if (c.hot(hit)) {
             c.rect(hit.x, hit.y, hit.w, hit.h, 7.f, kHover);
         }
-        icon(c, page, hit.x + 19.f, hit.y + 13.f, 15.f,
+        icon(c, page, hit.x + 19.f, hit.y + 12.f, 15.f,
             selected ? kAccent : (c.hot(hit) ? kText : kMuted));
-        c.text(hit.x + 35.f, hit.y + 5.f, 15.f, kPages[page],
+        c.text(hit.x + 35.f, hit.y + 4.f, 15.f, kPages[page],
             selected ? kText : (c.hot(hit) ? kText : kMuted));
     }
 
@@ -1831,13 +1844,17 @@ void hudPreview(Canvas& c, float x, float y, float w, float h)
     const float padR = 8.f * scale;
     const float padY = 6.f * scale;
     const bool near = wraith::nearAlertActive(true, 6.f, app::gSet.nearAlert.load());
-    const char* lines[5]{};
-    draw::Color colors[5]{};
+    const char* lines[6]{};
+    draw::Color colors[6]{};
     int count = 0;
     lines[count] = "wraith players 4/6 camera matrix 60 fps";
     colors[count++] = kLive;
     if (app::gSet.hudTarget.load()) {
         lines[count] = "closest 12 m hp 87%";
+        colors[count++] = kText;
+    }
+    if (app::gSet.hudEnemies.load()) {
+        lines[count] = "enemies 4";
         colors[count++] = kText;
     }
     if (app::gSet.hudSpeed.load()) {
@@ -1877,7 +1894,9 @@ void pageHud(Canvas& c)
     static const char* sides[] = { "left", "right" };
     // 1.48.0: eight rows at 28 px, so the card ends at 398 and the preview
     // card at 586, above the status toast.
-    Card hud = card(c, 178.f, 122.f, 374.f, 8.f, "hud", 15, "status line over the game", false, 28.f);
+    // 1.50.0: the hud enemies row joins as row 6; rows are 27 px and the
+    // preview is 170 px tall, so the card ends at 417 and the preview at 595.
+    Card hud = card(c, 178.f, 122.f, 374.f, 9.f, "hud", 15, "status line over the game", false, 27.f);
     bool on = app::gSet.hud.load();
     toggleRow(c, hud, 0.f, "hud", on);
     app::gSet.hud = on;
@@ -1902,19 +1921,23 @@ void pageHud(Canvas& c)
     bool keys = app::gSet.hudKeys.load();
     toggleRow(c, hud, 5.f, "hud keys", keys);
     app::gSet.hudKeys = keys;
+    // 1.50.0: enemy count line in the HUD.
+    bool enemies = app::gSet.hudEnemies.load();
+    toggleRow(c, hud, 6.f, "hud enemies", enemies);
+    app::gSet.hudEnemies = enemies;
     float nearAlert = static_cast<float>(app::gSet.nearAlert.load());
-    sliderRow(c, hud, 6.f, "near alert", nearAlert,
+    sliderRow(c, hud, 7.f, "near alert", nearAlert,
         static_cast<float>(app::limits::nearAlertMin),
         static_cast<float>(app::limits::nearAlertMax), " m", 0);
     app::gSet.nearAlert = static_cast<int>(std::lround(nearAlert));
     float scale = static_cast<float>(app::gSet.hudScale.load());
-    sliderRow(c, hud, 7.f, "hud scale", scale,
+    sliderRow(c, hud, 8.f, "hud scale", scale,
         static_cast<float>(app::limits::hudScaleMin),
         static_cast<float>(app::limits::hudScaleMax), " %", 0);
     app::gSet.hudScale = static_cast<int>(std::lround(scale));
 
     const float previewY = hud.y + hud.h + 8.f;
-    const float previewH = 180.f;
+    const float previewH = 170.f;
     c.rect(178.f, previewY, 374.f, previewH, 8.f, kCard, kBorder, 1.f);
     c.line(188.f, previewY + 1.5f, 178.f + 374.f - 10.f, previewY + 1.5f, kHighlight, 1.f);
     icon(c, 15, 178.f + 22.f, previewY + 13.f + 10.f, 14.f, kAccent);
@@ -1951,8 +1974,10 @@ void pageMisc(Canvas& c)
     toggleRow(c, trigger, 3.f, "trigger circle", circle);
     app::gSet.triggerCircle = circle;
 
-    Card marks = card(c, 178.f, trigger.y + trigger.h + 8.f, 374.f, 3.f, "aim marks", 1,
-        "offset, prediction dot, random bone", false, 28.f);
+    // 1.50.0: aim 360 joins the aim marks card and the team colour joins the
+    // team card, so the last card ends at 574, above the status toast.
+    Card marks = card(c, 178.f, trigger.y + trigger.h + 8.f, 374.f, 4.f, "aim marks", 1,
+        "offset, dot, bone, 360", false, 28.f);
     float offsetX = static_cast<float>(app::gSet.aimOffsetX.load());
     sliderRow(c, marks, 0.f, "aim offset x", offsetX,
         static_cast<float>(app::limits::aimOffsetXMin),
@@ -1964,12 +1989,54 @@ void pageMisc(Canvas& c)
     bool randomBone = app::gSet.aimRandomBone.load();
     toggleRow(c, marks, 2.f, "random bone", randomBone);
     app::gSet.aimRandomBone = randomBone;
+    // 1.50.0: aim 360 ignores the FOV circle.
+    bool aim360 = app::gSet.aim360.load();
+    toggleRow(c, marks, 3.f, "aim 360", aim360);
+    app::gSet.aim360 = aim360;
 
-    Card team = card(c, 178.f, marks.y + marks.h + 8.f, 374.f, 1.f, "team", 0,
+    static const char* teamColors[] = { "blue", "green", "cyan", "yellow" };
+    Card team = card(c, 178.f, marks.y + marks.h + 8.f, 374.f, 2.f, "team", 0,
         "teammates in blue", false, 28.f);
     bool teamEsp = app::gSet.teamEsp.load();
     toggleRow(c, team, 0.f, "team esp", teamEsp);
     app::gSet.teamEsp = teamEsp;
+    Card teamColorCard = team;
+    teamColorCard.rowY = team.rowY + 1.f * team.rowH;
+    c.text(team.x + 13.f, teamColorCard.rowY + 8.f, 15.f, "team color", kText);
+    int teamColor = app::gSet.teamColor.load();
+    if (segment(c, teamColorCard, teamColors, 4, teamColor, 236.f,
+            team.x + 13.f + 112.f, 13.f, 26.f))
+        app::gSet.teamColor = teamColor;
+}
+
+// 1.50.0: feature toggle keys. A press flips the matching switch.
+void pageHotkeys(Canvas& c, Host& host, State& state)
+{
+    Card keys = card(c, 178.f, 122.f, 374.f, 5.f, "feature keys", 18,
+        "press to flip the switch", true, 28.f);
+    bool pressed = false;
+    keyChip(c, keys, 0.f, "esp key", keys::label(app::gSet.espKey.load()),
+        host.captureSlot() == 6, pressed, 28.f);
+    if (pressed) { host.startKeyCapture(6); state.status = "press a key for the esp switch"; }
+    keyChip(c, keys, 1.f, "aimbot key", keys::label(app::gSet.aimbotKey.load()),
+        host.captureSlot() == 7, pressed, 28.f);
+    if (pressed) { host.startKeyCapture(7); state.status = "press a key for the aimbot switch"; }
+    keyChip(c, keys, 2.f, "triggerbot key", keys::label(app::gSet.triggerbotKey.load()),
+        host.captureSlot() == 8, pressed, 28.f);
+    if (pressed) {
+        host.startKeyCapture(8);
+        state.status = "press a key for the triggerbot switch";
+    }
+    keyChip(c, keys, 3.f, "radar key", keys::label(app::gSet.radarKey.load()),
+        host.captureSlot() == 9, pressed, 28.f);
+    if (pressed) { host.startKeyCapture(9); state.status = "press a key for the radar switch"; }
+    keyChip(c, keys, 4.f, "crosshair key", keys::label(app::gSet.crosshairKey.load()),
+        host.captureSlot() == 10, pressed, 28.f);
+    if (pressed) {
+        host.startKeyCapture(10);
+        state.status = "press a key for the crosshair switch";
+    }
+    cardNote(c, keys, "a key press flips its switch; 0 means no key");
 }
 
 // 1.43.0: every row the search page can find, in page order. The menu test
@@ -2030,9 +2097,13 @@ const SearchRow kSearchRows[] = {
     { "trigger still", 14 }, { "trigger grounded", 14 }, { "fov color", 14 },
     { "fov opacity", 14 }, { "radar opacity", 14 }, { "recoil pull", 14 },
     { "hud", 15 }, { "hud corner", 15 }, { "hud side", 15 }, { "hud target", 15 },
-    { "hud speed", 15 }, { "hud keys", 15 }, { "near alert", 15 }, { "hud scale", 15 },
+    { "hud speed", 15 }, { "hud keys", 15 }, { "hud enemies", 15 }, { "near alert", 15 },
+    { "hud scale", 15 },
     { "burst shots", 16 }, { "burst pause", 16 }, { "magnet", 16 }, { "trigger circle", 16 },
-    { "aim offset x", 16 }, { "prediction dot", 16 }, { "random bone", 16 }, { "team esp", 16 }
+    { "aim offset x", 16 }, { "prediction dot", 16 }, { "random bone", 16 }, { "aim 360", 16 },
+    { "team esp", 16 }, { "team color", 16 },
+    { "esp key", 17 }, { "aimbot key", 17 }, { "triggerbot key", 17 }, { "radar key", 17 },
+    { "crosshair key", 17 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2075,7 +2146,11 @@ const SearchAlias kSearchAliases[] = {
     { "low_hp", "low hp mark" },
     { "aim_hold_ms", "aim hold" }, { "trigger_hold_var", "hold variance" },
     { "trigger_burst", "burst shots" }, { "trigger_burst_pause", "burst pause" },
-    { "trigger_magnet", "magnet" }, { "aim_random_bone", "random bone" }
+    { "trigger_magnet", "magnet" }, { "aim_random_bone", "random bone" },
+    { "aim_360", "aim 360" }, { "team_color", "team color" }, { "hud_enemies", "hud enemies" },
+    { "esp_key", "esp key" }, { "aimbot_key", "aimbot key" },
+    { "triggerbot_key", "triggerbot key" }, { "radar_key", "radar key" },
+    { "crosshair_key", "crosshair key" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2094,7 +2169,7 @@ void pageSearch(Canvas& c, Host& host, State& state)
         state.favorites = host.favorites();
         state.favoritesLoaded = true;
     }
-    Card find = card(c, 178.f, 122.f, 374.f, 1.f, "find a setting", 17, "type a few letters",
+    Card find = card(c, 178.f, 122.f, 374.f, 1.f, "find a setting", 18, "type a few letters",
         false, 28.f);
     const draw::Rect field{ find.x + 13.f, find.rowY + 3.f, 348.f, 28.f };
     const bool hotField = c.hot(field);
@@ -2780,7 +2855,9 @@ draw::Rect layout::nav(int page)
     // the search page and the last slot still ends above the update button.
     // 1.49.0: eighteen pages fit at 26 px steps, so the misc page sits before
     // the search page and the last slot still ends above the update button.
-    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 26.f, 134.f, 26.f };
+    // 1.50.0: nineteen pages fit at 24 px steps, so the hotkeys page sits
+    // before the search page and the last slot still ends above the button.
+    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 24.f, 134.f, 24.f };
 }
 
 draw::Rect layout::quit()
@@ -2902,7 +2979,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.45.0: the pinned rows reload when the page opens again.
     // 1.48.0: the search page moved to page 16, after the hud page.
     // 1.49.0: the misc page sits before the search page, so search is page 17.
-    if (state.page != 17) {
+    // 1.50.0: the hotkeys page sits before the search page, so search is page 18.
+    if (state.page != 18) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -2934,7 +3012,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 14: pageMore(c); break;
     case 15: pageHud(c); break;
     case 16: pageMisc(c); break;
-    case 17: pageSearch(c, host, state); break;
+    case 17: pageHotkeys(c, host, state); break;
+    case 18: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.

@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.49.0`. These steps use a saved trace, so they need no
+The current version is `1.50.0`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Fixes 1.32.0
@@ -497,3 +497,13 @@ The movement sum counts a step only when both frames hold the same number of pla
 6. Pick `search` in the rail (page 17). Type `trigger_burst`: the first row is `burst shots`. Type `trigger_magnet`: the first row is `magnet`. Type `aim_offset_x`: the first row is `aim offset x`. Type `team_esp`: the first row is `team esp`. Type `block_key`: the first row is `block key`.
 7. Run `combat-wraith.exe --settings-check`: the file carries `block_key`, `trigger_burst`, `trigger_burst_pause`, `trigger_magnet`, `trigger_circle`, `aim_offset_x`, `prediction_dot`, `aim_random_bone` and `team_esp`, and the check names no clamped value. The key line names `block 0x..`.
 8. `combat-wraith.exe --shot misc.png --page 16` renders the misc page with the three cards; `--shot config.png --page 4` renders the config page with six key chips; `--shot binds.png --page 7` renders the binds page with the block row; `--shot profiles.png --page 10` renders the profiles page with the star; `--shot search.png --page 17 --query trigger_burst` renders the search page with the key hit.
+
+## Feature hotkeys, aim 360, team colour and HUD enemies (1.50.0)
+
+1. Open the menu in advanced mode and pick `hotkeys` in the rail (page 17). The `feature keys` card shows five chips: `esp key`, `aimbot key`, `triggerbot key`, `radar key` and `crosshair key`. Click the `esp key` chip and press a key: the chip shows the new key. Press that key in the game: the ESP switch flips once per press. The same works for the aimbot, triggerbot, radar and crosshair keys. A key capture or panic hide skips the flip.
+2. Pick `misc` in the rail (page 16). The `aim marks` card shows `aim 360`. Turn it on: the aimbot ignores the FOV circle and can pick any target on screen. Turn it off: the FOV circle is the limit again.
+3. The `team` card shows `team esp` and `team color` (`blue` / `green` / `cyan` / `yellow`). Pick `green`: team ESP boxes, offscreen arrows and radar mates turn green. Pick `blue`: the old blue comes back.
+4. Pick `hud` in the rail (page 15). The `hud` card shows nine rows, including `hud enemies`. Turn it on: the HUD adds an `enemies N` line with the same filter as the ESP shown list. The preview card shows the line too.
+5. Pick `search` in the rail (page 18). Type `esp_key`: the first row is `esp key`. Type `aim_360`: the first row is `aim 360`. Type `team_color`: the first row is `team color`. Type `hud_enemies`: the first row is `hud enemies`.
+6. Run `combat-wraith.exe --settings-check`: the file carries `esp_key`, `aimbot_key`, `triggerbot_key`, `radar_key`, `crosshair_key`, `aim_360`, `team_color` and `hud_enemies`, and the check names no clamped value. The key line names the five feature keys. A file with `"esp_key": 45` exits 6 and prints `menu_key and esp_key share 0x2D`.
+7. `combat-wraith.exe --shot hotkeys.png --page 17` renders the hotkeys page with the five chips; `--shot misc.png --page 16` renders the misc page with the aim 360 row and the team color segment; `--shot hud.png --page 15` renders the hud page with the hud enemies row; `--shot search.png --page 18 --query esp_key` renders the search page with the key hit.

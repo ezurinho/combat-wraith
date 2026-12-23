@@ -90,4 +90,26 @@ inline const char* fovColorName(int mode)
     }
 }
 
+// 1.50.0: team colour for team ESP boxes, offscreen arrows and radar mates.
+// 0 blue (the old rule), 1 green, 2 cyan, 3 yellow.
+inline Rgb teamColor(int mode)
+{
+    switch (mode) {
+    case 1: return { 130, 220, 170 };
+    case 2: return { 90, 215, 235 };
+    case 3: return { 245, 205, 90 };
+    default: return { 120, 170, 255 };
+    }
+}
+
+inline const char* teamColorName(int mode)
+{
+    switch (mode) {
+    case 1: return "green";
+    case 2: return "cyan";
+    case 3: return "yellow";
+    default: return "blue";
+    }
+}
+
 } // namespace esp

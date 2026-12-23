@@ -130,6 +130,8 @@ inline constexpr int triggerMagnetMin = 0;
 inline constexpr int triggerMagnetMax = 100;
 inline constexpr int aimOffsetXMin = -40;
 inline constexpr int aimOffsetXMax = 40;
+inline constexpr int teamColorMin = 0;
+inline constexpr int teamColorMax = 3;
 inline constexpr int healthSideMin = 0;
 inline constexpr int healthSideMax = 3;
 inline constexpr int healthThicknessMin = 1;
@@ -416,6 +418,20 @@ struct Settings {
     std::atomic<bool> aimRandomBone{ false };
     // 1.49.0: draw teammates in blue too when the team check is on.
     std::atomic<bool> teamEsp{ false };
+    // 1.50.0: feature toggle keys (0 = none). A press flips the matching
+    // switch: esp, aimbot, triggerbot, radar or crosshair.
+    std::atomic<int> espKey{ 0 };
+    std::atomic<int> aimbotKey{ 0 };
+    std::atomic<int> triggerbotKey{ 0 };
+    std::atomic<int> radarKey{ 0 };
+    std::atomic<int> crosshairKey{ 0 };
+    // 1.50.0: aim 360. On ignores the FOV circle and picks any target on
+    // screen. Off keeps the FOV radius.
+    std::atomic<bool> aim360{ false };
+    // 1.50.0: team colour: 0 blue (the old rule), 1 green, 2 cyan, 3 yellow.
+    std::atomic<int> teamColor{ 0 };
+    // 1.50.0: show the enemy count line in the HUD.
+    std::atomic<bool> hudEnemies{ false };
     // 1.39.0: health bar side: 0 left (the old rule), 1 right.
     // 1.40.0: 2 top, 3 bottom.
     std::atomic<int> healthSide{ 0 };

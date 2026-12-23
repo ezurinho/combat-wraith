@@ -1,3 +1,4 @@
+#include "aim_curve.hpp"
 #include "app.hpp"
 #include "flags.hpp"
 #include "offsets_default_embedded.hpp"
@@ -277,6 +278,12 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
     wraith::panic::State panic;
     bool panicWasDown = false;
     bool clipWasDown = false;
+    // 1.50.0: feature toggle keys. A press flips the matching switch.
+    bool espKeyWasDown = false;
+    bool aimbotKeyWasDown = false;
+    bool triggerbotKeyWasDown = false;
+    bool radarKeyWasDown = false;
+    bool crosshairKeyWasDown = false;
     HWND lastForeground = GetForegroundWindow();
     overlay.setInteractive(menuOpen);
 
@@ -328,6 +335,22 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         }
         panicWasDown = panicDown;
         app::gPanic = wraith::panic::blocksInput(panic);
+
+        // 1.50.0: feature keys flip their switch on press. A key capture or
+        // panic hide skips them, so a bind never flips a switch by accident.
+        {
+            const bool keysBlocked = app::keyCaptureActive() || app::gPanic.load();
+            const auto flipKey = [&](int vk, std::atomic<bool>& flag, bool& wasDown) {
+                const bool down = vk > 0 && app::keyDown(vk);
+                if (!keysBlocked && wraith::togglePressed(wasDown, down)) flag = !flag.load();
+                wasDown = down;
+            };
+            flipKey(app::gSet.espKey.load(), app::gSet.esp, espKeyWasDown);
+            flipKey(app::gSet.aimbotKey.load(), app::gSet.aimbot, aimbotKeyWasDown);
+            flipKey(app::gSet.triggerbotKey.load(), app::gSet.triggerbot, triggerbotKeyWasDown);
+            flipKey(app::gSet.radarKey.load(), app::gSet.radar, radarKeyWasDown);
+            flipKey(app::gSet.crosshairKey.load(), app::gSet.crosshair, crosshairKeyWasDown);
+        }
 
         // The game hides its cursor, so the menu draws its own and input stops
         // reaching the aim and trigger paths while it is open.
@@ -446,9 +469,11 @@ int main(int argc, char** argv)
             std::printf("[settings] %d value(s) ignored for the wrong type:\n%s",
                 fields, ignored.c_str());
         }
-        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X · overlay 0x%02X · panic 0x%02X · block 0x%02X\n",
+        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X · overlay 0x%02X · panic 0x%02X · block 0x%02X · esp 0x%02X · aimbot 0x%02X · triggerbot 0x%02X · radar 0x%02X · crosshair 0x%02X\n",
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load(),
-            app::gSet.overlayKey.load(), app::gSet.panicKey.load(), app::gSet.blockKey.load());
+            app::gSet.overlayKey.load(), app::gSet.panicKey.load(), app::gSet.blockKey.load(),
+            app::gSet.espKey.load(), app::gSet.aimbotKey.load(), app::gSet.triggerbotKey.load(),
+            app::gSet.radarKey.load(), app::gSet.crosshairKey.load());
         const std::string why = app::presetCustomReason();
         std::printf("[settings] preset: %s%s\n", app::presetName(app::detectPreset()),
             why.empty() ? "" : (" (" + why + ")").c_str());
@@ -460,7 +485,9 @@ int main(int argc, char** argv)
         }
         const std::string conflicts = app::keyConflictReport(
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load(),
-            app::gSet.overlayKey.load(), app::gSet.panicKey.load(), app::gSet.blockKey.load());
+            app::gSet.overlayKey.load(), app::gSet.panicKey.load(), app::gSet.blockKey.load(),
+            app::gSet.espKey.load(), app::gSet.aimbotKey.load(), app::gSet.triggerbotKey.load(),
+            app::gSet.radarKey.load(), app::gSet.crosshairKey.load());
         if (!conflicts.empty()) {
             std::printf("[settings] keys that do two things:\n%s", conflicts.c_str());
             return 6;
