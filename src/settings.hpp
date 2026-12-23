@@ -270,6 +270,10 @@ inline constexpr int triggerSlackMin = 0;
 inline constexpr int triggerSlackMax = 20;
 inline constexpr int triggerReactVarMin = 0;
 inline constexpr int triggerReactVarMax = 200;
+inline constexpr int elementColorMin = 0;
+inline constexpr int elementColorMax = 4;
+inline constexpr int rgbSpeedMin = 10;
+inline constexpr int rgbSpeedMax = 400;
 } // namespace limits
 
 namespace key {
@@ -750,6 +754,19 @@ struct Settings {
     std::atomic<int> triggerTarget{ 0 };
     std::atomic<int> triggerSlack{ 0 };
     std::atomic<int> triggerReactVar{ 0 };
+    // 1.62.0: colors page. Every ESP element can pick its own tint (0 enemy,
+    // 1 white, 2 cyan, 3 gold, 4 pink); rgb speed scales the enemy rgb turn;
+    // trigger mark draws the trigger target in green when the trigger sees it.
+    std::atomic<int> boxColor{ 0 };
+    std::atomic<int> snaplineColor{ 0 };
+    std::atomic<int> textColor{ 0 };
+    std::atomic<int> headColor{ 0 };
+    std::atomic<int> radarDotColor{ 0 };
+    std::atomic<int> offscreenColor{ 0 };
+    std::atomic<int> trailColor{ 0 };
+    std::atomic<int> compassColor{ 0 };
+    std::atomic<int> rgbSpeed{ 100 };
+    std::atomic<bool> triggerMark{ false };
 };
 
 extern Settings gSet;

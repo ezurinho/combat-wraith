@@ -13,10 +13,25 @@ struct Rgb {
     int b = 235;
 };
 
+// 1.62.0: rgb speed scales the rainbow turn of the enemy colour. 100 keeps
+// the old 6 second turn, 200 turns twice as fast and 50 half as fast.
+inline int clampRgbSpeed(int pct)
+{
+    if (pct < 10) return 10;
+    if (pct > 400) return 400;
+    return pct;
+}
+
+inline float rgbSpeedFactor(int pct)
+{
+    return static_cast<float>(clampRgbSpeed(pct)) / 100.f;
+}
+
 // 1.41.0: enemy colour. 0 keeps the team rule (team 1 red, team 2 blue,
 // other white), 1 red, 2 green, 3 cyan, 4 white, 5 rgb cycles the hue once
 // every 6 seconds. `seconds` only matters for the rgb setting.
-inline Rgb enemyColor(int setting, int team, float seconds = 0.f)
+// 1.62.0: speedPct scales the rgb turn; 100 keeps the old 6 second cycle.
+inline Rgb enemyColor(int setting, int team, float seconds = 0.f, int speedPct = 100)
 {
     switch (setting) {
     case 1: return { 255, 90, 90 };
@@ -24,7 +39,7 @@ inline Rgb enemyColor(int setting, int team, float seconds = 0.f)
     case 3: return { 90, 215, 235 };
     case 4: return { 235, 235, 235 };
     case 5: {
-        const xhair::Rgb rgb = xhair::wheel(seconds / 6.f);
+        const xhair::Rgb rgb = xhair::wheel(seconds * rgbSpeedFactor(speedPct) / 6.f);
         return { rgb.r, rgb.g, rgb.b };
     }
     default:
@@ -181,6 +196,37 @@ inline const char* radarColorName(int mode)
     case 4: return "red";
     case 5: return "green";
     default: return "slate";
+    }
+}
+
+// 1.62.0: per-element colour. 0 keeps the enemy colour (the old rule), 1
+// white, 2 cyan, 3 gold, 4 pink. Every ESP element can pick its own tint.
+inline int clampElementColor(int mode)
+{
+    if (mode < 0) return 0;
+    if (mode > 4) return 4;
+    return mode;
+}
+
+inline Rgb elementColor(int mode, const Rgb& base)
+{
+    switch (clampElementColor(mode)) {
+    case 1: return { 235, 235, 235 };
+    case 2: return { 90, 215, 235 };
+    case 3: return { 245, 185, 66 };
+    case 4: return { 255, 120, 190 };
+    default: return base;
+    }
+}
+
+inline const char* elementColorName(int mode)
+{
+    switch (clampElementColor(mode)) {
+    case 1: return "white";
+    case 2: return "cyan";
+    case 3: return "gold";
+    case 4: return "pink";
+    default: return "enemy";
     }
 }
 

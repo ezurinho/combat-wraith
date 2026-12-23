@@ -5616,6 +5616,173 @@ void testRound161Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound162Settings()
+{
+    namespace fs = std::filesystem;
+
+    // Per-element colour: 0 keeps the enemy colour, 1..4 pick a fixed tint.
+    const esp::Rgb base{ 255, 90, 90 };
+    check(esp::clampElementColor(-1) == 0, "element color: a small value clamps to enemy");
+    check(esp::clampElementColor(2) == 2, "element color: 2 stays cyan");
+    check(esp::clampElementColor(9) == 4, "element color: a big value clamps to pink");
+    const esp::Rgb enemy = esp::elementColor(0, base);
+    check(enemy.r == 255 && enemy.g == 90 && enemy.b == 90,
+        "element color: 0 keeps the enemy colour");
+    const esp::Rgb white = esp::elementColor(1, base);
+    check(white.r == 235 && white.g == 235 && white.b == 235, "element color: 1 is white");
+    const esp::Rgb cyan = esp::elementColor(2, base);
+    check(cyan.r == 90 && cyan.g == 215 && cyan.b == 235, "element color: 2 is cyan");
+    const esp::Rgb gold = esp::elementColor(3, base);
+    check(gold.r == 245 && gold.g == 185 && gold.b == 66, "element color: 3 is gold");
+    const esp::Rgb pink = esp::elementColor(4, base);
+    check(pink.r == 255 && pink.g == 120 && pink.b == 190, "element color: 4 is pink");
+    check(std::strcmp(esp::elementColorName(0), "enemy") == 0, "element color: name 0 is enemy");
+    check(std::strcmp(esp::elementColorName(1), "white") == 0, "element color: name 1 is white");
+    check(std::strcmp(esp::elementColorName(2), "cyan") == 0, "element color: name 2 is cyan");
+    check(std::strcmp(esp::elementColorName(3), "gold") == 0, "element color: name 3 is gold");
+    check(std::strcmp(esp::elementColorName(4), "pink") == 0, "element color: name 4 is pink");
+    check(std::strcmp(esp::elementColorName(9), "pink") == 0,
+        "element color: a bad value names pink");
+
+    // Rgb speed scales the rainbow turn of the enemy colour.
+    check(esp::clampRgbSpeed(1) == 10, "rgb speed: a small value clamps to 10 %");
+    check(esp::clampRgbSpeed(100) == 100, "rgb speed: 100 % stays 100 %");
+    check(esp::clampRgbSpeed(999) == 400, "rgb speed: a big value clamps to 400 %");
+    check(approx(esp::rgbSpeedFactor(100), 1.f), "rgb speed: 100 % keeps the old turn");
+    check(approx(esp::rgbSpeedFactor(200), 2.f), "rgb speed: 200 % turns twice as fast");
+    check(approx(esp::rgbSpeedFactor(50), 0.5f), "rgb speed: 50 % turns half as fast");
+    {
+        const esp::Rgb slow = esp::enemyColor(5, 1, 1.f, 100);
+        const esp::Rgb fast = esp::enemyColor(5, 1, 1.f, 200);
+        const esp::Rgb same = esp::enemyColor(5, 1, 1.f, 100);
+        check(slow.r == same.r && slow.g == same.g && slow.b == same.b,
+            "rgb speed: the same speed gives the same colour");
+        check(fast.r != slow.r || fast.g != slow.g || fast.b != slow.b,
+            "rgb speed: a faster speed turns the colour sooner");
+        const esp::Rgb fixed = esp::enemyColor(1, 1, 1.f, 400);
+        check(fixed.r == 255 && fixed.g == 90 && fixed.b == 90,
+            "rgb speed: a fixed colour ignores the speed");
+    }
+
+    // Aim spring with a scaled error: strength 50 pulls softer and still lands
+    // without overshoot, so the spring speed matches the real mouse step.
+    {
+        float vx = 0.f, vy = 0.f;
+        float error = 100.f;
+        bool overshoot = false;
+        for (int i = 0; i < 400; ++i) {
+            const wraith::AimVec step = wraith::aimSpringStep(error * 0.5f, 0.f, vx, vy,
+                8.f, 160, 100);
+            error -= step.dx;
+            if (error < -0.5f) overshoot = true;
+        }
+        check(!overshoot && std::fabs(error) < 2.f,
+            "aim spring: strength 50 lands clean without overshoot");
+    }
+    {
+        float vx = 0.f, vy = 0.f;
+        const wraith::AimVec full = wraith::aimSpringStep(100.f, 0.f, vx, vy, 8.f, 160, 100);
+        vx = 0.f;
+        vy = 0.f;
+        const wraith::AimVec half = wraith::aimSpringStep(100.f * 0.5f, 0.f, vx, vy,
+            8.f, 160, 100);
+        check(half.dx < full.dx && half.dx > 0.f,
+            "aim spring: strength 50 takes a smaller first step");
+    }
+    {
+        float vx = 0.f, vy = 0.f;
+        const wraith::AimVec flat = wraith::aimSpringStep(100.f, 100.f * 0.f, vx, vy,
+            8.f, 160, 100);
+        check(flat.dy == 0.f && flat.dx > 0.f,
+            "aim spring: vertical scale 0 drops the vertical step");
+    }
+
+    // Config clamps, save, load and reset for the ten new keys.
+    std::string report;
+    const nlohmann::json lowDoc = { { "settings", {
+        { "box_color", -1 }, { "snapline_color", -1 }, { "text_color", -1 },
+        { "head_color", -1 }, { "radar_dot_color", -1 }, { "offscreen_color", -1 },
+        { "trail_color", -1 }, { "compass_color", -1 }, { "rgb_speed", 1 } } } };
+    app::loadSettings(lowDoc, &report);
+    check(app::gSet.boxColor.load() == 0, "round 1.62 settings: box_color clamps to 0");
+    check(app::gSet.snaplineColor.load() == 0, "round 1.62 settings: snapline_color clamps to 0");
+    check(app::gSet.textColor.load() == 0, "round 1.62 settings: text_color clamps to 0");
+    check(app::gSet.headColor.load() == 0, "round 1.62 settings: head_color clamps to 0");
+    check(app::gSet.radarDotColor.load() == 0, "round 1.62 settings: radar_dot_color clamps to 0");
+    check(app::gSet.offscreenColor.load() == 0, "round 1.62 settings: offscreen_color clamps to 0");
+    check(app::gSet.trailColor.load() == 0, "round 1.62 settings: trail_color clamps to 0");
+    check(app::gSet.compassColor.load() == 0, "round 1.62 settings: compass_color clamps to 0");
+    check(app::gSet.rgbSpeed.load() == 10, "round 1.62 settings: rgb_speed clamps to 10");
+    const nlohmann::json highDoc = { { "settings", {
+        { "box_color", 9 }, { "snapline_color", 9 }, { "text_color", 9 },
+        { "head_color", 9 }, { "radar_dot_color", 9 }, { "offscreen_color", 9 },
+        { "trail_color", 9 }, { "compass_color", 9 }, { "rgb_speed", 9999 } } } };
+    app::loadSettings(highDoc, &report);
+    check(app::gSet.boxColor.load() == 4, "round 1.62 settings: box_color clamps to 4");
+    check(app::gSet.snaplineColor.load() == 4, "round 1.62 settings: snapline_color clamps to 4");
+    check(app::gSet.textColor.load() == 4, "round 1.62 settings: text_color clamps to 4");
+    check(app::gSet.headColor.load() == 4, "round 1.62 settings: head_color clamps to 4");
+    check(app::gSet.radarDotColor.load() == 4, "round 1.62 settings: radar_dot_color clamps to 4");
+    check(app::gSet.offscreenColor.load() == 4, "round 1.62 settings: offscreen_color clamps to 4");
+    check(app::gSet.trailColor.load() == 4, "round 1.62 settings: trail_color clamps to 4");
+    check(app::gSet.compassColor.load() == 4, "round 1.62 settings: compass_color clamps to 4");
+    check(app::gSet.rgbSpeed.load() == 400, "round 1.62 settings: rgb_speed clamps to 400");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-162";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(app::gSet.boxColor.load() == 0 && app::gSet.snaplineColor.load() == 0
+            && app::gSet.textColor.load() == 0 && app::gSet.headColor.load() == 0
+            && app::gSet.radarDotColor.load() == 0 && app::gSet.offscreenColor.load() == 0
+            && app::gSet.trailColor.load() == 0 && app::gSet.compassColor.load() == 0
+            && app::gSet.rgbSpeed.load() == 100 && !app::gSet.triggerMark.load(),
+        "round 1.62 settings: the defaults are enemy, enemy, enemy, enemy, enemy, enemy, enemy, enemy, 100 and off");
+    app::gSet.boxColor = 2;
+    app::gSet.snaplineColor = 3;
+    app::gSet.textColor = 4;
+    app::gSet.headColor = 1;
+    app::gSet.radarDotColor = 2;
+    app::gSet.offscreenColor = 3;
+    app::gSet.trailColor = 4;
+    app::gSet.compassColor = 1;
+    app::gSet.rgbSpeed = 250;
+    app::gSet.triggerMark = true;
+    check(app::saveSettings(file), "round 1.62 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("box_color") && block["box_color"] == 2
+            && block.contains("snapline_color") && block["snapline_color"] == 3
+            && block.contains("text_color") && block["text_color"] == 4
+            && block.contains("head_color") && block["head_color"] == 1
+            && block.contains("radar_dot_color") && block["radar_dot_color"] == 2
+            && block.contains("offscreen_color") && block["offscreen_color"] == 3
+            && block.contains("trail_color") && block["trail_color"] == 4
+            && block.contains("compass_color") && block["compass_color"] == 1
+            && block.contains("rgb_speed") && block["rgb_speed"] == 250
+            && block.contains("trigger_mark") && block["trigger_mark"] == true,
+        "round 1.62 settings: the saved file carries the ten keys");
+    app::resetSettings();
+    check(app::gSet.boxColor.load() == 0 && app::gSet.snaplineColor.load() == 0
+            && app::gSet.textColor.load() == 0 && app::gSet.headColor.load() == 0
+            && app::gSet.radarDotColor.load() == 0 && app::gSet.offscreenColor.load() == 0
+            && app::gSet.trailColor.load() == 0 && app::gSet.compassColor.load() == 0
+            && app::gSet.rgbSpeed.load() == 100 && !app::gSet.triggerMark.load(),
+        "reset: the colors page goes back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.boxColor.load() == 2 && app::gSet.snaplineColor.load() == 3
+            && app::gSet.textColor.load() == 4 && app::gSet.headColor.load() == 1
+            && app::gSet.radarDotColor.load() == 2 && app::gSet.offscreenColor.load() == 3
+            && app::gSet.trailColor.load() == 4 && app::gSet.compassColor.load() == 1
+            && app::gSet.rgbSpeed.load() == 250 && app::gSet.triggerMark.load(),
+        "round 1.62 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -5737,6 +5904,8 @@ int main(int argc, char** argv)
     testRound160Settings();
     std::printf("[round 1.61 settings]\n");
     testRound161Settings();
+    std::printf("[round 1.62 settings]\n");
+    testRound162Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

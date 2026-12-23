@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.62.0 - 2026-12-23
+
+- **Colors page**: a new `colors` page (advanced mode, page 25) sits between feel and search and holds three cards at 24 px rows: `box and lines`, `marks` and `world`.
+- **Box and lines**: the `box and lines` card holds `box color`, `snapline color` and `text color` (`enemy`, `white`, `cyan`, `gold`, `pink`, `box_color`, `snapline_color` and `text_color` 0..4, default 0: 0 keeps the enemy colour). The box lines and fill, the snapline and the distance text follow their own tint; the locked target keeps the target colour and mates keep the team colour.
+- **Marks**: the `marks` card holds `head color` (`head_color`), `radar dot color` (`radar_dot_color`) and `offscreen color` (`offscreen_color`). The head dot and head ring, the radar dots, radar trail and heading arrow, and the offscreen arrows with their distance text follow their own tint.
+- **World**: the `world` card holds `trail color` (`trail_color`), `compass color` (`compass_color`) and `rgb speed` (10..400 %, `rgb_speed`, default 100: scales the rainbow turn of the enemy colour, 100 keeps the old 6 second cycle). The ESP trail and the compass marks follow their own tint.
+- **Trigger mark**: the feel page `trigger target` card gains `trigger mark` (`trigger_mark`, default off: draws the trigger target in green when the trigger sees it, a ring on the aim, head or chest point or the box outline in box mode, using the same pick as the trigger).
+- **Fixes**: the aim spring now gets the scaled error, so `aim strength` and `vertical scale` below 100 no longer make it overshoot; a switch pause drops the old spring speed, so the new target starts from rest; the ESP preview follows the per-element colours.
+- **Layout**: the `colors` page uses 24 px rows, so the three cards end at 246, 378 and 510, all above the status toast. The feel page trigger card now has four rows and ends at 534. The rail fits twenty-seven slots at 16 px steps and `--page` accepts 0..26; search is page 26.
+- **Search**: the index adds the nine colors rows, `trigger mark` and the aliases `box_color`, `snapline_color`, `text_color`, `head_color`, `radar_dot_color`, `offscreen_color`, `trail_color`, `compass_color`, `rgb_speed` and `trigger_mark`.
+- **Tests**: `tests.cpp` adds `testRound162Settings` with the element colour, rgb speed, scaled spring and ten settings cases; `menu-test` covers the colors page, the trigger mark row, the new search rows and aliases, the page step and the rail slot; `flags-test` accepts page 25 and 26 and rejects 27.
+
 ## 1.61.0 - 2026-12-23
 
 - **Feel page**: a new `feel` page (advanced mode, page 24) sits between trail and search and holds three cards at 24 px rows: `aim pull`, `aim spring` and `trigger target`.

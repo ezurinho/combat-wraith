@@ -1,7 +1,18 @@
 # Check Combat Wraith
 
-The current version is `1.61.0`. These steps use a saved trace, so they need no
+The current version is `1.62.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Colors page 1.62.0
+
+1. Open the colors page (advanced mode, page 25). It holds three cards: `box and lines`, `marks` and `world`, with nine rows in total.
+2. Pick `box color`, `snapline color` and `text color` (`enemy`, `white`, `cyan`, `gold` or `pink`). The box lines and fill, the snapline and the distance text each take their own tint; the locked target keeps the target colour and mates keep the team colour.
+3. Pick `head color`, `radar dot color` and `offscreen color`. The head dot and ring, the radar dots, radar trail and heading arrow, and the offscreen arrows with their distance text follow their own tint.
+4. Pick `trail color` and `compass color`. The ESP trail and the compass marks follow their own tint. Set `rgb speed` to 200 % with `enemy color` on `rgb`: the rainbow turns twice as fast; 100 % keeps the old 6 second cycle.
+5. Open the feel page (page 24) and turn on `trigger mark` in the `trigger target` card. With the triggerbot on, a green ring sits on the trigger target point (or the green box outline in box mode) when the trigger sees a target.
+6. Save and run `combat-wraith.exe --settings-check`: the file carries the ten keys and the check names no clamped value. A file with `"box_color": 9` clamps to 4, `"rgb_speed": 1` to 10 and `"rgb_speed": 9999` to 400.
+7. Run `combat-wraith.exe --shot colors.png --page 25` and `--shot search.png --page 26 --query box_color`. The first shot shows the colors page; the second shows the box color row in the search results.
+8. `combat-wraith-tests` covers the element colour, rgb speed and scaled spring helpers plus the ten settings.
 
 ## Feel page 1.61.0
 

@@ -264,17 +264,22 @@ int main()
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 23, "the next arrow moves from fov to trail");
         // 1.61.0: the feel page sits between trail and search.
+        // 1.62.0: the colors page sits between feel and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 24, "the next arrow moves from trail to feel");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 25, "the next arrow moves from feel to search");
+        check(state.page == 25, "the next arrow moves from feel to colors");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 26, "the next arrow moves from colors to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 25, "the previous arrow wraps to search");
+        check(state.page == 26, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 24, "the previous arrow moves from search to feel");
+        check(state.page == 25, "the previous arrow moves from search to colors");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 24, "the previous arrow moves from colors to feel");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 23, "the previous arrow moves from feel to trail");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -368,8 +373,8 @@ int main()
                 && !menu::pageVisible(18) && !menu::pageVisible(19) && !menu::pageVisible(20)
                 && !menu::pageVisible(21) && !menu::pageVisible(22)
                 && !menu::pageVisible(23) && !menu::pageVisible(24)
-                && !menu::pageVisible(25),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail, feel and search");
+                && !menu::pageVisible(25) && !menu::pageVisible(26),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail, feel, colors and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -4233,7 +4238,7 @@ int main()
         bool sawTitle = false, sawPull = false, sawSpring = false, sawTrigger = false;
         bool sawStrength = false, sawVertical = false, sawCurve = false;
         bool sawSpringRow = false, sawSettle = false, sawDamping = false;
-        bool sawSlack = false, sawReactVar = false;
+        bool sawSlack = false, sawReactVar = false, sawMark = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "feel") sawTitle = true;
             if (t.text == "aim pull") sawPull = true;
@@ -4247,12 +4252,13 @@ int main()
             if (t.text == "damping") sawDamping = true;
             if (t.text == "box slack") sawSlack = true;
             if (t.text == "react var") sawReactVar = true;
+            if (t.text == "trigger mark") sawMark = true;
         }
         check(sawTitle && sawPull && sawSpring && sawTrigger,
             "feel: the page paints its title and three cards");
         check(sawStrength && sawVertical && sawCurve && sawSpringRow && sawSettle && sawDamping
-                && sawSlack && sawReactVar,
-            "feel: the cards list all nine rows");
+                && sawSlack && sawReactVar && sawMark,
+            "feel: the cards list all ten rows");
         float bottom = 0.f;
         int cards = 0;
         for (const draw::Rect& r : list.rects) {
@@ -4306,6 +4312,12 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 426.f, 485.f, 4.f, 4.f }), list);
         check(app::gSet.triggerReactVar.load() > 0 && app::gSet.triggerReactVar.load() <= 200,
             "feel: the react var slider adds a random wait");
+        // 1.62.0: the trigger mark row sits at 497..521.
+        app::gSet.triggerMark = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 509.f, 4.f, 4.f }), list);
+        check(app::gSet.triggerMark.load(), "feel: the trigger mark row turns the mark on");
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 509.f, 4.f, 4.f }), list);
+        check(!app::gSet.triggerMark.load(), "feel: the trigger mark row turns the mark off");
 
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(24), "feel: simple mode hides the feel page");
@@ -4325,6 +4337,104 @@ int main()
         app::gSet.triggerTarget = 0;
         app::gSet.triggerSlack = 0;
         app::gSet.triggerReactVar = 0;
+        app::gSet.triggerMark = false;
+    }
+
+    // 1.62.0: the colors page holds the per-element colours and the rgb speed.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(25), "colors: advanced mode lists the colors page");
+        menu::State state;
+        state.page = 25;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawBox = false, sawMarks = false, sawWorld = false;
+        bool sawBoxColor = false, sawSnap = false, sawText = false;
+        bool sawHead = false, sawRadarDot = false, sawOff = false;
+        bool sawTrail = false, sawCompass = false, sawRgb = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "colors") sawTitle = true;
+            if (t.text == "box and lines") sawBox = true;
+            if (t.text == "marks") sawMarks = true;
+            if (t.text == "world") sawWorld = true;
+            if (t.text == "box color") sawBoxColor = true;
+            if (t.text == "snapline color") sawSnap = true;
+            if (t.text == "text color") sawText = true;
+            if (t.text == "head color") sawHead = true;
+            if (t.text == "radar dot color") sawRadarDot = true;
+            if (t.text == "offscreen color") sawOff = true;
+            if (t.text == "trail color") sawTrail = true;
+            if (t.text == "compass color") sawCompass = true;
+            if (t.text == "rgb speed") sawRgb = true;
+        }
+        check(sawTitle && sawBox && sawMarks && sawWorld,
+            "colors: the page paints its title and three cards");
+        check(sawBoxColor && sawSnap && sawText && sawHead && sawRadarDot && sawOff
+                && sawTrail && sawCompass && sawRgb,
+            "colors: the cards list all nine rows");
+        float bottom = 0.f;
+        int cards = 0;
+        for (const draw::Rect& r : list.rects) {
+            if (r.x != 178.f || r.w != 374.f || r.y < 122.f) continue;
+            ++cards;
+            if (r.y + r.h > bottom) bottom = r.y + r.h;
+        }
+        check(cards == 3, "colors: three cards are drawn");
+        check(bottom > 0.f && bottom <= 596.f,
+            "colors: the last card ends above the status toast");
+
+        // Cards start at 122, 254 and 386; rows are 24 px: box rows at 161,
+        // 185 and 209; marks rows at 293, 317 and 341; world rows at 425,
+        // 449 and 473. The five tint cells are 47.2 px wide from x 303.
+        app::gSet.boxColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 420.f, 173.f, 4.f, 4.f }), list);
+        check(app::gSet.boxColor.load() == 2, "colors: the box color segment picks cyan");
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 173.f, 4.f, 4.f }), list);
+        check(app::gSet.boxColor.load() == 4, "colors: the box color segment picks pink");
+        app::gSet.snaplineColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 470.f, 197.f, 4.f, 4.f }), list);
+        check(app::gSet.snaplineColor.load() == 3, "colors: the snapline color segment picks gold");
+        app::gSet.textColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 370.f, 221.f, 4.f, 4.f }), list);
+        check(app::gSet.textColor.load() == 1, "colors: the text color segment picks white");
+        app::gSet.headColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 420.f, 305.f, 4.f, 4.f }), list);
+        check(app::gSet.headColor.load() == 2, "colors: the head color segment picks cyan");
+        app::gSet.radarDotColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 470.f, 329.f, 4.f, 4.f }), list);
+        check(app::gSet.radarDotColor.load() == 3, "colors: the radar dot color segment picks gold");
+        app::gSet.offscreenColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 353.f, 4.f, 4.f }), list);
+        check(app::gSet.offscreenColor.load() == 4, "colors: the offscreen color segment picks pink");
+        app::gSet.trailColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 370.f, 437.f, 4.f, 4.f }), list);
+        check(app::gSet.trailColor.load() == 1, "colors: the trail color segment picks white");
+        app::gSet.compassColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 420.f, 461.f, 4.f, 4.f }), list);
+        check(app::gSet.compassColor.load() == 2, "colors: the compass color segment picks cyan");
+        app::gSet.rgbSpeed = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 485.f, 4.f, 4.f }), list);
+        check(app::gSet.rgbSpeed.load() > 100 && app::gSet.rgbSpeed.load() <= 400,
+            "colors: the rgb speed slider turns the rainbow faster");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(25), "colors: simple mode hides the colors page");
+        menu::State fallback;
+        fallback.page = 25;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "colors: simple mode falls back to visuals from colors");
+        app::gSet.uiMode = 1;
+
+        app::gSet.boxColor = 0;
+        app::gSet.snaplineColor = 0;
+        app::gSet.textColor = 0;
+        app::gSet.headColor = 0;
+        app::gSet.radarDotColor = 0;
+        app::gSet.offscreenColor = 0;
+        app::gSet.trailColor = 0;
+        app::gSet.compassColor = 0;
+        app::gSet.rgbSpeed = 100;
     }
 
     // 1.52.0: the menu scale zooms the panel and a small window still wins.
@@ -4349,7 +4459,7 @@ int main()
     // 1.43.0: the search page finds any row by name and jumps to its page.
     {
         app::gSet.uiMode = 1;
-        check(menu::pageVisible(25), "search: advanced mode lists the search page");
+        check(menu::pageVisible(26), "search: advanced mode lists the search page");
         const std::vector<menu::SearchHit> all = menu::searchRows("");
         check(all.size() >= 120, "search: an empty query lists every row");
         const std::vector<menu::SearchHit> line = menu::searchRows("aim line");
@@ -4844,6 +4954,47 @@ int main()
         check(!triggerReactVarRows.empty() && triggerReactVarRows[0].name == "react var"
                 && triggerReactVarRows[0].page == 24,
             "search: trigger_react_var finds the react var row");
+        const std::vector<menu::SearchHit> triggerMarkRows = menu::searchRows("trigger_mark");
+        check(!triggerMarkRows.empty() && triggerMarkRows[0].name == "trigger mark"
+                && triggerMarkRows[0].page == 24,
+            "search: trigger_mark finds the trigger mark row");
+        // 1.62.0: the colors page rows and their settings keys.
+        const std::vector<menu::SearchHit> boxColorRows = menu::searchRows("box_color");
+        check(!boxColorRows.empty() && boxColorRows[0].name == "box color"
+                && boxColorRows[0].page == 25,
+            "search: box_color finds the box color row");
+        const std::vector<menu::SearchHit> snapColorRows = menu::searchRows("snapline_color");
+        check(!snapColorRows.empty() && snapColorRows[0].name == "snapline color"
+                && snapColorRows[0].page == 25,
+            "search: snapline_color finds the snapline color row");
+        const std::vector<menu::SearchHit> textColorRows = menu::searchRows("text_color");
+        check(!textColorRows.empty() && textColorRows[0].name == "text color"
+                && textColorRows[0].page == 25,
+            "search: text_color finds the text color row");
+        const std::vector<menu::SearchHit> headColorRows = menu::searchRows("head_color");
+        check(!headColorRows.empty() && headColorRows[0].name == "head color"
+                && headColorRows[0].page == 25,
+            "search: head_color finds the head color row");
+        const std::vector<menu::SearchHit> radarDotRows = menu::searchRows("radar_dot_color");
+        check(!radarDotRows.empty() && radarDotRows[0].name == "radar dot color"
+                && radarDotRows[0].page == 25,
+            "search: radar_dot_color finds the radar dot color row");
+        const std::vector<menu::SearchHit> offColorRows = menu::searchRows("offscreen_color");
+        check(!offColorRows.empty() && offColorRows[0].name == "offscreen color"
+                && offColorRows[0].page == 25,
+            "search: offscreen_color finds the offscreen color row");
+        const std::vector<menu::SearchHit> trailColorRows = menu::searchRows("trail_color");
+        check(!trailColorRows.empty() && trailColorRows[0].name == "trail color"
+                && trailColorRows[0].page == 25,
+            "search: trail_color finds the trail color row");
+        const std::vector<menu::SearchHit> compassColorRows = menu::searchRows("compass_color");
+        check(!compassColorRows.empty() && compassColorRows[0].name == "compass color"
+                && compassColorRows[0].page == 25,
+            "search: compass_color finds the compass color row");
+        const std::vector<menu::SearchHit> rgbSpeedRows = menu::searchRows("rgb_speed");
+        check(!rgbSpeedRows.empty() && rgbSpeedRows[0].name == "rgb speed"
+                && rgbSpeedRows[0].page == 25,
+            "search: rgb_speed finds the rgb speed row");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -4885,7 +5036,9 @@ int main()
                  "move_arrow_move", "radar_color", "radar_frame",
                  "aim_strength", "aim_vertical", "aim_edge_curve", "aim_spring",
                  "aim_settle", "aim_damping", "trigger_target", "trigger_slack",
-                 "trigger_react_var" }) {
+                 "trigger_react_var", "trigger_mark", "box_color", "snapline_color",
+                 "text_color", "head_color", "radar_dot_color", "offscreen_color",
+                 "trail_color", "compass_color", "rgb_speed" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -4904,7 +5057,7 @@ int main()
         check(aliasRowsOk, "search: every settings key alias finds its row once");
 
         menu::State state;
-        state.page = 25;
+        state.page = 26;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -4967,7 +5120,7 @@ int main()
         check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 25;
+        state.page = 26;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -4991,7 +5144,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 25;
+        state.page = 26;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -5018,7 +5171,7 @@ int main()
         };
         HighlightClock clockHost;
         menu::State hs;
-        hs.page = 25;
+        hs.page = 26;
         hs.searchQuery = "aim jitter";
         hs.searchEdit = false;
         hs.searchPick = 0;
@@ -5061,7 +5214,7 @@ int main()
         check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
             "search: pins do not change a typed query");
 
-        state.page = 25;
+        state.page = 26;
         state.searchQuery.clear();
         state.searchEdit = false;
         state.searchPick = 0;
@@ -5093,26 +5246,26 @@ int main()
             "search: a click on the row still opens its page");
 
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(25), "search: simple mode hides the search page");
+        check(!menu::pageVisible(26), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 25;
+        fallback.page = 26;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(25);
+        const draw::Rect last = menu::layout::nav(26);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the twenty-sixth rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the twenty-sixth rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the twenty-seventh rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the twenty-seventh rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 24; ++page) {
+        for (int page = 0; page <= 25; ++page) {
             menu::State state;
             state.page = page;
             list.clear();

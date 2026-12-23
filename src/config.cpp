@@ -259,6 +259,16 @@ nlohmann::json settingsMap()
         { "trigger_target", gSet.triggerTarget.load() },
         { "trigger_slack", gSet.triggerSlack.load() },
         { "trigger_react_var", gSet.triggerReactVar.load() },
+        { "box_color", gSet.boxColor.load() },
+        { "snapline_color", gSet.snaplineColor.load() },
+        { "text_color", gSet.textColor.load() },
+        { "head_color", gSet.headColor.load() },
+        { "radar_dot_color", gSet.radarDotColor.load() },
+        { "offscreen_color", gSet.offscreenColor.load() },
+        { "trail_color", gSet.trailColor.load() },
+        { "compass_color", gSet.compassColor.load() },
+        { "rgb_speed", gSet.rgbSpeed.load() },
+        { "trigger_mark", gSet.triggerMark.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -349,6 +359,8 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "radar_frame",
         "aim_strength", "aim_vertical", "aim_edge_curve", "aim_spring", "aim_settle",
         "aim_damping", "trigger_target", "trigger_slack", "trigger_react_var",
+        "box_color", "snapline_color", "text_color", "head_color", "radar_dot_color",
+        "offscreen_color", "trail_color", "compass_color", "rgb_speed", "trigger_mark",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -699,6 +711,26 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
         limits::triggerSlackMin, limits::triggerSlackMax);
     loadInt("trigger_react_var", "trigger_react_var", gSet.triggerReactVar,
         limits::triggerReactVarMin, limits::triggerReactVarMax);
+    // 1.62.0: colors page.
+    loadInt("box_color", "box_color", gSet.boxColor,
+        limits::elementColorMin, limits::elementColorMax);
+    loadInt("snapline_color", "snapline_color", gSet.snaplineColor,
+        limits::elementColorMin, limits::elementColorMax);
+    loadInt("text_color", "text_color", gSet.textColor,
+        limits::elementColorMin, limits::elementColorMax);
+    loadInt("head_color", "head_color", gSet.headColor,
+        limits::elementColorMin, limits::elementColorMax);
+    loadInt("radar_dot_color", "radar_dot_color", gSet.radarDotColor,
+        limits::elementColorMin, limits::elementColorMax);
+    loadInt("offscreen_color", "offscreen_color", gSet.offscreenColor,
+        limits::elementColorMin, limits::elementColorMax);
+    loadInt("trail_color", "trail_color", gSet.trailColor,
+        limits::elementColorMin, limits::elementColorMax);
+    loadInt("compass_color", "compass_color", gSet.compassColor,
+        limits::elementColorMin, limits::elementColorMax);
+    loadInt("rgb_speed", "rgb_speed", gSet.rgbSpeed,
+        limits::rgbSpeedMin, limits::rgbSpeedMax);
+    loadBool("trigger_mark", "trigger_mark", gSet.triggerMark);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1413,6 +1445,17 @@ void resetSettings()
     gSet.triggerTarget = 0;
     gSet.triggerSlack = 0;
     gSet.triggerReactVar = 0;
+    // 1.62.0: colors page starts at defaults.
+    gSet.boxColor = 0;
+    gSet.snaplineColor = 0;
+    gSet.textColor = 0;
+    gSet.headColor = 0;
+    gSet.radarDotColor = 0;
+    gSet.offscreenColor = 0;
+    gSet.trailColor = 0;
+    gSet.compassColor = 0;
+    gSet.rgbSpeed = 100;
+    gSet.triggerMark = false;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

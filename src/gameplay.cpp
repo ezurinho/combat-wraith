@@ -234,8 +234,13 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const bool switched = lastTarget != 0 && newLock;
     if (switched) switchAtMs = nowMs;
     lastTarget = target.root;
-    if (switched && !wraith::aimSwitchReady(nowMs - switchAtMs, gSet.aimSwitchMs.load()))
+    if (switched && !wraith::aimSwitchReady(nowMs - switchAtMs, gSet.aimSwitchMs.load())) {
+        // 1.62.0: a switch pause drops the old spring speed, so the new target
+        // starts from rest instead of carrying the last target's momentum.
+        springVelX = 0.f;
+        springVelY = 0.f;
         return;
+    }
 
     // 1.39.0: lead a moving target by its speed times the prediction time.
     wraith::Vec3 aimPoint = target.point;
@@ -324,14 +329,23 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         springVelX = 0.f;
         springVelY = 0.f;
     }
+    // 1.61.0: aim strength scales the whole step and vertical scale scales
+    // the vertical step, so the pull can be softer or leave the vertical
+    // to the hand.
+    // 1.62.0: the spring gets the scaled error, so its speed matches the real
+    // mouse step and strength below 100 no longer makes it overshoot.
+    const float strength = wraith::aimStrengthFactor(gSet.aimStrength.load());
+    const float vertical = wraith::aimVerticalFactor(gSet.aimVertical.load());
     wraith::AimStep step;
+    bool springScaled = false;
     if (gSet.aimSpring.load() && !flick) {
-        const wraith::AimVec spring = wraith::aimSpringStep(errorX, errorY,
-            springVelX, springVelY, static_cast<float>(tickDtMs),
-            gSet.aimSettle.load(), gSet.aimDamping.load(),
+        const wraith::AimVec spring = wraith::aimSpringStep(errorX * strength,
+            errorY * strength * vertical, springVelX, springVelY,
+            static_cast<float>(tickDtMs), gSet.aimSettle.load(), gSet.aimDamping.load(),
             gSet.aimMaxStep.load(), gSet.aimDeadzone.load());
         step.dx = spring.dx;
         step.dy = spring.dy;
+        springScaled = true;
     } else {
         step = wraith::aimStepPixels(errorX, errorY, smoothX, smoothY,
             gSet.aimMaxStep.load(), gSet.aimDeadzone.load(), gSet.aimSmoothMode.load());
@@ -366,11 +380,11 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     }
     // 1.61.0: aim strength scales the whole step and vertical scale scales
     // the vertical step, so the pull can be softer or leave the vertical
-    // to the hand.
-    const float strength = wraith::aimStrengthFactor(gSet.aimStrength.load());
-    const float vertical = wraith::aimVerticalFactor(gSet.aimVertical.load());
-    const int dx = static_cast<int>(std::lround(axisStep.dx * edgeFactor * strength));
-    const int dy = static_cast<int>(std::lround(axisStep.dy * edgeFactor * strength * vertical));
+    // to the hand. The spring path already got the scaled error.
+    const float dxScale = springScaled ? 1.f : strength;
+    const float dyScale = springScaled ? 1.f : strength * vertical;
+    const int dx = static_cast<int>(std::lround(axisStep.dx * edgeFactor * dxScale));
+    const int dy = static_cast<int>(std::lround(axisStep.dy * edgeFactor * dyScale));
     if (dx != 0 || dy != 0) moveMouse(dx, dy);
 }
 
