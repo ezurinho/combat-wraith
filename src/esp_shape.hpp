@@ -3,6 +3,9 @@
 // Outline segments for the ESP box. Pure geometry so the draw-list test can
 // check every corner without ImGui, a GPU or the game. Style 0 is the full
 // rectangle, style 1 is four corner brackets.
+
+#include <cmath>
+
 namespace esp {
 
 struct Seg {
@@ -17,14 +20,20 @@ struct BoxLines {
     int count = 0;
 };
 
-inline BoxLines boxLines(int style, float x, float y, float w, float h)
+// 1.40.0: corner size in percent of the box, 10..60. 28 keeps the old look:
+// the horizontal arm is 28% of the width and the vertical arm is 18% of the
+// height.
+inline BoxLines boxLines(int style, float x, float y, float w, float h, int cornerPct = 28)
 {
     BoxLines out;
     const float right = x + w;
     const float bottom = y + h;
     if (style == 1) {
-        const float tx = w * 0.28f;
-        const float ty = h * 0.18f;
+        if (cornerPct < 10) cornerPct = 10;
+        if (cornerPct > 60) cornerPct = 60;
+        const float share = static_cast<float>(cornerPct) / 100.f;
+        const float tx = w * share;
+        const float ty = h * share * 0.64f;
         out.segs[out.count++] = { x, y, x + tx, y };
         out.segs[out.count++] = { x, y, x, y + ty };
         out.segs[out.count++] = { right - tx, y, right, y };
@@ -51,6 +60,14 @@ inline float boxLineWidth(int thickness, bool locked)
     return static_cast<float>(thickness) * (locked ? 1.2f : 0.8f);
 }
 
+// 1.40.0: box fill strength in percent, 5..60. 11 keeps the old fill (28/255).
+inline int boxFillAlpha(int pct)
+{
+    if (pct < 5) pct = 5;
+    if (pct > 60) pct = 60;
+    return (pct * 255 + 50) / 100;
+}
+
 // 1.39.0: health bar side. 0 left (the old rule), 1 right. Returns the left
 // edge of the bar, so the caller keeps the same dark edge around it.
 inline float healthBarX(float boxLeft, float width, int side)
@@ -67,6 +84,25 @@ inline float healthBarWidth(int thickness)
     return static_cast<float>(thickness);
 }
 
+struct Rect {
+    float x = 0.f;
+    float y = 0.f;
+    float w = 0.f;
+    float h = 0.f;
+};
+
+// 1.40.0: health bar rectangle for all four sides. 0 left, 1 right, 2 top,
+// 3 bottom. The caller draws a dark edge 1 px around it.
+inline Rect healthBarRect(float boxLeft, float boxTop, float width, float height,
+    int side, int thickness)
+{
+    const float t = healthBarWidth(thickness);
+    if (side == 1) return { boxLeft + width + 5.f, boxTop, t, height };
+    if (side == 2) return { boxLeft, boxTop - 5.f - t, width, t };
+    if (side == 3) return { boxLeft, boxTop + height + 5.f, width, t };
+    return { boxLeft - 8.f, boxTop, t, height };
+}
+
 // 1.39.0: head dot radius. The slider runs 2..8 and 4 keeps the old look:
 // 2.8 px for the dot and 4.2 px for its dark edge.
 inline float headDotRadius(int size)
@@ -74,6 +110,45 @@ inline float headDotRadius(int size)
     if (size < 2) size = 2;
     if (size > 8) size = 8;
     return static_cast<float>(size) * 0.7f;
+}
+
+// 1.40.0: how many enemies the ESP draws. 0 or less draws every enemy the
+// list holds; the slider caps at 32.
+inline int maxTargetsCount(int setting, int available)
+{
+    if (available < 0) available = 0;
+    if (setting <= 0) return available;
+    if (setting > 32) setting = 32;
+    return setting < available ? setting : available;
+}
+
+// 1.40.0: hide dead targets. A player with zero health is downed; a negative
+// health means the value was not readable, so that player stays.
+inline bool hideDeadPlayer(float health, bool hide)
+{
+    return hide && health == 0.f;
+}
+
+// 1.40.0: fade with distance. The alpha runs from 1 at the player to 0.35 at
+// max distance. A max distance of 0 or less keeps full alpha.
+inline float fadeAlpha(float distance, float maxDistance)
+{
+    if (!(maxDistance > 0.f)) return 1.f;
+    if (!std::isfinite(distance) || distance <= 0.f) return 1.f;
+    if (distance >= maxDistance) return 0.35f;
+    return 1.f - 0.65f * (distance / maxDistance);
+}
+
+// 1.40.0: distance unit. 0 meters (the old rule), 1 feet.
+inline float distanceValue(float meters, int unit)
+{
+    if (!std::isfinite(meters)) return meters;
+    return unit == 1 ? meters * 3.28084f : meters;
+}
+
+inline const char* distanceUnitName(int unit)
+{
+    return unit == 1 ? "ft" : "m";
 }
 
 // 1.35.0: where a snapline starts on the screen. 0 bottom (the old rule),
@@ -88,6 +163,14 @@ inline Point snaplineStart(int origin, float cx, float cy, float height)
     if (origin == 1) return { cx, cy };
     if (origin == 2) return { cx, 0.f };
     return { cx, height };
+}
+
+// 1.40.0: snapline width, 1..4. 1 keeps the old 1.2 px line.
+inline float snaplineWidth(int width)
+{
+    if (width < 1) width = 1;
+    if (width > 4) width = 4;
+    return static_cast<float>(width) * 1.2f;
 }
 
 } // namespace esp

@@ -303,11 +303,27 @@ void drawEsp()
         draw->AddCircleFilled(center, 2.f, IM_COL32(245, 185, 66, 200));
     }
 
+    // 1.40.0: hide dead targets, cap the count and fade with distance.
+    std::vector<const wraith::Player*> shown;
+    shown.reserve(st.players.size());
     for (const auto& p : st.players) {
         if (p.root == st.me) continue;
         if (skipMates && p.team != 0 && p.team == myTeam) continue;
         if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) continue;
-
+        if (esp::hideDeadPlayer(p.health, gSet.hideDead.load())) continue;
+        shown.push_back(&p);
+    }
+    const int maxTargets = gSet.maxTargets.load();
+    if (maxTargets > 0) {
+        std::sort(shown.begin(), shown.end(),
+            [](const wraith::Player* a, const wraith::Player* b) { return a->distance < b->distance; });
+        const int cap = esp::maxTargetsCount(maxTargets, static_cast<int>(shown.size()));
+        if (cap < static_cast<int>(shown.size())) shown.resize(static_cast<size_t>(cap));
+    }
+    const int distanceUnit = gSet.distanceUnit.load();
+    const float fadeOn = gSet.fadeDistance.load() ? 1.f : 0.f;
+    for (const wraith::Player* pp : shown) {
+        const wraith::Player& p = *pp;
         const wraith::Vec3 top = p.hasHead ? p.head : p.body;
         float hx = 0.f, hy = 0.f, bx = 0.f, by = 0.f;
         if (!wraith::worldToScreen(cam, top, hx, hy)) continue;
@@ -320,17 +336,26 @@ void drawEsp()
 
         const bool locked = target != 0 && p.root == target;
         const ImU32 color = locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team);
+        const float fade = (locked || fadeOn <= 0.f) ? 1.f
+            : esp::fadeAlpha(p.distance, gSet.maxDistance.load());
+        const ImU32 drawColor = fade < 1.f
+            ? ((color & 0x00FFFFFFu) | (static_cast<ImU32>(fade * 255.f) << 24)) : color;
 
         if (gSet.box.load()) {
             const float left = hx - width * 0.5f;
             // 1.38.0: the box line width follows the box thickness slider.
             const float thick = esp::boxLineWidth(gSet.boxThickness.load(), locked);
             if (gSet.boxFilled.load()) {
-                const ImU32 fill = (color & 0x00FFFFFFu) | (28u << 24);
+                // 1.40.0: the fill strength follows the fill slider.
+                const int fillAlpha = static_cast<int>(
+                    static_cast<float>(esp::boxFillAlpha(gSet.boxFillAlpha.load())) * fade);
+                const ImU32 fill = (color & 0x00FFFFFFu) | (static_cast<ImU32>(fillAlpha) << 24);
                 draw->AddRectFilled(ImVec2(left, hy), ImVec2(left + width, hy + height), fill, 0.f);
             }
             const int style = gSet.boxStyle.load();
-            const esp::BoxLines lines = esp::boxLines(style, left, hy, width, height);
+            // 1.40.0: the corner brackets follow the corner size slider.
+            const esp::BoxLines lines = esp::boxLines(style, left, hy, width, height,
+                gSet.cornerSize.load());
             for (int i = 0; i < lines.count; ++i) {
                 const esp::Seg& seg = lines.segs[i];
                 draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2),
@@ -338,7 +363,7 @@ void drawEsp()
             }
             for (int i = 0; i < lines.count; ++i) {
                 const esp::Seg& seg = lines.segs[i];
-                draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2), color, thick);
+                draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2), drawColor, thick);
             }
             if (style == 0) {
                 // Dark corner ticks keep the full box readable against bright scenery.
@@ -354,12 +379,18 @@ void drawEsp()
             const float hp = p.health > 100.f ? 100.f : p.health;
             // 1.39.0: the bar sits on the left or the right of the box and
             // follows the bar thickness slider.
-            const float barX = esp::healthBarX(hx - width * 0.5f, width, gSet.healthSide.load());
-            const float barW = esp::healthBarWidth(gSet.healthThickness.load());
-            draw->AddRectFilled(ImVec2(barX - 1.f, hy - 1.f), ImVec2(barX + barW + 1.f, hy + height + 1.f),
-                IM_COL32(0, 0, 0, 150), 1.5f);
-            draw->AddRectFilled(ImVec2(barX, hy + height * (1.f - hp / 100.f)),
-                ImVec2(barX + barW, hy + height), healthColor(hp), 1.f);
+            // 1.40.0: the bar can also sit above or below the box.
+            const esp::Rect bar = esp::healthBarRect(hx - width * 0.5f, hy, width, height,
+                gSet.healthSide.load(), gSet.healthThickness.load());
+            draw->AddRectFilled(ImVec2(bar.x - 1.f, bar.y - 1.f),
+                ImVec2(bar.x + bar.w + 1.f, bar.y + bar.h + 1.f), IM_COL32(0, 0, 0, 150), 1.5f);
+            if (gSet.healthSide.load() >= 2) {
+                draw->AddRectFilled(ImVec2(bar.x, bar.y),
+                    ImVec2(bar.x + bar.w * (hp / 100.f), bar.y + bar.h), healthColor(hp), 1.f);
+            } else {
+                draw->AddRectFilled(ImVec2(bar.x, bar.y + bar.h * (1.f - hp / 100.f)),
+                    ImVec2(bar.x + bar.w, bar.y + bar.h), healthColor(hp), 1.f);
+            }
         }
         // 1.36.0: the health number sits above the box and draws even when the
         // health bar is off.
@@ -374,16 +405,20 @@ void drawEsp()
 
         if (gSet.snaplines.load()) {
             // 1.35.0: the line starts at the bottom, the centre or the top.
+            // 1.40.0: the line width follows the snapline width slider.
             const esp::Point from = esp::snaplineStart(gSet.snaplineOrigin.load(), cx, cy, display.y);
-            draw->AddLine(ImVec2(from.x, from.y), ImVec2(hx, hy + height), color, 1.2f);
+            draw->AddLine(ImVec2(from.x, from.y), ImVec2(hx, hy + height), drawColor,
+                esp::snaplineWidth(gSet.snaplineWidth.load()));
         }
 
         if (gSet.distance.load()) {
             char text[64]{};
-            std::snprintf(text, sizeof(text), "%.0f m", p.distance);
+            // 1.40.0: the distance text follows the distance unit setting.
+            std::snprintf(text, sizeof(text), "%.0f %s",
+                esp::distanceValue(p.distance, distanceUnit), esp::distanceUnitName(distanceUnit));
             const ImVec2 at(hx - width * 0.5f, hy + height + 3.f);
             draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 160), text);
-            draw->AddText(at, color, text);
+            draw->AddText(at, drawColor, text);
         }
 
         // 1.36.0: a small dot on every enemy head.
@@ -391,7 +426,7 @@ void drawEsp()
         if (gSet.headDot.load() && p.hasHead) {
             const float dotR = esp::headDotRadius(gSet.headDotSize.load());
             draw->AddCircleFilled(ImVec2(hx, hy), dotR + 1.4f, IM_COL32(0, 0, 0, 150), 12);
-            draw->AddCircleFilled(ImVec2(hx, hy), dotR, color, 12);
+            draw->AddCircleFilled(ImVec2(hx, hy), dotR, drawColor, 12);
         }
 
         if (locked && p.hasHead) {
@@ -414,6 +449,7 @@ void drawEsp()
             if (p.root == st.me) continue;
             if (skipMates && p.team != 0 && p.team == myTeam) continue;
             if (gSet.maxDistance.load() > 0.f && p.distance > gSet.maxDistance.load()) continue;
+            if (esp::hideDeadPlayer(p.health, gSet.hideDead.load())) continue;
             const wraith::Vec3 point = p.hasHead ? p.head : p.body;
             const wraith::EdgeMarker m = wraith::edgeMarker(cam, point, 28.f);
             if (!m.visible) continue;
@@ -437,7 +473,8 @@ void drawEsp()
                 ImVec2(inner.x[1], inner.y[1]), ImVec2(inner.x[2], inner.y[2]), color);
 
             char text[32]{};
-            std::snprintf(text, sizeof(text), "%.0f m", item.distance);
+            std::snprintf(text, sizeof(text), "%.0f %s",
+                esp::distanceValue(item.distance, distanceUnit), esp::distanceUnitName(distanceUnit));
             const float textW = font
                 ? font->CalcTextSizeA(13.f, 100000.f, 0.f, text).x
                 : ImGui::CalcTextSize(text).x;
@@ -552,7 +589,11 @@ void drawRadar()
     const float scale = radius / range;
 
     const ImVec2 display = ImGui::GetIO().DisplaySize;
-    const ImVec2 center(24.f + radius, display.y - 24.f - radius);
+    // 1.40.0: the radar sits in any of the four corners.
+    const wraith::RadarCenter rc = wraith::radarCenter(gSet.radarCorner.load(),
+        display.x, display.y, size);
+    const ImVec2 center(rc.x, rc.y);
+    const bool bg = gSet.radarBg.load();
 
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     // 1.39.0: the radar frame can be a square instead of a circle.
@@ -560,22 +601,26 @@ void drawRadar()
     if (square) {
         const ImVec2 min(center.x - radius, center.y - radius);
         const ImVec2 max(center.x + radius, center.y + radius);
-        draw->AddRectFilled(min, max, IM_COL32(11, 14, 20, 190), 6.f);
+        if (bg) draw->AddRectFilled(min, max, IM_COL32(11, 14, 20, 190), 6.f);
         draw->AddRect(min, max, IM_COL32(148, 163, 184, 110), 6.f, 0, 1.5f);
-        for (int i = 1; i <= 2; ++i) {
-            const float t = static_cast<float>(i) / 3.f;
-            const float gx = min.x + size * t;
-            const float gy = min.y + size * t;
-            draw->AddLine(ImVec2(gx, min.y + 4.f), ImVec2(gx, max.y - 4.f),
-                IM_COL32(148, 163, 184, 40), 1.f);
-            draw->AddLine(ImVec2(min.x + 4.f, gy), ImVec2(max.x - 4.f, gy),
-                IM_COL32(148, 163, 184, 40), 1.f);
+        if (bg) {
+            for (int i = 1; i <= 2; ++i) {
+                const float t = static_cast<float>(i) / 3.f;
+                const float gx = min.x + size * t;
+                const float gy = min.y + size * t;
+                draw->AddLine(ImVec2(gx, min.y + 4.f), ImVec2(gx, max.y - 4.f),
+                    IM_COL32(148, 163, 184, 40), 1.f);
+                draw->AddLine(ImVec2(min.x + 4.f, gy), ImVec2(max.x - 4.f, gy),
+                    IM_COL32(148, 163, 184, 40), 1.f);
+            }
         }
     } else {
-        draw->AddCircleFilled(center, radius, IM_COL32(11, 14, 20, 190), 64);
+        if (bg) draw->AddCircleFilled(center, radius, IM_COL32(11, 14, 20, 190), 64);
         draw->AddCircle(center, radius, IM_COL32(148, 163, 184, 110), 64, 1.5f);
-        draw->AddCircle(center, radius * 0.66f, IM_COL32(148, 163, 184, 40), 64, 1.f);
-        draw->AddCircle(center, radius * 0.33f, IM_COL32(148, 163, 184, 40), 64, 1.f);
+        if (bg) {
+            draw->AddCircle(center, radius * 0.66f, IM_COL32(148, 163, 184, 40), 64, 1.f);
+            draw->AddCircle(center, radius * 0.33f, IM_COL32(148, 163, 184, 40), 64, 1.f);
+        }
     }
     for (int i = 0; i < 4; ++i) {
         const float a = static_cast<float>(i) * 1.5707963f;

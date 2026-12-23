@@ -82,6 +82,13 @@ nlohmann::json settingsMap()
         { "box_style", gSet.boxStyle.load() },
         { "box_thickness", gSet.boxThickness.load() },
         { "box_filled", gSet.boxFilled.load() },
+        { "corner_size", gSet.cornerSize.load() },
+        { "box_fill_alpha", gSet.boxFillAlpha.load() },
+        { "max_targets", gSet.maxTargets.load() },
+        { "hide_dead", gSet.hideDead.load() },
+        { "fade_distance", gSet.fadeDistance.load() },
+        { "distance_unit", gSet.distanceUnit.load() },
+        { "snapline_width", gSet.snaplineWidth.load() },
         { "health_bar", gSet.healthBar.load() },
         { "distance", gSet.distance.load() },
         { "snaplines", gSet.snaplines.load() },
@@ -120,6 +127,8 @@ nlohmann::json settingsMap()
         { "radar_cone", gSet.radarCone.load() },
         { "radar_square", gSet.radarSquare.load() },
         { "radar_dot_size", gSet.radarDotSize.load() },
+        { "radar_corner", gSet.radarCorner.load() },
+        { "radar_bg", gSet.radarBg.load() },
         { "fov_circle", gSet.fovCircle.load() },
         { "trigger_delay_ms", gSet.triggerDelay.load() },
         { "trigger_toggle", gSet.triggerToggle.load() },
@@ -165,7 +174,9 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "crosshair", "crosshair_style", "crosshair_length", "crosshair_gap",
         "crosshair_thickness", "crosshair_dot", "crosshair_outline", "crosshair_breathe",
         "crosshair_edge", "crosshair_shadow", "crosshair_opacity", "crosshair_rgb_speed",
-        "crosshair_color"
+        "crosshair_color",
+        "corner_size", "box_fill_alpha", "max_targets", "hide_dead", "fade_distance",
+        "distance_unit", "snapline_width", "radar_corner", "radar_bg"
     };
     std::string out;
     if (!j.is_object() || !j.contains("settings") || !j["settings"].is_object()) return out;
@@ -290,6 +301,18 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadInt("box_thickness", "box_thickness", gSet.boxThickness,
         limits::boxThicknessMin, limits::boxThicknessMax);
     loadBool("box_filled", "box_filled", gSet.boxFilled);
+    loadInt("corner_size", "corner_size", gSet.cornerSize,
+        limits::cornerSizeMin, limits::cornerSizeMax);
+    loadInt("box_fill_alpha", "box_fill_alpha", gSet.boxFillAlpha,
+        limits::boxFillAlphaMin, limits::boxFillAlphaMax);
+    loadInt("max_targets", "max_targets", gSet.maxTargets,
+        limits::maxTargetsMin, limits::maxTargetsMax);
+    loadBool("hide_dead", "hide_dead", gSet.hideDead);
+    loadBool("fade_distance", "fade_distance", gSet.fadeDistance);
+    loadInt("distance_unit", "distance_unit", gSet.distanceUnit,
+        limits::distanceUnitMin, limits::distanceUnitMax);
+    loadInt("snapline_width", "snapline_width", gSet.snaplineWidth,
+        limits::snaplineWidthMin, limits::snaplineWidthMax);
     loadFloat("max_distance", "max_distance", gSet.maxDistance,
         limits::maxDistanceMin, limits::maxDistanceMax);
     loadBool("triggerbot", "triggerbot", gSet.triggerbot);
@@ -304,6 +327,9 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("radar_square", "radar_square", gSet.radarSquare);
     loadInt("radar_dot_size", "radar_dot_size", gSet.radarDotSize,
         limits::radarDotSizeMin, limits::radarDotSizeMax);
+    loadInt("radar_corner", "radar_corner", gSet.radarCorner,
+        limits::radarCornerMin, limits::radarCornerMax);
+    loadBool("radar_bg", "radar_bg", gSet.radarBg);
     loadBool("fov_circle", "fov_circle", gSet.fovCircle);
     loadInt("trigger_delay_ms", "trigger_delay_ms", gSet.triggerDelay,
         limits::triggerDelayMin, limits::triggerDelayMax);
@@ -529,6 +555,16 @@ void applyPreset(int preset)
     gSet.radarMates = false;
     gSet.radarSquare = false;
     gSet.radarDotSize = 3;
+    // 1.40.0: the new esp and radar rows also start at their defaults.
+    gSet.cornerSize = 28;
+    gSet.boxFillAlpha = 11;
+    gSet.maxTargets = 0;
+    gSet.hideDead = false;
+    gSet.fadeDistance = false;
+    gSet.distanceUnit = 0;
+    gSet.snaplineWidth = 1;
+    gSet.radarCorner = 0;
+    gSet.radarBg = true;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
@@ -644,6 +680,15 @@ void resetSettings()
     gSet.boxStyle = 0;
     gSet.boxThickness = 2;
     gSet.boxFilled = false;
+    gSet.cornerSize = 28;
+    gSet.boxFillAlpha = 11;
+    gSet.maxTargets = 0;
+    gSet.hideDead = false;
+    gSet.fadeDistance = false;
+    gSet.distanceUnit = 0;
+    gSet.snaplineWidth = 1;
+    gSet.radarCorner = 0;
+    gSet.radarBg = true;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

@@ -45,13 +45,25 @@ inline constexpr int aimSmoothVarMax = 50;
 inline constexpr int aimPredictionMin = 0;
 inline constexpr int aimPredictionMax = 200;
 inline constexpr int healthSideMin = 0;
-inline constexpr int healthSideMax = 1;
+inline constexpr int healthSideMax = 3;
 inline constexpr int healthThicknessMin = 1;
 inline constexpr int healthThicknessMax = 5;
 inline constexpr int headDotSizeMin = 2;
 inline constexpr int headDotSizeMax = 8;
 inline constexpr int radarDotSizeMin = 2;
 inline constexpr int radarDotSizeMax = 8;
+inline constexpr int cornerSizeMin = 10;
+inline constexpr int cornerSizeMax = 60;
+inline constexpr int boxFillAlphaMin = 5;
+inline constexpr int boxFillAlphaMax = 60;
+inline constexpr int maxTargetsMin = 0;
+inline constexpr int maxTargetsMax = 32;
+inline constexpr int distanceUnitMin = 0;
+inline constexpr int distanceUnitMax = 1;
+inline constexpr int snaplineWidthMin = 1;
+inline constexpr int snaplineWidthMax = 4;
+inline constexpr int radarCornerMin = 0;
+inline constexpr int radarCornerMax = 3;
 inline constexpr float maxDistanceMin = 0.f;
 inline constexpr float maxDistanceMax = 1000.f;
 inline constexpr float triggerRadiusMin = 1.f;
@@ -156,11 +168,27 @@ struct Settings {
     // its speed times this time. 0 aims at the point itself.
     std::atomic<int> aimPrediction{ 0 };
     // 1.39.0: health bar side: 0 left (the old rule), 1 right.
+    // 1.40.0: 2 top, 3 bottom.
     std::atomic<int> healthSide{ 0 };
     // 1.39.0: health bar width, 1..5 px. 3 keeps the old look.
     std::atomic<int> healthThickness{ 3 };
     // 1.39.0: head dot size, 2..8. 4 keeps the old look.
     std::atomic<int> headDotSize{ 4 };
+    // 1.40.0: corner bracket length in percent of the box, 10..60. 28 keeps
+    // the old look.
+    std::atomic<int> cornerSize{ 28 };
+    // 1.40.0: box fill strength in percent, 5..60. 11 keeps the old fill.
+    std::atomic<int> boxFillAlpha{ 11 };
+    // 1.40.0: draw at most this many enemies, nearest first. 0 draws all.
+    std::atomic<int> maxTargets{ 0 };
+    // 1.40.0: skip players with zero health in the ESP.
+    std::atomic<bool> hideDead{ false };
+    // 1.40.0: fade the ESP with distance up to max distance.
+    std::atomic<bool> fadeDistance{ false };
+    // 1.40.0: distance unit: 0 meters, 1 feet.
+    std::atomic<int> distanceUnit{ 0 };
+    // 1.40.0: snapline width, 1..4. 1 keeps the old 1.2 px line.
+    std::atomic<int> snaplineWidth{ 1 };
     // 1.35.0: draw the health number above the box.
     std::atomic<bool> healthText{ false };
     // 1.35.0: draw the FOV circle only while the aim key is active.
@@ -185,6 +213,11 @@ struct Settings {
     std::atomic<bool> radarSquare{ false };
     // 1.39.0: radar dot size, 2..8. 3 keeps the old look.
     std::atomic<int> radarDotSize{ 3 };
+    // 1.40.0: radar corner: 0 bottom left (the old rule), 1 top left,
+    // 2 top right, 3 bottom right.
+    std::atomic<int> radarCorner{ 0 };
+    // 1.40.0: draw the dark radar background and its grid.
+    std::atomic<bool> radarBg{ true };
     std::atomic<bool> hud{ true };
     std::atomic<bool> fovCircle{ true };
     // The menu opens dark; the one theme row in the config page writes this.
