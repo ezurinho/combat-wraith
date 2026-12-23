@@ -197,6 +197,8 @@ void drawCompass();
 void drawTargetHud();
 // 1.57.0: short feed of recent events in a screen corner.
 void drawEventLog();
+// 1.62.0: trigger mark: the trigger target in green when the trigger sees it.
+void drawTriggerMark();
 void pushEventLog(const std::string& text);
 // 1.53.0: short line near the bottom of the overlay, e.g. "profile main".
 void pushOverlayToast(const std::string& text);

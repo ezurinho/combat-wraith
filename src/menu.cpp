@@ -23,7 +23,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 26;
+constexpr int kPageCount = 27;
 
 bool simpleMode()
 {
@@ -149,7 +149,7 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "feel", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "feel", "colors", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -161,7 +161,8 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "watermark, radar spot and menu size", "capture, menu, crosshair and radar marks",
     "radar look, target look and event log", "tracking marks, readouts and extras",
     "fov centre, aim edge, line and marks", "esp trail, move arrow and radar color",
-    "aim pull, spring and trigger target", "find any row by name" };
+    "aim pull, spring and trigger target", "per-element colors and rgb speed",
+    "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -476,6 +477,17 @@ void iconFeel(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.circle(cx, cy, 1.4f, color);
 }
 
+// 1.62.0: three small swatches for the colors page.
+void iconColors(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float r = size * 0.17f;
+    const float gap = size * 0.42f;
+    c.circle(cx - gap, cy, r, color, false);
+    c.circle(cx, cy - gap * 0.5f, r, color, false);
+    c.circle(cx + gap, cy, r, color, false);
+    c.circle(cx, cy + gap * 0.5f, r, color, false);
+}
+
 // 1.48.0: a small status pill with a dot and two lines for the hud page.
 void iconHud(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
@@ -578,7 +590,8 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 22: iconFov(c, cx, cy, size, color); break;
     case 23: iconTrail(c, cx, cy, size, color); break;
     case 24: iconFeel(c, cx, cy, size, color); break;
-    case 25: iconSearch(c, cx, cy, size, color); break;
+    case 25: iconColors(c, cx, cy, size, color); break;
+    case 26: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -1521,8 +1534,14 @@ void espPreview(Canvas& c, float top, float cx, float clock)
     const float w = std::clamp(esp::boxWidth(22.f, app::gSet.boxWidth.load()), 12.f, 34.f);
     const float bottom = boxTop + h;
     const float left = cx - w * 0.5f;
-    const esp::Rgb rgb = esp::enemyColor(app::gSet.espColor.load(), 1, clock);
-    const draw::Color color = draw::rgba(rgb.r, rgb.g, rgb.b, 235);
+    const esp::Rgb rgb = esp::enemyColor(app::gSet.espColor.load(), 1, clock,
+        app::gSet.rgbSpeed.load());
+    // 1.62.0: the preview follows the per-element colours.
+    const esp::Rgb boxRgb = esp::elementColor(app::gSet.boxColor.load(), rgb);
+    const esp::Rgb snapRgb = esp::elementColor(app::gSet.snaplineColor.load(), rgb);
+    const esp::Rgb textRgb = esp::elementColor(app::gSet.textColor.load(), rgb);
+    const esp::Rgb headRgb = esp::elementColor(app::gSet.headColor.load(), rgb);
+    const draw::Color color = draw::rgba(boxRgb.r, boxRgb.g, boxRgb.b, 235);
     const int side = app::gSet.healthSide.load();
     const int thickness = app::gSet.healthThickness.load();
     const bool barOn = app::gSet.healthBar.load();
@@ -1534,7 +1553,7 @@ void espPreview(Canvas& c, float top, float cx, float clock)
         if (app::gSet.boxFilled.load()) {
             const int alpha = esp::boxFillAlpha(app::gSet.boxFillAlpha.load());
             c.rect(left, boxTop, w, h, esp::boxRadius(w, h, rounding),
-                draw::rgba(rgb.r, rgb.g, rgb.b, alpha));
+                draw::rgba(boxRgb.r, boxRgb.g, boxRgb.b, alpha));
         }
         const esp::BoxLines lines = esp::boxLines(app::gSet.boxStyle.load(), left, boxTop, w, h,
             app::gSet.cornerSize.load(), rounding);
@@ -1584,7 +1603,7 @@ void espPreview(Canvas& c, float top, float cx, float clock)
         const int origin = app::gSet.snaplineOrigin.load();
         const esp::Point from = esp::snaplineStart(origin, cx, boxTop + h * 0.5f, bottom + 21.f);
         const float fromY = origin == 2 ? boxTop - 11.f : from.y;
-        c.line(from.x, fromY, cx, bottom, color,
+        c.line(from.x, fromY, cx, bottom, draw::rgba(snapRgb.r, snapRgb.g, snapRgb.b, 235),
             esp::snaplineWidth(app::gSet.snaplineWidth.load()));
     }
     if (app::gSet.distance.load()) {
@@ -1594,18 +1613,18 @@ void espPreview(Canvas& c, float top, float cx, float clock)
             esp::distanceValue(42.f, unit), esp::distanceUnitName(unit));
         const float y = esp::distanceTextY(boxTop, bottom, app::gSet.distanceSide.load(), side,
             thickness, barOn, static_cast<int>(std::lround(textPx)), app::gSet.healthText.load());
-        previewText(left, y, textPx, text, color);
+        previewText(left, y, textPx, text, draw::rgba(textRgb.r, textRgb.g, textRgb.b, 235));
     }
     if (app::gSet.headDot.load()) {
         const float r = esp::headDotRadius(app::gSet.headDotSize.load());
         c.circle(cx, headY, r + 1.4f, draw::rgba(0, 0, 0, 150));
-        c.circle(cx, headY, r, color);
+        c.circle(cx, headY, r, draw::rgba(headRgb.r, headRgb.g, headRgb.b, 235));
     }
     // 1.48.0: the preview follows the head ring switch.
     if (app::gSet.headRing.load()) {
         const float r = esp::headRingRadius(app::gSet.headDotSize.load());
         c.circle(cx, headY, r + 1.2f, draw::rgba(0, 0, 0, 150), false);
-        c.circle(cx, headY, r, color, false);
+        c.circle(cx, headY, r, draw::rgba(headRgb.r, headRgb.g, headRgb.b, 235), false);
     }
 }
 
@@ -2401,7 +2420,11 @@ const SearchRow kSearchRows[] = {
     { "radar frame", 23 },
     { "aim strength", 24 }, { "vertical scale", 24 }, { "edge curve", 24 },
     { "spring", 24 }, { "settle time", 24 }, { "damping", 24 },
-    { "trigger target", 24 }, { "box slack", 24 }, { "react var", 24 }
+    { "trigger target", 24 }, { "box slack", 24 }, { "react var", 24 },
+    { "trigger mark", 24 },
+    { "box color", 25 }, { "snapline color", 25 }, { "text color", 25 },
+    { "head color", 25 }, { "radar dot color", 25 }, { "offscreen color", 25 },
+    { "trail color", 25 }, { "compass color", 25 }, { "rgb speed", 25 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2486,7 +2509,12 @@ const SearchAlias kSearchAliases[] = {
     { "aim_edge_curve", "edge curve" }, { "aim_spring", "spring" },
     { "aim_settle", "settle time" }, { "aim_damping", "damping" },
     { "trigger_target", "trigger target" }, { "trigger_slack", "box slack" },
-    { "trigger_react_var", "react var" }
+    { "trigger_react_var", "react var" }, { "trigger_mark", "trigger mark" },
+    { "box_color", "box color" }, { "snapline_color", "snapline color" },
+    { "text_color", "text color" }, { "head_color", "head color" },
+    { "radar_dot_color", "radar dot color" }, { "offscreen_color", "offscreen color" },
+    { "trail_color", "trail color" }, { "compass_color", "compass color" },
+    { "rgb_speed", "rgb speed" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2854,7 +2882,7 @@ void pageFeel(Canvas& c)
         static_cast<float>(app::limits::aimDampingMax), " %", 0);
     app::gSet.aimDamping = static_cast<int>(std::lround(damping));
 
-    Card trigger = card(c, 178.f, spring.y + spring.h + 8.f, 374.f, 3.f, "trigger target", 6,
+    Card trigger = card(c, 178.f, spring.y + spring.h + 8.f, 374.f, 4.f, "trigger target", 6,
         "where the trigger fires", false, 24.f);
     static const char* const targets[] = { "aim", "head", "chest", "box" };
     Card targetCard = trigger;
@@ -2874,6 +2902,81 @@ void pageFeel(Canvas& c)
         static_cast<float>(app::limits::triggerReactVarMin),
         static_cast<float>(app::limits::triggerReactVarMax), " ms", 0);
     app::gSet.triggerReactVar = static_cast<int>(std::lround(reactVar));
+    // 1.62.0: trigger mark draws the trigger target in green when the
+    // trigger sees it, so what you see is what fires.
+    bool triggerMark = app::gSet.triggerMark.load();
+    toggleRow(c, trigger, 3.f, "trigger mark", triggerMark);
+    app::gSet.triggerMark = triggerMark;
+}
+
+// 1.62.0: colors page. Per-element colours for the box, snapline, distance
+// text, head dot, radar dots, offscreen arrows, trail and compass, plus the
+// rgb speed of the enemy colour. Rows are 24 px, so the cards end at 246,
+// 378 and 510, above the status toast.
+void pageColors(Canvas& c)
+{
+    static const char* const tints[] = { "enemy", "white", "cyan", "gold", "pink" };
+    Card box = card(c, 178.f, 122.f, 374.f, 3.f, "box and lines", 9,
+        "box, snapline and text", false, 24.f);
+    Card boxCard = box;
+    boxCard.rowY = box.rowY;
+    c.text(box.x + 13.f, boxCard.rowY + 8.f, 15.f, "box color", kText);
+    int boxColor = app::gSet.boxColor.load();
+    if (segment(c, boxCard, tints, 5, boxColor, 236.f, box.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.boxColor = boxColor;
+    Card snapCard = box;
+    snapCard.rowY = box.rowY + box.rowH;
+    c.text(box.x + 13.f, snapCard.rowY + 8.f, 15.f, "snapline color", kText);
+    int snapColor = app::gSet.snaplineColor.load();
+    if (segment(c, snapCard, tints, 5, snapColor, 236.f, box.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.snaplineColor = snapColor;
+    Card textCard = box;
+    textCard.rowY = box.rowY + 2.f * box.rowH;
+    c.text(box.x + 13.f, textCard.rowY + 8.f, 15.f, "text color", kText);
+    int textColor = app::gSet.textColor.load();
+    if (segment(c, textCard, tints, 5, textColor, 236.f, box.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.textColor = textColor;
+
+    Card marks = card(c, 178.f, box.y + box.h + 8.f, 374.f, 3.f, "marks", 11,
+        "head, radar and arrows", false, 24.f);
+    Card headCard = marks;
+    headCard.rowY = marks.rowY;
+    c.text(marks.x + 13.f, headCard.rowY + 8.f, 15.f, "head color", kText);
+    int headColor = app::gSet.headColor.load();
+    if (segment(c, headCard, tints, 5, headColor, 236.f, marks.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.headColor = headColor;
+    Card radarCard = marks;
+    radarCard.rowY = marks.rowY + marks.rowH;
+    c.text(marks.x + 13.f, radarCard.rowY + 8.f, 15.f, "radar dot color", kText);
+    int radarColor = app::gSet.radarDotColor.load();
+    if (segment(c, radarCard, tints, 5, radarColor, 236.f, marks.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.radarDotColor = radarColor;
+    Card offCard = marks;
+    offCard.rowY = marks.rowY + 2.f * marks.rowH;
+    c.text(marks.x + 13.f, offCard.rowY + 8.f, 15.f, "offscreen color", kText);
+    int offColor = app::gSet.offscreenColor.load();
+    if (segment(c, offCard, tints, 5, offColor, 236.f, marks.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.offscreenColor = offColor;
+
+    Card world = card(c, 178.f, marks.y + marks.h + 8.f, 374.f, 3.f, "world", 9,
+        "trail, compass and rgb speed", false, 24.f);
+    Card trailCard = world;
+    trailCard.rowY = world.rowY;
+    c.text(world.x + 13.f, trailCard.rowY + 8.f, 15.f, "trail color", kText);
+    int trailColor = app::gSet.trailColor.load();
+    if (segment(c, trailCard, tints, 5, trailColor, 236.f, world.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.trailColor = trailColor;
+    Card compassCard = world;
+    compassCard.rowY = world.rowY + world.rowH;
+    c.text(world.x + 13.f, compassCard.rowY + 8.f, 15.f, "compass color", kText);
+    int compassColor = app::gSet.compassColor.load();
+    if (segment(c, compassCard, tints, 5, compassColor, 236.f, world.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.compassColor = compassColor;
+    float rgbSpeed = static_cast<float>(app::gSet.rgbSpeed.load());
+    sliderRow(c, world, 2.f, "rgb speed", rgbSpeed,
+        static_cast<float>(app::limits::rgbSpeedMin),
+        static_cast<float>(app::limits::rgbSpeedMax), " %", 0);
+    app::gSet.rgbSpeed = static_cast<int>(std::lround(rgbSpeed));
 }
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
@@ -3691,7 +3794,9 @@ draw::Rect layout::nav(int page)
     // between fov and search and the last slot still ends above the button.
     // 1.61.0: twenty-six pages fit at 17 px steps, so the feel page sits
     // between trail and search and the last slot still ends above the button.
-    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 17.f, 134.f, 17.f };
+    // 1.62.0: twenty-seven pages fit at 16 px steps, so the colors page sits
+    // between feel and search and the last slot still ends above the button.
+    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 16.f, 134.f, 16.f };
 }
 
 draw::Rect layout::quit()
@@ -3827,7 +3932,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.59.0: the fov page sits between view and search, so search is page 23.
     // 1.60.0: the trail page sits between fov and search, so search is page 24.
     // 1.61.0: the feel page sits between trail and search, so search is page 25.
-    if (state.page != 25) {
+    // 1.62.0: the colors page sits between feel and search, so search is page 26.
+    if (state.page != 26) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -3867,7 +3973,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 22: pageFov(c); break;
     case 23: pageTrail(c); break;
     case 24: pageFeel(c); break;
-    case 25: pageSearch(c, host, state); break;
+    case 25: pageColors(c); break;
+    case 26: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.

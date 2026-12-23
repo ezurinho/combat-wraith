@@ -455,6 +455,7 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         if (!drawHidden) app::drawWatermark();
         if (!drawHidden) app::drawCompass();
         if (!drawHidden) app::drawTargetHud();
+        if (!drawHidden) app::drawTriggerMark();
         if (!drawHidden) app::drawEventLog();
         if (!drawHidden) app::drawCrosshair();
         if (testTarget && !drawHidden) drawTestTargets();

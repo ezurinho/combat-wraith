@@ -117,9 +117,18 @@ bool snapshotReady()
 
 // 1.41.0: the enemy colour follows the esp color setting. 0 keeps the old
 // team rule, 5 cycles the hue with the overlay clock.
+// 1.62.0: the rgb turn follows the rgb speed setting.
 ImU32 enemyColor(int setting, int team, float seconds)
 {
-    const esp::Rgb rgb = esp::enemyColor(setting, team, seconds);
+    const esp::Rgb rgb = esp::enemyColor(setting, team, seconds, gSet.rgbSpeed.load());
+    return IM_COL32(rgb.r, rgb.g, rgb.b, 235);
+}
+
+// 1.62.0: per-element colour. 0 keeps the enemy colour, 1 white, 2 cyan,
+// 3 gold, 4 pink.
+ImU32 tintColor(int setting, const esp::Rgb& base)
+{
+    const esp::Rgb rgb = esp::elementColor(setting, base);
     return IM_COL32(rgb.r, rgb.g, rgb.b, 235);
 }
 
@@ -673,9 +682,11 @@ void drawCompass()
         // 1.58.0: the compass mate mark follows the team colour setting, like
         // the ESP box, the offscreen arrow and the radar mate dot.
         const esp::Rgb mateRgb = esp::teamColor(gSet.teamColor.load());
+        const esp::Rgb enemyRgb = esp::enemyColor(gSet.espColor.load(), p.team, clock,
+            gSet.rgbSpeed.load());
         const ImU32 color = mate ? IM_COL32(mateRgb.r, mateRgb.g, mateRgb.b, 235)
             : (locked ? lockedColor()
-                      : enemyColor(gSet.espColor.load(), p.team, clock));
+                      : tintColor(gSet.compassColor.load(), enemyRgb));
         const float mx = x + px;
         const float my = y + height - 5.f;
         draw->AddTriangleFilled(ImVec2(mx, my - 5.f), ImVec2(mx - 4.f, my + 3.f),
@@ -716,6 +727,8 @@ void drawTrailAndArrows(ImDrawList* draw, const wraith::Camera& cam, const State
 {
     const bool trailOn = gSet.espTrail.load();
     const bool arrowOn = gSet.moveArrow.load();
+    const bool skipMates = gSet.teamCheck.load();
+    const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
     struct Sample {
         wraith::Vec3 pos{};
         double ms = 0.0;
@@ -745,8 +758,14 @@ void drawTrailAndArrows(ImDrawList* draw, const wraith::Camera& cam, const State
             while (static_cast<int>(list.size()) > maxDots) list.pop_front();
         }
         const bool locked = target != 0 && p.root == target;
-        const esp::Rgb enemyRgb = esp::enemyColor(gSet.espColor.load(), p.team, clock);
+        const esp::Rgb enemyRgb = esp::enemyColor(gSet.espColor.load(), p.team, clock,
+            gSet.rgbSpeed.load());
         const esp::Rgb baseRgb = locked ? esp::targetColor(gSet.targetColor.load()) : enemyRgb;
+        // 1.62.0: the trail follows its own colour setting.
+        const bool mate = skipMates && p.team != 0 && p.team == myTeam;
+        const esp::Rgb trailRgb = locked ? esp::targetColor(gSet.targetColor.load())
+            : (mate ? esp::teamColor(gSet.teamColor.load())
+                    : esp::elementColor(gSet.trailColor.load(), enemyRgb));
         if (trailOn && list.size() >= 2) {
             const int count = static_cast<int>(list.size());
             ImVec2 prev{};
@@ -758,7 +777,7 @@ void drawTrailAndArrows(ImDrawList* draw, const wraith::Camera& cam, const State
                     continue;
                 }
                 const int alpha = wraith::trailAlpha(i, count);
-                const ImU32 color = IM_COL32(baseRgb.r, baseRgb.g, baseRgb.b, alpha);
+                const ImU32 color = IM_COL32(trailRgb.r, trailRgb.g, trailRgb.b, alpha);
                 if (havePrev) draw->AddLine(prev, ImVec2(sx, sy), color, trailW);
                 draw->AddCircleFilled(ImVec2(sx, sy), trailW + 1.2f, color, 10);
                 prev = ImVec2(sx, sy);
@@ -876,7 +895,7 @@ void drawEsp()
         const int fillAlpha = esp::fovFillAlpha(gSet.fovFill.load());
         // 1.45.0: the ring colour follows the fov color segment.
         const esp::Rgb ring = esp::fovColor(gSet.fovColor.load(),
-            esp::enemyColor(gSet.espColor.load(), 1, clock));
+            esp::enemyColor(gSet.espColor.load(), 1, clock, gSet.rgbSpeed.load()));
         // 1.46.0: one opacity slider fades the ring, the fill, the ticks and
         // the centre dot together.
         const int opacity = gSet.fovOpacity.load();
@@ -928,7 +947,7 @@ void drawEsp()
         const float radius = gSet.triggerRadius.load();
         const ImVec2 center(cx, cy);
         const esp::Rgb ring = esp::fovColor(gSet.fovColor.load(),
-            esp::enemyColor(gSet.espColor.load(), 1, clock));
+            esp::enemyColor(gSet.espColor.load(), 1, clock, gSet.rgbSpeed.load()));
         draw->AddCircle(center, radius, IM_COL32(ring.r, ring.g, ring.b, 150), 32, 1.4f);
         for (int i = 0; i < 4; ++i) {
             const float a = static_cast<float>(i) * 1.5707963f;
@@ -990,13 +1009,31 @@ void drawEsp()
         // 1.50.0: the team colour setting picks blue, green, cyan or yellow.
         const bool mate = skipMates && p.team != 0 && p.team == myTeam;
         const esp::Rgb mateRgb = esp::teamColor(gSet.teamColor.load());
-        const ImU32 color = locked ? lockedColor()
-            : (mate ? IM_COL32(mateRgb.r, mateRgb.g, mateRgb.b, 235)
-                    : enemyColor(gSet.espColor.load(), p.team, clock));
+        const esp::Rgb targetRgb = esp::targetColor(gSet.targetColor.load());
+        const esp::Rgb enemyRgb = esp::enemyColor(gSet.espColor.load(), p.team, clock,
+            gSet.rgbSpeed.load());
+        // 1.62.0: per-element colours. The locked target keeps the target
+        // colour and mates keep the team colour; every other enemy follows
+        // the colour picked for that element.
+        const esp::Rgb boxRgb = locked ? targetRgb
+            : (mate ? mateRgb : esp::elementColor(gSet.boxColor.load(), enemyRgb));
+        const esp::Rgb snapRgb = locked ? targetRgb
+            : (mate ? mateRgb : esp::elementColor(gSet.snaplineColor.load(), enemyRgb));
+        const esp::Rgb textRgb = locked ? targetRgb
+            : (mate ? mateRgb : esp::elementColor(gSet.textColor.load(), enemyRgb));
+        const esp::Rgb headRgb = locked ? targetRgb
+            : (mate ? mateRgb : esp::elementColor(gSet.headColor.load(), enemyRgb));
+        const esp::Rgb predRgb = locked ? targetRgb : (mate ? mateRgb : enemyRgb);
         const float fade = (locked || fadeOn <= 0.f) ? 1.f
             : esp::fadeAlpha(p.distance, gSet.maxDistance.load());
-        const ImU32 drawColor = fade < 1.f
-            ? ((color & 0x00FFFFFFu) | (static_cast<ImU32>(fade * 255.f) << 24)) : color;
+        const auto faded = [fade](const esp::Rgb& rgb) -> ImU32 {
+            return IM_COL32(rgb.r, rgb.g, rgb.b, static_cast<int>(235.f * fade));
+        };
+        const ImU32 boxColor = faded(boxRgb);
+        const ImU32 snapColor = faded(snapRgb);
+        const ImU32 textColor = faded(textRgb);
+        const ImU32 headColor = faded(headRgb);
+        const ImU32 predColor = faded(predRgb);
 
         if (gSet.box.load()) {
             const float left = hx - width * 0.5f;
@@ -1008,7 +1045,7 @@ void drawEsp()
                 // 1.40.0: the fill strength follows the fill slider.
                 const int fillAlpha = static_cast<int>(
                     static_cast<float>(esp::boxFillAlpha(gSet.boxFillAlpha.load())) * fade);
-                const ImU32 fill = (color & 0x00FFFFFFu) | (static_cast<ImU32>(fillAlpha) << 24);
+                const ImU32 fill = (boxColor & 0x00FFFFFFu) | (static_cast<ImU32>(fillAlpha) << 24);
                 draw->AddRectFilled(ImVec2(left, boxTop), ImVec2(left + width, boxBottom), fill,
                     esp::boxRadius(width, height, rounding));
             }
@@ -1027,7 +1064,7 @@ void drawEsp()
             }
             for (int i = 0; i < lines.count; ++i) {
                 const esp::Seg& seg = lines.segs[i];
-                draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2), drawColor, thick);
+                draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2), boxColor, thick);
             }
             if (style == 0 && outline) {
                 // Dark corner ticks keep the full box readable against bright scenery.
@@ -1085,7 +1122,7 @@ void drawEsp()
             // 1.35.0: the line starts at the bottom, the centre or the top.
             // 1.40.0: the line width follows the snapline width slider.
             const esp::Point from = esp::snaplineStart(gSet.snaplineOrigin.load(), cx, cy, display.y);
-            draw->AddLine(ImVec2(from.x, from.y), ImVec2(hx, boxBottom), drawColor,
+            draw->AddLine(ImVec2(from.x, from.y), ImVec2(hx, boxBottom), snapColor,
                 esp::snaplineWidth(gSet.snaplineWidth.load()));
         }
 
@@ -1102,7 +1139,7 @@ void drawEsp()
                 gSet.healthBar.load() && p.health >= 0.f,
                 static_cast<int>(std::lround(textPx)), gSet.healthText.load());
             const ImVec2 at(hx - width * 0.5f, distY);
-            drawEspText(draw, textFont, textPx, at.x, at.y, drawColor, text,
+            drawEspText(draw, textFont, textPx, at.x, at.y, textColor, text,
                 gSet.textOutline.load());
         }
 
@@ -1111,14 +1148,14 @@ void drawEsp()
         if (gSet.headDot.load() && p.hasHead) {
             const float dotR = esp::headDotRadius(gSet.headDotSize.load());
             draw->AddCircleFilled(ImVec2(hx, hy), dotR + 1.4f, IM_COL32(0, 0, 0, 150), 12);
-            draw->AddCircleFilled(ImVec2(hx, hy), dotR, drawColor, 12);
+            draw->AddCircleFilled(ImVec2(hx, hy), dotR, headColor, 12);
         }
 
         // 1.48.0: a ring around every enemy head.
         if (gSet.headRing.load() && p.hasHead) {
             const float ringR = esp::headRingRadius(gSet.headDotSize.load());
             draw->AddCircle(ImVec2(hx, hy), ringR + 1.2f, IM_COL32(0, 0, 0, 150), 16, 2.4f);
-            draw->AddCircle(ImVec2(hx, hy), ringR, drawColor, 16, 1.6f);
+            draw->AddCircle(ImVec2(hx, hy), ringR, headColor, 16, 1.6f);
         }
 
         // 1.49.0: prediction dot on the predicted aim point.
@@ -1137,7 +1174,7 @@ void drawEsp()
                 float px = 0.f, py = 0.f;
                 if (wraith::worldToScreen(cam, wraith::Vec3{ lead.x, lead.y, lead.z }, px, py)) {
                     draw->AddCircleFilled(ImVec2(px, py), 4.2f, IM_COL32(0, 0, 0, 160), 12);
-                    draw->AddCircleFilled(ImVec2(px, py), 2.6f, drawColor, 12);
+                    draw->AddCircleFilled(ImVec2(px, py), 2.6f, predColor, 12);
                 }
             }
         }
@@ -1216,7 +1253,8 @@ void drawEsp()
             }
             float sx = 0.f, sy = 0.f;
             if (wraith::worldToScreen(cam, mark.pos, sx, sy)) {
-                const esp::Rgb rgb = esp::enemyColor(gSet.espColor.load(), mark.team, clock);
+                const esp::Rgb rgb = esp::enemyColor(gSet.espColor.load(), mark.team, clock,
+                    gSet.rgbSpeed.load());
                 const ImU32 color = IM_COL32(rgb.r, rgb.g, rgb.b, alpha);
                 const ImU32 edge = IM_COL32(0, 0, 0, alpha * 3 / 4);
                 const float r = 6.f;
@@ -1246,7 +1284,8 @@ void drawEsp()
             // 1.59.0: the aim line picks its colour and opacity, and can end
             // with a dot on the target point.
             const esp::Rgb targetRgb = esp::targetColor(gSet.targetColor.load());
-            const esp::Rgb enemyRgb = esp::enemyColor(gSet.espColor.load(), p.team, clock);
+            const esp::Rgb enemyRgb = esp::enemyColor(gSet.espColor.load(), p.team, clock,
+                gSet.rgbSpeed.load());
             const esp::Rgb lineRgb = esp::aimLineColor(gSet.aimLineColor.load(), targetRgb, enemyRgb);
             const int lineAlpha = esp::fovAlpha(235, gSet.aimLineOpacity.load());
             const ImU32 lineColor = IM_COL32(lineRgb.r, lineRgb.g, lineRgb.b, lineAlpha);
@@ -1293,9 +1332,11 @@ void drawEsp()
         ImFont* font = theme::fontSmall;
         const esp::Rgb mateRgb = esp::teamColor(gSet.teamColor.load());
         for (const Marker& item : markers) {
+            const esp::Rgb enemyRgb = esp::enemyColor(gSet.espColor.load(), item.team, clock,
+                gSet.rgbSpeed.load());
             const ImU32 color = item.locked ? lockedColor()
                 : (item.mate ? IM_COL32(mateRgb.r, mateRgb.g, mateRgb.b, 235)
-                             : enemyColor(gSet.espColor.load(), item.team, clock));
+                             : tintColor(gSet.offscreenColor.load(), enemyRgb));
             const ImU32 edge = IM_COL32(0, 0, 0, 190);
             // 1.59.0: the arrow size follows the arrow scale slider and the
             // arrow can be an outline only.
@@ -1724,8 +1765,10 @@ void drawRadar()
                     && (trailNow - list.front().at) * 1000.0 > wraith::radarTrailLifeMs)
                     list.pop_front();
             }
+            const esp::Rgb trailRgb = esp::enemyColor(gSet.espColor.load(), p.team,
+                static_cast<float>(trailNow), gSet.rgbSpeed.load());
             const ImU32 base = locked ? lockedColor()
-                : enemyColor(gSet.espColor.load(), p.team, static_cast<float>(trailNow));
+                : tintColor(gSet.radarDotColor.load(), trailRgb);
             for (const TrailPoint& tp : list) {
                 const int alpha = wraith::radarTrailAlpha((trailNow - tp.at) * 1000.0);
                 if (alpha <= 0) continue;
@@ -1777,8 +1820,10 @@ void drawRadar()
         // 1.55.0: the icon style picks a dot, an arrow or a ring.
         const int dotSize = gSet.radarDotSize.load();
         const int iconKind = wraith::radarIconKind(gSet.radarIcon.load());
+        const esp::Rgb radarRgb = esp::enemyColor(gSet.espColor.load(), p.team,
+            static_cast<float>(clipClock()), gSet.rgbSpeed.load());
         const ImU32 dotColor = locked ? lockedColor()
-            : enemyColor(gSet.espColor.load(), p.team, static_cast<float>(clipClock()));
+            : tintColor(gSet.radarDotColor.load(), radarRgb);
         if (iconKind == 1) {
             float dirX = 0.f, dirY = -1.f;
             wraith::radarIconDir(haveHeading, headX, headY, dirX, dirY);
@@ -1816,8 +1861,10 @@ void drawRadar()
             const float dr = wraith::radarDotRadius(dotSize, locked) * dotMul;
             const float ax = dot.x + headX * (dr + 4.5f);
             const float ay = dot.y + headY * (dr + 4.5f);
+            const esp::Rgb headRgb = esp::enemyColor(gSet.espColor.load(), p.team,
+                static_cast<float>(headingNow), gSet.rgbSpeed.load());
             const ImU32 arrowColor = locked ? lockedColor()
-                : enemyColor(gSet.espColor.load(), p.team, static_cast<float>(headingNow));
+                : tintColor(gSet.radarDotColor.load(), headRgb);
             const wraith::ArrowShape outer = wraith::arrowShape(ax, ay, headX, headY, 4.8f);
             draw->AddTriangleFilled(ImVec2(outer.x[0], outer.y[0]), ImVec2(outer.x[1], outer.y[1]),
                 ImVec2(outer.x[2], outer.y[2]), IM_COL32(11, 14, 20, 220));
@@ -1967,6 +2014,57 @@ void drawTargetHud()
         if (frac > 0.f)
             draw->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw * frac, by + bh),
                 healthColor(target.health, gSet.healthColor.load()), 2.f);
+    }
+}
+
+// 1.62.0: trigger mark. Draws the trigger target the trigger tests: a green
+// ring on the aim, head or chest point, or the green box outline in box mode.
+// It uses the same pick as the trigger, so what you see is what fires.
+void drawTriggerMark()
+{
+    if (!gSet.triggerMark.load() || !gSet.triggerbot.load() || !snapshotReady()) return;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (display.x <= 1.f || display.y <= 1.f) return;
+    const State st = copyState();
+    wraith::Camera cam = st.camera;
+    cam.width = static_cast<int>(display.x);
+    cam.height = static_cast<int>(display.y);
+    if (!cam.valid || cam.width <= 0) return;
+    const int myTeam = gSet.teamCheck.load() ? wraith::teamOf(st.players, st.me) : 0;
+    const float range = wraith::triggerRange(static_cast<float>(gSet.triggerDistance.load()),
+        wraith::aimRange(gSet.aimDistance.load(), gSet.maxDistance.load()));
+    const wraith::AimPick trig = wraith::pickTriggerTarget(st.players, cam, st.me,
+        gSet.triggerRadius.load(), range, myTeam, gSet.triggerTarget.load(),
+        gSet.aimPoint.load(), gSet.triggerSlack.load(), gSet.boxHeight.load(),
+        gSet.boxWidth.load(), gSet.boxOffsetY.load());
+    if (!trig.found) return;
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    const ImU32 markColor = IM_COL32(90, 235, 130, 235);
+    const ImU32 markEdge = IM_COL32(0, 0, 0, 190);
+    const int mode = wraith::clampTriggerTarget(gSet.triggerTarget.load());
+    if (mode == wraith::triggerBox) {
+        for (const auto& p : st.players) {
+            if (p.root != trig.root) continue;
+            float hx = 0.f, hy = 0.f, bx = 0.f, by = 0.f;
+            if (!wraith::worldToScreen(cam, p.hasHead ? p.head : p.body, hx, hy)) break;
+            if (!wraith::worldToScreen(cam, p.hasBody ? p.body : p.head, bx, by)) break;
+            const esp::BoxRect box = esp::boxRect(hx, hy, bx, by, gSet.boxHeight.load(),
+                gSet.boxWidth.load(), gSet.boxOffsetY.load());
+            const float slack = static_cast<float>(gSet.triggerSlack.load());
+            const float left = box.left - slack;
+            const float top = box.top - slack;
+            const float right = box.left + box.width + slack;
+            const float bottom = box.top + box.height + slack;
+            draw->AddRect(ImVec2(left, top), ImVec2(right, bottom), markEdge, 0.f, 0, 3.6f);
+            draw->AddRect(ImVec2(left, top), ImVec2(right, bottom), markColor, 0.f, 0, 1.6f);
+            break;
+        }
+    } else {
+        float tx = 0.f, ty = 0.f;
+        if (!wraith::worldToScreen(cam, trig.point, tx, ty)) return;
+        draw->AddCircle(ImVec2(tx, ty), 7.f, markEdge, 20, 3.4f);
+        draw->AddCircle(ImVec2(tx, ty), 7.f, markColor, 20, 1.6f);
+        draw->AddCircleFilled(ImVec2(tx, ty), 2.f, markColor, 12);
     }
 }
 
