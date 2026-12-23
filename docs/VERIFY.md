@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.44.0`. These steps use a saved trace, so they need no
+The current version is `1.45.0`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Fixes 1.32.0
@@ -440,3 +440,15 @@ The movement sum counts a step only when both frames hold the same number of pla
 7. Pick `search` in the rail (page 14). Type `fov`: the first row is picked with an accent bar. Press Down twice and Enter: the menu opens the picked row's page. Type `aim stick`: the row opens the tuning page.
 8. Run `combat-wraith.exe --settings-check`: the file carries `trigger_cooldown_ms`, `trigger_chance`, `aim_overshoot`, `aim_stick_pct`, `box_outline` and `text_outline`, and the check names no clamped value.
 9. `combat-wraith.exe --shot extras.png --page 12` renders the extras page; `--shot overlay.png --page 13` renders the overlay page; `--shot tuning.png --page 9` renders the tuning page; `--shot search.png --page 14 --query fov` renders the search page with results.
+
+## Pinned rows, aim axis, aim flick, trigger still, fov color and radar opacity (1.45.0)
+
+1. Open the menu in advanced mode and pick `more` in the rail (page 14). The `more options` card shows `aim axis` (`both`, `horizontal`, `vertical`), `aim flick` (0..100 %), `trigger still`, `fov color` (`gold`, `enemy`, `white`, `cyan`) and `radar opacity` (20..100 %).
+2. Pick `horizontal` in `aim axis`: the aim moves left and right only. Pick `vertical`: the aim moves up and down only. Pick `both`: the old aim comes back.
+3. Set `aim flick` to 50: about half of the new target locks snap to the target on the lock tick; the rest glide in. Set it back to 0: every lock glides.
+4. Turn `trigger still` on: the trigger holds the shot while you move and fires again when you stand still. Turn it off: the old trigger comes back.
+5. Pick `cyan` in `fov color`: the FOV ring, its fill, the four ticks and the centre dot turn cyan. Pick `gold`: the old ring comes back.
+6. Drag `radar opacity` to 50 %: the dark radar panel is about half as strong, so the game stays visible under it. Drag it back to 100 %: the old panel comes back.
+7. Pick `search` in the rail (page 15). Every result row has a star at the right edge. Click the star on the first row: the row is pinned, the status says `pinned <row>` and the star fills. Clear the field: the pinned row shows first and the results card says `pinned rows show first; click a star to pin or unpin`. Click the star again: the row unpins and the status says `unpinned <row>`. A click on the row itself still opens its page.
+8. Run `combat-wraith.exe --settings-check`: the file carries `aim_axis`, `aim_flick`, `trigger_still`, `fov_color` and `radar_opacity`, and the check names no clamped value. The `favorites` list sits at the top level of `settings.json` and survives a settings save.
+9. `combat-wraith.exe --shot more.png --page 14` renders the more page; `--shot search.png --page 15 --query fov` renders the search page with results; `--shot search-pins.png --page 15` renders the search page with the pinned rows first.

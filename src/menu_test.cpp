@@ -75,6 +75,19 @@ struct TestHost : menu::Host {
         names.erase(std::remove(names.begin(), names.end(), name), names.end());
         return "deleted profile " + name;
     }
+    // 1.45.0: pinned rows in memory.
+    std::vector<std::string> pinned;
+    std::vector<std::string> favorites() const override { return pinned; }
+    std::string toggleFavorite(const std::string& name) override
+    {
+        const auto it = std::find(pinned.begin(), pinned.end(), name);
+        if (it == pinned.end()) {
+            pinned.push_back(name);
+            return "pinned " + name;
+        }
+        pinned.erase(it);
+        return "unpinned " + name;
+    }
 };
 
 int failures = 0;
@@ -163,19 +176,24 @@ int main()
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 11, "the next arrow moves from profiles to esp");
         // 1.43.0: the overlay and search pages follow extras.
+        // 1.45.0: the more page sits between overlay and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 12, "the next arrow moves from esp to extras");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 13, "the next arrow moves from extras to overlay");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 14, "the next arrow moves from overlay to search");
+        check(state.page == 14, "the next arrow moves from overlay to more");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 15, "the next arrow moves from more to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 14, "the previous arrow wraps to search");
+        check(state.page == 15, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 13, "the previous arrow moves from search to overlay");
+        check(state.page == 14, "the previous arrow moves from search to more");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 13, "the previous arrow moves from more to overlay");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 12, "the previous arrow moves from overlay to extras");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -242,8 +260,9 @@ int main()
         check(!menu::pageVisible(2) && !menu::pageVisible(3) && !menu::pageVisible(5)
                 && !menu::pageVisible(6) && !menu::pageVisible(7) && !menu::pageVisible(8)
                 && !menu::pageVisible(9) && !menu::pageVisible(10) && !menu::pageVisible(11)
-                && !menu::pageVisible(12) && !menu::pageVisible(13) && !menu::pageVisible(14),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay and search");
+                && !menu::pageVisible(12) && !menu::pageVisible(13) && !menu::pageVisible(14)
+                && !menu::pageVisible(15),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -2548,10 +2567,84 @@ int main()
         check(last.y + last.h <= pager.y, "the fourteenth rail slot stays above the page pager");
     }
 
+    // 1.45.0: the more page holds aim axis, aim flick, trigger still, fov
+    // color and radar opacity.
+    {
+        app::gSet.uiMode = 1;
+        app::gSet.aimAxis = 0;
+        app::gSet.aimFlick = 0;
+        app::gSet.triggerStill = false;
+        app::gSet.fovColor = 0;
+        app::gSet.radarOpacity = 100;
+        check(menu::pageVisible(14), "more: advanced mode lists the more page");
+        menu::State state;
+        state.page = 14;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawHint = false, sawCard = false, sawNote = false;
+        bool sawAxis = false, sawFlick = false, sawStill = false, sawColor = false, sawOpacity = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "more") sawTitle = true;
+            if (t.text == "aim axis, flick, trigger still, fov and radar") sawHint = true;
+            if (t.text == "more options") sawCard = true;
+            if (t.text == "flick snaps on a new target; still waits for no move") sawNote = true;
+            if (t.text == "aim axis") sawAxis = true;
+            if (t.text == "aim flick") sawFlick = true;
+            if (t.text == "trigger still") sawStill = true;
+            if (t.text == "fov color") sawColor = true;
+            if (t.text == "radar opacity") sawOpacity = true;
+        }
+        check(sawTitle && sawHint, "more: the page paints its title and hint");
+        check(sawCard && sawNote, "more: the page paints the card and its note");
+        check(sawAxis && sawFlick && sawStill && sawColor && sawOpacity,
+            "more: the card paints all five rows");
+
+        // aim axis: the third cell picks vertical.
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 460.33f, 161.f, 78.67f, 28.f }), list);
+        check(app::gSet.aimAxis.load() == 2, "more: the aim axis segment picks vertical");
+        // aim flick: a click at the middle of the track sets about 50 %.
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 200.f, 1.f, 6.f }), list);
+        check(app::gSet.aimFlick.load() >= 49 && app::gSet.aimFlick.load() <= 51,
+            "more: the aim flick slider sets about half");
+        // trigger still: a click on the row flips the switch.
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 217.f, 374.f, 28.f }), list);
+        check(app::gSet.triggerStill.load(), "more: the trigger still switch turns on");
+        // fov color: the fourth cell picks cyan.
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 245.f, 59.f, 28.f }), list);
+        check(app::gSet.fovColor.load() == 3, "more: the fov color segment picks cyan");
+        // radar opacity: a click at a quarter of the track sets about 40 %.
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 344.f, 284.f, 1.f, 6.f }), list);
+        check(app::gSet.radarOpacity.load() >= 39 && app::gSet.radarOpacity.load() <= 41,
+            "more: the radar opacity slider sets about 40 %");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(14), "more: simple mode hides the more page");
+        menu::State fallback;
+        fallback.page = 14;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "more: simple mode falls back to visuals from more");
+        app::gSet.uiMode = 1;
+
+        const draw::Rect last = menu::layout::nav(14);
+        const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
+        check(last.y + last.h <= btn.y, "the fifteenth rail slot stays above the update button");
+        app::gSet.aimAxis = 0;
+        app::gSet.aimFlick = 0;
+        app::gSet.triggerStill = false;
+        app::gSet.fovColor = 0;
+        app::gSet.radarOpacity = 100;
+    }
+
     // 1.43.0: the search page finds any row by name and jumps to its page.
     {
         app::gSet.uiMode = 1;
-        check(menu::pageVisible(14), "search: advanced mode lists the search page");
+        check(menu::pageVisible(15), "search: advanced mode lists the search page");
         const std::vector<menu::SearchHit> all = menu::searchRows("");
         check(all.size() >= 120, "search: an empty query lists every row");
         const std::vector<menu::SearchHit> line = menu::searchRows("aim line");
@@ -2578,7 +2671,7 @@ int main()
         check(menu::searchRows("zzzz").empty(), "search: an unknown query finds nothing");
 
         menu::State state;
-        state.page = 14;
+        state.page = 15;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -2630,7 +2723,7 @@ int main()
         check(!state.searchEdit, "search: opening a result drops the field focus");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 14;
+        state.page = 15;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -2654,7 +2747,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 14;
+        state.page = 15;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -2665,27 +2758,78 @@ int main()
         check(state.page == 13, "search: enter opens the first match");
         check(state.status == "opened overlay", "search: enter names the opened page");
 
+        // 1.45.0: a star on every row pins it; pinned rows show first when
+        // the field is empty.
+        host.pinned.clear();
+        const std::vector<menu::SearchHit> pinnedFirst = menu::searchRows("",
+            { "box outline", "aim jitter" });
+        check(pinnedFirst.size() == all.size() && pinnedFirst[0].name == "box outline"
+                && pinnedFirst[0].page == 13 && pinnedFirst[1].name == "aim jitter"
+                && pinnedFirst[1].page == 12,
+            "search: pinned rows show first when the query is empty");
+        check(pinnedFirst[2].name == "esp master" && pinnedFirst[2].page == 0,
+            "search: the other rows follow the pins in page order");
+        const std::vector<menu::SearchHit> pinnedDup = menu::searchRows("",
+            { "box outline", "box outline", "missing row" });
+        check(pinnedDup.size() == all.size() && pinnedDup[0].name == "box outline",
+            "search: a pin shows once and an unknown pin is skipped");
+        const std::vector<menu::SearchHit> pinnedQuery = menu::searchRows("fov",
+            { "box outline" });
+        check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
+            "search: pins do not change a typed query");
+
+        state.page = 15;
+        state.searchQuery.clear();
+        state.searchEdit = false;
+        state.searchPick = 0;
+        state.favoritesLoaded = false;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        // The first result row sits at y 249; its star is the 24 x 22 box at
+        // the right edge of the row.
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 515.f, 252.f, 24.f, 22.f }), list);
+        check(host.pinned.size() == 1 && host.pinned[0] == "esp master",
+            "search: a click on the star pins the row");
+        check(state.status == "pinned esp master", "search: the status names the pinned row");
+        check(state.favorites.size() == 1 && state.favorites[0] == "esp master",
+            "search: the pinned list refreshes at once");
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawPinNote = false;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "pinned rows show first; click a star to pin or unpin") sawPinNote = true;
+        check(sawPinNote, "search: the results card explains the pins");
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 515.f, 252.f, 24.f, 22.f }), list);
+        check(host.pinned.empty() && state.status == "unpinned esp master",
+            "search: a second click on the star unpins the row");
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 249.f, 374.f, 28.f }), list);
+        check(state.page == 0 && state.status == "opened visuals",
+            "search: a click on the row still opens its page");
+
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(14), "search: simple mode hides the search page");
+        check(!menu::pageVisible(15), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 14;
+        fallback.page = 15;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(14);
+        const draw::Rect last = menu::layout::nav(15);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the fifteenth rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the fifteenth rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the sixteenth rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the sixteenth rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 13; ++page) {
+        for (int page = 0; page <= 14; ++page) {
             menu::State state;
             state.page = page;
             list.clear();

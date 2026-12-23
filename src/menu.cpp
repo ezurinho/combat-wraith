@@ -22,7 +22,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 15;
+constexpr int kPageCount = 16;
 
 bool simpleMode()
 {
@@ -136,14 +136,14 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap without the camera", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
     "the dot in the middle of your screen", "fine tuning for aim, esp and radar",
     "save and load named settings", "targets, box and distance options",
     "aim line, marker, jitter and trigger timing", "box, text, health and fov ring",
-    "find any row by name" };
+    "aim axis, flick, trigger still, fov and radar", "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -410,6 +410,30 @@ void iconSearch(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.line(cx + r * 0.55f, cy + r * 0.55f, cx + size * 0.42f, cy + size * 0.42f, color, 1.6f);
 }
 
+// 1.45.0: three dots for the more page.
+void iconMore(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float u = size / 16.f;
+    for (int i = -1; i <= 1; ++i)
+        c.circle(cx + static_cast<float>(i) * 4.6f * u, cy, 1.9f * u, color);
+}
+
+// 1.45.0: a small star for the pin button on the search page.
+void iconStar(Canvas& c, float cx, float cy, float r, draw::Color color, bool filled)
+{
+    float px[5]{}, py[5]{};
+    for (int i = 0; i < 5; ++i) {
+        const float a = -1.5707963f + static_cast<float>(i) * 6.2831853f / 5.f;
+        px[i] = cx + std::cos(a) * r;
+        py[i] = cy + std::sin(a) * r;
+    }
+    for (int i = 0; i < 5; ++i) {
+        const int j = (i + 2) % 5;
+        c.line(px[i], py[i], px[j], py[j], color, filled ? 1.7f : 1.1f);
+    }
+    if (filled) c.circle(cx, cy, r * 0.32f, color);
+}
+
 void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color)
 {
     switch (kind) {
@@ -427,7 +451,8 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 11: iconTarget(c, cx, cy, size, color); break;
     case 12: iconPlus(c, cx, cy, size, color); break;
     case 13: iconOverlay(c, cx, cy, size, color); break;
-    case 14: iconSearch(c, cx, cy, size, color); break;
+    case 14: iconMore(c, cx, cy, size, color); break;
+    case 15: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -1615,6 +1640,41 @@ void pageOverlay(Canvas& c)
     cardNote(c, text, "text scale shrinks the text with distance");
 }
 
+// 1.45.0: aim axis, aim flick, trigger still, fov color and radar opacity.
+// Advanced mode only.
+void pageMore(Canvas& c)
+{
+    static const char* axes[] = { "both", "horizontal", "vertical" };
+    static const char* fovColors[] = { "gold", "enemy", "white", "cyan" };
+    Card more = card(c, 178.f, 122.f, 374.f, 5.f, "more options", 14,
+        "aim, trigger, fov and radar", true, 28.f);
+    Card axisCard = more;
+    c.text(more.x + 13.f, axisCard.rowY + 8.f, 15.f, "aim axis", kText);
+    int axis = app::gSet.aimAxis.load();
+    if (segment(c, axisCard, axes, 3, axis, 236.f, more.x + 13.f + 112.f, 13.f))
+        app::gSet.aimAxis = axis;
+    float flick = static_cast<float>(app::gSet.aimFlick.load());
+    sliderRow(c, more, 1.f, "aim flick", flick,
+        static_cast<float>(app::limits::aimFlickMin),
+        static_cast<float>(app::limits::aimFlickMax), " %", 0);
+    bool still = app::gSet.triggerStill.load();
+    toggleRow(c, more, 2.f, "trigger still", still);
+    Card fovCard = more;
+    fovCard.rowY = more.rowY + 3.f * more.rowH;
+    c.text(more.x + 13.f, fovCard.rowY + 8.f, 15.f, "fov color", kText);
+    int fovColor = app::gSet.fovColor.load();
+    if (segment(c, fovCard, fovColors, 4, fovColor, 236.f, more.x + 13.f + 112.f, 13.f))
+        app::gSet.fovColor = fovColor;
+    float opacity = static_cast<float>(app::gSet.radarOpacity.load());
+    sliderRow(c, more, 4.f, "radar opacity", opacity,
+        static_cast<float>(app::limits::radarOpacityMin),
+        static_cast<float>(app::limits::radarOpacityMax), " %", 0);
+    app::gSet.aimFlick = static_cast<int>(std::lround(flick));
+    app::gSet.triggerStill = still;
+    app::gSet.radarOpacity = static_cast<int>(std::lround(opacity));
+    cardNote(c, more, "flick snaps on a new target; still waits for no move");
+}
+
 // 1.43.0: every row the search page can find, in page order. The menu test
 // builds each page and checks every row label is listed here.
 struct SearchRow {
@@ -1664,14 +1724,28 @@ const SearchRow kSearchRows[] = {
     { "box height", 13 }, { "box width", 13 }, { "box offset", 13 },
     { "box rounding", 13 }, { "box outline", 13 }, { "health color", 13 },
     { "bar thickness", 13 }, { "text size", 13 }, { "text scale", 13 },
-    { "text outline", 13 }, { "fov thickness", 13 }, { "fov fill", 13 }
+    { "text outline", 13 }, { "fov thickness", 13 }, { "fov fill", 13 },
+    { "aim axis", 14 }, { "aim flick", 14 }, { "trigger still", 14 },
+    { "fov color", 14 }, { "radar opacity", 14 }
 };
+
+// 1.45.0: true when `name` is one of the pinned rows.
+bool isPinned(const std::vector<std::string>& pinned, const std::string& name)
+{
+    return std::find(pinned.begin(), pinned.end(), name) != pinned.end();
+}
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
 // letters like the profile name field; the list shows the first ten matches.
-void pageSearch(Canvas& c, State& state)
+// 1.45.0: a star on every row pins it; pinned rows show first when the field
+// is empty.
+void pageSearch(Canvas& c, Host& host, State& state)
 {
-    Card find = card(c, 178.f, 122.f, 374.f, 1.f, "find a setting", 14, "type a few letters",
+    if (!state.favoritesLoaded) {
+        state.favorites = host.favorites();
+        state.favoritesLoaded = true;
+    }
+    Card find = card(c, 178.f, 122.f, 374.f, 1.f, "find a setting", 15, "type a few letters",
         false, 28.f);
     const draw::Rect field{ find.x + 13.f, find.rowY + 3.f, 348.f, 28.f };
     const bool hotField = c.hot(field);
@@ -1699,7 +1773,7 @@ void pageSearch(Canvas& c, State& state)
         }
     }
     if (changed) state.searchPick = 0;
-    const std::vector<SearchHit> hits = searchRows(state.searchQuery);
+    const std::vector<SearchHit> hits = searchRows(state.searchQuery, state.favorites);
     const int shown = static_cast<int>(hits.size() > 10 ? 10 : hits.size());
     Card list = card(c, 178.f, find.y + find.h + 8.f, 374.f,
         static_cast<float>(shown > 0 ? shown : 1), "results", -1, nullptr, true, 28.f);
@@ -1717,15 +1791,25 @@ void pageSearch(Canvas& c, State& state)
         const SearchHit& hit = hits[static_cast<size_t>(i)];
         const float y = list.rowY + static_cast<float>(i) * 28.f;
         const draw::Rect rowHit{ list.x, y, list.w, 28.f };
+        const draw::Rect pinHit{ list.x + list.w - 13.f - 24.f, y + 3.f, 24.f, 22.f };
         const bool picked = i == state.searchPick;
+        const bool pinned = isPinned(state.favorites, hit.name);
         if (picked || c.hot(rowHit))
             c.rect(rowHit.x + 4.f, rowHit.y + 1.f, rowHit.w - 8.f, rowHit.h - 2.f, 6.f, kHover);
         if (picked) c.rect(rowHit.x + 4.f, rowHit.y + 6.f, 2.f, 16.f, 1.f, kAccent);
         c.text(list.x + 13.f, y + 7.f, 15.f, hit.name.c_str(), kText);
         const char* pageName = kPages[hit.page];
         const float pw = textWidth(pageName, 13.f);
-        c.text(list.x + list.w - 13.f - pw, y + 8.f, 13.f, pageName, kDim);
+        c.text(list.x + list.w - 13.f - 28.f - pw, y + 8.f, 13.f, pageName, kDim);
+        if (c.hot(pinHit)) c.rect(pinHit.x, pinHit.y, pinHit.w, pinHit.h, 5.f, kHover);
+        iconStar(c, pinHit.x + 12.f, pinHit.y + 11.f, 6.f,
+            pinned ? kAccent : (c.hot(pinHit) ? kText : kDim), pinned);
         rowLine(c, list, y);
+        if (c.clicked(pinHit)) {
+            state.status = host.toggleFavorite(hit.name);
+            state.favorites = host.favorites();
+            return;
+        }
         if (c.clicked(rowHit)) {
             state.page = hit.page;
             state.searchEdit = false;
@@ -1740,7 +1824,9 @@ void pageSearch(Canvas& c, State& state)
         state.status = std::string("opened ") + kPages[pick.page];
         return;
     }
-    if (hits.size() > 10) {
+    if (empty && !state.favorites.empty()) {
+        cardNote(c, list, "pinned rows show first; click a star to pin or unpin");
+    } else if (hits.size() > 10) {
         char note[64]{};
         std::snprintf(note, sizeof(note), "showing 10 of %zu rows", hits.size());
         cardNote(c, list, note);
@@ -2246,7 +2332,7 @@ void pageBinds(Canvas& c)
 
 } // namespace
 
-std::vector<SearchHit> searchRows(const std::string& query)
+std::vector<SearchHit> searchRows(const std::string& query, const std::vector<std::string>& pinned)
 {
     std::string q;
     for (char ch : query) {
@@ -2257,7 +2343,23 @@ std::vector<SearchHit> searchRows(const std::string& query)
     while (!q.empty() && q.back() == ' ') q.pop_back();
     std::vector<SearchHit> out;
     if (q.empty()) {
-        for (const SearchRow& row : kSearchRows) out.push_back({ row.name, row.page });
+        // 1.45.0: pinned rows come first, then every other row in page order.
+        for (const std::string& name : pinned) {
+            for (const SearchRow& row : kSearchRows) {
+                if (name != row.name) continue;
+                bool dup = false;
+                for (const SearchHit& hit : out)
+                    if (hit.name == row.name) { dup = true; break; }
+                if (!dup) out.push_back({ row.name, row.page });
+                break;
+            }
+        }
+        for (const SearchRow& row : kSearchRows) {
+            bool dup = false;
+            for (const SearchHit& hit : out)
+                if (hit.name == row.name) { dup = true; break; }
+            if (!dup) out.push_back({ row.name, row.page });
+        }
         return out;
     }
     for (const SearchRow& row : kSearchRows) {
@@ -2279,9 +2381,9 @@ draw::Rect layout::close()
 
 draw::Rect layout::nav(int page)
 {
-    // 1.43.0: fifteen pages fit in the rail at 31 px steps, above the update
+    // 1.45.0: sixteen pages fit in the rail at 29 px steps, above the update
     // button and the pager.
-    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 31.f, 134.f, 29.f };
+    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 29.f, 134.f, 29.f };
 }
 
 draw::Rect layout::quit()
@@ -2395,9 +2497,11 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     if (state.page != 10) state.profileEdit = false;
     // 1.43.0: leaving the search page drops the search field focus.
     // 1.44.0: the picked row starts at the top when the page opens again.
-    if (state.page != 14) {
+    // 1.45.0: the pinned rows reload when the page opens again.
+    if (state.page != 15) {
         state.searchEdit = false;
         state.searchPick = 0;
+        state.favoritesLoaded = false;
     }
 
     c.rect(166.f, 73.f, 3.f, 16.f, 1.5f, kAccent);
@@ -2423,7 +2527,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 11: pageEsp(c, clock); break;
     case 12: pageExtras(c); break;
     case 13: pageOverlay(c); break;
-    case 14: pageSearch(c, state); break;
+    case 14: pageMore(c); break;
+    case 15: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     if (state.pageFade < 1.f) {

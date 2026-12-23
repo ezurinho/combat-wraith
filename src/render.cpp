@@ -318,22 +318,25 @@ void drawEsp()
         const ImVec2 center(cx, cy);
         const float ringW = esp::fovLineWidth(gSet.fovThickness.load());
         const int fillAlpha = esp::fovFillAlpha(gSet.fovFill.load());
+        // 1.45.0: the ring colour follows the fov color segment.
+        const esp::Rgb ring = esp::fovColor(gSet.fovColor.load(),
+            esp::enemyColor(gSet.espColor.load(), 1, clock));
         if (fillAlpha > 0)
-            draw->AddCircleFilled(center, fov, IM_COL32(245, 185, 66, fillAlpha), 48);
+            draw->AddCircleFilled(center, fov, IM_COL32(ring.r, ring.g, ring.b, fillAlpha), 48);
         const int segments = 36;
         for (int i = 0; i < segments; ++i) {
             const float a0 = static_cast<float>(i) * 6.2831853f / static_cast<float>(segments) + 0.035f;
             const float a1 = static_cast<float>(i + 1) * 6.2831853f / static_cast<float>(segments) - 0.035f;
             draw->PathArcTo(center, fov, a0, a1, 5);
-            draw->PathStroke(IM_COL32(245, 185, 66, 120), 0, ringW);
+            draw->PathStroke(IM_COL32(ring.r, ring.g, ring.b, 120), 0, ringW);
         }
         for (int i = 0; i < 4; ++i) {
             const float a = static_cast<float>(i) * 1.5707963f;
             const float dx = std::cos(a), dy = std::sin(a);
             draw->AddLine(ImVec2(cx + dx * (fov - 5.f), cy + dy * (fov - 5.f)),
-                ImVec2(cx + dx * (fov + 5.f), cy + dy * (fov + 5.f)), IM_COL32(245, 185, 66, 190), ringW);
+                ImVec2(cx + dx * (fov + 5.f), cy + dy * (fov + 5.f)), IM_COL32(ring.r, ring.g, ring.b, 190), ringW);
         }
-        draw->AddCircleFilled(center, 2.f, IM_COL32(245, 185, 66, 200));
+        draw->AddCircleFilled(center, 2.f, IM_COL32(ring.r, ring.g, ring.b, 200));
     }
 
     // 1.40.0: hide dead targets, cap the count and fade with distance.
@@ -686,6 +689,8 @@ void drawRadar()
         display.x, display.y, size);
     const ImVec2 center(rc.x, rc.y);
     const bool bg = gSet.radarBg.load();
+    // 1.45.0: the radar background opacity follows the radar opacity slider.
+    const int bgAlpha = esp::radarBgAlpha(gSet.radarOpacity.load());
 
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     // 1.39.0: the radar frame can be a square instead of a circle.
@@ -693,7 +698,7 @@ void drawRadar()
     if (square) {
         const ImVec2 min(center.x - radius, center.y - radius);
         const ImVec2 max(center.x + radius, center.y + radius);
-        if (bg) draw->AddRectFilled(min, max, IM_COL32(11, 14, 20, 190), 6.f);
+        if (bg) draw->AddRectFilled(min, max, IM_COL32(11, 14, 20, bgAlpha), 6.f);
         draw->AddRect(min, max, IM_COL32(148, 163, 184, 110), 6.f, 0, 1.5f);
         if (bg) {
             for (int i = 1; i <= 2; ++i) {
@@ -707,7 +712,7 @@ void drawRadar()
             }
         }
     } else {
-        if (bg) draw->AddCircleFilled(center, radius, IM_COL32(11, 14, 20, 190), 64);
+        if (bg) draw->AddCircleFilled(center, radius, IM_COL32(11, 14, 20, bgAlpha), 64);
         draw->AddCircle(center, radius, IM_COL32(148, 163, 184, 110), 64, 1.5f);
         if (bg) {
             draw->AddCircle(center, radius * 0.66f, IM_COL32(148, 163, 184, 40), 64, 1.f);
@@ -904,6 +909,14 @@ struct WinHost : menu::Host {
     std::string deleteProfile(const std::string& name) override
     {
         return app::deleteProfile(configPath, name) ? "deleted profile " + name : "delete failed";
+    }
+    // 1.45.0: pinned rows on the search page.
+    std::vector<std::string> favorites() const override { return app::favoriteNames(configPath); }
+    std::string toggleFavorite(const std::string& name) override
+    {
+        const int state = app::toggleFavorite(configPath, name);
+        if (state < 0) return "pin failed";
+        return state > 0 ? "pinned " + name : "unpinned " + name;
     }
     bool refreshUpdate() override
     {

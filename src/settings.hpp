@@ -88,6 +88,14 @@ inline constexpr int aimOvershootMin = 0;
 inline constexpr int aimOvershootMax = 30;
 inline constexpr int aimStickMin = 0;
 inline constexpr int aimStickMax = 300;
+inline constexpr int aimAxisMin = 0;
+inline constexpr int aimAxisMax = 2;
+inline constexpr int aimFlickMin = 0;
+inline constexpr int aimFlickMax = 100;
+inline constexpr int fovColorMin = 0;
+inline constexpr int fovColorMax = 3;
+inline constexpr int radarOpacityMin = 20;
+inline constexpr int radarOpacityMax = 100;
 inline constexpr int healthSideMin = 0;
 inline constexpr int healthSideMax = 3;
 inline constexpr int healthThicknessMin = 1;
@@ -285,6 +293,19 @@ struct Settings {
     std::atomic<bool> boxOutline{ true };
     // 1.44.0: four dark copies around the distance and health text.
     std::atomic<bool> textOutline{ false };
+    // 1.45.0: aim axis: 0 both, 1 horizontal only, 2 vertical only.
+    std::atomic<int> aimAxis{ 0 };
+    // 1.45.0: aim flick in percent (0..100). On a new target lock there is
+    // this chance to snap with smooth 1 for one tick. 0 never flicks.
+    std::atomic<int> aimFlick{ 0 };
+    // 1.45.0: trigger still. Fire only while the local player stands still.
+    std::atomic<bool> triggerStill{ false };
+    // 1.45.0: FOV ring colour: 0 gold (the old rule), 1 enemy, 2 white,
+    // 3 cyan.
+    std::atomic<int> fovColor{ 0 };
+    // 1.45.0: radar background opacity in percent (20..100). 100 keeps the
+    // old dark panel.
+    std::atomic<int> radarOpacity{ 100 };
     // 1.39.0: health bar side: 0 left (the old rule), 1 right.
     // 1.40.0: 2 top, 3 bottom.
     std::atomic<int> healthSide{ 0 };

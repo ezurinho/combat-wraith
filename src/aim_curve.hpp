@@ -301,4 +301,46 @@ inline float stickyFov(float fovPx, int stickPct)
     return fovPx * static_cast<float>(stickPct) / 100.f;
 }
 
+// 1.45.0: aim axis. 0 moves both axes (the old rule), 1 horizontal only,
+// 2 vertical only. Any other value moves both.
+inline AimStep aimAxisStep(float dx, float dy, int axis)
+{
+    if (axis == 1) return { dx, 0.f };
+    if (axis == 2) return { 0.f, dy };
+    return { dx, dy };
+}
+
+// 1.45.0: aim flick. On a new target lock there is a `flickPct` percent
+// chance to use a fast flick (smooth 1) for that tick. 0 never flicks, 100
+// always flicks, and a bad roll never flicks.
+inline bool aimFlickRoll(int flickPct, float roll01)
+{
+    if (flickPct <= 0) return false;
+    if (flickPct >= 100) return true;
+    if (!std::isfinite(roll01)) return false;
+    if (roll01 < 0.f) roll01 = 0.f;
+    if (roll01 > 1.f) roll01 = 1.f;
+    return roll01 * 100.f < static_cast<float>(flickPct);
+}
+
+// 1.45.0: trigger still check. True when the local player moves at or below
+// `maxSpeed` meters per second between two body points. A bad time or a
+// teleport (above 30 m/s) counts as still, so a bad read never blocks the
+// trigger.
+inline bool localStill(const LeadVec& prev, const LeadVec& cur, double dtMs,
+    float maxSpeed = 0.8f)
+{
+    if (!(maxSpeed > 0.f)) maxSpeed = 0.8f;
+    if (!std::isfinite(dtMs) || dtMs < 1.0 || dtMs > 250.0) return true;
+    const float dt = static_cast<float>(dtMs / 1000.0);
+    if (!(dt > 0.f)) return true;
+    const float dx = cur.x - prev.x;
+    const float dy = cur.y - prev.y;
+    const float dz = cur.z - prev.z;
+    const float speed = std::sqrt(dx * dx + dy * dy + dz * dz) / dt;
+    if (!std::isfinite(speed)) return true;
+    if (speed > 30.f) return true;
+    return speed <= maxSpeed;
+}
+
 } // namespace wraith
