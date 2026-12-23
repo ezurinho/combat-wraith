@@ -120,6 +120,16 @@ inline constexpr int nearAlertMin = 0;
 inline constexpr int nearAlertMax = 100;
 inline constexpr int hudScaleMin = 80;
 inline constexpr int hudScaleMax = 140;
+inline constexpr int blockKeyMin = 0;
+inline constexpr int blockKeyMax = 255;
+inline constexpr int triggerBurstMin = 1;
+inline constexpr int triggerBurstMax = 5;
+inline constexpr int triggerBurstPauseMin = 0;
+inline constexpr int triggerBurstPauseMax = 1000;
+inline constexpr int triggerMagnetMin = 0;
+inline constexpr int triggerMagnetMax = 100;
+inline constexpr int aimOffsetXMin = -40;
+inline constexpr int aimOffsetXMax = 40;
 inline constexpr int healthSideMin = 0;
 inline constexpr int healthSideMax = 3;
 inline constexpr int healthThicknessMin = 1;
@@ -386,6 +396,26 @@ struct Settings {
     std::atomic<int> hudScale{ 100 };
     // 1.48.0: draw a ring around every enemy head.
     std::atomic<bool> headRing{ false };
+    // 1.49.0: trigger block key (0 = none). While this key is down the trigger
+    // holds its fire.
+    std::atomic<int> blockKey{ 0 };
+    // 1.49.0: trigger burst: shots per burst (1..5, 1 keeps single shots) and
+    // the pause after a burst in ms (0..1000).
+    std::atomic<int> triggerBurst{ 1 };
+    std::atomic<int> triggerBurstPause{ 0 };
+    // 1.49.0: trigger magnet in percent (0..100). While the trigger is active
+    // and a target is inside the trigger radius the mouse pulls toward it.
+    std::atomic<int> triggerMagnet{ 0 };
+    // 1.49.0: draw a ring around the crosshair with the trigger radius.
+    std::atomic<bool> triggerCircle{ false };
+    // 1.49.0: horizontal aim offset in pixels (-40..40). Positive aims right.
+    std::atomic<int> aimOffsetX{ 0 };
+    // 1.49.0: draw a dot on the predicted aim point of every enemy.
+    std::atomic<bool> predictionDot{ false };
+    // 1.49.0: pick a random bone for each new target lock.
+    std::atomic<bool> aimRandomBone{ false };
+    // 1.49.0: draw teammates in blue too when the team check is on.
+    std::atomic<bool> teamEsp{ false };
     // 1.39.0: health bar side: 0 left (the old rule), 1 right.
     // 1.40.0: 2 top, 3 bottom.
     std::atomic<int> healthSide{ 0 };

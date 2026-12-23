@@ -620,6 +620,14 @@ void testKeyConflicts()
         "keys: every pair is reported");
     check(app::keyConflictReport(0, 0, app::key::mouse5).empty(),
         "keys: an unset key is not a conflict");
+    check(app::keyConflictReport(app::key::insert, app::key::mouseRight,
+            app::key::mouse5, app::key::f8, app::key::end, 0).empty(),
+        "keys: an unset block key is not a conflict");
+    const std::string blockMenu = app::keyConflictReport(
+        app::key::insert, app::key::mouseRight, app::key::mouse5, app::key::f8, app::key::end,
+        app::key::insert);
+    check(blockMenu.find("menu_key and block_key share 0x2D") != std::string::npos,
+        "keys: the block key names a shared menu key");
 }
 
 void testJsonFields()
@@ -3497,6 +3505,144 @@ void testRound148Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound149Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    // Trigger block key: a held block key holds the trigger fire.
+    check(!wraith::triggerBlocked(0, true), "block key: 0 never blocks");
+    check(!wraith::triggerBlocked(5, false), "block key: a free key never blocks");
+    check(wraith::triggerBlocked(5, true), "block key: a held key blocks the trigger");
+
+    // Trigger burst: 1..5 shots, a pause of 0..1000 ms after a full burst.
+    check(wraith::clampBurst(0) == 1 && wraith::clampBurst(9) == 5 && wraith::clampBurst(3) == 3,
+        "burst: the count clamps to 1..5");
+    check(!wraith::triggerBurstDone(2, 3), "burst: two of three shots is not done");
+    check(wraith::triggerBurstDone(3, 3), "burst: three of three shots is done");
+    check(wraith::triggerBurstDone(4, 3), "burst: past the count is done");
+    check(wraith::clampBurstPause(-5) == 0 && wraith::clampBurstPause(5000) == 1000
+            && wraith::clampBurstPause(250) == 250,
+        "burst: the pause clamps to 0..1000 ms");
+    check(wraith::triggerBurstReady(1000.0, 900.0), "burst: the pause ends at the time");
+    check(!wraith::triggerBurstReady(800.0, 900.0), "burst: the pause holds before the time");
+    check(wraith::triggerBurstReady(std::numeric_limits<double>::quiet_NaN(), 900.0),
+        "burst: a bad clock never blocks the trigger");
+
+    // Trigger magnet: a small pull toward the target, capped at 10 px.
+    check(wraith::clampMagnet(-5) == 0 && wraith::clampMagnet(500) == 100
+            && wraith::clampMagnet(50) == 50,
+        "magnet: the pull clamps to 0..100 %");
+    check(wraith::magnetStep(100.f, 0.f, 0).dx == 0.f, "magnet: 0 keeps the mouse still");
+    check(approx(wraith::magnetStep(50.f, 0.f, 50).dx, 5.f),
+        "magnet: half pull moves a tenth of the error");
+    check(approx(wraith::magnetStep(100.f, 0.f, 100).dx, 10.f), "magnet: the step caps at 10 px");
+    check(approx(wraith::magnetStep(0.f, 50.f, 50).dy, 5.f), "magnet: the vertical error pulls too");
+    check(wraith::magnetStep(nan, 0.f, 50).dx == 0.f, "magnet: a bad error stays still");
+
+    // Random bone: a roll from 0 to 1 picks one of the five aim points.
+    check(wraith::randomBone(0.f) == 0, "random bone: a low roll picks the head");
+    check(wraith::randomBone(0.5f) == 2, "random bone: the middle roll picks the neck");
+    check(wraith::randomBone(0.99f) == 4, "random bone: a high roll picks the legs");
+    check(wraith::randomBone(1.f) == 4, "random bone: a full roll stays in range");
+    check(wraith::randomBone(-1.f) == 0 && wraith::randomBone(nan) == 0,
+        "random bone: a bad roll picks the head");
+
+    // Horizontal aim offset: positive aims right, negative aims left.
+    check(approx(wraith::aimOffsetError(10.f, 5), 15.f), "aim offset x: positive aims right");
+    check(approx(wraith::aimOffsetError(10.f, -5), 5.f), "aim offset x: negative aims left");
+
+    // Settings: clamp, save, reset and load back.
+    const nlohmann::json limits = { { "settings", {
+        { "block_key", 9999 }, { "trigger_burst", 99 }, { "trigger_burst_pause", 9999 },
+        { "trigger_magnet", 9999 }, { "trigger_circle", true }, { "aim_offset_x", 9999 },
+        { "prediction_dot", true }, { "aim_random_bone", true }, { "team_esp", true } } } };
+    std::string report;
+    app::loadSettings(limits, &report);
+    check(app::gSet.blockKey.load() == 255, "round 1.49 settings: block_key clamps to 255");
+    check(app::gSet.triggerBurst.load() == 5, "round 1.49 settings: trigger_burst clamps to 5");
+    check(app::gSet.triggerBurstPause.load() == 1000,
+        "round 1.49 settings: trigger_burst_pause clamps to 1000");
+    check(app::gSet.triggerMagnet.load() == 100, "round 1.49 settings: trigger_magnet clamps to 100");
+    check(app::gSet.triggerCircle.load(), "round 1.49 settings: trigger_circle loads");
+    check(app::gSet.aimOffsetX.load() == 40, "round 1.49 settings: aim_offset_x clamps to 40");
+    check(app::gSet.predictionDot.load(), "round 1.49 settings: prediction_dot loads");
+    check(app::gSet.aimRandomBone.load(), "round 1.49 settings: aim_random_bone loads");
+    check(app::gSet.teamEsp.load(), "round 1.49 settings: team_esp loads");
+    check(app::unknownSettingKeys(limits).empty(), "round 1.49 settings: all keys are known");
+    check(report.find("block_key") != std::string::npos
+            && report.find("trigger_burst") != std::string::npos
+            && report.find("aim_offset_x") != std::string::npos,
+        "round 1.49 settings: the clamp report names the new keys");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-149";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.blockKey = 35;
+    app::gSet.triggerBurst = 3;
+    app::gSet.triggerBurstPause = 250;
+    app::gSet.triggerMagnet = 40;
+    app::gSet.triggerCircle = true;
+    app::gSet.aimOffsetX = -12;
+    app::gSet.predictionDot = true;
+    app::gSet.aimRandomBone = true;
+    app::gSet.teamEsp = true;
+    check(app::saveSettings(file), "round 1.49 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("block_key") && block["block_key"] == 35
+            && block.contains("trigger_burst") && block["trigger_burst"] == 3
+            && block.contains("trigger_burst_pause") && block["trigger_burst_pause"] == 250
+            && block.contains("trigger_magnet") && block["trigger_magnet"] == 40
+            && block.contains("trigger_circle") && block["trigger_circle"] == true
+            && block.contains("aim_offset_x") && block["aim_offset_x"] == -12
+            && block.contains("prediction_dot") && block["prediction_dot"] == true
+            && block.contains("aim_random_bone") && block["aim_random_bone"] == true
+            && block.contains("team_esp") && block["team_esp"] == true,
+        "round 1.49 settings: the saved file carries the nine keys");
+    app::resetSettings();
+    check(app::gSet.blockKey.load() == 0 && app::gSet.triggerBurst.load() == 1
+            && app::gSet.triggerBurstPause.load() == 0 && app::gSet.triggerMagnet.load() == 0
+            && !app::gSet.triggerCircle.load() && app::gSet.aimOffsetX.load() == 0
+            && !app::gSet.predictionDot.load() && !app::gSet.aimRandomBone.load()
+            && !app::gSet.teamEsp.load(),
+        "reset: the round 1.49 settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.blockKey.load() == 35 && app::gSet.triggerBurst.load() == 3
+            && app::gSet.triggerBurstPause.load() == 250 && app::gSet.triggerMagnet.load() == 40
+            && app::gSet.triggerCircle.load() && app::gSet.aimOffsetX.load() == -12
+            && app::gSet.predictionDot.load() && app::gSet.aimRandomBone.load()
+            && app::gSet.teamEsp.load(),
+        "round 1.49 settings: the nine keys load back");
+
+    // Default profile: the star marks one profile and the overlay loads it.
+    app::resetSettings();
+    app::gSet.aimFov = 321.f;
+    check(app::saveProfile(file, "main"), "default profile: the profile saves");
+    app::gSet.aimFov = 140.f;
+    check(app::defaultProfileName(file).empty(), "default profile: a fresh file has no default");
+    check(app::toggleDefaultProfile(file, "main") == 1, "default profile: the star sets the default");
+    check(app::defaultProfileName(file) == "main", "default profile: the name is saved");
+    app::resetSettings();
+    check(app::gSet.aimFov.load() != 321.f, "default profile: reset clears the sliders");
+    check(app::applyDefaultProfile(file), "default profile: the default loads at start");
+    check(approx(app::gSet.aimFov.load(), 321.f),
+        "default profile: the default restores the saved values");
+    check(app::toggleDefaultProfile(file, "main") == 0,
+        "default profile: a second star clears the default");
+    check(app::defaultProfileName(file).empty(), "default profile: the cleared default is gone");
+    check(app::toggleDefaultProfile(file, "main") == 1, "default profile: the star sets it again");
+    check(app::deleteProfile(file, "main"), "default profile: the profile deletes");
+    check(app::defaultProfileName(file).empty(),
+        "default profile: deleting the profile clears the default");
+    check(!app::applyDefaultProfile(file), "default profile: no default loads nothing");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -3592,6 +3738,8 @@ int main(int argc, char** argv)
     testRound147Settings();
     std::printf("[round 1.48 settings]\n");
     testRound148Settings();
+    std::printf("[round 1.49 settings]\n");
+    testRound149Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

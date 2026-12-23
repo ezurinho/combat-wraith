@@ -23,7 +23,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 17;
+constexpr int kPageCount = 18;
 
 bool simpleMode()
 {
@@ -137,7 +137,7 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -145,7 +145,7 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "save and load named settings", "targets, box and distance options",
     "aim line, marker, jitter and trigger timing", "box, text, health and fov ring",
     "flick, lock, tremor, trigger, recoil, fov, radar", "the status line over the game",
-    "find any row by name" };
+    "trigger burst, magnet, circle and aim marks", "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -437,6 +437,15 @@ void iconHud(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.line(x + w * 0.38f, y + h * 0.68f, x + w * 0.68f, y + h * 0.68f, color, 1.3f);
 }
 
+// 1.49.0: a circle with a plus for the misc page.
+void iconMisc(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float r = size * 0.36f;
+    c.circle(cx, cy, r, color, false);
+    c.line(cx - r * 0.5f, cy, cx + r * 0.5f, cy, color, 1.5f);
+    c.line(cx, cy - r * 0.5f, cx, cy + r * 0.5f, color, 1.5f);
+}
+
 // 1.45.0: three dots for the more page.
 void iconMore(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
@@ -480,7 +489,8 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 13: iconOverlay(c, cx, cy, size, color); break;
     case 14: iconMore(c, cx, cy, size, color); break;
     case 15: iconHud(c, cx, cy, size, color); break;
-    case 16: iconSearch(c, cx, cy, size, color); break;
+    case 16: iconMisc(c, cx, cy, size, color); break;
+    case 17: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -544,9 +554,9 @@ bool toggleRow(Canvas& c, const Card& card, float row, const char* label, bool& 
 }
 
 bool valueRow(Canvas& c, const Card& card, float row, const char* label, const char* value,
-    draw::Color tint)
+    draw::Color tint, float rowH = 34.f)
 {
-    const float y = card.rowY + row * 34.f;
+    const float y = card.rowY + row * rowH;
     c.text(card.x + 13.f, y + 8.f, 15.f, label, kText);
     const float w = textWidth(value, 15.f);
     c.text(card.x + card.w - 13.f - w, y + 8.f, 15.f, value, tint);
@@ -654,13 +664,13 @@ bool ghostButton(Canvas& c, float x, float y, float w, float h, const char* labe
 }
 
 void keyChip(Canvas& c, const Card& card, float row, const char* label, const char* key,
-    bool waiting, bool& pressed)
+    bool waiting, bool& pressed, float rowH = 34.f)
 {
-    const float y = card.rowY + row * 34.f;
+    const float y = card.rowY + row * rowH;
     c.text(card.x + 13.f, y + 8.f, 15.f, label, kText);
-    const draw::Rect hit{ card.x + card.w - 13.f - 132.f, y + 5.f, 132.f, 24.f };
-    if (c.hot(draw::Rect{ card.x, y, card.w, 34.f }))
-        c.rect(card.x + 4.f, y + 1.f, card.w - 8.f, 32.f, 6.f, kHover);
+    const draw::Rect hit{ card.x + card.w - 13.f - 132.f, y + (rowH - 24.f) * 0.5f, 132.f, 24.f };
+    if (c.hot(draw::Rect{ card.x, y, card.w, rowH }))
+        c.rect(card.x + 4.f, y + 1.f, card.w - 8.f, rowH - 2.f, 6.f, kHover);
     pressed = c.clicked(hit);
     c.rect(hit.x, hit.y, hit.w, hit.h, 6.f, kSurface, waiting ? kAccent : kBorder, waiting ? 1.5f : 1.f);
     c.centered(hit.x, hit.y, hit.w, hit.h, 15.f, waiting ? "press a key" : key,
@@ -740,9 +750,9 @@ void rail(Canvas& c, Host& host, State& state)
         } else if (c.hot(hit)) {
             c.rect(hit.x, hit.y, hit.w, hit.h, 7.f, kHover);
         }
-        icon(c, page, hit.x + 19.f, hit.y + 13.5f, 15.f,
+        icon(c, page, hit.x + 19.f, hit.y + 13.f, 15.f,
             selected ? kAccent : (c.hot(hit) ? kText : kMuted));
-        c.text(hit.x + 35.f, hit.y + 6.f, 15.f, kPages[page],
+        c.text(hit.x + 35.f, hit.y + 5.f, 15.f, kPages[page],
             selected ? kText : (c.hot(hit) ? kText : kMuted));
     }
 
@@ -1916,6 +1926,52 @@ void pageHud(Canvas& c)
     hudPreview(c, 191.f, previewY + 52.f, 348.f, 114.f);
 }
 
+// 1.49.0: the misc page. Trigger burst, magnet and circle, plus the aim
+// marks and the team ESP switch. Advanced mode only.
+void pageMisc(Canvas& c)
+{
+    Card trigger = card(c, 178.f, 122.f, 374.f, 4.f, "trigger", 6, "burst, magnet, circle",
+        false, 28.f);
+    float burst = static_cast<float>(app::gSet.triggerBurst.load());
+    sliderRow(c, trigger, 0.f, "burst shots", burst,
+        static_cast<float>(app::limits::triggerBurstMin),
+        static_cast<float>(app::limits::triggerBurstMax), "", 0);
+    app::gSet.triggerBurst = static_cast<int>(std::lround(burst));
+    float burstPause = static_cast<float>(app::gSet.triggerBurstPause.load());
+    sliderRow(c, trigger, 1.f, "burst pause", burstPause,
+        static_cast<float>(app::limits::triggerBurstPauseMin),
+        static_cast<float>(app::limits::triggerBurstPauseMax), " ms", 0);
+    app::gSet.triggerBurstPause = static_cast<int>(std::lround(burstPause));
+    float magnet = static_cast<float>(app::gSet.triggerMagnet.load());
+    sliderRow(c, trigger, 2.f, "magnet", magnet,
+        static_cast<float>(app::limits::triggerMagnetMin),
+        static_cast<float>(app::limits::triggerMagnetMax), " %", 0);
+    app::gSet.triggerMagnet = static_cast<int>(std::lround(magnet));
+    bool circle = app::gSet.triggerCircle.load();
+    toggleRow(c, trigger, 3.f, "trigger circle", circle);
+    app::gSet.triggerCircle = circle;
+
+    Card marks = card(c, 178.f, trigger.y + trigger.h + 8.f, 374.f, 3.f, "aim marks", 1,
+        "offset, prediction dot, random bone", false, 28.f);
+    float offsetX = static_cast<float>(app::gSet.aimOffsetX.load());
+    sliderRow(c, marks, 0.f, "aim offset x", offsetX,
+        static_cast<float>(app::limits::aimOffsetXMin),
+        static_cast<float>(app::limits::aimOffsetXMax), " px", 0);
+    app::gSet.aimOffsetX = static_cast<int>(std::lround(offsetX));
+    bool predDot = app::gSet.predictionDot.load();
+    toggleRow(c, marks, 1.f, "prediction dot", predDot);
+    app::gSet.predictionDot = predDot;
+    bool randomBone = app::gSet.aimRandomBone.load();
+    toggleRow(c, marks, 2.f, "random bone", randomBone);
+    app::gSet.aimRandomBone = randomBone;
+
+    Card team = card(c, 178.f, marks.y + marks.h + 8.f, 374.f, 1.f, "team", 0,
+        "teammates in blue", false, 28.f);
+    bool teamEsp = app::gSet.teamEsp.load();
+    toggleRow(c, team, 0.f, "team esp", teamEsp);
+    app::gSet.teamEsp = teamEsp;
+}
+
 // 1.43.0: every row the search page can find, in page order. The menu test
 // builds each page and checks every row label is listed here.
 struct SearchRow {
@@ -1938,7 +1994,7 @@ const SearchRow kSearchRows[] = {
     { "radar trail", 2 },
     { "rescan", 3 }, { "restore all", 3 }, { "patch table", 3 },
     { "menu key", 4 }, { "aim key", 4 }, { "trigger key", 4 }, { "overlay key", 4 },
-    { "panic key", 4 }, { "dark theme", 4 }, { "accent", 4 }, { "save settings", 4 },
+    { "panic key", 4 }, { "block key", 4 }, { "dark theme", 4 }, { "accent", 4 }, { "save settings", 4 },
     { "save highlight clip", 4 }, { "export config", 4 }, { "import config", 4 },
     { "pid", 5 }, { "module", 5 }, { "base", 5 }, { "static block", 5 },
     { "local player", 5 }, { "players", 5 }, { "camera", 5 }, { "aim target", 5 },
@@ -1946,7 +2002,7 @@ const SearchRow kSearchRows[] = {
     { "installed", 6 }, { "latest", 6 }, { "status", 6 }, { "release page", 6 },
     { "check now", 6 }, { "open release page", 6 }, { "install now and restart", 6 },
     { "menu", 7 }, { "aim", 7 }, { "trigger", 7 }, { "overlay toggle", 7 },
-    { "panic hide", 7 }, { "play or pause", 7 }, { "step one frame", 7 },
+    { "panic hide", 7 }, { "block", 7 }, { "play or pause", 7 }, { "step one frame", 7 },
     { "first or last frame", 7 }, { "event filter", 7 }, { "map cells", 7 },
     { "damage heatmap", 7 },
     { "crosshair", 8 }, { "style", 8 }, { "color", 8 }, { "length", 8 }, { "gap", 8 },
@@ -1974,7 +2030,9 @@ const SearchRow kSearchRows[] = {
     { "trigger still", 14 }, { "trigger grounded", 14 }, { "fov color", 14 },
     { "fov opacity", 14 }, { "radar opacity", 14 }, { "recoil pull", 14 },
     { "hud", 15 }, { "hud corner", 15 }, { "hud side", 15 }, { "hud target", 15 },
-    { "hud speed", 15 }, { "hud keys", 15 }, { "near alert", 15 }, { "hud scale", 15 }
+    { "hud speed", 15 }, { "hud keys", 15 }, { "near alert", 15 }, { "hud scale", 15 },
+    { "burst shots", 16 }, { "burst pause", 16 }, { "magnet", 16 }, { "trigger circle", 16 },
+    { "aim offset x", 16 }, { "prediction dot", 16 }, { "random bone", 16 }, { "team esp", 16 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2015,7 +2073,9 @@ const SearchAlias kSearchAliases[] = {
     { "aim_switch_ms", "switch pause" }, { "trigger_ground", "trigger grounded" },
     { "aim_lock_pct", "lock strictness" }, { "aim_closest", "closest bone" },
     { "low_hp", "low hp mark" },
-    { "aim_hold_ms", "aim hold" }, { "trigger_hold_var", "hold variance" }
+    { "aim_hold_ms", "aim hold" }, { "trigger_hold_var", "hold variance" },
+    { "trigger_burst", "burst shots" }, { "trigger_burst_pause", "burst pause" },
+    { "trigger_magnet", "magnet" }, { "aim_random_bone", "random bone" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2034,7 +2094,7 @@ void pageSearch(Canvas& c, Host& host, State& state)
         state.favorites = host.favorites();
         state.favoritesLoaded = true;
     }
-    Card find = card(c, 178.f, 122.f, 374.f, 1.f, "find a setting", 16, "type a few letters",
+    Card find = card(c, 178.f, 122.f, 374.f, 1.f, "find a setting", 17, "type a few letters",
         false, 28.f);
     const draw::Rect field{ find.x + 13.f, find.rowY + 3.f, 348.f, 28.f };
     const bool hotField = c.hot(field);
@@ -2190,23 +2250,29 @@ void pageConfig(Canvas& c, Host& host, State& state)
 {
     // 1.32.0: five keys (panic hide added). The note moved into the card hint
     // so the appearance card still ends at 594, above the status toast.
-    Card keys = card(c, 178.f, 122.f, 374.f, 5.f, "keys", 4, "click a chip, then press a key");
+    // 1.49.0: the block key is the sixth chip; rows are 27 px high, so the
+    // keys card ends at 336 and the appearance card at 566.
+    Card keys = card(c, 178.f, 122.f, 374.f, 6.f, "keys", 4, "click a chip, then press a key",
+        false, 27.f);
     bool pressed = false;
     keyChip(c, keys, 0.f, "menu key", keys::label(app::gSet.menuKey.load()),
-        host.captureSlot() == 0, pressed);
+        host.captureSlot() == 0, pressed, 27.f);
     if (pressed) { host.startKeyCapture(0); state.status = "press a key for the menu"; }
     keyChip(c, keys, 1.f, "aim key", keys::label(app::gSet.aimKey.load()),
-        host.captureSlot() == 1, pressed);
+        host.captureSlot() == 1, pressed, 27.f);
     if (pressed) { host.startKeyCapture(1); state.status = "press a key for aim"; }
     keyChip(c, keys, 2.f, "trigger key", keys::label(app::gSet.triggerKey.load()),
-        host.captureSlot() == 2, pressed);
+        host.captureSlot() == 2, pressed, 27.f);
     if (pressed) { host.startKeyCapture(2); state.status = "press a key for trigger"; }
     keyChip(c, keys, 3.f, "overlay key", keys::label(app::gSet.overlayKey.load()),
-        host.captureSlot() == 3, pressed);
+        host.captureSlot() == 3, pressed, 27.f);
     if (pressed) { host.startKeyCapture(3); state.status = "press a key for the overlay toggle"; }
     keyChip(c, keys, 4.f, "panic key", keys::label(app::gSet.panicKey.load()),
-        host.captureSlot() == 4, pressed);
+        host.captureSlot() == 4, pressed, 27.f);
     if (pressed) { host.startKeyCapture(4); state.status = "press a key for panic hide"; }
+    keyChip(c, keys, 5.f, "block key", keys::label(app::gSet.blockKey.load()),
+        host.captureSlot() == 5, pressed, 27.f);
+    if (pressed) { host.startKeyCapture(5); state.status = "press a key for the trigger block"; }
 
     Card save = card(c, 178.f, keys.y + keys.h + 8.f, 374.f, simpleMode() ? 4.f : 5.f,
         "appearance", 5, nullptr, !simpleMode());
@@ -2579,17 +2645,26 @@ void pageProfiles(Canvas& c, Host& host, State& state)
         cardNote(c, list, "no saved profiles yet");
         return;
     }
+    const std::string def = host.defaultProfile();
     for (int i = 0; i < shown; ++i) {
         const float y = list.rowY + static_cast<float>(i) * 34.f;
-        c.text(list.x + 13.f, y + 8.f, 15.f, names[static_cast<size_t>(i)].c_str(), kText);
+        const std::string& name = names[static_cast<size_t>(i)];
+        c.text(list.x + 13.f, y + 8.f, 15.f, name.c_str(), kText);
+        // 1.49.0: the star marks the default profile, loaded at start.
+        const draw::Rect starHit{ list.x + list.w - 13.f - 132.f - 34.f, y + 4.f, 26.f, 26.f };
+        const bool isDefault = !def.empty() && def == name;
+        if (c.hot(starHit)) c.rect(starHit.x, starHit.y, starHit.w, starHit.h, 6.f, kHover);
+        iconStar(c, starHit.x + 13.f, starHit.y + 13.f, 6.5f,
+            isDefault ? kAccent : (c.hot(starHit) ? kText : kMuted), isDefault);
+        if (c.clicked(starHit)) state.status = host.setDefaultProfile(name);
         const draw::Rect loadHit{ list.x + list.w - 13.f - 132.f, y + 4.f, 62.f, 26.f };
         const draw::Rect delHit{ list.x + list.w - 13.f - 62.f, y + 4.f, 62.f, 26.f };
         if (ghostButton(c, loadHit.x, loadHit.y, loadHit.w, loadHit.h, "load")) {
-            state.status = host.loadProfile(names[static_cast<size_t>(i)]);
+            state.status = host.loadProfile(name);
             applyPalette(app::gSet.dark.load(), app::gSet.accent.load(), host.animationTime());
         }
         if (ghostButton(c, delHit.x, delHit.y, delHit.w, delHit.h, "delete"))
-            state.status = host.deleteProfile(names[static_cast<size_t>(i)]);
+            state.status = host.deleteProfile(name);
         rowLine(c, list, y);
     }
     if (names.size() > 6) {
@@ -2597,7 +2672,7 @@ void pageProfiles(Canvas& c, Host& host, State& state)
         std::snprintf(note, sizeof(note), "showing 6 of %zu profiles", names.size());
         cardNote(c, list, note);
     } else {
-        cardNote(c, list, "load applies at once; profiles live in settings.json");
+        cardNote(c, list, "load applies at once; the star loads at start");
     }
 }
 
@@ -2606,21 +2681,25 @@ void pageBinds(Canvas& c)
     // Every key in one place: the five overlay binds saved in settings.json
     // and the replay keys a viewer reaches for first. The replay page keeps
     // the full list behind its keys button (?).
-    Card overlay = card(c, 178.f, 122.f, 374.f, 5.f, "overlay", 4, "saved in settings.json");
-    valueRow(c, overlay, 0.f, "menu", keys::label(app::gSet.menuKey.load()), kAccent);
-    valueRow(c, overlay, 1.f, "aim", keys::label(app::gSet.aimKey.load()), kAccent);
-    valueRow(c, overlay, 2.f, "trigger", keys::label(app::gSet.triggerKey.load()), kAccent);
-    valueRow(c, overlay, 3.f, "overlay toggle", keys::label(app::gSet.overlayKey.load()), kAccent);
-    valueRow(c, overlay, 4.f, "panic hide", keys::label(app::gSet.panicKey.load()), kAccent);
+    // 1.49.0: the block key joins the list; both cards use 27 px rows, so the
+    // replay card still ends above the status toast.
+    Card overlay = card(c, 178.f, 122.f, 374.f, 6.f, "overlay", 4, "saved in settings.json",
+        false, 27.f);
+    valueRow(c, overlay, 0.f, "menu", keys::label(app::gSet.menuKey.load()), kAccent, 27.f);
+    valueRow(c, overlay, 1.f, "aim", keys::label(app::gSet.aimKey.load()), kAccent, 27.f);
+    valueRow(c, overlay, 2.f, "trigger", keys::label(app::gSet.triggerKey.load()), kAccent, 27.f);
+    valueRow(c, overlay, 3.f, "overlay toggle", keys::label(app::gSet.overlayKey.load()), kAccent, 27.f);
+    valueRow(c, overlay, 4.f, "panic hide", keys::label(app::gSet.panicKey.load()), kAccent, 27.f);
+    valueRow(c, overlay, 5.f, "block", keys::label(app::gSet.blockKey.load()), kAccent, 27.f);
 
     Card replay = card(c, 178.f, overlay.y + overlay.h + 12.f, 374.f, 6.f, "replay", 7,
-        "in the replay page", true);
-    valueRow(c, replay, 0.f, "play or pause", "Space", kText);
-    valueRow(c, replay, 1.f, "step one frame", "Left / Right", kText);
-    valueRow(c, replay, 2.f, "first or last frame", "Home / End", kText);
-    valueRow(c, replay, 3.f, "event filter", "E", kText);
-    valueRow(c, replay, 4.f, "map cells", "M", kText);
-    valueRow(c, replay, 5.f, "damage heatmap", "H", kText);
+        "in the replay page", true, 27.f);
+    valueRow(c, replay, 0.f, "play or pause", "Space", kText, 27.f);
+    valueRow(c, replay, 1.f, "step one frame", "Left / Right", kText, 27.f);
+    valueRow(c, replay, 2.f, "first or last frame", "Home / End", kText, 27.f);
+    valueRow(c, replay, 3.f, "event filter", "E", kText, 27.f);
+    valueRow(c, replay, 4.f, "map cells", "M", kText, 27.f);
+    valueRow(c, replay, 5.f, "damage heatmap", "H", kText, 27.f);
     cardNote(c, replay, "press ? in the replay for the full key list");
 }
 
@@ -2699,7 +2778,9 @@ draw::Rect layout::nav(int page)
     // button and the pager.
     // 1.48.0: seventeen pages fit at 27 px steps, so the hud page sits before
     // the search page and the last slot still ends above the update button.
-    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 27.f, 134.f, 27.f };
+    // 1.49.0: eighteen pages fit at 26 px steps, so the misc page sits before
+    // the search page and the last slot still ends above the update button.
+    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 26.f, 134.f, 26.f };
 }
 
 draw::Rect layout::quit()
@@ -2820,7 +2901,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.44.0: the picked row starts at the top when the page opens again.
     // 1.45.0: the pinned rows reload when the page opens again.
     // 1.48.0: the search page moved to page 16, after the hud page.
-    if (state.page != 16) {
+    // 1.49.0: the misc page sits before the search page, so search is page 17.
+    if (state.page != 17) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -2851,7 +2933,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 13: pageOverlay(c); break;
     case 14: pageMore(c); break;
     case 15: pageHud(c); break;
-    case 16: pageSearch(c, host, state); break;
+    case 16: pageMisc(c); break;
+    case 17: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.

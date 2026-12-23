@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.48.0`. These steps use a saved trace, so they need no
+The current version is `1.49.0`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Fixes 1.32.0
@@ -486,3 +486,14 @@ The movement sum counts a step only when both frames hold the same number of pla
 8. Pick `search` in the rail (page 16). Type `hud_corner`: the first row is `hud corner`. Type `aim_hold_ms`: the first row is `aim hold`. Type `trigger_hold_var`: the first row is `hold variance`. Type `near_alert`: the first row is `near alert`. Type `head_ring`: the first row is `head ring`.
 9. Run `combat-wraith.exe --settings-check`: the file carries `aim_delay_var`, `aim_hold_ms`, `trigger_hold_var`, `hud_corner`, `hud_target`, `hud_speed`, `hud_keys`, `near_alert`, `hud_scale` and `head_ring`, and the check names no clamped value.
 10. `combat-wraith.exe --shot hud.png --page 15` renders the hud page with the preview card; `--shot visuals.png --page 0` renders the visuals page with the head ring row; `--shot tuning.png --page 9` renders the tuning page with the aim delay var row; `--shot extras.png --page 12` renders the extras page with the hold variance row; `--shot more.png --page 14` renders the more page with the aim hold row; `--shot search.png --page 16 --query hud_corner` renders the search page with the key hit.
+
+## Trigger tools, aim marks, team ESP and default profile (1.49.0)
+
+1. Open the menu in advanced mode and pick `misc` in the rail (page 16). The `trigger` card shows `burst shots` (1..5), `burst pause` (0..1000 ms), `magnet` (0..100 %) and `trigger circle`. Set `burst shots` to 3: each trigger press fires three shots and then rests for the burst pause. Set `burst pause` to 400: the trigger waits about 400 ms after a burst. Drag `magnet` to 50: while the trigger is on the mouse moves a small step toward the target. Turn `trigger circle` on: a ring and four ticks show at the trigger radius around the crosshair while the triggerbot is on.
+2. The `aim marks` card shows `aim offset x` (-40..40 px), `prediction dot` and `random bone`. Drag `aim offset x` to 10: the aim point moves 10 px to the right. Turn `prediction dot` on: every shown player gets a dot where the lead aim will land. Turn `random bone` on: each new lock picks a new bone.
+3. The `team` card shows `team esp`. Turn it on with the team check on: teammates draw in blue boxes and blue offscreen arrows.
+4. Pick `config` in the rail (page 4). The keys card has six chips: menu, aim, trigger, overlay, `panic key` and `block key`. Click the `block key` chip and press a key: the chip shows the new key. While that key is down the trigger holds the shot. Pick `binds` in the rail (page 7): the overlay card lists the `block` row.
+5. Pick `profiles` in the rail (page 10). Every row has a star button. Click the star on a row: the star fills and the status says `default profile: <name>`. Click it again: the star empties and the status says `default profile cleared`. Start the app with a default profile set: the app loads it at start. Delete the default profile: the default clears too.
+6. Pick `search` in the rail (page 17). Type `trigger_burst`: the first row is `burst shots`. Type `trigger_magnet`: the first row is `magnet`. Type `aim_offset_x`: the first row is `aim offset x`. Type `team_esp`: the first row is `team esp`. Type `block_key`: the first row is `block key`.
+7. Run `combat-wraith.exe --settings-check`: the file carries `block_key`, `trigger_burst`, `trigger_burst_pause`, `trigger_magnet`, `trigger_circle`, `aim_offset_x`, `prediction_dot`, `aim_random_bone` and `team_esp`, and the check names no clamped value. The key line names `block 0x..`.
+8. `combat-wraith.exe --shot misc.png --page 16` renders the misc page with the three cards; `--shot config.png --page 4` renders the config page with six key chips; `--shot binds.png --page 7` renders the binds page with the block row; `--shot profiles.png --page 10` renders the profiles page with the star; `--shot search.png --page 17 --query trigger_burst` renders the search page with the key hit.

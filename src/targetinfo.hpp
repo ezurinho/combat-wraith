@@ -127,6 +127,18 @@ inline Vec3 aimBonePoint(const Vec3& head, const Vec3& body, int point)
     return { base.x + dir.x * t, base.y + dir.y * t, base.z + dir.z * t };
 }
 
+// 1.49.0: random bone. `roll01` is a random value from 0 to 1; the result is
+// one of the five aim points. A bad roll picks the head.
+inline int randomBone(float roll01)
+{
+    if (!std::isfinite(roll01)) return aimHead;
+    if (roll01 < 0.f) roll01 = 0.f;
+    if (roll01 > 1.f) roll01 = 1.f;
+    int bone = static_cast<int>(roll01 * static_cast<float>(aimPointCount));
+    if (bone >= aimPointCount) bone = aimPointCount - 1;
+    return bone;
+}
+
 struct AimPick {
     bool found = false;
     uintptr_t root = 0;

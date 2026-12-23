@@ -163,6 +163,15 @@ nlohmann::json settingsMap()
         { "near_alert", gSet.nearAlert.load() },
         { "hud_scale", gSet.hudScale.load() },
         { "head_ring", gSet.headRing.load() },
+        { "block_key", gSet.blockKey.load() },
+        { "trigger_burst", gSet.triggerBurst.load() },
+        { "trigger_burst_pause", gSet.triggerBurstPause.load() },
+        { "trigger_magnet", gSet.triggerMagnet.load() },
+        { "trigger_circle", gSet.triggerCircle.load() },
+        { "aim_offset_x", gSet.aimOffsetX.load() },
+        { "prediction_dot", gSet.predictionDot.load() },
+        { "aim_random_bone", gSet.aimRandomBone.load() },
+        { "team_esp", gSet.teamEsp.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -230,6 +239,8 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "aim_lock_pct", "aim_tremor", "aim_closest", "recoil_pull", "radar_trail", "low_hp",
         "aim_delay_var", "aim_hold_ms", "trigger_hold_var", "hud_corner", "hud_target",
         "hud_speed", "hud_keys", "near_alert", "hud_scale", "head_ring",
+        "block_key", "trigger_burst", "trigger_burst_pause", "trigger_magnet",
+        "trigger_circle", "aim_offset_x", "prediction_dot", "aim_random_bone", "team_esp",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -431,6 +442,19 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadInt("hud_scale", "hud_scale", gSet.hudScale,
         limits::hudScaleMin, limits::hudScaleMax);
     loadBool("head_ring", "head_ring", gSet.headRing);
+    loadInt("block_key", "block_key", gSet.blockKey, limits::blockKeyMin, limits::blockKeyMax);
+    loadInt("trigger_burst", "trigger_burst", gSet.triggerBurst,
+        limits::triggerBurstMin, limits::triggerBurstMax);
+    loadInt("trigger_burst_pause", "trigger_burst_pause", gSet.triggerBurstPause,
+        limits::triggerBurstPauseMin, limits::triggerBurstPauseMax);
+    loadInt("trigger_magnet", "trigger_magnet", gSet.triggerMagnet,
+        limits::triggerMagnetMin, limits::triggerMagnetMax);
+    loadBool("trigger_circle", "trigger_circle", gSet.triggerCircle);
+    loadInt("aim_offset_x", "aim_offset_x", gSet.aimOffsetX,
+        limits::aimOffsetXMin, limits::aimOffsetXMax);
+    loadBool("prediction_dot", "prediction_dot", gSet.predictionDot);
+    loadBool("aim_random_bone", "aim_random_bone", gSet.aimRandomBone);
+    loadBool("team_esp", "team_esp", gSet.teamEsp);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -591,7 +615,7 @@ bool importSettingsFromFile(const std::string& path, std::string& status)
 }
 
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overlayKey,
-    int panicKey)
+    int panicKey, int blockKey)
 {
     std::string out;
     char line[128]{};
@@ -611,6 +635,11 @@ std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overl
     note("aim_key", aimKey, "panic_key", panicKey);
     note("trigger_key", triggerKey, "panic_key", panicKey);
     note("overlay_key", overlayKey, "panic_key", panicKey);
+    note("menu_key", menuKey, "block_key", blockKey);
+    note("aim_key", aimKey, "block_key", blockKey);
+    note("trigger_key", triggerKey, "block_key", blockKey);
+    note("overlay_key", overlayKey, "block_key", blockKey);
+    note("panic_key", panicKey, "block_key", blockKey);
     return out;
 }
 
@@ -769,6 +798,16 @@ void applyPreset(int preset)
     gSet.nearAlert = 0;
     gSet.hudScale = 100;
     gSet.headRing = false;
+    // 1.49.0: the new trigger, aim and team rows start at defaults too.
+    gSet.blockKey = 0;
+    gSet.triggerBurst = 1;
+    gSet.triggerBurstPause = 0;
+    gSet.triggerMagnet = 0;
+    gSet.triggerCircle = false;
+    gSet.aimOffsetX = 0;
+    gSet.predictionDot = false;
+    gSet.aimRandomBone = false;
+    gSet.teamEsp = false;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
@@ -946,6 +985,16 @@ void resetSettings()
     gSet.nearAlert = 0;
     gSet.hudScale = 100;
     gSet.headRing = false;
+    // 1.49.0: the new trigger, aim and team rows start at defaults too.
+    gSet.blockKey = 0;
+    gSet.triggerBurst = 1;
+    gSet.triggerBurstPause = 0;
+    gSet.triggerMagnet = 0;
+    gSet.triggerCircle = false;
+    gSet.aimOffsetX = 0;
+    gSet.predictionDot = false;
+    gSet.aimRandomBone = false;
+    gSet.teamEsp = false;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;
@@ -1061,7 +1110,46 @@ bool deleteProfile(const std::string& path, const std::string& name)
     if (!doc.contains("profiles") || !doc["profiles"].is_object()) return false;
     if (!doc["profiles"].contains(clean)) return false;
     doc["profiles"].erase(clean);
+    // 1.49.0: deleting the default profile clears the default too.
+    if (doc.contains("default_profile") && doc["default_profile"].is_string()
+        && cleanProfileName(doc["default_profile"].get<std::string>()) == clean)
+        doc.erase("default_profile");
     return writeFileAtomic(path, doc.dump(2));
+}
+
+// 1.49.0: the default profile. One saved profile can be marked as the default
+// with the star on the profiles page; the overlay loads it at start.
+std::string defaultProfileName(const std::string& path)
+{
+    nlohmann::json doc;
+    if (!readSettingsDoc(path, doc)) return {};
+    if (!doc.contains("default_profile") || !doc["default_profile"].is_string()) return {};
+    return cleanProfileName(doc["default_profile"].get<std::string>());
+}
+
+int toggleDefaultProfile(const std::string& path, const std::string& name)
+{
+    const std::string clean = cleanProfileName(name);
+    if (clean.empty()) return -1;
+    nlohmann::json doc;
+    if (!readSettingsDoc(path, doc)) doc = nlohmann::json::object();
+    const std::string current = doc.contains("default_profile") && doc["default_profile"].is_string()
+        ? cleanProfileName(doc["default_profile"].get<std::string>()) : std::string();
+    if (current == clean) {
+        doc.erase("default_profile");
+        if (!writeFileAtomic(path, doc.dump(2))) return -1;
+        return 0;
+    }
+    doc["default_profile"] = clean;
+    if (!writeFileAtomic(path, doc.dump(2))) return -1;
+    return 1;
+}
+
+bool applyDefaultProfile(const std::string& path)
+{
+    const std::string name = defaultProfileName(path);
+    if (name.empty()) return false;
+    return loadProfile(path, name);
 }
 
 namespace {
