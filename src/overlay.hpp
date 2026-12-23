@@ -6,6 +6,7 @@
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
+#include "hud.hpp"
 #include "theme.hpp"
 
 #include <cstdio>
@@ -234,10 +235,14 @@ public:
         present();
 
         // 60 fps is plenty for an ESP and keeps the read-back cost predictable.
+        // 1.52.0: the 30 fps option sleeps longer, so a weak machine can keep
+        // the overlay on with less work.
         Sleep(1);
+        const DWORD interval = static_cast<DWORD>(
+            wraith::overlayFrameMs(app::gSet.overlayFps.load()));
         const auto now = GetTickCount64();
-        if (lastFrameTick_ && now - lastFrameTick_ < 15) {
-            Sleep(static_cast<DWORD>(15 - (now - lastFrameTick_)));
+        if (lastFrameTick_ && now - lastFrameTick_ < interval) {
+            Sleep(static_cast<DWORD>(interval - (now - lastFrameTick_)));
         }
         lastFrameTick_ = GetTickCount64();
     }

@@ -184,6 +184,18 @@ inline constexpr int crosshairEdgeMin = 1;
 inline constexpr int crosshairEdgeMax = 6;
 inline constexpr float crosshairOpacityMin = 20.f;
 inline constexpr float crosshairOpacityMax = 100.f;
+inline constexpr int watermarkSpotMin = 0;
+inline constexpr int watermarkSpotMax = 1;
+inline constexpr int radarOffsetXMin = -400;
+inline constexpr int radarOffsetXMax = 400;
+inline constexpr int radarOffsetYMin = -300;
+inline constexpr int radarOffsetYMax = 300;
+inline constexpr int arrowRadiusMin = 0;
+inline constexpr int arrowRadiusMax = 600;
+inline constexpr int menuScaleMin = 80;
+inline constexpr int menuScaleMax = 140;
+inline constexpr int overlayFpsMin = 30;
+inline constexpr int overlayFpsMax = 60;
 } // namespace limits
 
 namespace key {
@@ -523,6 +535,26 @@ struct Settings {
     // 1.26.0: rgb colour cycle speed: 0 normal (6 s), 1 fast (3 s), 2 slow (12 s).
     std::atomic<int> crosshairRgbSpeed{ 0 };
     std::atomic<int> crosshairColor{ 0 };
+    // 1.52.0: watermark line on screen. It shows the name and version, plus
+    // fps and local time when the switches are on. Spot: 0 top center, 1
+    // bottom center.
+    std::atomic<bool> watermark{ false };
+    std::atomic<bool> watermarkFps{ true };
+    std::atomic<bool> watermarkClock{ true };
+    std::atomic<int> watermarkSpot{ 0 };
+    // 1.52.0: radar offset from its corner in pixels, -400..400 x and
+    // -300..300 y. 0 keeps the corner spot.
+    std::atomic<int> radarOffsetX{ 0 };
+    std::atomic<int> radarOffsetY{ 0 };
+    // 1.52.0: crosshair lines through the radar centre.
+    std::atomic<bool> radarCross{ false };
+    // 1.52.0: offscreen arrow ring radius in pixels, 0..600. 0 keeps the
+    // arrow on the screen edge.
+    std::atomic<int> arrowRadius{ 0 };
+    // 1.52.0: menu scale in percent, 80..140. 100 keeps the old size.
+    std::atomic<int> menuScale{ 100 };
+    // 1.52.0: overlay frame limit, 30 or 60 fps. 60 keeps the old loop.
+    std::atomic<int> overlayFps{ 60 };
 };
 
 extern Settings gSet;

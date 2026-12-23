@@ -23,7 +23,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 19;
+constexpr int kPageCount = 20;
 
 bool simpleMode()
 {
@@ -137,7 +137,7 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -146,7 +146,7 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "aim line, marker, jitter and trigger timing", "box, text, health and fov ring",
     "flick, lock, tremor, trigger, recoil, fov, radar", "the status line over the game",
     "trigger burst, magnet, circle and aim marks", "flip or hold switches with a key",
-    "find any row by name" };
+    "watermark, radar spot and menu size", "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -449,6 +449,18 @@ void iconHotkeys(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.circle(cx, cy, size * 0.12f, color);
 }
 
+// 1.52.0: a small screen with a top bar and a corner dot for the layout page.
+void iconLayout(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float w = size * 0.94f;
+    const float h = size * 0.7f;
+    const float x = cx - w * 0.5f;
+    const float y = cy - h * 0.5f;
+    c.rect(x, y, w, h, 3.f, draw::rgba(0, 0, 0, 0), color, 1.3f);
+    c.line(cx - w * 0.22f, y + h * 0.26f, cx + w * 0.22f, y + h * 0.26f, color, 1.4f);
+    c.circle(x + w * 0.24f, y + h * 0.68f, 1.6f, color);
+}
+
 // 1.49.0: a circle with a plus for the misc page.
 void iconMisc(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
@@ -503,7 +515,8 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 15: iconHud(c, cx, cy, size, color); break;
     case 16: iconMisc(c, cx, cy, size, color); break;
     case 17: iconHotkeys(c, cx, cy, size, color); break;
-    case 18: iconSearch(c, cx, cy, size, color); break;
+    case 18: iconLayout(c, cx, cy, size, color); break;
+    case 19: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -763,7 +776,7 @@ void rail(Canvas& c, Host& host, State& state)
         } else if (c.hot(hit)) {
             c.rect(hit.x, hit.y, hit.w, hit.h, 7.f, kHover);
         }
-        icon(c, page, hit.x + 19.f, hit.y + 12.f, 15.f,
+        icon(c, page, hit.x + 19.f, hit.y + 11.5f, 15.f,
             selected ? kAccent : (c.hot(hit) ? kText : kMuted));
         c.text(hit.x + 35.f, hit.y + 4.f, 15.f, kPages[page],
             selected ? kText : (c.hot(hit) ? kText : kMuted));
@@ -2009,6 +2022,46 @@ void pageMisc(Canvas& c)
         app::gSet.teamColor = teamColor;
 }
 
+// 1.52.0: pairs of menu actions bound to the same key. The hotkeys page lists
+// them in the key check card, so a clash shows in the menu without running
+// the settings check.
+struct SharedKey {
+    std::string label;
+    int vk = 0;
+};
+
+std::vector<SharedKey> sharedKeys()
+{
+    struct NamedKey {
+        const char* label;
+        int key;
+    };
+    const NamedKey keys[] = {
+        { "menu key", app::gSet.menuKey.load() },
+        { "aim key", app::gSet.aimKey.load() },
+        { "trigger key", app::gSet.triggerKey.load() },
+        { "overlay key", app::gSet.overlayKey.load() },
+        { "panic key", app::gSet.panicKey.load() },
+        { "block key", app::gSet.blockKey.load() },
+        { "esp key", app::gSet.espKey.load() },
+        { "aimbot key", app::gSet.aimbotKey.load() },
+        { "triggerbot key", app::gSet.triggerbotKey.load() },
+        { "radar key", app::gSet.radarKey.load() },
+        { "crosshair key", app::gSet.crosshairKey.load() },
+    };
+    std::vector<SharedKey> out;
+    const int count = static_cast<int>(sizeof(keys) / sizeof(keys[0]));
+    for (int i = 0; i < count; ++i) {
+        if (keys[i].key <= 0) continue;
+        for (int j = i + 1; j < count; ++j) {
+            if (keys[j].key != keys[i].key) continue;
+            out.push_back(SharedKey{ std::string(keys[i].label) + " + " + keys[j].label,
+                keys[i].key });
+        }
+    }
+    return out;
+}
+
 // 1.50.0: feature toggle keys. A press flips the matching switch.
 void pageHotkeys(Canvas& c, Host& host, State& state)
 {
@@ -2038,7 +2091,9 @@ void pageHotkeys(Canvas& c, Host& host, State& state)
         host.startKeyCapture(10);
         state.status = "press a key for the crosshair switch";
     }
-    cardNote(c, keys, "a key press flips its switch; 0 means no key");
+    // 1.52.0: delete clears a bind to none, so the "0 means no key" note is
+    // reachable from the menu; escape still cancels the wait.
+    cardNote(c, keys, "press a key; delete clears; 0 means no key");
 
     Card mode = card(c, 178.f, keys.y + keys.h + 8.f, 374.f, 1.f, "key mode", 7,
         nullptr, true, 34.f);
@@ -2046,6 +2101,91 @@ void pageHotkeys(Canvas& c, Host& host, State& state)
     toggleRow(c, mode, 0.f, "hold feature keys", hold);
     app::gSet.featureKeysHold = hold;
     cardNote(c, mode, "hold keeps a switch on while the key is down");
+
+    // 1.52.0: key check card. A key used by two actions is listed here, so a
+    // clash is visible in the menu and not only in --settings-check.
+    const std::vector<SharedKey> shared = sharedKeys();
+    const int shownShared = static_cast<int>(shared.size() > 2 ? 2 : shared.size());
+    Card check = card(c, 178.f, mode.y + mode.h + 8.f, 374.f,
+        static_cast<float>(shownShared > 0 ? shownShared : 1), "key check", 17,
+        nullptr, true, 27.f);
+    if (shared.empty()) {
+        valueRow(c, check, 0.f, "shared keys", "none", kLive, 27.f);
+        cardNote(c, check, "every key is used once");
+    } else {
+        for (int i = 0; i < shownShared; ++i) {
+            const SharedKey& pair = shared[static_cast<size_t>(i)];
+            valueRow(c, check, static_cast<float>(i), pair.label.c_str(),
+                keys::label(pair.vk), kWarning, 27.f);
+        }
+        if (shared.size() > 2) {
+            char note[48]{};
+            std::snprintf(note, sizeof(note), "and %zu more pairs", shared.size() - 2);
+            cardNote(c, check, note);
+        } else {
+            cardNote(c, check, "two switches on one key");
+        }
+    }
+}
+
+// 1.52.0: layout page. Watermark line, radar spot, arrow ring radius, menu
+// scale and overlay frame limit. Advanced mode only.
+void pageLayout(Canvas& c)
+{
+    static const char* spots[] = { "top", "bottom" };
+    static const char* fpsItems[] = { "30 fps", "60 fps" };
+    Card mark = card(c, 178.f, 122.f, 374.f, 4.f, "watermark", 15,
+        "name and version on screen", false, 27.f);
+    bool on = app::gSet.watermark.load();
+    toggleRow(c, mark, 0.f, "watermark", on);
+    app::gSet.watermark = on;
+    bool showFps = app::gSet.watermarkFps.load();
+    toggleRow(c, mark, 1.f, "watermark fps", showFps);
+    app::gSet.watermarkFps = showFps;
+    bool showClock = app::gSet.watermarkClock.load();
+    toggleRow(c, mark, 2.f, "watermark clock", showClock);
+    app::gSet.watermarkClock = showClock;
+    Card spotCard = mark;
+    spotCard.rowY = mark.rowY + 3.f * mark.rowH;
+    c.text(mark.x + 13.f, spotCard.rowY + 8.f, 15.f, "watermark spot", kText);
+    int spot = app::gSet.watermarkSpot.load();
+    if (segment(c, spotCard, spots, 2, spot, 236.f, mark.x + 13.f + 112.f, 13.f, 26.f))
+        app::gSet.watermarkSpot = spot;
+
+    Card radar = card(c, 178.f, mark.y + mark.h + 8.f, 374.f, 3.f, "radar spot", 2,
+        "offset from the corner", false, 27.f);
+    float offsetX = static_cast<float>(app::gSet.radarOffsetX.load());
+    sliderRow(c, radar, 0.f, "radar offset x", offsetX,
+        static_cast<float>(app::limits::radarOffsetXMin),
+        static_cast<float>(app::limits::radarOffsetXMax), " px", 0);
+    app::gSet.radarOffsetX = static_cast<int>(std::lround(offsetX));
+    float offsetY = static_cast<float>(app::gSet.radarOffsetY.load());
+    sliderRow(c, radar, 1.f, "radar offset y", offsetY,
+        static_cast<float>(app::limits::radarOffsetYMin),
+        static_cast<float>(app::limits::radarOffsetYMax), " px", 0);
+    app::gSet.radarOffsetY = static_cast<int>(std::lround(offsetY));
+    bool cross = app::gSet.radarCross.load();
+    toggleRow(c, radar, 2.f, "radar crosshair", cross);
+    app::gSet.radarCross = cross;
+
+    Card screen = card(c, 178.f, radar.y + radar.h + 8.f, 374.f, 3.f, "screen", 4,
+        "0 px keeps the edge", false, 27.f);
+    float arrow = static_cast<float>(app::gSet.arrowRadius.load());
+    sliderRow(c, screen, 0.f, "arrow radius", arrow,
+        static_cast<float>(app::limits::arrowRadiusMin),
+        static_cast<float>(app::limits::arrowRadiusMax), " px", 0);
+    app::gSet.arrowRadius = static_cast<int>(std::lround(arrow));
+    float scale = static_cast<float>(app::gSet.menuScale.load());
+    sliderRow(c, screen, 1.f, "menu scale", scale,
+        static_cast<float>(app::limits::menuScaleMin),
+        static_cast<float>(app::limits::menuScaleMax), " %", 0);
+    app::gSet.menuScale = static_cast<int>(std::lround(scale));
+    Card fpsCard = screen;
+    fpsCard.rowY = screen.rowY + 2.f * screen.rowH;
+    c.text(screen.x + 13.f, fpsCard.rowY + 8.f, 15.f, "overlay fps", kText);
+    int fpsIndex = app::gSet.overlayFps.load() <= 45 ? 0 : 1;
+    if (segment(c, fpsCard, fpsItems, 2, fpsIndex, 236.f, screen.x + 13.f + 112.f, 13.f, 26.f))
+        app::gSet.overlayFps = fpsIndex == 0 ? 30 : 60;
 }
 
 // 1.43.0: every row the search page can find, in page order. The menu test
@@ -2072,7 +2212,7 @@ const SearchRow kSearchRows[] = {
     { "menu key", 4 }, { "aim key", 4 }, { "trigger key", 4 }, { "overlay key", 4 },
     { "panic key", 4 }, { "block key", 4 }, { "dark theme", 4 }, { "accent", 4 }, { "save settings", 4 },
     { "save highlight clip", 4 }, { "export config", 4 }, { "import config", 4 },
-    { "copy config", 4 }, { "paste config", 4 },
+    { "copy config", 4 }, { "paste config", 4 }, { "reload config", 4 },
     { "pid", 5 }, { "module", 5 }, { "base", 5 }, { "static block", 5 },
     { "local player", 5 }, { "players", 5 }, { "camera", 5 }, { "aim target", 5 },
     { "patches", 5 }, { "quit overlay", 5 }, { "reset settings", 5 }, { "copy report", 5 },
@@ -2113,7 +2253,11 @@ const SearchRow kSearchRows[] = {
     { "aim offset x", 16 }, { "prediction dot", 16 }, { "random bone", 16 }, { "aim 360", 16 },
     { "team esp", 16 }, { "team color", 16 },
     { "esp key", 17 }, { "aimbot key", 17 }, { "triggerbot key", 17 }, { "radar key", 17 },
-    { "crosshair key", 17 }, { "hold feature keys", 17 }
+    { "crosshair key", 17 }, { "hold feature keys", 17 }, { "shared keys", 17 },
+    { "watermark", 18 }, { "watermark fps", 18 }, { "watermark clock", 18 },
+    { "watermark spot", 18 }, { "radar offset x", 18 }, { "radar offset y", 18 },
+    { "radar crosshair", 18 }, { "arrow radius", 18 }, { "menu scale", 18 },
+    { "overlay fps", 18 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2160,7 +2304,8 @@ const SearchAlias kSearchAliases[] = {
     { "aim_360", "aim 360" }, { "team_color", "team color" }, { "hud_enemies", "hud enemies" },
     { "esp_key", "esp key" }, { "aimbot_key", "aimbot key" },
     { "triggerbot_key", "triggerbot key" }, { "radar_key", "radar key" },
-    { "crosshair_key", "crosshair key" }, { "feature_keys_hold", "hold feature keys" }
+    { "crosshair_key", "crosshair key" }, { "feature_keys_hold", "hold feature keys" },
+    { "radar_cross", "radar crosshair" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2179,7 +2324,7 @@ void pageSearch(Canvas& c, Host& host, State& state)
         state.favorites = host.favorites();
         state.favoritesLoaded = true;
     }
-    Card find = card(c, 178.f, 122.f, 374.f, 1.f, "find a setting", 18, "type a few letters",
+    Card find = card(c, 178.f, 122.f, 374.f, 1.f, "find a setting", 19, "type a few letters",
         false, 28.f);
     const draw::Rect field{ find.x + 13.f, find.rowY + 3.f, 348.f, 28.f };
     const bool hotField = c.hot(field);
@@ -2360,7 +2505,7 @@ void pageConfig(Canvas& c, Host& host, State& state)
     if (pressed) { host.startKeyCapture(5); state.status = "press a key for the trigger block"; }
 
     Card save = card(c, 178.f, keys.y + keys.h + 8.f, 374.f, simpleMode() ? 4.f : 5.f,
-        "appearance", 5, simpleMode() ? nullptr : "copy and paste share text", !simpleMode());
+        "appearance", 5, simpleMode() ? nullptr : "copy, paste and reload", !simpleMode());
     bool dark = app::gSet.dark.load();
     if (toggleRow(c, save, 0.f, "dark theme", dark)) {
         app::gSet.dark = dark;
@@ -2389,10 +2534,14 @@ void pageConfig(Canvas& c, Host& host, State& state)
     if (ghostButton(c, save.x + 13.f + 178.f, save.rowY + 4.f * 34.f + 2.f, 170.f, 28.f, "import config"))
         state.status = host.importConfig();
     // 1.51.0: copy and paste share the config as text through the clipboard.
-    if (ghostButton(c, save.x + 13.f, save.noteY - 2.f, 170.f, 24.f, "copy config"))
+    // 1.52.0: reload reads settings.json again, so an edited file or a
+    // copied config lands without a restart. Three buttons share the row.
+    if (ghostButton(c, save.x + 13.f, save.noteY - 2.f, 112.f, 24.f, "copy config"))
         state.status = host.copyConfig();
-    if (ghostButton(c, save.x + 13.f + 178.f, save.noteY - 2.f, 170.f, 24.f, "paste config"))
+    if (ghostButton(c, save.x + 13.f + 118.f, save.noteY - 2.f, 112.f, 24.f, "paste config"))
         state.status = host.pasteConfig();
+    if (ghostButton(c, save.x + 13.f + 236.f, save.noteY - 2.f, 112.f, 24.f, "reload config"))
+        state.status = host.reloadConfig();
 }
 
 void pageInfo(Canvas& c, Host& host, State& state)
@@ -2893,7 +3042,9 @@ draw::Rect layout::nav(int page)
     // the search page and the last slot still ends above the update button.
     // 1.50.0: nineteen pages fit at 24 px steps, so the hotkeys page sits
     // before the search page and the last slot still ends above the button.
-    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 24.f, 134.f, 24.f };
+    // 1.52.0: twenty pages fit at 23 px steps, so the layout page sits
+    // between hotkeys and search and the last slot still ends above the button.
+    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 23.f, 134.f, 23.f };
 }
 
 draw::Rect layout::quit()
@@ -3016,7 +3167,9 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.48.0: the search page moved to page 16, after the hud page.
     // 1.49.0: the misc page sits before the search page, so search is page 17.
     // 1.50.0: the hotkeys page sits before the search page, so search is page 18.
-    if (state.page != 18) {
+    // 1.52.0: the layout page sits between hotkeys and search, so search is
+    // page 19.
+    if (state.page != 19) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -3049,7 +3202,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 15: pageHud(c); break;
     case 16: pageMisc(c); break;
     case 17: pageHotkeys(c, host, state); break;
-    case 18: pageSearch(c, host, state); break;
+    case 18: pageLayout(c); break;
+    case 19: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.
@@ -3131,12 +3285,17 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     }
 }
 
-Fit fitFor(float width, float height, float margin)
+Fit fitFor(float width, float height, float margin, float menuScale)
 {
     const float roomW = width - margin * 2.f;
     const float roomH = height - margin * 2.f;
     if (!(roomW > 0.f) || !(roomH > 0.f)) return {};
-    const float scale = std::min(1.f, std::min(roomW / kWidth, roomH / kHeight));
+    // 1.52.0: the menu scale is the wanted zoom; a small window still wins
+    // when the scaled panel would not fit inside the margin.
+    float want = menuScale > 0.f ? menuScale / 100.f : 1.f;
+    if (want < 0.5f) want = 0.5f;
+    if (want > 2.f) want = 2.f;
+    const float scale = std::min(want, std::min(roomW / kWidth, roomH / kHeight));
     return { scale, (width - kWidth * scale) * 0.5f,
         (height - kHeight * scale) * 0.5f };
 }

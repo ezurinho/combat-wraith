@@ -99,7 +99,7 @@ struct PreviewHost : menu::Host {
 
 int usage()
 {
-    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..18] [--query text] [--mode simple|advanced] [--width N] [--height N]\n");
+    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..19] [--query text] [--mode simple|advanced] [--width N] [--height N]\n");
     return 2;
 }
 
@@ -132,7 +132,7 @@ int main(int argc, char** argv)
             const char* text = argv[++i];
             char* end = nullptr;
             const long value = std::strtol(text, &end, 10);
-            if (end == text || *end != '\0' || value < 0 || value > 18) return usage();
+            if (end == text || *end != '\0' || value < 0 || value > 19) return usage();
             page = static_cast<int>(value);
         } else if (std::strcmp(argv[i], "--query") == 0 && i + 1 < argc) {
             query = argv[++i];
@@ -152,7 +152,7 @@ int main(int argc, char** argv)
     menu::build(host, state, draw::Input{}, list);
 
     const menu::Fit fit = menu::fitFor(static_cast<float>(width),
-        static_cast<float>(height));
+        static_cast<float>(height), 10.f, static_cast<float>(app::gSet.menuScale.load()));
     menu::transform(list, fit.scale);
     const software::Image image = software::render(list, width, height,
         fit.x, fit.y);

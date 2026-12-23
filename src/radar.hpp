@@ -81,17 +81,33 @@ struct RadarCenter {
 };
 
 inline RadarCenter radarCenter(int corner, float displayW, float displayH, float size,
-    float margin = 24.f)
+    float margin = 24.f, float offsetX = 0.f, float offsetY = 0.f)
 {
     const float radius = size * 0.5f;
     const float left = margin + radius;
     const float right = displayW - margin - radius;
     const float top = margin + radius;
     const float bottom = displayH - margin - radius;
-    if (corner == 1) return { left, top };
-    if (corner == 2) return { right, top };
-    if (corner == 3) return { right, bottom };
-    return { left, bottom };
+    float x = left;
+    float y = bottom;
+    if (corner == 1) { x = left; y = top; }
+    else if (corner == 2) { x = right; y = top; }
+    else if (corner == 3) { x = right; y = bottom; }
+    if (!std::isfinite(offsetX)) offsetX = 0.f;
+    if (!std::isfinite(offsetY)) offsetY = 0.f;
+    x += offsetX;
+    y += offsetY;
+    // 1.52.0: the radar offset stops at the screen edge, so a large value
+    // never pushes the whole radar off screen.
+    if (std::isfinite(displayW) && displayW >= size) {
+        if (x < radius) x = radius;
+        if (x > displayW - radius) x = displayW - radius;
+    }
+    if (std::isfinite(displayH) && displayH >= size) {
+        if (y < radius) y = radius;
+        if (y > displayH - radius) y = displayH - radius;
+    }
+    return { x, y };
 }
 
 // 1.47.0: radar trail. Each enemy leaves a short line of fading dots behind

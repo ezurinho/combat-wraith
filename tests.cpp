@@ -3867,6 +3867,206 @@ void testRound151Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound152Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    // Watermark line: brand and version always, fps and time optional.
+    check(wraith::watermarkText("1.52.0", true, 60.f, true, 14, 5)
+            == "combat-wraith 1.52.0  60 fps  14:05",
+        "watermark: the line carries the name, version, fps and time");
+    check(wraith::watermarkText("1.52.0", false, 60.f, false, 14, 5)
+            == "combat-wraith 1.52.0",
+        "watermark: fps and time hide with their switches");
+    check(wraith::watermarkText("1.52.0", true, 59.6f, false, 0, 0)
+            == "combat-wraith 1.52.0  60 fps",
+        "watermark: fps rounds to a whole number");
+    check(wraith::watermarkText("1.52.0", false, 60.f, true, 9, 7)
+            == "combat-wraith 1.52.0  09:07",
+        "watermark: the time pads the hour and minute");
+    check(wraith::watermarkText("1.52.0", true, -5.f, false, 0, 0)
+            == "combat-wraith 1.52.0",
+        "watermark: a bad fps value is skipped");
+    check(wraith::watermarkText("1.52.0", true, nan, false, 0, 0)
+            == "combat-wraith 1.52.0",
+        "watermark: a NaN fps value is skipped");
+    check(wraith::watermarkText(nullptr, false, 0.f, true, 99, 99)
+            == "combat-wraith ?  23:59",
+        "watermark: a missing version and bad time are clamped");
+    {
+        const wraith::HudPoint top = wraith::watermarkOrigin(0, 1920.f, 1080.f, 300.f, 26.f);
+        check(approx(top.x, 810.f) && approx(top.y, 10.f),
+            "watermark: the top spot centres the pill near the top");
+        const wraith::HudPoint bottom = wraith::watermarkOrigin(1, 1920.f, 1080.f, 300.f, 26.f);
+        check(approx(bottom.x, 810.f) && approx(bottom.y, 1044.f),
+            "watermark: the bottom spot centres the pill near the bottom");
+        const wraith::HudPoint bad = wraith::watermarkOrigin(1, 0.f, 0.f, 300.f, 26.f);
+        check(approx(bad.x, 10.f) && approx(bad.y, 10.f),
+            "watermark: a bad screen keeps the margin");
+        const wraith::HudPoint tiny = wraith::watermarkOrigin(1, 100.f, 20.f, 300.f, 26.f);
+        check(approx(tiny.x, 0.f) && approx(tiny.y, 0.f),
+            "watermark: a screen smaller than the pill stays on screen");
+    }
+    // Overlay frame limit.
+    check(wraith::overlayFrameMs(30) == 33, "overlay fps: 30 sleeps 33 ms");
+    check(wraith::overlayFrameMs(60) == 16, "overlay fps: 60 sleeps 16 ms");
+    check(wraith::overlayFrameMs(44) == 33, "overlay fps: a value under 45 picks the 30 fps pace");
+    check(wraith::overlayFrameMs(45) == 16, "overlay fps: 45 and up pick the 60 fps pace");
+    check(wraith::overlayFrameMs(999) == 16, "overlay fps: a huge value stays at the 60 fps pace");
+
+    // Radar offset: the centre moves from its corner and stops at the edge.
+    {
+        const wraith::RadarCenter moved = wraith::radarCenter(0, 1920.f, 1080.f, 160.f,
+            24.f, 100.f, -100.f);
+        check(approx(moved.x, 204.f) && approx(moved.y, 876.f),
+            "radar offset: the centre shifts from the corner");
+        const wraith::RadarCenter same = wraith::radarCenter(1, 1920.f, 1080.f, 160.f,
+            24.f, 0.f, 0.f);
+        check(approx(same.x, 104.f) && approx(same.y, 104.f),
+            "radar offset: 0 keeps the corner spot");
+        const wraith::RadarCenter clampLeft = wraith::radarCenter(0, 1920.f, 1080.f, 160.f,
+            24.f, -1000.f, 0.f);
+        check(approx(clampLeft.x, 80.f) && approx(clampLeft.y, 976.f),
+            "radar offset: x stops at the left edge");
+        const wraith::RadarCenter clampTop = wraith::radarCenter(1, 1920.f, 1080.f, 160.f,
+            24.f, 0.f, -1000.f);
+        check(approx(clampTop.x, 104.f) && approx(clampTop.y, 80.f),
+            "radar offset: y stops at the top edge");
+        const wraith::RadarCenter clampFar = wraith::radarCenter(3, 1920.f, 1080.f, 160.f,
+            24.f, 5000.f, 5000.f);
+        check(approx(clampFar.x, 1840.f) && approx(clampFar.y, 1000.f),
+            "radar offset: the radar stops at the far edge");
+        const wraith::RadarCenter badOffset = wraith::radarCenter(0, 1920.f, 1080.f, 160.f,
+            24.f, nan, nan);
+        check(approx(badOffset.x, 104.f) && approx(badOffset.y, 976.f),
+            "radar offset: a NaN offset keeps the corner spot");
+    }
+
+    // Arrow radius: the marker sits on a ring around the screen centre.
+    {
+        const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+        const wraith::EdgeMarker ring = wraith::edgeMarker(cam, { 50.f, 0.f, 0.f }, 28.f, 200.f);
+        check(ring.visible && approx(ring.x, 1160.f, 0.5f) && approx(ring.y, 540.f, 0.5f),
+            "arrow radius: the marker sits on the ring around the centre");
+        check(approx(ring.dirX, 1.f, 0.001f) && approx(ring.dirY, 0.f, 0.001f),
+            "arrow radius: the ring marker keeps its direction");
+        const wraith::EdgeMarker ringBehind = wraith::edgeMarker(cam, { 0.f, 0.f, -50.f },
+            28.f, 200.f);
+        check(ringBehind.visible && approx(ringBehind.x, 960.f, 0.5f)
+                && approx(ringBehind.y, 740.f, 0.5f),
+            "arrow radius: an enemy behind sits below the centre on the ring");
+        const wraith::EdgeMarker ringClamp = wraith::edgeMarker(cam, { 50.f, 0.f, 0.f },
+            28.f, 5000.f);
+        check(ringClamp.visible && approx(ringClamp.x, 1920.f - 28.f, 0.5f)
+                && approx(ringClamp.y, 540.f, 0.5f),
+            "arrow radius: a huge ring stops at the inset edge");
+        const wraith::EdgeMarker ringZero = wraith::edgeMarker(cam, { 50.f, 0.f, 0.f },
+            28.f, 0.f);
+        check(ringZero.visible && approx(ringZero.x, 1920.f - 28.f, 0.5f),
+            "arrow radius: 0 keeps the screen edge");
+        check(!wraith::edgeMarker(cam, { 0.f, 0.f, 10.f }, 28.f, 200.f).visible,
+            "arrow radius: a point on screen still draws no arrow");
+    }
+
+    // Settings: clamp, save, load and reset for the ten new keys.
+    const nlohmann::json low = { { "settings", {
+        { "watermark", true }, { "watermark_fps", false }, { "watermark_clock", false },
+        { "watermark_spot", 9 }, { "radar_offset_x", -9999 }, { "radar_offset_y", 9999 },
+        { "radar_cross", true }, { "arrow_radius", 9999 }, { "menu_scale", 5 },
+        { "overlay_fps", 999 } } } };
+    std::string report;
+    app::loadSettings(low, &report);
+    check(app::gSet.watermark.load() && !app::gSet.watermarkFps.load()
+            && !app::gSet.watermarkClock.load(),
+        "round 1.52 settings: the watermark switches load");
+    check(app::gSet.watermarkSpot.load() == 1, "round 1.52 settings: watermark_spot clamps to 1");
+    check(app::gSet.radarOffsetX.load() == -400 && app::gSet.radarOffsetY.load() == 300,
+        "round 1.52 settings: the radar offsets clamp to their range");
+    check(app::gSet.radarCross.load(), "round 1.52 settings: radar_cross loads");
+    check(app::gSet.arrowRadius.load() == 600, "round 1.52 settings: arrow_radius clamps to 600");
+    check(app::gSet.menuScale.load() == 80, "round 1.52 settings: menu_scale clamps to 80");
+    check(app::gSet.overlayFps.load() == 60, "round 1.52 settings: overlay_fps clamps to 60");
+    check(app::unknownSettingKeys(low).empty(), "round 1.52 settings: the keys are known");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-152";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.watermark = true;
+    app::gSet.watermarkFps = false;
+    app::gSet.watermarkSpot = 1;
+    app::gSet.radarOffsetX = 120;
+    app::gSet.radarOffsetY = -80;
+    app::gSet.radarCross = true;
+    app::gSet.arrowRadius = 240;
+    app::gSet.menuScale = 120;
+    app::gSet.overlayFps = 30;
+    check(app::saveSettings(file), "round 1.52 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("watermark") && block["watermark"] == true
+            && block.contains("watermark_fps") && block["watermark_fps"] == false
+            && block.contains("watermark_clock") && block["watermark_clock"] == true
+            && block.contains("watermark_spot") && block["watermark_spot"] == 1
+            && block.contains("radar_offset_x") && block["radar_offset_x"] == 120
+            && block.contains("radar_offset_y") && block["radar_offset_y"] == -80
+            && block.contains("radar_cross") && block["radar_cross"] == true
+            && block.contains("arrow_radius") && block["arrow_radius"] == 240
+            && block.contains("menu_scale") && block["menu_scale"] == 120
+            && block.contains("overlay_fps") && block["overlay_fps"] == 30,
+        "round 1.52 settings: the saved file carries the ten keys");
+    app::resetSettings();
+    check(!app::gSet.watermark.load() && app::gSet.watermarkFps.load()
+            && app::gSet.watermarkClock.load() && app::gSet.watermarkSpot.load() == 0
+            && app::gSet.radarOffsetX.load() == 0 && app::gSet.radarOffsetY.load() == 0
+            && !app::gSet.radarCross.load() && app::gSet.arrowRadius.load() == 0
+            && app::gSet.menuScale.load() == 100 && app::gSet.overlayFps.load() == 60,
+        "reset: the layout settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.watermark.load() && app::gSet.radarOffsetX.load() == 120
+            && app::gSet.menuScale.load() == 120 && app::gSet.overlayFps.load() == 30,
+        "round 1.52 settings: the keys load back");
+
+    // Reload reads settings.json again while the app runs.
+    app::resetSettings();
+    app::gSet.watermark = true;
+    app::gSet.overlayFps = 30;
+    check(app::saveSettings(file), "reload: the file saves the first state");
+    app::gSet.watermark = false;
+    app::gSet.overlayFps = 60;
+    std::string status;
+    check(app::reloadSettingsFromFile(file, status) && status == "config reloaded",
+        "reload: the saved file loads back");
+    check(app::gSet.watermark.load() && app::gSet.overlayFps.load() == 30,
+        "reload: the values come back from the file");
+    check(!app::reloadSettingsFromFile((dir / "missing.json").string(), status)
+            && status == "reload failed: no settings file",
+        "reload: a missing file is named");
+    {
+        std::ofstream out(dir / "bad.json");
+        out << "not json";
+    }
+    check(!app::reloadSettingsFromFile((dir / "bad.json").string(), status)
+            && status == "reload failed: not valid JSON",
+        "reload: bad JSON is named");
+    {
+        nlohmann::json doc = saved;
+        doc["settings"]["menu_scale"] = 5;
+        std::ofstream out(dir / "clamp.json");
+        out << doc.dump(2);
+    }
+    check(app::reloadSettingsFromFile((dir / "clamp.json").string(), status)
+            && status.find("config reloaded") == 0
+            && status.find("1 clamped") != std::string::npos,
+        "reload: a clamped value is reported");
+    check(app::gSet.menuScale.load() == 80, "reload: the clamped value lands at the low bound");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -3968,6 +4168,8 @@ int main(int argc, char** argv)
     testRound150Settings();
     std::printf("[round 1.51 settings]\n");
     testRound151Settings();
+    std::printf("[round 1.52 settings]\n");
+    testRound152Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");
