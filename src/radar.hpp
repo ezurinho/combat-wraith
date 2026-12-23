@@ -110,6 +110,31 @@ inline RadarCenter radarCenter(int corner, float displayW, float displayH, float
     return { x, y };
 }
 
+// 1.53.0: radar heading. The overlay keeps a short position history per
+// enemy, so a moved delta gives the direction the dot is going on the radar.
+// Vertical movement is ignored and a tiny move keeps the last arrow.
+struct RadarArrow {
+    bool ok = false;
+    float x = 0.f;
+    float y = 0.f;
+};
+
+inline RadarArrow radarHeading(float dx, float dy, float dz, const Vec3& right,
+    const Vec3& forward, float minMove = 0.02f)
+{
+    if (!std::isfinite(dx) || !std::isfinite(dy) || !std::isfinite(dz)) return {};
+    if (!(minMove > 0.f)) minMove = 0.02f;
+    const float sx = dx * right.x + dz * right.z;
+    const float sz = dx * forward.x + dz * forward.z;
+    const float len = std::sqrt(sx * sx + sz * sz);
+    if (!(len > minMove)) return {};
+    RadarArrow out;
+    out.ok = true;
+    out.x = sx / len;
+    out.y = -sz / len;
+    return out;
+}
+
 // 1.47.0: radar trail. Each enemy leaves a short line of fading dots behind
 // it on the radar. A sample is kept every 90 ms and the dots fade out over
 // 1200 ms, so the trail shows where a player came from without filling the

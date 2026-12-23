@@ -805,10 +805,12 @@ int main()
     }
 
     // 1.41.0: the health text switch moved from the tuning page to the
-    // visuals elements card, row 6 at y 329..357.
+    // visuals elements card, row 6 at y 323..350.
+    // 1.53.0: the row is a four-cell segment: off, num, % or both.
     {
         app::gSet.uiMode = 1;
         app::gSet.healthText = false;
+        app::gSet.healthStyle = 0;
         menu::State state;
         state.page = 0;
         list.clear();
@@ -817,10 +819,43 @@ int main()
         for (const draw::Text& t : list.texts)
             if (t.text == "health text") sawHealthText = true;
         check(sawHealthText, "visuals: the health text row is drawn");
-        // 1.48.0: rows are 27 px high, so health text is row 6 at y 323..350.
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 323.f, 374.f, 27.f }), list);
-        check(app::gSet.healthText.load(), "visuals: the health text row flips the switch");
+        // Row 6 segment: x 303..539, four cells of 59 px at y 323..349.
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 323.f, 59.f, 26.f }), list);
+        check(app::gSet.healthText.load() && app::gSet.healthStyle.load() == 1,
+            "visuals: the health text percent cell turns the percent on");
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 323.f, 59.f, 26.f }), list);
+        check(app::gSet.healthText.load() && app::gSet.healthStyle.load() == 2,
+            "visuals: the health text both cell shows the number and percent");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 323.f, 59.f, 26.f }), list);
+        check(!app::gSet.healthText.load(), "visuals: the health text off cell turns it off");
         app::gSet.healthText = false;
+        app::gSet.healthStyle = 0;
+    }
+
+    // 1.53.0: the distance row is a three-cell segment: off, bottom or top.
+    {
+        app::gSet.uiMode = 1;
+        app::gSet.distance = true;
+        app::gSet.distanceSide = 0;
+        menu::State state;
+        state.page = 0;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawDistance = false;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "distance") sawDistance = true;
+        check(sawDistance, "visuals: the distance row is drawn");
+        // Row 7 segment: x 303..539, three cells of 78 px at y 350..376.
+        menu::build(host, state, clickAt(draw::Rect{ 460.f, 350.f, 78.f, 26.f }), list);
+        check(app::gSet.distance.load() && app::gSet.distanceSide.load() == 1,
+            "visuals: the distance top cell moves the text above the box");
+        menu::build(host, state, clickAt(draw::Rect{ 382.f, 350.f, 78.f, 26.f }), list);
+        check(app::gSet.distance.load() && app::gSet.distanceSide.load() == 0,
+            "visuals: the distance bottom cell moves the text below the box");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 350.f, 78.f, 26.f }), list);
+        check(!app::gSet.distance.load(), "visuals: the distance off cell hides the text");
+        app::gSet.distance = true;
+        app::gSet.distanceSide = 0;
     }
 
     // Box style segment on the visuals page: the label sits on the left and
@@ -1038,12 +1073,13 @@ int main()
         menu::build(host, state, clickAt(menu::layout::nav(7)), list);
         check(state.page == 7, "the rail switches to binds");
         bool sawTitle = false, sawOverlayKey = false, sawPanic = false, sawSpace = false, sawHeat = false;
-        bool sawBlock = false;
+        bool sawBlock = false, sawKeyList = false;
         for (const draw::Text& text : list.texts) {
             if (text.text == "binds") sawTitle = true;
             if (text.text == "overlay toggle") sawOverlayKey = true;
             if (text.text == "panic hide") sawPanic = true;
             if (text.text == "block") sawBlock = true;
+            if (text.text == "key list") sawKeyList = true;
             if (text.text == "Space") sawSpace = true;
             if (text.text == "damage heatmap") sawHeat = true;
         }
@@ -1051,7 +1087,19 @@ int main()
         check(sawOverlayKey, "the binds page lists the overlay toggle key");
         check(sawPanic, "the binds page lists the panic hide key");
         check(sawBlock, "the binds page lists the block key");
+        check(sawKeyList, "the binds page lists the key list switch");
         check(sawSpace && sawHeat, "the binds page lists the replay keys");
+        // 1.53.0: the key list switch is row 6 of the overlay card at 323..350.
+        float bindsBottom = 0.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.y == 371.f) bindsBottom = r.y + r.h;
+        check(bindsBottom > 0.f && bindsBottom <= 596.f,
+            "binds: the replay card ends above the status toast");
+        app::gSet.keyList = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 323.f, 374.f, 27.f }), list);
+        check(app::gSet.keyList.load(), "binds: the key list row turns the panel on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 323.f, 374.f, 27.f }), list);
+        check(!app::gSet.keyList.load(), "binds: the key list row turns the panel off");
         const draw::Rect last = menu::layout::nav(7);
         const draw::Rect pager = menu::layout::pager();
         check(last.y + last.h <= pager.y, "the eighth rail slot stays above the page pager");
@@ -2110,7 +2158,7 @@ int main()
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawField = false, sawSave = false, sawQuick = false;
-        bool sawClear = false, sawList = false;
+        bool sawClear = false, sawList = false, sawProfileKey = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "profiles") sawTitle = true;
             if (t.text == "profile name") sawField = true;
@@ -2118,9 +2166,18 @@ int main()
             if (t.text == "quick save") sawQuick = true;
             if (t.text == "clear name") sawClear = true;
             if (t.text == "saved profiles") sawList = true;
+            if (t.text == "profile key") sawProfileKey = true;
         }
         check(sawTitle && sawField && sawSave && sawQuick && sawClear && sawList,
             "profiles: the page paints the name card and the list card");
+        check(sawProfileKey, "profiles: the name card holds the profile key chip");
+        // 1.53.0: the profile key chip starts capture slot 11 at y 234..258.
+        host.startedCapture = -1;
+        menu::build(host, state, clickAt(draw::Rect{ 407.f, 234.f, 132.f, 24.f }), list);
+        check(host.startedCapture == 11,
+            "profiles: the profile key chip starts capture slot 11");
+        check(state.status == "press a key to load the next profile",
+            "profiles: the profile key chip says what the key does");
         bool sawEmpty = false;
         for (const draw::Text& t : list.texts)
             if (t.text == "no saved profiles yet") sawEmpty = true;
@@ -2174,19 +2231,21 @@ int main()
         }
         check(sawMai && sawSecond, "profiles: the list shows both saved names");
         // 1.49.0: the star marks the default profile, loaded at start.
+        // 1.53.0: the profile key row moves the list down 34 px, so row 0
+        // sits at y 331..357.
         host.defaultName.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 373.f, 297.f, 26.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 373.f, 331.f, 26.f, 26.f }), list);
         check(host.defaultName == "Mai" && state.status == "default profile: Mai",
             "profiles: the star sets the default profile");
         // 1.51.0: quick save writes the current sliders into the default profile.
         menu::build(host, state, clickAt(draw::Rect{ 309.f, 198.f, 112.f, 28.f }), list);
         check(state.status == "saved profile Mai", "profiles: quick save writes the default profile");
-        menu::build(host, state, clickAt(draw::Rect{ 373.f, 297.f, 26.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 373.f, 331.f, 26.f, 26.f }), list);
         check(host.defaultName.empty() && state.status == "default profile cleared",
             "profiles: a second star click clears the default");
-        menu::build(host, state, clickAt(draw::Rect{ 407.f, 297.f, 62.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 407.f, 331.f, 62.f, 26.f }), list);
         check(state.status == "loaded profile Mai", "profiles: the load button loads the row");
-        menu::build(host, state, clickAt(draw::Rect{ 477.f, 297.f, 62.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 477.f, 331.f, 62.f, 26.f }), list);
         check(host.names.size() == 1 && host.names[0] == "second"
                 && state.status == "deleted profile Mai",
             "profiles: the delete button removes the row");
@@ -3287,7 +3346,7 @@ int main()
         bool sawTitle = false, sawHint = false, sawMark = false, sawSpot = false;
         bool sawScreen = false, sawFps = false, sawClock = false, sawRadar = false;
         bool sawOffsetX = false, sawOffsetY = false, sawCross = false, sawArrow = false;
-        bool sawMenuScale = false, sawOverlayFps = false;
+        bool sawMenuScale = false, sawOverlayFps = false, sawHeading = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "layout" && t.size == 24.f) sawTitle = true;
             if (t.text == "watermark, radar spot and menu size") sawHint = true;
@@ -3300,6 +3359,7 @@ int main()
             if (t.text == "radar offset x") sawOffsetX = true;
             if (t.text == "radar offset y") sawOffsetY = true;
             if (t.text == "radar crosshair") sawCross = true;
+            if (t.text == "radar heading") sawHeading = true;
             if (t.text == "arrow radius") sawArrow = true;
             if (t.text == "menu scale") sawMenuScale = true;
             if (t.text == "overlay fps") sawOverlayFps = true;
@@ -3307,8 +3367,8 @@ int main()
         check(sawTitle && sawHint, "layout: the page paints its title and hint");
         check(sawMark && sawSpot && sawFps && sawClock,
             "layout: the watermark card lists its four rows");
-        check(sawRadar && sawOffsetX && sawOffsetY && sawCross,
-            "layout: the radar spot card lists its three rows");
+        check(sawRadar && sawOffsetX && sawOffsetY && sawCross && sawHeading,
+            "layout: the radar spot card lists its four rows");
         check(sawScreen && sawArrow && sawMenuScale && sawOverlayFps,
             "layout: the screen card lists its three rows");
         float markBottom = 0.f, radarBottom = 0.f, screenBottom = 0.f;
@@ -3316,7 +3376,7 @@ int main()
             if (r.x != 178.f || r.w != 374.f) continue;
             if (r.y == 122.f) markBottom = r.y + r.h;
             if (r.y == 290.f) radarBottom = r.y + r.h;
-            if (r.y == 431.f) screenBottom = r.y + r.h;
+            if (r.y == 458.f) screenBottom = r.y + r.h;
         }
         check(markBottom > 0.f && markBottom <= 596.f,
             "layout: the watermark card ends above the toast");
@@ -3332,6 +3392,7 @@ int main()
         app::gSet.radarOffsetX = 0;
         app::gSet.radarOffsetY = 0;
         app::gSet.radarCross = false;
+        app::gSet.radarHeading = false;
         app::gSet.arrowRadius = 0;
         app::gSet.menuScale = 100;
         app::gSet.overlayFps = 60;
@@ -3360,13 +3421,17 @@ int main()
         check(app::gSet.radarCross.load(), "layout: the radar crosshair row turns the crosshair on");
         menu::build(host, state, clickAt(draw::Rect{ 178.f, 383.f, 374.f, 27.f }), list);
         check(!app::gSet.radarCross.load(), "layout: the radar crosshair row turns the crosshair off");
-        menu::build(host, state, clickAt(draw::Rect{ 303.f, 480.5f, 164.f, 6.f }), list);
-        check(app::gSet.arrowRadius.load() == 300, "layout: the arrow radius slider sets the ring radius");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 410.f, 374.f, 27.f }), list);
+        check(app::gSet.radarHeading.load(), "layout: the radar heading row turns the arrows on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 410.f, 374.f, 27.f }), list);
+        check(!app::gSet.radarHeading.load(), "layout: the radar heading row turns the arrows off");
         menu::build(host, state, clickAt(draw::Rect{ 303.f, 507.5f, 164.f, 6.f }), list);
+        check(app::gSet.arrowRadius.load() == 300, "layout: the arrow radius slider sets the ring radius");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 534.5f, 164.f, 6.f }), list);
         check(app::gSet.menuScale.load() == 110, "layout: the menu scale slider sets the menu size");
-        menu::build(host, state, clickAt(draw::Rect{ 303.f, 524.f, 118.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 551.f, 118.f, 26.f }), list);
         check(app::gSet.overlayFps.load() == 30, "layout: the 30 fps cell lowers the overlay fps");
-        menu::build(host, state, clickAt(draw::Rect{ 421.f, 524.f, 118.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 551.f, 118.f, 26.f }), list);
         check(app::gSet.overlayFps.load() == 60, "layout: the 60 fps cell raises the overlay fps");
         app::gSet.watermark = false;
         app::gSet.watermarkFps = true;
@@ -3375,6 +3440,7 @@ int main()
         app::gSet.radarOffsetX = 0;
         app::gSet.radarOffsetY = 0;
         app::gSet.radarCross = false;
+        app::gSet.radarHeading = false;
         app::gSet.arrowRadius = 0;
         app::gSet.menuScale = 100;
         app::gSet.overlayFps = 60;
@@ -3625,6 +3691,27 @@ int main()
         const std::vector<menu::SearchHit> fpsRows = menu::searchRows("overlay fps");
         check(!fpsRows.empty() && fpsRows[0].name == "overlay fps" && fpsRows[0].page == 18,
             "search: overlay fps lands on the layout page");
+        // 1.53.0: key list, profile key and radar heading are in the index.
+        const std::vector<menu::SearchHit> keyListRows = menu::searchRows("key list");
+        check(!keyListRows.empty() && keyListRows[0].name == "key list"
+                && keyListRows[0].page == 7,
+            "search: key list finds the binds page");
+        const std::vector<menu::SearchHit> profileKeyRows = menu::searchRows("profile key");
+        check(!profileKeyRows.empty() && profileKeyRows[0].name == "profile key"
+                && profileKeyRows[0].page == 10,
+            "search: profile key finds the profiles page");
+        const std::vector<menu::SearchHit> headingRows = menu::searchRows("radar heading");
+        check(!headingRows.empty() && headingRows[0].name == "radar heading"
+                && headingRows[0].page == 18,
+            "search: radar heading finds the layout page");
+        const std::vector<menu::SearchHit> healthStyleRows = menu::searchRows("health_style");
+        check(!healthStyleRows.empty() && healthStyleRows[0].name == "health text"
+                && healthStyleRows[0].page == 0,
+            "search: health_style finds the health text row");
+        const std::vector<menu::SearchHit> distanceSideRows = menu::searchRows("distance_side");
+        check(!distanceSideRows.empty() && distanceSideRows[0].name == "distance"
+                && distanceSideRows[0].page == 0,
+            "search: distance_side finds the distance row");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -3649,7 +3736,8 @@ int main()
                  "triggerbot_key", "radar_key", "crosshair_key", "feature_keys_hold",
                  "watermark_fps", "watermark_clock", "watermark_spot", "radar_offset_x",
                  "radar_offset_y", "radar_cross", "arrow_radius", "menu_scale",
-                 "overlay_fps" }) {
+                 "overlay_fps", "health_style", "distance_side", "radar_heading",
+                 "key_list", "profile_key" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);

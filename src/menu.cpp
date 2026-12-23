@@ -1016,12 +1016,12 @@ void pageVisuals(Canvas& c, float clock)
     // high and the max distance hint moves into the title, so the card holds
     // fifteen rows and ends at 579, above the status toast.
     Card elements = card(c, 178.f, 122.f, 374.f, 15.f, "elements", 0, "0 m draws all players", false, 27.f);
+    static const char* healthItems[] = { "off", "num", "%", "both" };
+    static const char* distanceItems[] = { "off", "bottom", "top" };
     bool esp = app::gSet.esp.load();
     bool box = app::gSet.box.load();
     bool boxFilled = app::gSet.boxFilled.load();
     bool health = app::gSet.healthBar.load();
-    bool healthText = app::gSet.healthText.load();
-    bool distance = app::gSet.distance.load();
     bool snaplines = app::gSet.snaplines.load();
     bool team = app::gSet.teamCheck.load();
     bool offscreen = app::gSet.offscreen.load();
@@ -1045,8 +1045,28 @@ void pageVisuals(Canvas& c, float clock)
     app::gSet.boxThickness = static_cast<int>(std::lround(boxThickness));
     toggleRow(c, elements, 4.f, "box fill", boxFilled);
     toggleRow(c, elements, 5.f, "health bars", health);
-    toggleRow(c, elements, 6.f, "health text", healthText);
-    toggleRow(c, elements, 7.f, "distance", distance);
+    // 1.53.0: health text segment: off, number, percent or both.
+    Card healthCard = elements;
+    healthCard.rowY = elements.rowY + 6.f * elements.rowH;
+    c.text(elements.x + 13.f, healthCard.rowY + 8.f, 15.f, "health text", kText);
+    const bool healthTextOn = app::gSet.healthText.load();
+    int healthMode = healthTextOn ? 1 + std::clamp(app::gSet.healthStyle.load(), 0, 2) : 0;
+    if (segment(c, healthCard, healthItems, 4, healthMode, 236.f,
+            elements.x + 13.f + 112.f, 13.f, 26.f)) {
+        app::gSet.healthText = healthMode > 0;
+        if (healthMode > 0) app::gSet.healthStyle = healthMode - 1;
+    }
+    // 1.53.0: distance segment: off, below the box or above it.
+    Card distanceCard = elements;
+    distanceCard.rowY = elements.rowY + 7.f * elements.rowH;
+    c.text(elements.x + 13.f, distanceCard.rowY + 8.f, 15.f, "distance", kText);
+    const bool distanceOn = app::gSet.distance.load();
+    int distanceMode = distanceOn ? 1 + std::clamp(app::gSet.distanceSide.load(), 0, 1) : 0;
+    if (segment(c, distanceCard, distanceItems, 3, distanceMode, 236.f,
+            elements.x + 13.f + 112.f, 13.f, 26.f)) {
+        app::gSet.distance = distanceMode > 0;
+        if (distanceMode > 0) app::gSet.distanceSide = distanceMode - 1;
+    }
     toggleRow(c, elements, 8.f, "snaplines", snaplines);
     toggleRow(c, elements, 9.f, "team filter", team);
     toggleRow(c, elements, 10.f, "offscreen arrows", offscreen);
@@ -1065,8 +1085,6 @@ void pageVisuals(Canvas& c, float clock)
     app::gSet.box = box;
     app::gSet.boxFilled = boxFilled;
     app::gSet.healthBar = health;
-    app::gSet.healthText = healthText;
-    app::gSet.distance = distance;
     app::gSet.snaplines = snaplines;
     app::gSet.teamCheck = team;
     app::gSet.offscreen = offscreen;
@@ -1493,7 +1511,8 @@ void espPreview(Canvas& c, float top, float cx, float clock)
         char text[32]{};
         std::snprintf(text, sizeof(text), "%.0f %s",
             esp::distanceValue(42.f, unit), esp::distanceUnitName(unit));
-        const float y = bottom + esp::distanceTextOffset(side, thickness, barOn);
+        const float y = esp::distanceTextY(boxTop, bottom, app::gSet.distanceSide.load(), side,
+            thickness, barOn, static_cast<int>(std::lround(textPx)), false);
         // 1.44.0: the preview follows the text outline switch.
         if (app::gSet.textOutline.load()) {
             const esp::TextOutline o = esp::textOutlineDirs();
@@ -2048,6 +2067,7 @@ std::vector<SharedKey> sharedKeys()
         { "triggerbot key", app::gSet.triggerbotKey.load() },
         { "radar key", app::gSet.radarKey.load() },
         { "crosshair key", app::gSet.crosshairKey.load() },
+        { "profile key", app::gSet.profileKey.load() },
     };
     std::vector<SharedKey> out;
     const int count = static_cast<int>(sizeof(keys) / sizeof(keys[0]));
@@ -2152,8 +2172,11 @@ void pageLayout(Canvas& c)
     if (segment(c, spotCard, spots, 2, spot, 236.f, mark.x + 13.f + 112.f, 13.f, 26.f))
         app::gSet.watermarkSpot = spot;
 
-    Card radar = card(c, 178.f, mark.y + mark.h + 8.f, 374.f, 3.f, "radar spot", 2,
-        "offset from the corner", false, 27.f);
+    // 1.53.0: the radar spot card gains radar heading, so the dots show the
+    // way each enemy moves. The screen card moves down 27 px and still ends
+    // above the status toast.
+    Card radar = card(c, 178.f, mark.y + mark.h + 8.f, 374.f, 4.f, "radar spot", 2,
+        "offset, cross, heading", false, 27.f);
     float offsetX = static_cast<float>(app::gSet.radarOffsetX.load());
     sliderRow(c, radar, 0.f, "radar offset x", offsetX,
         static_cast<float>(app::limits::radarOffsetXMin),
@@ -2167,6 +2190,9 @@ void pageLayout(Canvas& c)
     bool cross = app::gSet.radarCross.load();
     toggleRow(c, radar, 2.f, "radar crosshair", cross);
     app::gSet.radarCross = cross;
+    bool heading = app::gSet.radarHeading.load();
+    toggleRow(c, radar, 3.f, "radar heading", heading);
+    app::gSet.radarHeading = heading;
 
     Card screen = card(c, 178.f, radar.y + radar.h + 8.f, 374.f, 3.f, "screen", 4,
         "0 px keeps the edge", false, 27.f);
@@ -2219,7 +2245,7 @@ const SearchRow kSearchRows[] = {
     { "installed", 6 }, { "latest", 6 }, { "status", 6 }, { "release page", 6 },
     { "check now", 6 }, { "open release page", 6 }, { "install now and restart", 6 },
     { "menu", 7 }, { "aim", 7 }, { "trigger", 7 }, { "overlay toggle", 7 },
-    { "panic hide", 7 }, { "block", 7 }, { "play or pause", 7 }, { "step one frame", 7 },
+    { "panic hide", 7 }, { "block", 7 }, { "key list", 7 }, { "play or pause", 7 }, { "step one frame", 7 },
     { "first or last frame", 7 }, { "event filter", 7 }, { "map cells", 7 },
     { "damage heatmap", 7 },
     { "crosshair", 8 }, { "style", 8 }, { "color", 8 }, { "length", 8 }, { "gap", 8 },
@@ -2229,7 +2255,8 @@ const SearchRow kSearchRows[] = {
     { "aim offset", 9 },
     { "smooth variation", 9 }, { "max step", 9 }, { "deadzone", 9 }, { "prediction", 9 },
     { "aim distance", 9 }, { "aim stick", 9 }, { "snapline from", 9 }, { "health side", 9 },
-    { "profile name", 10 }, { "save profile", 10 }, { "quick save", 10 }, { "clear name", 10 },
+    { "profile name", 10 }, { "profile key", 10 }, { "save profile", 10 }, { "quick save", 10 },
+    { "clear name", 10 },
     { "max targets", 11 }, { "hide dead", 11 }, { "fade with distance", 11 },
     { "distance unit", 11 }, { "corner size", 11 }, { "fill strength", 11 },
     { "snapline width", 11 }, { "enemy color", 11 },
@@ -2256,8 +2283,8 @@ const SearchRow kSearchRows[] = {
     { "crosshair key", 17 }, { "hold feature keys", 17 }, { "shared keys", 17 },
     { "watermark", 18 }, { "watermark fps", 18 }, { "watermark clock", 18 },
     { "watermark spot", 18 }, { "radar offset x", 18 }, { "radar offset y", 18 },
-    { "radar crosshair", 18 }, { "arrow radius", 18 }, { "menu scale", 18 },
-    { "overlay fps", 18 }
+    { "radar crosshair", 18 }, { "radar heading", 18 }, { "arrow radius", 18 },
+    { "menu scale", 18 }, { "overlay fps", 18 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2305,7 +2332,10 @@ const SearchAlias kSearchAliases[] = {
     { "esp_key", "esp key" }, { "aimbot_key", "aimbot key" },
     { "triggerbot_key", "triggerbot key" }, { "radar_key", "radar key" },
     { "crosshair_key", "crosshair key" }, { "feature_keys_hold", "hold feature keys" },
-    { "radar_cross", "radar crosshair" }
+    { "radar_cross", "radar crosshair" },
+    { "health_style", "health text" }, { "distance_side", "distance" },
+    { "radar_heading", "radar heading" }, { "key_list", "key list" },
+    { "profile_key", "profile key" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2852,7 +2882,9 @@ void pageCrosshair(Canvas& c, float clock)
 // applies a saved profile at once and delete removes it.
 void pageProfiles(Canvas& c, Host& host, State& state)
 {
-    Card nameCard = card(c, 178.f, 122.f, 374.f, 2.f, "profile name", 4,
+    // 1.53.0: the name card gains a third row with the profile key chip. A
+    // press loads the next saved profile, so profiles swap without the menu.
+    Card nameCard = card(c, 178.f, 122.f, 374.f, 3.f, "profile name", 4,
         "letters, digits, space, - and _");
     const draw::Rect field{ nameCard.x + 13.f, nameCard.rowY + 3.f, 348.f, 28.f };
     const bool hotField = c.hot(field);
@@ -2895,6 +2927,13 @@ void pageProfiles(Canvas& c, Host& host, State& state)
     if (state.profileEdit && c.input().enter && !state.profileName.empty()) {
         state.status = host.saveProfile(state.profileName);
         state.profileEdit = false;
+    }
+    bool keyPressed = false;
+    keyChip(c, nameCard, 2.f, "profile key", keys::label(app::gSet.profileKey.load()),
+        host.captureSlot() == 11, keyPressed, 34.f);
+    if (keyPressed) {
+        host.startKeyCapture(11);
+        state.status = "press a key to load the next profile";
     }
 
     const std::vector<std::string> names = host.profiles();
@@ -2943,7 +2982,9 @@ void pageBinds(Canvas& c)
     // the full list behind its keys button (?).
     // 1.49.0: the block key joins the list; both cards use 27 px rows, so the
     // replay card still ends above the status toast.
-    Card overlay = card(c, 178.f, 122.f, 374.f, 6.f, "overlay", 4, "saved in settings.json",
+    // 1.53.0: the overlay card gains the key list switch, so the panel that
+    // lists every key in use turns on from the page that lists the keys.
+    Card overlay = card(c, 178.f, 122.f, 374.f, 7.f, "overlay", 4, "saved in settings.json",
         false, 27.f);
     valueRow(c, overlay, 0.f, "menu", keys::label(app::gSet.menuKey.load()), kAccent, 27.f);
     valueRow(c, overlay, 1.f, "aim", keys::label(app::gSet.aimKey.load()), kAccent, 27.f);
@@ -2951,15 +2992,20 @@ void pageBinds(Canvas& c)
     valueRow(c, overlay, 3.f, "overlay toggle", keys::label(app::gSet.overlayKey.load()), kAccent, 27.f);
     valueRow(c, overlay, 4.f, "panic hide", keys::label(app::gSet.panicKey.load()), kAccent, 27.f);
     valueRow(c, overlay, 5.f, "block", keys::label(app::gSet.blockKey.load()), kAccent, 27.f);
+    bool keyList = app::gSet.keyList.load();
+    toggleRow(c, overlay, 6.f, "key list", keyList);
+    app::gSet.keyList = keyList;
 
-    Card replay = card(c, 178.f, overlay.y + overlay.h + 12.f, 374.f, 6.f, "replay", 7,
-        "in the replay page", true, 27.f);
-    valueRow(c, replay, 0.f, "play or pause", "Space", kText, 27.f);
-    valueRow(c, replay, 1.f, "step one frame", "Left / Right", kText, 27.f);
-    valueRow(c, replay, 2.f, "first or last frame", "Home / End", kText, 27.f);
-    valueRow(c, replay, 3.f, "event filter", "E", kText, 27.f);
-    valueRow(c, replay, 4.f, "map cells", "M", kText, 27.f);
-    valueRow(c, replay, 5.f, "damage heatmap", "H", kText, 27.f);
+    // 1.53.0: the replay card uses 25 px rows so both cards end above the
+    // status toast.
+    Card replay = card(c, 178.f, overlay.y + overlay.h + 8.f, 374.f, 6.f, "replay", 7,
+        "in the replay page", true, 25.f);
+    valueRow(c, replay, 0.f, "play or pause", "Space", kText, 25.f);
+    valueRow(c, replay, 1.f, "step one frame", "Left / Right", kText, 25.f);
+    valueRow(c, replay, 2.f, "first or last frame", "Home / End", kText, 25.f);
+    valueRow(c, replay, 3.f, "event filter", "E", kText, 25.f);
+    valueRow(c, replay, 4.f, "map cells", "M", kText, 25.f);
+    valueRow(c, replay, 5.f, "damage heatmap", "H", kText, 25.f);
     cardNote(c, replay, "press ? in the replay for the full key list");
 }
 
