@@ -112,6 +112,10 @@ struct State {
     // 1.43.0: the status toast hides after four seconds on a running clock.
     std::string lastStatus;
     float statusTime = 0.f;
+    // 1.47.0: the row opened from the search page is highlighted for a moment
+    // on its own page, so the eye lands on it at once.
+    std::string highlightRow;
+    float highlightTime = 0.f;
 };
 
 // 1.43.0: one row the search page can find. `page` is the menu page that

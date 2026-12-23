@@ -374,4 +374,35 @@ inline bool localGrounded(const LeadVec& prev, const LeadVec& cur, double dtMs,
     return std::fabs(dy) / dt <= maxUpSpeed;
 }
 
+// 1.47.0: aim tremor. A slow hand wobble added to the aim error. `phase` is
+// the axis phase in radians (0 for x, about 1.57 for y) and `nowMs` is the
+// clock in ms. 0 keeps the error, the value clamps to 0..5 px, and a bad
+// clock or phase gives no wobble.
+inline float aimTremorPx(int tremorPx, double nowMs, float phase)
+{
+    if (tremorPx <= 0) return 0.f;
+    if (tremorPx > 5) tremorPx = 5;
+    if (!std::isfinite(nowMs) || !std::isfinite(phase)) return 0.f;
+    return static_cast<float>(tremorPx) * std::sin(static_cast<float>(nowMs) * 0.006f + phase);
+}
+
+// 1.47.0: recoil pull. While the left button is held the mouse moves down by
+// `pullPct` percent of 2 px per 8 ms tick, with a small random share from
+// `roll01` (0..1) so the pull is not a fixed line. 0 keeps the mouse still,
+// the value clamps to 0..100, and a bad time or roll keeps the base step.
+inline float recoilStep(int pullPct, float roll01, float dtMs = 8.f)
+{
+    if (pullPct <= 0) return 0.f;
+    if (pullPct > 100) pullPct = 100;
+    if (!std::isfinite(dtMs) || dtMs <= 0.f) dtMs = 8.f;
+    if (dtMs > 40.f) dtMs = 40.f;
+    float jitter = 1.f;
+    if (std::isfinite(roll01)) {
+        if (roll01 < 0.f) roll01 = 0.f;
+        if (roll01 > 1.f) roll01 = 1.f;
+        jitter = 0.8f + 0.4f * roll01;
+    }
+    return static_cast<float>(pullPct) / 100.f * 2.f * (dtMs / 8.f) * jitter;
+}
+
 } // namespace wraith

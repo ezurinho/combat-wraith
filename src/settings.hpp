@@ -100,6 +100,14 @@ inline constexpr int aimSwitchMin = 0;
 inline constexpr int aimSwitchMax = 300;
 inline constexpr int fovOpacityMin = 20;
 inline constexpr int fovOpacityMax = 100;
+inline constexpr int aimLockMin = 100;
+inline constexpr int aimLockMax = 350;
+inline constexpr int aimTremorMin = 0;
+inline constexpr int aimTremorMax = 5;
+inline constexpr int recoilPullMin = 0;
+inline constexpr int recoilPullMax = 100;
+inline constexpr int lowHpMin = 0;
+inline constexpr int lowHpMax = 100;
 inline constexpr int healthSideMin = 0;
 inline constexpr int healthSideMax = 3;
 inline constexpr int healthThicknessMin = 1;
@@ -320,6 +328,25 @@ struct Settings {
     std::atomic<bool> triggerGround{ false };
     // 1.46.0: FOV ring opacity in percent (20..100). 100 keeps the old ring.
     std::atomic<int> fovOpacity{ 100 };
+    // 1.47.0: lock strictness in percent (100..350). While a target is locked,
+    // another target must be closer by this share to take the lock. 100 keeps
+    // the old rule.
+    std::atomic<int> aimLockPct{ 100 };
+    // 1.47.0: aim tremor in pixels (0..5). A slow hand wobble added to the aim
+    // error. 0 keeps the old aim.
+    std::atomic<int> aimTremor{ 0 };
+    // 1.47.0: closest bone. Aim at the bone point closest to the crosshair
+    // instead of the aim point setting.
+    std::atomic<bool> aimClosest{ false };
+    // 1.47.0: recoil pull in percent (0..100). While the left button is held
+    // the mouse moves down by this share. 0 keeps the mouse still.
+    std::atomic<int> recoilPull{ 0 };
+    // 1.47.0: radar trail. Enemies leave a short line of fading dots on the
+    // radar, so you can see where they came from.
+    std::atomic<bool> radarTrail{ false };
+    // 1.47.0: low hp mark in percent (0..100). When health is at or below this
+    // share the health bar turns red and blinks. 0 turns it off.
+    std::atomic<int> lowHp{ 0 };
     // 1.39.0: health bar side: 0 left (the old rule), 1 right.
     // 1.40.0: 2 top, 3 bottom.
     std::atomic<int> healthSide{ 0 };

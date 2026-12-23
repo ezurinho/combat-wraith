@@ -24,8 +24,10 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <filesystem>
 #include <fstream>
+#include <unordered_map>
 #include <vector>
 
 #ifndef WRAITH_VERSION
@@ -446,14 +448,17 @@ void drawEsp()
                 gSet.healthSide.load(), gSet.healthThickness.load());
             draw->AddRectFilled(ImVec2(bar.x - 1.f, bar.y - 1.f),
                 ImVec2(bar.x + bar.w + 1.f, bar.y + bar.h + 1.f), IM_COL32(0, 0, 0, 150), 1.5f);
+            // 1.47.0: low hp mark turns the bar red and blinks it.
+            const int lowHp = gSet.lowHp.load();
+            const ImU32 hpColor = esp::lowHpActive(hp, lowHp)
+                ? IM_COL32(255, 80, 80, esp::lowHpAlpha(255, hp, lowHp, clock))
+                : healthColor(hp, gSet.healthColor.load());
             if (gSet.healthSide.load() >= 2) {
                 draw->AddRectFilled(ImVec2(bar.x, bar.y),
-                    ImVec2(bar.x + bar.w * (hp / 100.f), bar.y + bar.h),
-                    healthColor(hp, gSet.healthColor.load()), 1.f);
+                    ImVec2(bar.x + bar.w * (hp / 100.f), bar.y + bar.h), hpColor, 1.f);
             } else {
                 draw->AddRectFilled(ImVec2(bar.x, bar.y + bar.h * (1.f - hp / 100.f)),
-                    ImVec2(bar.x + bar.w, bar.y + bar.h),
-                    healthColor(hp, gSet.healthColor.load()), 1.f);
+                    ImVec2(bar.x + bar.w, bar.y + bar.h), hpColor, 1.f);
             }
         }
         // 1.36.0: the health number sits above the box and draws even when the
@@ -468,8 +473,12 @@ void drawEsp()
                 gSet.healthThickness.load(), gSet.healthBar.load() && p.health >= 0.f,
                 static_cast<int>(std::lround(textPx)));
             const ImVec2 at(hx - width * 0.5f, hpY);
-            drawEspText(draw, textFont, textPx, at.x, at.y,
-                healthColor(hp, gSet.healthColor.load()), hpText, gSet.textOutline.load());
+            const int lowHp = gSet.lowHp.load();
+            const ImU32 hpTextColor = esp::lowHpActive(hp, lowHp)
+                ? IM_COL32(255, 80, 80, esp::lowHpAlpha(255, hp, lowHp, clock))
+                : healthColor(hp, gSet.healthColor.load());
+            drawEspText(draw, textFont, textPx, at.x, at.y, hpTextColor, hpText,
+                gSet.textOutline.load());
         }
 
         if (gSet.snaplines.load()) {
@@ -752,6 +761,25 @@ void drawRadar()
     const bool skipMates = gSet.teamCheck.load();
     const bool showMates = gSet.radarMates.load();
     const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
+    // 1.47.0: radar trail. Each enemy leaves a short line of fading dots
+    // behind it, so the radar shows where a player came from.
+    struct TrailPoint {
+        wraith::Vec3 pos{};
+        double at = 0.0;
+    };
+    static std::unordered_map<uintptr_t, std::deque<TrailPoint>> trails;
+    const bool trailOn = gSet.radarTrail.load();
+    const double trailNow = clipClock();
+    if (trailOn) {
+        for (auto it = trails.begin(); it != trails.end();) {
+            if (it->second.empty() || trailNow - it->second.back().at > 2.0)
+                it = trails.erase(it);
+            else
+                ++it;
+        }
+    } else if (!trails.empty()) {
+        trails.clear();
+    }
     for (const auto& p : st.players) {
         if (p.root == st.me) continue;
         const bool mate = skipMates && p.team != 0 && p.team == myTeam;
@@ -771,6 +799,30 @@ void drawRadar()
             continue;
         }
         const bool locked = gAimTarget.load() != 0 && p.root == gAimTarget.load();
+        // 1.47.0: trail dots fade out behind the enemy dot.
+        if (trailOn) {
+            auto& list = trails[p.root];
+            if (list.empty()
+                || (trailNow - list.back().at) * 1000.0 >= wraith::radarTrailStepMs) {
+                list.push_back(TrailPoint{ p.body, trailNow });
+                while (!list.empty()
+                    && (trailNow - list.front().at) * 1000.0 > wraith::radarTrailLifeMs)
+                    list.pop_front();
+            }
+            const ImU32 base = locked ? IM_COL32(255, 205, 70, 255)
+                : enemyColor(gSet.espColor.load(), p.team, static_cast<float>(trailNow));
+            for (const TrailPoint& tp : list) {
+                const int alpha = wraith::radarTrailAlpha((trailNow - tp.at) * 1000.0);
+                if (alpha <= 0) continue;
+                const wraith::Vec3 td = tp.pos - origin;
+                const float tlx = wraith::dot(td, right);
+                const float tlz = wraith::dot(td, forward);
+                if (!wraith::radarInRangeShape(tlx, tlz, range, square)) continue;
+                const ImVec2 at(center.x + tlx * scale, center.y - tlz * scale);
+                draw->AddCircleFilled(at, 2.2f,
+                    (base & 0x00FFFFFFu) | (static_cast<ImU32>(alpha) << 24), 10);
+            }
+        }
         // 1.39.0: the dot size follows the radar dot size slider.
         const int dotSize = gSet.radarDotSize.load();
         draw->AddCircleFilled(dot, wraith::radarDotOuter(dotSize, locked),

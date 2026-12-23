@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.46.0`. These steps use a saved trace, so they need no
+The current version is `1.47.0`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Fixes 1.32.0
@@ -462,3 +462,14 @@ The movement sum counts a step only when both frames hold the same number of pla
 5. Pick `search` in the rail (page 15). Type `aim_flick`: the first row is `aim flick`. Type `trigger_cooldown_ms`: the first row is `shot cooldown`. Type `radar_bg`: the first row is `radar background`. Type `aim_stick_pct`: the first row is `aim stick`.
 6. Run `combat-wraith.exe --settings-check`: the file carries `aim_switch_ms`, `trigger_ground` and `fov_opacity`, and the check names no clamped value.
 7. `combat-wraith.exe --shot more.png --page 14` renders the more page with both cards; `--shot tuning.png --page 9` renders the tuning page with the five aim point cells; `--shot search.png --page 15 --query aim_flick` renders the search page with the key hit.
+
+## Recoil pull, lock strictness, aim tremor, closest bone, radar trail, low hp mark and search highlight (1.47.0)
+
+1. Open the menu in advanced mode and pick `more` in the rail (page 14). The `aim` card shows `aim axis`, `aim flick`, `switch pause`, `lock strictness` (100..350 %), `aim tremor` (0..5 px) and `closest bone`. Set `lock strictness` to 200: while a target is locked, another target must be about twice as close to the crosshair to take the lock. Set it back to 100: any closer target takes the lock again.
+2. Drag `aim tremor` to 3 px: the aim wobbles a little on both axes while it moves. Drag it back to 0: the old aim comes back. Turn `closest bone` on: the aim goes to the bone point nearest the crosshair (head, neck, chest, waist or legs). Turn it off: the aim point setting comes back.
+3. The `trigger and look` card shows `trigger still`, `trigger grounded`, `fov color`, `fov opacity`, `radar opacity` and `recoil pull` (0..100 %). Set `recoil pull` to 50: while the left button is held, by the trigger or by hand, the mouse moves down a little. Set it back to 0: the mouse stays still.
+4. Pick `radar` in the rail (page 2). The `radar` card shows `radar`, `view cone`, `size`, `range` and `radar trail`. Turn `radar trail` on: each enemy leaves a short line of fading dots behind it on the radar. Turn it off: the old radar comes back.
+5. Pick `overlay` in the rail (page 13). The `box and health` card shows `low hp mark` (0..100 %). Set it to 30: a target at or below 30 health gets a red health bar and health number that blink. Set it back to 0: the old health bar comes back.
+6. Pick `search` in the rail (page 15). Type `aim_lock_pct`: the first row is `lock strictness`. Type `low_hp`: the first row is `low hp mark`. Click a result or press Enter: the menu opens the page and draws an accent outline around that row for about 1.6 s.
+7. Run `combat-wraith.exe --settings-check`: the file carries `aim_lock_pct`, `aim_tremor`, `aim_closest`, `recoil_pull`, `radar_trail` and `low_hp`, and the check names no clamped value.
+8. `combat-wraith.exe --shot more.png --page 14` renders the more page with the twelve rows; `--shot radar.png --page 2` renders the radar page with the radar trail row; `--shot overlay.png --page 13` renders the overlay page with the low hp mark row; `--shot search.png --page 15 --query aim_lock_pct` renders the search page with the key hit.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.47.0 - 2026-12-23
+
+- **Recoil pull**: a new `recoil pull` slider on the more page trigger and look card (0..100 %, saved as `recoil_pull`, default 0 keeps the mouse still). While the left button is held, by the trigger or by hand, the mouse moves down by this share with a small random jitter. Pure helper `wraith::recoilStep` in `src/aim_curve.hpp`.
+- **Lock strictness**: a new `lock strictness` slider on the more page aim card (100..350 %, saved as `aim_lock_pct`, default 100 keeps the old rule). While a target is locked, another target must be closer by this share to take the lock, so two enemies side by side never flip the aim. Pure helpers `wraith::clampLockPct` and `wraith::lockKeepsHeld` in `src/targetinfo.hpp`; `pickAimTargetSticky` takes the lock percent.
+- **Aim tremor**: a new `aim tremor` slider on the more page aim card (0..5 px, saved as `aim_tremor`, default 0 keeps the old aim). A slow hand wobble is added to both aim error axes. Pure helper `wraith::aimTremorPx`.
+- **Closest bone**: a new `closest bone` switch on the more page aim card (saved as `aim_closest`, default off). On aims at the bone point nearest the crosshair among head, neck, chest, waist and legs, instead of the aim point setting. `pickAimTarget` takes the switch.
+- **Radar trail**: a new `radar trail` switch on the radar page radar card (saved as `radar_trail`, default off). Each enemy leaves a short line of fading dots behind it on the radar, one sample every 90 ms and a 1200 ms fade. Pure helper `wraith::radarTrailAlpha` in `src/radar.hpp`.
+- **Low hp mark**: a new `low hp mark` slider on the overlay page box and health card (0..100 %, saved as `low_hp`, default 0 turns it off). When health is at or below the mark the health bar and health number turn red and blink at 2 Hz. Pure helpers `esp::lowHpActive` and `esp::lowHpAlpha` in `src/esp_shape.hpp`.
+- **Search highlight**: opening a row from the search page now draws an accent outline around that row on its own page for 1.6 s, so the eye lands on it at once.
+- **Layout**: the more page aim card holds six rows (`aim axis`, `aim flick`, `switch pause`, `lock strictness`, `aim tremor`, `closest bone`) and the trigger and look card holds six rows plus the note (`trigger still`, `trigger grounded`, `fov color`, `fov opacity`, `radar opacity`, `recoil pull`). The radar card gains `radar trail` and the world card uses 27 px rows; the overlay box card gains `low hp mark` and the text and fov card uses 27 px rows with the scale hint in the title. Every card still ends above the status toast.
+- **Tests**: `tests.cpp` adds the tremor, recoil, lock strictness, closest bone, radar trail and low hp mark checks and the six settings (clamp, save, load, reset); `src/menu_test.cpp` updates the radar, overlay and more pages and adds the search highlight checks. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R95.md`.
+
 ## 1.46.0 - 2026-12-23
 
 - **Aim bones**: the tuning page `aim point` segment now has five cells in top-to-bottom order: `head`, `neck`, `chest`, `waist` and `legs` (`aim_point` 0..4; `chest` keeps the old body value 1, so an old file aims at the same spot). The extra points follow the head-to-body line: neck 35% from the head to the body, waist 55% past the body and legs 110% past the body. Pure helper `wraith::aimBonePoint` in `src/targetinfo.hpp`; `pickAimTarget` uses it.

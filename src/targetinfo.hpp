@@ -147,7 +147,7 @@ struct AimPick {
 // pick to one player (the sticky target).
 inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& cam,
     uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam, int priority,
-    int aimPoint = aimHead, uintptr_t onlyRoot = 0)
+    int aimPoint = aimHead, uintptr_t onlyRoot = 0, bool closestBone = false)
 {
     AimPick best{};
     const int mode = clampAimPriority(priority);
@@ -174,10 +174,34 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
 
         // 1.46.0: every aim point follows the head-to-body line, so a missing
         // head or body point falls back to the other.
-        const Vec3 point = aimBonePoint(p.hasHead ? p.head : p.body,
-            p.hasBody ? p.body : p.head, pointMode);
+        // 1.47.0: closest bone picks the bone point nearest the crosshair.
+        const Vec3 head = p.hasHead ? p.head : p.body;
+        const Vec3 body = p.hasBody ? p.body : p.head;
+        Vec3 point{};
         float sx = 0.f, sy = 0.f;
-        if (!worldToScreen(cam, point, sx, sy)) continue;
+        if (closestBone) {
+            float bestBone = 1e9f;
+            bool gotBone = false;
+            for (int i = 0; i < aimPointCount; ++i) {
+                const Vec3 candidate = aimBonePoint(head, body, i);
+                float tx = 0.f, ty = 0.f;
+                if (!worldToScreen(cam, candidate, tx, ty)) continue;
+                const float bdx = tx - cx;
+                const float bdy = ty - cy;
+                const float boneScreen = std::sqrt(bdx * bdx + bdy * bdy);
+                if (!gotBone || boneScreen < bestBone) {
+                    gotBone = true;
+                    bestBone = boneScreen;
+                    point = candidate;
+                    sx = tx;
+                    sy = ty;
+                }
+            }
+            if (!gotBone) continue;
+        } else {
+            point = aimBonePoint(head, body, pointMode);
+            if (!worldToScreen(cam, point, sx, sy)) continue;
+        }
         const float dx = sx - cx;
         const float dy = sy - cy;
         const float screen = std::sqrt(dx * dx + dy * dy);
@@ -209,11 +233,46 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
     return best;
 }
 
+// 1.47.0: lock strictness. While a target is locked, another target must be
+// closer by this share to take the lock. 100 keeps the old rule (any better
+// pick switches), the value clamps to 100..350.
+inline int clampLockPct(int pct)
+{
+    if (pct < 100) return 100;
+    if (pct > 350) return 350;
+    return pct;
+}
+
+// True when the held target keeps the lock against a fresh pick. The metric
+// follows the priority: screen distance for crosshair, world distance for
+// nearest, health for lowest health. The fresh pick must beat the held value
+// divided by the share, so 200% means twice as close.
+inline bool lockKeepsHeld(int priority, const AimPick& held, const AimPick& fresh, int lockPct)
+{
+    if (!held.found || !fresh.found) return false;
+    if (held.root == fresh.root) return true;
+    const int pct = clampLockPct(lockPct);
+    if (pct <= 100) return false;
+    const float share = static_cast<float>(pct) / 100.f;
+    const int mode = clampAimPriority(priority);
+    if (mode == aimNearest) {
+        if (!(held.distance > 0.f) || !(fresh.distance > 0.f)) return false;
+        return !(fresh.distance < held.distance / share);
+    }
+    if (mode == aimLowestHealth) {
+        if (!(held.health > 0.f) || !(fresh.health > 0.f)) return false;
+        return !(fresh.health < held.health / share);
+    }
+    return !(fresh.screenDistance < held.screenDistance / share);
+}
+
 // 1.35.0: sticky target. While the locked target is still a valid pick and
 // the hold time has not passed, keep it instead of switching to a better one.
 // A target that dies, leaves the FOV or leaves the distance drops at once.
 // 1.44.0: stickPct widens the FOV for the held target only, so a locked
 // target can stay a little past the FOV edge. 100 keeps the old FOV edge.
+// 1.47.0: lockPct makes another target beat the held one by that share, and
+// closestBone aims at the bone point nearest the crosshair.
 struct StickyTarget {
     uintptr_t root = 0;
     double sinceMs = 0.0;
@@ -221,17 +280,27 @@ struct StickyTarget {
 
 inline AimPick pickAimTargetSticky(const std::vector<Player>& players, const Camera& cam,
     uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam, int priority,
-    int aimPoint, StickyTarget& sticky, double nowMs, int delayMs, int stickPct = 100)
+    int aimPoint, StickyTarget& sticky, double nowMs, int delayMs, int stickPct = 100,
+    int lockPct = 100, bool closestBone = false)
 {
     const AimPick fresh = pickAimTarget(players, cam, me, maxScreenDistance, maxDistance,
-        myTeam, priority, aimPoint);
+        myTeam, priority, aimPoint, 0, closestBone);
+    // 1.47.0: lock strictness. While a target is locked, another target must
+    // be closer by this share to take the lock.
+    if (sticky.root != 0 && fresh.found && sticky.root != fresh.root
+        && clampLockPct(lockPct) > 100) {
+        const AimPick held = pickAimTarget(players, cam, me,
+            stickyFov(maxScreenDistance, stickPct), maxDistance, myTeam, priority, aimPoint,
+            sticky.root, closestBone);
+        if (held.found && lockKeepsHeld(priority, held, fresh, lockPct)) return held;
+    }
     const bool switching = sticky.root != 0 && fresh.found && sticky.root != fresh.root
         && delayMs > 0 && nowMs - sticky.sinceMs < static_cast<double>(delayMs);
     const bool holding = sticky.root != 0 && (!fresh.found || switching);
     if (holding) {
         const AimPick held = pickAimTarget(players, cam, me,
             stickyFov(maxScreenDistance, stickPct), maxDistance, myTeam, priority, aimPoint,
-            sticky.root);
+            sticky.root, closestBone);
         if (held.found) return held;
     }
     if (!fresh.found) {
