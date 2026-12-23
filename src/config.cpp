@@ -110,6 +110,10 @@ nlohmann::json settingsMap()
         { "aim_offset_y", gSet.aimOffsetY.load() },
         { "aim_smooth_var", gSet.aimSmoothVar.load() },
         { "aim_prediction", gSet.aimPrediction.load() },
+        { "aim_mode", gSet.aimMode.load() },
+        { "aim_curve", gSet.aimCurve.load() },
+        { "aim_distance", gSet.aimDistance.load() },
+        { "esp_color", gSet.espColor.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -165,6 +169,7 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "aim_smooth", "aim_smooth_y", "aim_max_step", "aim_deadzone", "aim_point",
         "aim_sticky_ms", "aim_delay_ms", "snapline_origin", "health_text", "fov_only_aim",
         "radar_north", "radar_mates", "aim_offset_y", "aim_smooth_var", "aim_prediction",
+        "aim_mode", "aim_curve", "aim_distance", "esp_color",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -285,6 +290,11 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
         limits::aimSmoothVarMin, limits::aimSmoothVarMax);
     loadInt("aim_prediction", "aim_prediction", gSet.aimPrediction,
         limits::aimPredictionMin, limits::aimPredictionMax);
+    loadInt("aim_mode", "aim_mode", gSet.aimMode, limits::aimModeMin, limits::aimModeMax);
+    loadInt("aim_curve", "aim_curve", gSet.aimCurve, limits::aimCurveMin, limits::aimCurveMax);
+    loadFloat("aim_distance", "aim_distance", gSet.aimDistance,
+        limits::aimDistanceMin, limits::aimDistanceMax);
+    loadInt("esp_color", "esp_color", gSet.espColor, limits::espColorMin, limits::espColorMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -565,6 +575,10 @@ void applyPreset(int preset)
     gSet.snaplineWidth = 1;
     gSet.radarCorner = 0;
     gSet.radarBg = true;
+    // 1.41.0: the new aim and colour rows also start at their defaults.
+    gSet.aimCurve = 0;
+    gSet.aimDistance = 0.f;
+    gSet.espColor = 0;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
@@ -689,6 +703,10 @@ void resetSettings()
     gSet.snaplineWidth = 1;
     gSet.radarCorner = 0;
     gSet.radarBg = true;
+    gSet.aimMode = 0;
+    gSet.aimCurve = 0;
+    gSet.aimDistance = 0.f;
+    gSet.espColor = 0;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

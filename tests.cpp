@@ -4,6 +4,7 @@
 #include "accent.hpp"
 #include "aim_curve.hpp"
 #include "app.hpp"
+#include "esp_color.hpp"
 #include "esp_shape.hpp"
 #include "fileio.hpp"
 #include "fixture.hpp"
@@ -1879,6 +1880,107 @@ void testTuning()
     check(approx(cBad.x, 104.f) && approx(cBad.y, 976.f),
         "radar corner: a bad value falls back to bottom left");
 
+    // 1.41.0: aim curve. 0 keeps the straight step; a higher value bends the
+    // step while the error is large and keeps its length.
+    const wraith::AimVec straight = wraith::aimCurveStep(100.f, 0.f, 0);
+    check(approx(straight.dx, 100.f) && approx(straight.dy, 0.f),
+        "aim curve: 0 keeps the straight step");
+    const wraith::AimVec bent = wraith::aimCurveStep(200.f, 0.f, 100);
+    check(approx(bent.dx, 200.f * std::cos(0.45f)) && approx(bent.dy, 200.f * std::sin(0.45f)),
+        "aim curve: 100 bends a 200 px step by 0.45 rad");
+    check(approx(std::sqrt(bent.dx * bent.dx + bent.dy * bent.dy), 200.f),
+        "aim curve: the step length stays the same");
+    const wraith::AimVec nearBent = wraith::aimCurveStep(100.f, 0.f, 100);
+    check(approx(nearBent.dy, 100.f * std::sin(0.225f)),
+        "aim curve: a small error bends less");
+    const wraith::AimVec tiny = wraith::aimCurveStep(0.5f, 0.f, 100);
+    check(tiny.dy > 0.f && tiny.dy < 0.01f, "aim curve: a tiny error barely bends");
+    const wraith::AimVec zero = wraith::aimCurveStep(0.f, 0.f, 100);
+    check(zero.dx == 0.f && zero.dy == 0.f, "aim curve: a zero step stays zero");
+    const wraith::AimVec badCurve = wraith::aimCurveStep(200.f, 0.f, 999);
+    check(approx(badCurve.dx, bent.dx) && approx(badCurve.dy, bent.dy),
+        "aim curve: a high value clamps to 100");
+    const wraith::AimVec badStep = wraith::aimCurveStep(nan, 0.f, 50);
+    check(std::isnan(badStep.dx), "aim curve: a bad step stays bad");
+
+    // 1.41.0: aim activation. 0 uses the aim key (hold or toggle), 1 either
+    // key, 2 always on.
+    bool latch = false;
+    check(!wraith::aimActive(0, false, false, false, latch, false),
+        "aim mode: hold waits for the aim key");
+    check(wraith::aimActive(0, false, true, false, latch, false),
+        "aim mode: hold aims while the aim key is down");
+    check(!wraith::aimActive(0, true, false, false, latch, false),
+        "aim mode: toggle starts off");
+    check(wraith::aimActive(0, true, true, false, latch, false) && latch,
+        "aim mode: a toggle press turns the aim on");
+    check(wraith::aimActive(0, true, false, false, latch, false),
+        "aim mode: toggle stays on after the key goes up");
+    check(!wraith::aimActive(0, true, true, false, latch, false) && !latch,
+        "aim mode: a second press turns the aim off");
+    latch = false;
+    check(wraith::aimActive(1, false, false, true, latch, false),
+        "aim mode: either uses the trigger key");
+    check(wraith::aimActive(1, false, true, false, latch, false),
+        "aim mode: either uses the aim key");
+    check(!wraith::aimActive(1, false, false, false, latch, false),
+        "aim mode: either waits for a key");
+    check(wraith::aimActive(2, false, false, false, latch, false),
+        "aim mode: always aims without a key");
+
+    // 1.41.0: aim range. 0 uses the ESP max distance.
+    check(approx(wraith::aimRange(0.f, 400.f), 400.f), "aim range: 0 uses max distance");
+    check(approx(wraith::aimRange(120.f, 400.f), 120.f), "aim range: a value sets its own cap");
+    check(approx(wraith::aimRange(-5.f, 400.f), 400.f), "aim range: a bad value uses max distance");
+
+    // 1.41.0: enemy colour. 0 keeps the team rule, 5 cycles the hue.
+    const esp::Rgb teamRed = esp::enemyColor(0, 1);
+    check(teamRed.r == 255 && teamRed.g == 90 && teamRed.b == 90,
+        "enemy color: team 1 is red");
+    const esp::Rgb teamBlue = esp::enemyColor(0, 2);
+    check(teamBlue.r == 90 && teamBlue.g == 170 && teamBlue.b == 255,
+        "enemy color: team 2 is blue");
+    const esp::Rgb teamOther = esp::enemyColor(0, 0);
+    check(teamOther.r == 235 && teamOther.g == 235 && teamOther.b == 235,
+        "enemy color: no team is white");
+    const esp::Rgb green = esp::enemyColor(2, 1);
+    check(green.r == 90 && green.g == 235 && green.b == 130,
+        "enemy color: 2 is green for every team");
+    const esp::Rgb white = esp::enemyColor(4, 2);
+    check(white.r == 235 && white.g == 235 && white.b == 235,
+        "enemy color: 4 is white for every team");
+    const esp::Rgb rgbStart = esp::enemyColor(5, 1, 0.f);
+    check(rgbStart.r == 255 && rgbStart.g == 0 && rgbStart.b == 0,
+        "enemy color: rgb starts at red");
+    const esp::Rgb rgbHalf = esp::enemyColor(5, 1, 3.f);
+    check(rgbHalf.r == 0 && rgbHalf.g == 255 && rgbHalf.b == 255,
+        "enemy color: rgb turns to cyan at 3 s");
+    check(std::string(esp::enemyColorName(0)) == "team"
+            && std::string(esp::enemyColorName(5)) == "rgb",
+        "enemy color: the names match the cells");
+
+    // 1.41.0: health colour shared by the overlay and the preview.
+    const esp::Rgb full = esp::healthColor(100.f);
+    check(full.r == 0 && full.g == 200 && full.b == 45, "health color: full health is green");
+    const esp::Rgb zeroHp = esp::healthColor(0.f);
+    check(zeroHp.r == 235 && zeroHp.g == 0 && zeroHp.b == 45, "health color: zero health is red");
+    const esp::Rgb half = esp::healthColor(50.f);
+    check(half.r == 117 && half.g == 100 && half.b == 45, "health color: half health is amber");
+
+    // 1.41.0: distance text and health text move away from a bar on their side.
+    check(approx(esp::distanceTextOffset(0, 3, true), 3.f),
+        "distance offset: a left bar keeps the old text spot");
+    check(approx(esp::distanceTextOffset(3, 3, true), 11.f),
+        "distance offset: a bottom bar pushes the text down");
+    check(approx(esp::distanceTextOffset(3, 3, false), 3.f),
+        "distance offset: no bar keeps the old text spot");
+    check(approx(esp::healthTextOffset(0, 3, true), -14.f),
+        "health text offset: a left bar keeps the old number spot");
+    check(approx(esp::healthTextOffset(2, 3, true), -22.f),
+        "health text offset: a top bar pushes the number up");
+    check(approx(esp::healthTextOffset(2, 3, false), -14.f),
+        "health text offset: no bar keeps the old number spot");
+
     // 1.36.0: aim offset and smooth variation.
     check(approx(wraith::aimOffsetError(10.f, 0), 10.f), "aim offset: 0 keeps the error");
     check(approx(wraith::aimOffsetError(10.f, 20), 30.f), "aim offset: positive aims lower");
@@ -2193,6 +2295,57 @@ void testEspSettings()
     fs::remove_all(dir, ec);
 }
 
+// 1.41.0: the four new aim and colour settings clamp, save, load and reset.
+void testAimSettings()
+{
+    namespace fs = std::filesystem;
+    const nlohmann::json limits = { { "settings", {
+        { "aim_mode", 9 }, { "aim_curve", 999 }, { "aim_distance", 5000 },
+        { "esp_color", 99 } } } };
+    std::string report;
+    app::loadSettings(limits, &report);
+    check(app::gSet.aimMode.load() == 2, "aim settings: aim_mode clamps to 2");
+    check(app::gSet.aimCurve.load() == 100, "aim settings: aim_curve clamps to 100");
+    check(app::gSet.aimDistance.load() == 1000.f, "aim settings: aim_distance clamps to 1000");
+    check(app::gSet.espColor.load() == 5, "aim settings: esp_color clamps to 5");
+    check(app::unknownSettingKeys(limits).empty(), "aim settings: all four keys are known");
+    check(report.find("aim_mode") != std::string::npos
+            && report.find("aim_curve") != std::string::npos
+            && report.find("aim_distance") != std::string::npos
+            && report.find("esp_color") != std::string::npos,
+        "aim settings: the clamp report names the new keys");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-aim-settings";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.aimMode = 1;
+    app::gSet.aimCurve = 40;
+    app::gSet.aimDistance = 250.f;
+    app::gSet.espColor = 3;
+    check(app::saveSettings(file), "aim settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("aim_mode") && block["aim_mode"] == 1
+            && block.contains("aim_curve") && block["aim_curve"] == 40
+            && block.contains("aim_distance") && block["aim_distance"] == 250.0
+            && block.contains("esp_color") && block["esp_color"] == 3,
+        "aim settings: the saved file carries the four keys");
+    app::resetSettings();
+    check(app::gSet.aimMode.load() == 0 && app::gSet.aimCurve.load() == 0
+            && app::gSet.aimDistance.load() == 0.f && app::gSet.espColor.load() == 0,
+        "reset: the aim and colour settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.aimMode.load() == 1 && app::gSet.aimCurve.load() == 40
+            && app::gSet.aimDistance.load() == 250.f && app::gSet.espColor.load() == 3,
+        "aim settings: the four keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 // 1.39.0: named profiles stored in settings.json under "profiles".
 void testProfiles()
 {
@@ -2315,6 +2468,8 @@ int main(int argc, char** argv)
     testProfiles();
     std::printf("[esp settings]\n");
     testEspSettings();
+    std::printf("[aim settings]\n");
+    testAimSettings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

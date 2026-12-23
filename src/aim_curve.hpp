@@ -136,4 +136,46 @@ inline AimStep aimStepPixels(float errorX, float errorY, float smoothX, float sm
     return out;
 }
 
+// 1.41.0: aim curve. 0 keeps the straight step. 1..100 bends the step by up
+// to 26 degrees while the error is large, so the path arcs toward the target
+// and straightens as the aim gets close. The step length stays the same.
+struct AimVec {
+    float dx = 0.f;
+    float dy = 0.f;
+};
+
+inline AimVec aimCurveStep(float dx, float dy, int curvePct)
+{
+    if (curvePct <= 0) return { dx, dy };
+    if (curvePct > 100) curvePct = 100;
+    const float error = std::sqrt(dx * dx + dy * dy);
+    if (!(error > 0.f) || !std::isfinite(error)) return { dx, dy };
+    const float t = error >= 200.f ? 1.f : error / 200.f;
+    const float angle = static_cast<float>(curvePct) / 100.f * 0.45f * t;
+    const float c = std::cos(angle);
+    const float s = std::sin(angle);
+    return { dx * c - dy * s, dx * s + dy * c };
+}
+
+// 1.41.0: aim activation. mode 0 uses the aim key (hold, or toggle when
+// aimToggle is on), mode 1 uses the aim key or the trigger key, mode 2 is
+// always on. The latch only changes in toggle mode.
+inline bool aimActive(int mode, bool aimToggle, bool aimKeyDown, bool triggerKeyDown,
+    bool& latched, bool wasDown)
+{
+    if (mode == 2) return true;
+    if (mode == 1) return aimKeyDown || triggerKeyDown;
+    if (aimToggle) {
+        if (aimKeyDown && !wasDown) latched = !latched;
+        return latched;
+    }
+    return aimKeyDown;
+}
+
+// 1.41.0: aim range. 0 or less uses the ESP max distance.
+inline float aimRange(float aimDistance, float maxDistance)
+{
+    return aimDistance > 0.f ? aimDistance : maxDistance;
+}
+
 } // namespace wraith

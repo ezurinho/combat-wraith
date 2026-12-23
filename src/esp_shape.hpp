@@ -173,4 +173,20 @@ inline float snaplineWidth(int width)
     return static_cast<float>(width) * 1.2f;
 }
 
+// 1.41.0: the distance text sits below the box. A bottom health bar pushes it
+// down, so the bar and the text never overlap.
+inline float distanceTextOffset(int healthSide, int thickness, bool barOn)
+{
+    if (barOn && healthSide == 3) return 5.f + healthBarWidth(thickness) + 3.f;
+    return 3.f;
+}
+
+// 1.41.0: the health number sits above the box. A top health bar pushes it up,
+// so the bar and the number never overlap.
+inline float healthTextOffset(int healthSide, int thickness, bool barOn)
+{
+    if (barOn && healthSide == 2) return -(14.f + 5.f + healthBarWidth(thickness));
+    return -14.f;
+}
+
 } // namespace esp

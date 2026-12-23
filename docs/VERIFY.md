@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.32.0`. These steps use a saved trace, so they need no
+The current version is `1.41.0`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Fixes 1.32.0
@@ -389,3 +389,15 @@ The movement sum counts a step only when both frames hold the same number of pla
 7. Open the radar page (page 2): the `world` card shows `corner` (`left`, `right`, `top`, `bottom`) and `radar background`. Pick `top` and `right`: the radar moves to the top right corner. Turn `radar background` off: the dark fill and the inner grid or rings go away.
 8. Run `combat-wraith.exe --settings-check`: the file carries `corner_size`, `box_fill_alpha`, `max_targets`, `hide_dead`, `fade_distance`, `distance_unit`, `snapline_width`, `radar_corner` and `radar_bg`, and the check names no clamped value.
 9. `combat-wraith.exe --shot esp.png --page 11` renders the esp page; `--page 2` renders the radar page; `--page 9` renders the tuning page.
+
+## Enemy colour, aim range, aim activation, aim curve and ESP preview (1.41.0)
+
+1. Open the menu in advanced mode and pick `esp` in the rail (page 11). The `box and lines` card now shows `corner size`, `fill strength`, `snapline width` and `enemy color` (`team`, `red`, `green`, `cyan`, `white`, `rgb`). Pick `green`: the preview box under the card turns green. Pick `rgb`: the preview cycles the hue. Pick `team`: the old team rule comes back.
+2. The `preview` card under the box card draws the box, fill, corners, health bar, head dot, snapline and distance text with the current settings. Turn `snaplines` on and pick `top` in `snapline from` on the tuning page: the preview line starts above the box.
+3. Open the tuning page (page 9). The `aim` card has nine rows and the new `aim distance` slider (0..1000 m) with the note `0 m uses the max distance`. Set it to 120: the aim and the trigger only pick targets inside 120 m. Set it back to 0: the ESP max distance is the cap again.
+4. Open the aim page (page 1). The `aim` card has nine rows: the preset segment is row 0, then `aimbot`, `method`, `fov`, `smooth x`, `smooth y`, `activation` (`hold`, `toggle`, `either`, `always`), `priority` and `aim curve` (0..100 %). Pick `either`: the aim works while the aim key or the trigger key is down. Pick `always`: the aim works without a key. Pick `hold`: the old hold rule comes back.
+5. Set `aim curve` to 60: the aim path bends a little while the target is far and straightens as the aim gets close. Set it back to 0: the path is a straight line again.
+6. Open the visuals page (page 0). The `elements` card now shows `health text` next to `health bars`; the tuning page no longer lists it. Pick `bottom` in `health side` on the tuning page: the distance text moves below the bar, and the health number moves above a `top` bar.
+7. The aim still skips a downed player when health reads, and a sticky target drops at once when it dies; the existing tests cover both.
+8. Run `combat-wraith.exe --settings-check`: the file carries `esp_color`, `aim_distance`, `aim_mode` and `aim_curve`, and the check names no clamped value.
+9. `combat-wraith.exe --shot esp.png --page 11` renders the esp page with the preview; `--page 1` renders the aim page; `--page 0` renders the visuals page; `--page 9` renders the tuning page.
