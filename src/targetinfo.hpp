@@ -197,13 +197,20 @@ struct AimPick {
 // pick to one player (the sticky target).
 inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& cam,
     uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam, int priority,
-    int aimPoint = aimHead, uintptr_t onlyRoot = 0, bool closestBone = false)
+    int aimPoint = aimHead, uintptr_t onlyRoot = 0, bool closestBone = false,
+    float fovOffsetX = 0.f, float fovOffsetY = 0.f, int fovHeightPct = 100)
 {
     AimPick best{};
     const int mode = clampAimPriority(priority);
     const int pointMode = clampAimPoint(aimPoint);
-    const float cx = static_cast<float>(cam.width) * 0.5f;
-    const float cy = static_cast<float>(cam.height) * 0.5f;
+    // 1.59.0: the fov centre can move and the fov can be an ellipse. The
+    // aim pick uses the same centre and shape the ring draws.
+    const float cx = static_cast<float>(cam.width) * 0.5f
+        + (std::isfinite(fovOffsetX) ? fovOffsetX : 0.f);
+    const float cy = static_cast<float>(cam.height) * 0.5f
+        + (std::isfinite(fovOffsetY) ? fovOffsetY : 0.f);
+    const float fovRx = maxScreenDistance;
+    const float fovRy = fovRadiusY(maxScreenDistance, fovHeightPct);
     const float kFar = 1e9f;
     float bestDist = kFar;
     bool healthKnown = false;
@@ -255,7 +262,7 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
         const float dx = sx - cx;
         const float dy = sy - cy;
         const float screen = std::sqrt(dx * dx + dy * dy);
-        if (screen > maxScreenDistance) continue;
+        if (fovNormDistance(dx, dy, fovRx, fovRy) > 1.f) continue;
 
         const float dist = p.distance > 0.f ? p.distance : kFar;
         bool better = !best.found;
@@ -331,17 +338,18 @@ struct StickyTarget {
 inline AimPick pickAimTargetSticky(const std::vector<Player>& players, const Camera& cam,
     uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam, int priority,
     int aimPoint, StickyTarget& sticky, double nowMs, int delayMs, int stickPct = 100,
-    int lockPct = 100, bool closestBone = false)
+    int lockPct = 100, bool closestBone = false, float fovOffsetX = 0.f,
+    float fovOffsetY = 0.f, int fovHeightPct = 100)
 {
     const AimPick fresh = pickAimTarget(players, cam, me, maxScreenDistance, maxDistance,
-        myTeam, priority, aimPoint, 0, closestBone);
+        myTeam, priority, aimPoint, 0, closestBone, fovOffsetX, fovOffsetY, fovHeightPct);
     // 1.47.0: lock strictness. While a target is locked, another target must
     // be closer by this share to take the lock.
     if (sticky.root != 0 && fresh.found && sticky.root != fresh.root
         && clampLockPct(lockPct) > 100) {
         const AimPick held = pickAimTarget(players, cam, me,
             stickyFov(maxScreenDistance, stickPct), maxDistance, myTeam, priority, aimPoint,
-            sticky.root, closestBone);
+            sticky.root, closestBone, fovOffsetX, fovOffsetY, fovHeightPct);
         if (held.found && lockKeepsHeld(priority, held, fresh, lockPct)) return held;
     }
     const bool switching = sticky.root != 0 && fresh.found && sticky.root != fresh.root
@@ -350,7 +358,7 @@ inline AimPick pickAimTargetSticky(const std::vector<Player>& players, const Cam
     if (holding) {
         const AimPick held = pickAimTarget(players, cam, me,
             stickyFov(maxScreenDistance, stickPct), maxDistance, myTeam, priority, aimPoint,
-            sticky.root, closestBone);
+            sticky.root, closestBone, fovOffsetX, fovOffsetY, fovHeightPct);
         if (held.found) return held;
     }
     if (!fresh.found) {

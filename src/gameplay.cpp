@@ -116,6 +116,11 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const auto now = std::chrono::steady_clock::now();
     const double nowMs = std::chrono::duration<double, std::milli>(now.time_since_epoch()).count();
     speeds.clear();
+    // 1.59.0: drop old tracks, so the table never grows across matches.
+    for (auto it = tracks.begin(); it != tracks.end();) {
+        if (nowMs - it->second.ms > 10000.0) it = tracks.erase(it);
+        else ++it;
+    }
     for (const auto& p : players) {
         if (p.root == 0 || p.root == me) continue;
         const auto it = tracks.find(p.root);
@@ -197,11 +202,15 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const float baseFov = gSet.aimFov.load();
     const float aimFov = gSet.aimFovScale.load()
         ? wraith::scaledAimFov(baseFov, cam.fovY) : baseFov;
+    // 1.59.0: the fov centre can move and the fov can be an ellipse; the aim
+    // pick uses the same centre and shape the ring draws.
     const wraith::AimPick target = wraith::pickAimTargetSticky(players, cam, me,
         wraith::aimFovFor(gSet.aim360.load(), aimFov), range, myTeam,
         gSet.aimPriority.load(),
         gSet.aimPoint.load(), sticky, nowMs, gSet.aimStickyMs.load(),
-        gSet.aimStickPct.load(), gSet.aimLockPct.load(), gSet.aimClosest.load());
+        gSet.aimStickPct.load(), gSet.aimLockPct.load(), gSet.aimClosest.load(),
+        static_cast<float>(gSet.fovOffsetX.load()), static_cast<float>(gSet.fovOffsetY.load()),
+        gSet.fovHeight.load());
     if (!target.found) {
         lastTarget = 0;
         return;
@@ -305,8 +314,25 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     // 1.45.0: aim axis. Horizontal or vertical only drops the other axis.
     const wraith::AimStep axisStep = wraith::aimAxisStep(curved.dx * over,
         curved.dy * over, gSet.aimAxis.load());
-    const int dx = static_cast<int>(std::lround(axisStep.dx));
-    const int dy = static_cast<int>(std::lround(axisStep.dy));
+    // 1.59.0: aim edge. The step fades near the fov ring; 100 keeps full
+    // strength everywhere.
+    float edgeFactor = 1.f;
+    const int edgePct = gSet.aimEdge.load();
+    if (edgePct < 100) {
+        float tx = 0.f, ty = 0.f;
+        if (wraith::worldToScreen(cam, aimPoint, tx, ty)) {
+            const float fcx = static_cast<float>(cam.width) * 0.5f
+                + static_cast<float>(gSet.fovOffsetX.load());
+            const float fcy = static_cast<float>(cam.height) * 0.5f
+                + static_cast<float>(gSet.fovOffsetY.load());
+            const float rx = aimFov > 0.f ? aimFov : 1.f;
+            const float ry = wraith::fovRadiusY(rx, gSet.fovHeight.load());
+            const float norm = wraith::fovNormDistance(tx - fcx, ty - fcy, rx, ry);
+            edgeFactor = wraith::aimEdgeFactor(norm, edgePct);
+        }
+    }
+    const int dx = static_cast<int>(std::lround(axisStep.dx * edgeFactor));
+    const int dy = static_cast<int>(std::lround(axisStep.dy * edgeFactor));
     if (dx != 0 || dy != 0) moveMouse(dx, dy);
 }
 
@@ -366,7 +392,7 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     static bool haveLocal = false;
     wraith::LeadVec local{ cam.origin.x, cam.origin.y, cam.origin.z };
     for (const auto& p : players) {
-        if (p.root == me && p.hasBody) { local = { p.body.x, p.body.y, p.body.z }; break; }
+        if (p.root == me) { local = { p.body.x, p.body.y, p.body.z }; break; }
     }
     const double localMs = msSinceEpoch(now);
     const bool still = !gSet.triggerStill.load() || !haveLocal

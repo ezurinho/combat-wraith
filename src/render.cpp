@@ -311,7 +311,7 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
             static double lastMs = 0.0;
             const double nowMs = clipClock() * 1000.0;
             for (const auto& p : st.players) {
-                if (p.root != st.me || !p.hasBody) continue;
+                if (p.root != st.me) continue;
                 if (haveLocal) {
                     speedMps = wraith::localSpeedMps(lastLocal.x, lastLocal.y, lastLocal.z,
                         p.body.x, p.body.y, p.body.z, nowMs - lastMs);
@@ -602,7 +602,7 @@ void drawCompass()
 
     wraith::Vec3 origin = st.camera.origin;
     for (const auto& p : st.players) {
-        if (p.root == st.me && p.hasBody) { origin = p.body; break; }
+        if (p.root == st.me) { origin = p.body; break; }
     }
 
     const float width = std::min(360.f, display.x - 40.f);
@@ -728,8 +728,13 @@ void drawEsp()
     const int leadMs = gSet.aimPrediction.load();
     if (gSet.predictionDot.load() && leadMs > 0) {
         const double nowMs = clipClock() * 1000.0;
+        // 1.59.0: drop old samples, so the table never grows across matches.
+        for (auto it = predSamples.begin(); it != predSamples.end();) {
+            if (nowMs - it->second.ms > 5000.0) it = predSamples.erase(it);
+            else ++it;
+        }
         for (const auto& p : st.players) {
-            if (p.root == st.me || !p.hasBody) continue;
+            if (p.root == st.me) continue;
             const auto it = predSamples.find(p.root);
             if (it != predSamples.end()) {
                 const wraith::LeadVec v = wraith::aimVelocity(
@@ -751,10 +756,16 @@ void drawEsp()
         && (!gSet.fovOnlyAim.load() || gAimActive.load())) {
         // 1.58.0: aim fov scale keeps the same angle when the camera fov
         // changes, so the ring and the aim pick stay in step.
+        // 1.59.0: the ring centre can move and the ring can be an ellipse.
         const float baseFov = gSet.aimFov.load();
         const float fov = gSet.aimFovScale.load()
             ? wraith::scaledAimFov(baseFov, cam.fovY) : baseFov;
-        const ImVec2 center(cx, cy);
+        const float offX = static_cast<float>(gSet.fovOffsetX.load());
+        const float offY = static_cast<float>(gSet.fovOffsetY.load());
+        const ImVec2 center(cx + offX, cy + offY);
+        const float rx = fov;
+        const float ry = wraith::fovRadiusY(fov, gSet.fovHeight.load());
+        const bool ellipse = std::fabs(ry - rx) > 0.5f;
         const float ringW = esp::fovLineWidth(gSet.fovThickness.load());
         const int fillAlpha = esp::fovFillAlpha(gSet.fovFill.load());
         // 1.45.0: the ring colour follows the fov color segment.
@@ -763,21 +774,42 @@ void drawEsp()
         // 1.46.0: one opacity slider fades the ring, the fill, the ticks and
         // the centre dot together.
         const int opacity = gSet.fovOpacity.load();
-        if (fillAlpha > 0)
-            draw->AddCircleFilled(center, fov,
-                IM_COL32(ring.r, ring.g, ring.b, esp::fovAlpha(fillAlpha, opacity)), 48);
+        if (fillAlpha > 0) {
+            const ImU32 fillColor = IM_COL32(ring.r, ring.g, ring.b,
+                esp::fovAlpha(fillAlpha, opacity));
+            if (!ellipse) {
+                draw->AddCircleFilled(center, rx, fillColor, 48);
+            } else {
+                ImVec2 pts[48];
+                for (int i = 0; i < 48; ++i) {
+                    const float a = static_cast<float>(i) * 6.2831853f / 48.f;
+                    pts[i] = ImVec2(center.x + std::cos(a) * rx, center.y + std::sin(a) * ry);
+                }
+                draw->AddConvexPolyFilled(pts, 48, fillColor);
+            }
+        }
         const int segments = 36;
+        const ImU32 ringColor = IM_COL32(ring.r, ring.g, ring.b, esp::fovAlpha(120, opacity));
         for (int i = 0; i < segments; ++i) {
             const float a0 = static_cast<float>(i) * 6.2831853f / static_cast<float>(segments) + 0.035f;
             const float a1 = static_cast<float>(i + 1) * 6.2831853f / static_cast<float>(segments) - 0.035f;
-            draw->PathArcTo(center, fov, a0, a1, 5);
-            draw->PathStroke(IM_COL32(ring.r, ring.g, ring.b, esp::fovAlpha(120, opacity)), 0, ringW);
+            if (!ellipse) {
+                draw->PathArcTo(center, rx, a0, a1, 5);
+                draw->PathStroke(ringColor, 0, ringW);
+            } else {
+                ImVec2 pts[6];
+                for (int k = 0; k <= 5; ++k) {
+                    const float a = a0 + (a1 - a0) * static_cast<float>(k) / 5.f;
+                    pts[k] = ImVec2(center.x + std::cos(a) * rx, center.y + std::sin(a) * ry);
+                }
+                draw->AddPolyline(pts, 6, ringColor, 0, ringW);
+            }
         }
         for (int i = 0; i < 4; ++i) {
             const float a = static_cast<float>(i) * 1.5707963f;
             const float dx = std::cos(a), dy = std::sin(a);
-            draw->AddLine(ImVec2(cx + dx * (fov - 5.f), cy + dy * (fov - 5.f)),
-                ImVec2(cx + dx * (fov + 5.f), cy + dy * (fov + 5.f)),
+            draw->AddLine(ImVec2(center.x + dx * (rx - 5.f), center.y + dy * (ry - 5.f)),
+                ImVec2(center.x + dx * (rx + 5.f), center.y + dy * (ry + 5.f)),
                 IM_COL32(ring.r, ring.g, ring.b, esp::fovAlpha(190, opacity)), ringW);
         }
         draw->AddCircleFilled(center, 2.f,
@@ -1006,13 +1038,15 @@ void drawEsp()
                 const bool headAim = gSet.aimPoint.load() == 0 && p.hasHead;
                 const float mx = headAim ? hx : bx;
                 const float my = headAim ? hy : by;
-                const float mr = esp::markerRadius();
-                draw->AddCircle(ImVec2(mx, my), mr, lockedColor(235), 24, 2.f);
+                // 1.59.0: the marker size and line width follow the sliders.
+                const float mr = esp::markerRadius(gSet.markerSize.load());
+                const float mw = esp::markerLineWidth(gSet.markerThickness.load());
+                draw->AddCircle(ImVec2(mx, my), mr, lockedColor(235), 24, mw);
                 const esp::BoxLines ticks = esp::markerTicks(mx, my, mr);
                 for (int i = 0; i < ticks.count; ++i) {
                     const esp::Seg& seg = ticks.segs[i];
                     draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2),
-                        lockedColor(235), 2.f);
+                        lockedColor(235), mw);
                 }
             }
         }
@@ -1042,7 +1076,9 @@ void drawEsp()
                 continue;
             }
             DeadMark& mark = deadMarks[p.root];
-            if (p.hasBody) mark.pos = p.body;
+            // 1.59.0: body always holds a point (it falls back to the head),
+            // so the mark never stays at the origin.
+            mark.pos = p.body;
             mark.at = now;
             mark.team = p.team;
             mark.inList = true;
@@ -1083,8 +1119,19 @@ void drawEsp()
             float tx = 0.f, ty = 0.f;
             if (!wraith::worldToScreen(cam, point, tx, ty)) break;
             const esp::Point from = esp::snaplineStart(gSet.aimLineFrom.load(), cx, cy, display.y);
-            draw->AddLine(ImVec2(from.x, from.y), ImVec2(tx, ty), lockedColor(235),
+            // 1.59.0: the aim line picks its colour and opacity, and can end
+            // with a dot on the target point.
+            const esp::Rgb targetRgb = esp::targetColor(gSet.targetColor.load());
+            const esp::Rgb enemyRgb = esp::enemyColor(gSet.espColor.load(), p.team, clock);
+            const esp::Rgb lineRgb = esp::aimLineColor(gSet.aimLineColor.load(), targetRgb, enemyRgb);
+            const int lineAlpha = esp::fovAlpha(235, gSet.aimLineOpacity.load());
+            const ImU32 lineColor = IM_COL32(lineRgb.r, lineRgb.g, lineRgb.b, lineAlpha);
+            draw->AddLine(ImVec2(from.x, from.y), ImVec2(tx, ty), lineColor,
                 esp::snaplineWidth(gSet.aimLineWidth.load()));
+            if (gSet.aimLineDot.load()) {
+                draw->AddCircleFilled(ImVec2(tx, ty), 4.f, lineColor, 16);
+                draw->AddCircle(ImVec2(tx, ty), 4.f, IM_COL32(0, 0, 0, lineAlpha * 3 / 4), 16, 1.2f);
+            }
             break;
         }
     }
@@ -1126,14 +1173,24 @@ void drawEsp()
                 : (item.mate ? IM_COL32(mateRgb.r, mateRgb.g, mateRgb.b, 235)
                              : enemyColor(gSet.espColor.load(), item.team, clock));
             const ImU32 edge = IM_COL32(0, 0, 0, 190);
+            // 1.59.0: the arrow size follows the arrow scale slider and the
+            // arrow can be an outline only.
+            const float scale = wraith::arrowScaleFactor(gSet.arrowScale.load());
             const wraith::ArrowShape outer = wraith::arrowShape(item.edge.x, item.edge.y,
-                item.edge.dirX, item.edge.dirY, 11.5f);
+                item.edge.dirX, item.edge.dirY, 11.5f * scale);
             const wraith::ArrowShape inner = wraith::arrowShape(item.edge.x, item.edge.y,
-                item.edge.dirX, item.edge.dirY, 8.5f);
-            draw->AddTriangleFilled(ImVec2(outer.x[0], outer.y[0]),
-                ImVec2(outer.x[1], outer.y[1]), ImVec2(outer.x[2], outer.y[2]), edge);
-            draw->AddTriangleFilled(ImVec2(inner.x[0], inner.y[0]),
-                ImVec2(inner.x[1], inner.y[1]), ImVec2(inner.x[2], inner.y[2]), color);
+                item.edge.dirX, item.edge.dirY, 8.5f * scale);
+            if (gSet.arrowFilled.load()) {
+                draw->AddTriangleFilled(ImVec2(outer.x[0], outer.y[0]),
+                    ImVec2(outer.x[1], outer.y[1]), ImVec2(outer.x[2], outer.y[2]), edge);
+                draw->AddTriangleFilled(ImVec2(inner.x[0], inner.y[0]),
+                    ImVec2(inner.x[1], inner.y[1]), ImVec2(inner.x[2], inner.y[2]), color);
+            } else {
+                draw->AddTriangle(ImVec2(outer.x[0], outer.y[0]),
+                    ImVec2(outer.x[1], outer.y[1]), ImVec2(outer.x[2], outer.y[2]), edge, 3.2f);
+                draw->AddTriangle(ImVec2(inner.x[0], inner.y[0]),
+                    ImVec2(inner.x[1], inner.y[1]), ImVec2(inner.x[2], inner.y[2]), color, 1.6f);
+            }
 
             char text[32]{};
             std::snprintf(text, sizeof(text), "%.0f %s",
@@ -1142,8 +1199,8 @@ void drawEsp()
                 ? font->CalcTextSizeA(13.f, 100000.f, 0.f, text).x
                 : ImGui::CalcTextSize(text).x;
             const float textH = 13.f;
-            ImVec2 at(item.edge.x - item.edge.dirX * 22.f - textW * 0.5f,
-                item.edge.y - item.edge.dirY * 22.f - textH * 0.5f);
+            ImVec2 at(item.edge.x - item.edge.dirX * 22.f * scale - textW * 0.5f,
+                item.edge.y - item.edge.dirY * 22.f * scale - textH * 0.5f);
             if (at.x < 4.f) at.x = 4.f;
             if (at.y < 4.f) at.y = 4.f;
             if (at.x + textW > display.x - 4.f) at.x = display.x - 4.f - textW;
@@ -1232,7 +1289,7 @@ void drawRadar()
     wraith::Vec3 origin{};
     bool haveOrigin = false;
     for (const auto& p : st.players) {
-        if (p.root == st.me && p.hasBody) { origin = p.body; haveOrigin = true; break; }
+        if (p.root == st.me) { origin = p.body; haveOrigin = true; break; }
     }
     if (!haveOrigin && st.camera.valid) { origin = st.camera.origin; haveOrigin = true; }
     if (!haveOrigin) return;
@@ -1257,9 +1314,12 @@ void drawRadar()
     if (gSet.radarAuto.load()) {
         float farthest = 0.f;
         for (const auto& p : st.players) {
-            if (p.root == st.me || !p.hasBody) continue;
+            if (p.root == st.me) continue;
             const bool mate = skipMates && p.team != 0 && p.team == myTeam;
             if (mate && !showMates) continue;
+            // 1.59.0: dead players do not stretch the auto range when the
+            // radar hides dead players.
+            if (esp::hideDeadPlayer(p.health, gSet.hideDead.load())) continue;
             const wraith::Vec3 delta = p.body - origin;
             const float lx = wraith::dot(delta, right);
             const float lz = wraith::dot(delta, forward);
@@ -1485,9 +1545,12 @@ void drawRadar()
         lastSeen.clear();
     }
     for (const auto& p : st.players) {
-        if (p.root == st.me || !p.hasBody) continue;
+        if (p.root == st.me) continue;
         const bool mate = skipMates && p.team != 0 && p.team == myTeam;
         if (mate && !showMates) continue;
+        // 1.59.0: the body point is always valid, and dead players stay off
+        // the radar when hide dead is on.
+        if (esp::hideDeadPlayer(p.health, gSet.hideDead.load())) continue;
         const wraith::Vec3 delta = p.body - origin;
         const float lx = wraith::dot(delta, right);
         const float lz = wraith::dot(delta, forward);
@@ -1650,16 +1713,19 @@ void drawRadar()
     }
 
     // Own facing marker: up in rotate mode, turned with the yaw in north-up mode.
-    draw->AddTriangleFilled(
-        ImVec2(center.x + faceX * 9.f, center.y + faceY * 9.f),
-        ImVec2(center.x - faceX * 6.f - perpX * 6.5f, center.y - faceY * 6.f - perpY * 6.5f),
-        ImVec2(center.x - faceX * 6.f + perpX * 6.5f, center.y - faceY * 6.f + perpY * 6.5f),
-        IM_COL32(11, 14, 20, 220));
-    draw->AddTriangleFilled(
-        ImVec2(center.x + faceX * 6.5f, center.y + faceY * 6.5f),
-        ImVec2(center.x - faceX * 4.5f - perpX * 4.5f, center.y - faceY * 4.5f - perpY * 4.5f),
-        ImVec2(center.x - faceX * 4.5f + perpX * 4.5f, center.y - faceY * 4.5f + perpY * 4.5f),
-        IM_COL32(240, 242, 247, 235));
+    // 1.59.0: the radar self switch hides it for a clean radar.
+    if (gSet.radarSelf.load()) {
+        draw->AddTriangleFilled(
+            ImVec2(center.x + faceX * 9.f, center.y + faceY * 9.f),
+            ImVec2(center.x - faceX * 6.f - perpX * 6.5f, center.y - faceY * 6.f - perpY * 6.5f),
+            ImVec2(center.x - faceX * 6.f + perpX * 6.5f, center.y - faceY * 6.f + perpY * 6.5f),
+            IM_COL32(11, 14, 20, 220));
+        draw->AddTriangleFilled(
+            ImVec2(center.x + faceX * 6.5f, center.y + faceY * 6.5f),
+            ImVec2(center.x - faceX * 4.5f - perpX * 4.5f, center.y - faceY * 4.5f - perpY * 4.5f),
+            ImVec2(center.x - faceX * 4.5f + perpX * 4.5f, center.y - faceY * 4.5f + perpY * 4.5f),
+            IM_COL32(240, 242, 247, 235));
+    }
 }
 
 // 1.56.0: target pill near the crosshair. It shows the locked aim target
@@ -1702,10 +1768,15 @@ void drawTargetHud()
         };
         static std::unordered_map<uintptr_t, SpeedSample> speedSamples;
         const double nowMs = clipClock() * 1000.0;
+        // 1.59.0: drop old samples, so the table never grows across matches.
+        for (auto it = speedSamples.begin(); it != speedSamples.end();) {
+            if (nowMs - it->second.ms > 5000.0) it = speedSamples.erase(it);
+            else ++it;
+        }
         float speed = 0.f;
         bool known = false;
         for (const auto& p : st.players) {
-            if (p.root != target.root || !p.hasBody) continue;
+            if (p.root != target.root) continue;
             SpeedSample& sample = speedSamples[p.root];
             if (sample.has) {
                 speed = wraith::localSpeedMps(sample.pos.x, sample.pos.y, sample.pos.z,

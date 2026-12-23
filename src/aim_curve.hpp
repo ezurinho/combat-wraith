@@ -551,6 +551,47 @@ inline float triggerRange(float triggerDistance, float aimRange)
     return triggerDistance < aimRange ? triggerDistance : aimRange;
 }
 
+// 1.59.0: fov height. 100 keeps the circle; lower makes a flat ellipse and
+// higher a tall one. The value clamps to 50..150.
+inline int clampFovHeight(int pct)
+{
+    if (pct < 50) return 50;
+    if (pct > 150) return 150;
+    return pct;
+}
+
+// 1.59.0: vertical fov radius in pixels for a height percent.
+inline float fovRadiusY(float fovPx, int heightPct)
+{
+    if (!std::isfinite(fovPx) || fovPx <= 0.f) return 0.f;
+    return fovPx * static_cast<float>(clampFovHeight(heightPct)) / 100.f;
+}
+
+// 1.59.0: normalized distance from the fov centre. 1 is the ring edge for a
+// circle and for an ellipse, so the same check works for both.
+inline float fovNormDistance(float dx, float dy, float rx, float ry)
+{
+    if (!std::isfinite(dx) || !std::isfinite(dy)) return 1e9f;
+    if (!(rx > 0.f) || !(ry > 0.f)) return 1e9f;
+    const float nx = dx / rx;
+    const float ny = dy / ry;
+    return std::sqrt(nx * nx + ny * ny);
+}
+
+// 1.59.0: aim edge. Scales the aim step by how near the target is to the fov
+// edge: full strength at the centre and edgePct/100 at the ring. 100 keeps
+// the old full strength everywhere.
+inline float aimEdgeFactor(float normDist, int edgePct)
+{
+    if (!std::isfinite(normDist)) return 1.f;
+    int pct = edgePct < 0 ? 0 : edgePct > 100 ? 100 : edgePct;
+    if (pct >= 100) return 1.f;
+    float t = normDist;
+    if (!(t > 0.f)) return 1.f;
+    if (t > 1.f) t = 1.f;
+    return 1.f - (1.f - static_cast<float>(pct) / 100.f) * t * t;
+}
+
 // 1.50.0: feature key edge. True on the tick a key goes down.
 inline bool togglePressed(bool wasDown, bool down)
 {

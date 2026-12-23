@@ -380,9 +380,20 @@ inline int lowHpAlpha(int baseAlpha, float health, int thresholdPct, float clock
 
 // 1.42.0: target marker ring around the locked aim point, plus four ticks
 // just outside the ring.
-inline float markerRadius()
+// 1.59.0: the ring radius follows the marker size slider (6..20 px, 12 old).
+inline float markerRadius(int sizePx = 12)
 {
-    return 12.f;
+    if (sizePx < 6) sizePx = 6;
+    if (sizePx > 20) sizePx = 20;
+    return static_cast<float>(sizePx);
+}
+
+// 1.59.0: target marker line width (1..4 px, 2 old).
+inline float markerLineWidth(int thickness = 2)
+{
+    if (thickness < 1) thickness = 1;
+    if (thickness > 4) thickness = 4;
+    return static_cast<float>(thickness);
 }
 
 inline BoxLines markerTicks(float cx, float cy, float r)

@@ -257,15 +257,20 @@ int main()
         check(state.page == 20, "the next arrow moves from screen to look");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 21, "the next arrow moves from look to view");
+        // 1.59.0: the fov page sits between view and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 22, "the next arrow moves from view to search");
+        check(state.page == 22, "the next arrow moves from view to fov");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 23, "the next arrow moves from fov to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 22, "the previous arrow wraps to search");
+        check(state.page == 23, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 21, "the previous arrow moves from search to view");
+        check(state.page == 22, "the previous arrow moves from search to fov");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 21, "the previous arrow moves from fov to view");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 20, "the previous arrow moves from view to look");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -351,8 +356,9 @@ int main()
                 && !menu::pageVisible(12) && !menu::pageVisible(13) && !menu::pageVisible(14)
                 && !menu::pageVisible(15) && !menu::pageVisible(16) && !menu::pageVisible(17)
                 && !menu::pageVisible(18) && !menu::pageVisible(19) && !menu::pageVisible(20)
-                && !menu::pageVisible(21) && !menu::pageVisible(22),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view and search");
+                && !menu::pageVisible(21) && !menu::pageVisible(22)
+                && !menu::pageVisible(23),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -3854,6 +3860,7 @@ int main()
         bool sawLastSeen = false, sawDeath = false, sawMarkTime = false;
         bool sawSpeed = false, sawFov = false, sawOffsetX = false, sawOffsetY = false;
         bool sawScale = false, sawDim = false, sawAimFov = false, sawTrigger = false;
+        bool sawMenuOpacity = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "view") sawTitle = true;
             if (t.text == "tracking") sawTracking = true;
@@ -3870,12 +3877,13 @@ int main()
             if (t.text == "menu dim") sawDim = true;
             if (t.text == "aim fov scale") sawAimFov = true;
             if (t.text == "trigger distance") sawTrigger = true;
+            if (t.text == "menu opacity") sawMenuOpacity = true;
         }
         check(sawTitle && sawTracking && sawReadouts && sawExtras,
             "view: the page paints its title and three cards");
         check(sawLastSeen && sawDeath && sawMarkTime && sawSpeed && sawFov && sawOffsetX
-                && sawOffsetY && sawScale && sawDim && sawAimFov && sawTrigger,
-            "view: the cards list all eleven rows");
+                && sawOffsetY && sawScale && sawDim && sawAimFov && sawTrigger && sawMenuOpacity,
+            "view: the cards list all twelve rows");
         float bottom = 0.f;
         int cards = 0;
         for (const draw::Rect& r : list.rects) {
@@ -3940,6 +3948,11 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 344.f, 530.f, 4.f, 4.f }), list);
         check(app::gSet.triggerDistance.load() > 20 && app::gSet.triggerDistance.load() < 80,
             "view: the trigger distance slider sets a shorter range");
+        // 1.59.0: menu opacity is row 4 of the extras card, track y 554..560.
+        app::gSet.menuOpacity = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 557.f, 4.f, 4.f }), list);
+        check(app::gSet.menuOpacity.load() > 60 && app::gSet.menuOpacity.load() < 100,
+            "view: the menu opacity slider fades the menu");
 
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(21), "view: simple mode hides the view page");
@@ -3961,6 +3974,132 @@ int main()
         app::gSet.menuDim = false;
         app::gSet.aimFovScale = false;
         app::gSet.triggerDistance = 0;
+        app::gSet.menuOpacity = 100;
+    }
+
+    // 1.59.0: the fov page holds the fov ring shape, the aim line look and
+    // the target marks.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(22), "fov: advanced mode lists the fov page");
+        menu::State state;
+        state.page = 22;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawRing = false, sawLine = false, sawMarks = false;
+        bool sawOffsetX = false, sawOffsetY = false, sawHeight = false, sawEdge = false;
+        bool sawColor = false, sawOpacity = false, sawDot = false;
+        bool sawSize = false, sawThickness = false, sawScale = false, sawFilled = false;
+        bool sawSelf = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "fov") sawTitle = true;
+            if (t.text == "fov circle") sawRing = true;
+            if (t.text == "aim line") sawLine = true;
+            if (t.text == "markers") sawMarks = true;
+            if (t.text == "fov offset x") sawOffsetX = true;
+            if (t.text == "fov offset y") sawOffsetY = true;
+            if (t.text == "fov height") sawHeight = true;
+            if (t.text == "aim edge") sawEdge = true;
+            if (t.text == "line color") sawColor = true;
+            if (t.text == "line opacity") sawOpacity = true;
+            if (t.text == "line dot") sawDot = true;
+            if (t.text == "marker size") sawSize = true;
+            if (t.text == "marker thickness") sawThickness = true;
+            if (t.text == "arrow scale") sawScale = true;
+            if (t.text == "arrow filled") sawFilled = true;
+            if (t.text == "radar self") sawSelf = true;
+        }
+        check(sawTitle && sawRing && sawLine && sawMarks,
+            "fov: the page paints its title and three cards");
+        check(sawOffsetX && sawOffsetY && sawHeight && sawEdge && sawColor && sawOpacity
+                && sawDot && sawSize && sawThickness && sawScale && sawFilled && sawSelf,
+            "fov: the cards list all twelve rows");
+        float bottom = 0.f;
+        int cards = 0;
+        for (const draw::Rect& r : list.rects) {
+            if (r.x != 178.f || r.w != 374.f || r.y < 122.f) continue;
+            ++cards;
+            if (r.y + r.h > bottom) bottom = r.y + r.h;
+        }
+        check(cards == 3, "fov: three cards are drawn");
+        check(bottom > 0.f && bottom <= 596.f,
+            "fov: the last card ends above the status toast");
+
+        // Cards start at 122, 278 and 410; rows are 24 px: ring rows at 161,
+        // 185, 209 and 233; line rows at 317, 341 and 365; mark rows at 449,
+        // 473, 497, 521 and 545.
+        app::gSet.fovOffsetX = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 173.f, 4.f, 4.f }), list);
+        check(app::gSet.fovOffsetX.load() > 100 && app::gSet.fovOffsetX.load() < 300,
+            "fov: the fov offset x slider moves the ring right");
+        app::gSet.fovOffsetY = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 344.f, 197.f, 4.f, 4.f }), list);
+        check(app::gSet.fovOffsetY.load() < -50 && app::gSet.fovOffsetY.load() > -250,
+            "fov: the fov offset y slider moves the ring up");
+        app::gSet.fovHeight = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 221.f, 4.f, 4.f }), list);
+        check(app::gSet.fovHeight.load() > 100 && app::gSet.fovHeight.load() < 150,
+            "fov: the fov height slider makes the ring taller");
+        app::gSet.aimEdge = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 344.f, 245.f, 4.f, 4.f }), list);
+        check(app::gSet.aimEdge.load() > 0 && app::gSet.aimEdge.load() < 100,
+            "fov: the aim edge slider fades the aim near the ring");
+        app::gSet.aimLineColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 509.f, 330.f, 4.f, 4.f }), list);
+        check(app::gSet.aimLineColor.load() == 3, "fov: the line color segment picks cyan");
+        app::gSet.aimLineOpacity = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 353.f, 4.f, 4.f }), list);
+        check(app::gSet.aimLineOpacity.load() > 20 && app::gSet.aimLineOpacity.load() < 100,
+            "fov: the line opacity slider fades the aim line");
+        app::gSet.aimLineDot = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 377.f, 4.f, 4.f }), list);
+        check(app::gSet.aimLineDot.load(), "fov: the line dot row turns the dot on");
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 377.f, 4.f, 4.f }), list);
+        check(!app::gSet.aimLineDot.load(), "fov: the line dot row turns the dot off");
+        app::gSet.markerSize = 12;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 461.f, 4.f, 4.f }), list);
+        check(app::gSet.markerSize.load() > 12 && app::gSet.markerSize.load() < 20,
+            "fov: the marker size slider grows the marker");
+        app::gSet.markerThickness = 2;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 485.f, 4.f, 4.f }), list);
+        check(app::gSet.markerThickness.load() > 2 && app::gSet.markerThickness.load() <= 4,
+            "fov: the marker thickness slider thickens the marker");
+        app::gSet.arrowScale = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 509.f, 4.f, 4.f }), list);
+        check(app::gSet.arrowScale.load() > 100 && app::gSet.arrowScale.load() < 150,
+            "fov: the arrow scale slider grows the edge arrows");
+        app::gSet.arrowFilled = true;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 533.f, 4.f, 4.f }), list);
+        check(!app::gSet.arrowFilled.load(), "fov: the arrow filled row turns the fill off");
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 533.f, 4.f, 4.f }), list);
+        check(app::gSet.arrowFilled.load(), "fov: the arrow filled row turns the fill on");
+        app::gSet.radarSelf = true;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 557.f, 4.f, 4.f }), list);
+        check(!app::gSet.radarSelf.load(), "fov: the radar self row hides the self mark");
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 557.f, 4.f, 4.f }), list);
+        check(app::gSet.radarSelf.load(), "fov: the radar self row shows the self mark");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(22), "fov: simple mode hides the fov page");
+        menu::State fallback;
+        fallback.page = 22;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "fov: simple mode falls back to visuals from fov");
+        app::gSet.uiMode = 1;
+
+        app::gSet.fovOffsetX = 0;
+        app::gSet.fovOffsetY = 0;
+        app::gSet.fovHeight = 100;
+        app::gSet.aimEdge = 100;
+        app::gSet.aimLineColor = 0;
+        app::gSet.aimLineOpacity = 100;
+        app::gSet.aimLineDot = false;
+        app::gSet.markerSize = 12;
+        app::gSet.markerThickness = 2;
+        app::gSet.arrowScale = 100;
+        app::gSet.arrowFilled = true;
+        app::gSet.radarSelf = true;
     }
 
     // 1.52.0: the menu scale zooms the panel and a small window still wins.
@@ -3985,7 +4124,7 @@ int main()
     // 1.43.0: the search page finds any row by name and jumps to its page.
     {
         app::gSet.uiMode = 1;
-        check(menu::pageVisible(22), "search: advanced mode lists the search page");
+        check(menu::pageVisible(23), "search: advanced mode lists the search page");
         const std::vector<menu::SearchHit> all = menu::searchRows("");
         check(all.size() >= 120, "search: an empty query lists every row");
         const std::vector<menu::SearchHit> line = menu::searchRows("aim line");
@@ -4349,6 +4488,59 @@ int main()
         check(!triggerDistRows.empty() && triggerDistRows[0].name == "trigger distance"
                 && triggerDistRows[0].page == 21,
             "search: trigger_distance finds the trigger distance row");
+        // 1.59.0: the fov page rows, menu opacity and their settings keys.
+        const std::vector<menu::SearchHit> menuOpacityRows = menu::searchRows("menu_opacity");
+        check(!menuOpacityRows.empty() && menuOpacityRows[0].name == "menu opacity"
+                && menuOpacityRows[0].page == 21,
+            "search: menu_opacity finds the menu opacity row");
+        const std::vector<menu::SearchHit> fovOffsetXRows = menu::searchRows("fov_offset_x");
+        check(!fovOffsetXRows.empty() && fovOffsetXRows[0].name == "fov offset x"
+                && fovOffsetXRows[0].page == 22,
+            "search: fov_offset_x finds the fov offset x row");
+        const std::vector<menu::SearchHit> fovOffsetYRows = menu::searchRows("fov_offset_y");
+        check(!fovOffsetYRows.empty() && fovOffsetYRows[0].name == "fov offset y"
+                && fovOffsetYRows[0].page == 22,
+            "search: fov_offset_y finds the fov offset y row");
+        const std::vector<menu::SearchHit> fovHeightRows = menu::searchRows("fov_height");
+        check(!fovHeightRows.empty() && fovHeightRows[0].name == "fov height"
+                && fovHeightRows[0].page == 22,
+            "search: fov_height finds the fov height row");
+        const std::vector<menu::SearchHit> aimEdgeRows = menu::searchRows("aim_edge");
+        check(!aimEdgeRows.empty() && aimEdgeRows[0].name == "aim edge"
+                && aimEdgeRows[0].page == 22,
+            "search: aim_edge finds the aim edge row");
+        const std::vector<menu::SearchHit> lineColorRows = menu::searchRows("aim_line_color");
+        check(!lineColorRows.empty() && lineColorRows[0].name == "line color"
+                && lineColorRows[0].page == 22,
+            "search: aim_line_color finds the line color row");
+        const std::vector<menu::SearchHit> lineOpacityRows = menu::searchRows("aim_line_opacity");
+        check(!lineOpacityRows.empty() && lineOpacityRows[0].name == "line opacity"
+                && lineOpacityRows[0].page == 22,
+            "search: aim_line_opacity finds the line opacity row");
+        const std::vector<menu::SearchHit> lineDotRows = menu::searchRows("aim_line_dot");
+        check(!lineDotRows.empty() && lineDotRows[0].name == "line dot"
+                && lineDotRows[0].page == 22,
+            "search: aim_line_dot finds the line dot row");
+        const std::vector<menu::SearchHit> markerSizeRows = menu::searchRows("marker_size");
+        check(!markerSizeRows.empty() && markerSizeRows[0].name == "marker size"
+                && markerSizeRows[0].page == 22,
+            "search: marker_size finds the marker size row");
+        const std::vector<menu::SearchHit> markerThickRows = menu::searchRows("marker_thickness");
+        check(!markerThickRows.empty() && markerThickRows[0].name == "marker thickness"
+                && markerThickRows[0].page == 22,
+            "search: marker_thickness finds the marker thickness row");
+        const std::vector<menu::SearchHit> arrowScaleRows = menu::searchRows("arrow_scale");
+        check(!arrowScaleRows.empty() && arrowScaleRows[0].name == "arrow scale"
+                && arrowScaleRows[0].page == 22,
+            "search: arrow_scale finds the arrow scale row");
+        const std::vector<menu::SearchHit> arrowFilledRows = menu::searchRows("arrow_filled");
+        check(!arrowFilledRows.empty() && arrowFilledRows[0].name == "arrow filled"
+                && arrowFilledRows[0].page == 22,
+            "search: arrow_filled finds the arrow filled row");
+        const std::vector<menu::SearchHit> radarSelfRows = menu::searchRows("radar_self");
+        check(!radarSelfRows.empty() && radarSelfRows[0].name == "radar self"
+                && radarSelfRows[0].page == 22,
+            "search: radar_self finds the radar self row");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -4382,7 +4574,10 @@ int main()
                  "event_log_corner", "event_log_seconds", "event_log_opacity",
                  "radar_last_seen", "death_mark", "mark_seconds", "target_hud_speed",
                  "hud_fov", "hud_offset_x", "hud_offset_y", "watermark_scale", "menu_dim",
-                 "aim_fov_scale", "trigger_distance" }) {
+                 "aim_fov_scale", "trigger_distance", "menu_opacity", "fov_offset_x",
+                 "fov_offset_y", "fov_height", "aim_edge", "aim_line_color", "aim_line_opacity",
+                 "aim_line_dot", "marker_size", "marker_thickness", "arrow_scale",
+                 "arrow_filled", "radar_self" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -4401,7 +4596,7 @@ int main()
         check(aliasRowsOk, "search: every settings key alias finds its row once");
 
         menu::State state;
-        state.page = 22;
+        state.page = 23;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -4464,7 +4659,7 @@ int main()
         check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 22;
+        state.page = 23;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -4488,7 +4683,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 22;
+        state.page = 23;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -4515,7 +4710,7 @@ int main()
         };
         HighlightClock clockHost;
         menu::State hs;
-        hs.page = 22;
+        hs.page = 23;
         hs.searchQuery = "aim jitter";
         hs.searchEdit = false;
         hs.searchPick = 0;
@@ -4558,7 +4753,7 @@ int main()
         check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
             "search: pins do not change a typed query");
 
-        state.page = 22;
+        state.page = 23;
         state.searchQuery.clear();
         state.searchEdit = false;
         state.searchPick = 0;
@@ -4590,26 +4785,26 @@ int main()
             "search: a click on the row still opens its page");
 
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(22), "search: simple mode hides the search page");
+        check(!menu::pageVisible(23), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 22;
+        fallback.page = 23;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(22);
+        const draw::Rect last = menu::layout::nav(23);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the twenty-third rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the twenty-third rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the twenty-fourth rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the twenty-fourth rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 21; ++page) {
+        for (int page = 0; page <= 22; ++page) {
             menu::State state;
             state.page = page;
             list.clear();

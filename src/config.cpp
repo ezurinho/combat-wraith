@@ -227,6 +227,19 @@ nlohmann::json settingsMap()
         { "menu_dim", gSet.menuDim.load() },
         { "aim_fov_scale", gSet.aimFovScale.load() },
         { "trigger_distance", gSet.triggerDistance.load() },
+        { "fov_offset_x", gSet.fovOffsetX.load() },
+        { "fov_offset_y", gSet.fovOffsetY.load() },
+        { "fov_height", gSet.fovHeight.load() },
+        { "aim_edge", gSet.aimEdge.load() },
+        { "aim_line_color", gSet.aimLineColor.load() },
+        { "aim_line_opacity", gSet.aimLineOpacity.load() },
+        { "aim_line_dot", gSet.aimLineDot.load() },
+        { "marker_size", gSet.markerSize.load() },
+        { "marker_thickness", gSet.markerThickness.load() },
+        { "arrow_scale", gSet.arrowScale.load() },
+        { "arrow_filled", gSet.arrowFilled.load() },
+        { "radar_self", gSet.radarSelf.load() },
+        { "menu_opacity", gSet.menuOpacity.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -309,6 +322,9 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "radar_last_seen", "death_mark", "mark_seconds", "target_hud_speed", "hud_fov",
         "hud_offset_x", "hud_offset_y", "watermark_scale", "menu_dim", "aim_fov_scale",
         "trigger_distance",
+        "fov_offset_x", "fov_offset_y", "fov_height", "aim_edge", "aim_line_color",
+        "aim_line_opacity", "aim_line_dot", "marker_size", "marker_thickness",
+        "arrow_scale", "arrow_filled", "radar_self", "menu_opacity",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -600,6 +616,30 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("aim_fov_scale", "aim_fov_scale", gSet.aimFovScale);
     loadInt("trigger_distance", "trigger_distance", gSet.triggerDistance,
         limits::triggerDistanceMin, limits::triggerDistanceMax);
+    // 1.59.0: fov page and look extras.
+    loadInt("fov_offset_x", "fov_offset_x", gSet.fovOffsetX,
+        limits::fovOffsetXMin, limits::fovOffsetXMax);
+    loadInt("fov_offset_y", "fov_offset_y", gSet.fovOffsetY,
+        limits::fovOffsetYMin, limits::fovOffsetYMax);
+    loadInt("fov_height", "fov_height", gSet.fovHeight,
+        limits::fovHeightMin, limits::fovHeightMax);
+    loadInt("aim_edge", "aim_edge", gSet.aimEdge,
+        limits::aimEdgeMin, limits::aimEdgeMax);
+    loadInt("aim_line_color", "aim_line_color", gSet.aimLineColor,
+        limits::aimLineColorMin, limits::aimLineColorMax);
+    loadInt("aim_line_opacity", "aim_line_opacity", gSet.aimLineOpacity,
+        limits::aimLineOpacityMin, limits::aimLineOpacityMax);
+    loadBool("aim_line_dot", "aim_line_dot", gSet.aimLineDot);
+    loadInt("marker_size", "marker_size", gSet.markerSize,
+        limits::markerSizeMin, limits::markerSizeMax);
+    loadInt("marker_thickness", "marker_thickness", gSet.markerThickness,
+        limits::markerThicknessMin, limits::markerThicknessMax);
+    loadInt("arrow_scale", "arrow_scale", gSet.arrowScale,
+        limits::arrowScaleMin, limits::arrowScaleMax);
+    loadBool("arrow_filled", "arrow_filled", gSet.arrowFilled);
+    loadBool("radar_self", "radar_self", gSet.radarSelf);
+    loadInt("menu_opacity", "menu_opacity", gSet.menuOpacity,
+        limits::menuOpacityMin, limits::menuOpacityMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1279,6 +1319,20 @@ void resetSettings()
     gSet.menuDim = false;
     gSet.aimFovScale = false;
     gSet.triggerDistance = 0;
+    // 1.59.0: fov page and look extras start at defaults.
+    gSet.fovOffsetX = 0;
+    gSet.fovOffsetY = 0;
+    gSet.fovHeight = 100;
+    gSet.aimEdge = 100;
+    gSet.aimLineColor = 0;
+    gSet.aimLineOpacity = 100;
+    gSet.aimLineDot = false;
+    gSet.markerSize = 12;
+    gSet.markerThickness = 2;
+    gSet.arrowScale = 100;
+    gSet.arrowFilled = true;
+    gSet.radarSelf = true;
+    gSet.menuOpacity = 100;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;
