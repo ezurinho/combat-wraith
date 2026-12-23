@@ -798,6 +798,7 @@ void testSettingsClamp()
         { "radar_size", -100.0 },
         { "radar_range", 10.0 },
         { "trigger_delay_ms", -50 },
+        { "trigger_jitter_ms", 500 },
         { "aimbot_method", 7 },
         { "overlay_key", 0 },
     } } };
@@ -811,6 +812,7 @@ void testSettingsClamp()
     check(app::gSet.radarSize.load() == 80.f, "settings: a negative radar size is clamped");
     check(app::gSet.radarRange.load() == 20.f, "settings: a short radar range is clamped");
     check(app::gSet.triggerDelay.load() == 0, "settings: a negative delay is clamped");
+    check(app::gSet.triggerJitterMs.load() == 200, "settings: a big trigger jitter is clamped");
     check(app::gSet.aimMethod.load() == 1, "settings: an unknown aim method is clamped");
     check(app::gSet.overlayKey.load() == 1, "settings: an overlay key below 1 is clamped");
     check(report.find("overlay_key: 0 -> 1") != std::string::npos,
@@ -830,6 +832,7 @@ void testSettingsClamp()
     app::gSet.radarSize = 160.f;
     app::gSet.radarRange = 120.f;
     app::gSet.triggerDelay = 120;
+    app::gSet.triggerJitterMs = 0;
     app::gSet.aimMethod = 0;
     app::gSet.overlayKey = app::key::f8;
 }
@@ -1707,8 +1710,25 @@ void testTuning()
     check(wraith::aimDelayReady(200.0, 200), "start delay: moves when the delay is met");
     check(!wraith::aimDelayReady(-5.0, 0), "start delay: a bad elapsed time never moves");
 
-    // 1.36.0: aim offset and smooth variation.
+    // 1.37.0: trigger wait with jitter.
     const float nan = std::numeric_limits<float>::quiet_NaN();
+    check(wraith::triggerWaitMs(120, 0, 0.5f) == 120, "trigger wait: 0 jitter keeps the delay");
+    check(wraith::triggerWaitMs(120, 100, 0.f) == 120, "trigger wait: roll 0 adds nothing");
+    check(wraith::triggerWaitMs(120, 100, 1.f) == 220, "trigger wait: roll 1 adds the full jitter");
+    check(wraith::triggerWaitMs(120, 100, 0.5f) == 170, "trigger wait: roll 0.5 adds half");
+    check(wraith::triggerWaitMs(-5, 100, 0.f) == 0, "trigger wait: a negative delay clamps to 0");
+    check(wraith::triggerWaitMs(120, 500, 1.f) == 320, "trigger wait: the jitter clamps to 200");
+    check(wraith::triggerWaitMs(120, 100, nan) == 120, "trigger wait: a bad roll keeps the delay");
+    check(wraith::triggerWaitMs(120, 100, 2.f) == 220, "trigger wait: a roll above 1 clamps to 1");
+
+    // 1.37.0: radar dots stay inside the round radar.
+    check(wraith::radarInRange(0.f, 0.f, 100.f), "radar range: the centre is inside");
+    check(wraith::radarInRange(100.f, 0.f, 100.f), "radar range: the edge is inside");
+    check(!wraith::radarInRange(80.f, 80.f, 100.f), "radar range: a corner dot is outside the circle");
+    check(!wraith::radarInRange(0.f, 0.f, 0.f), "radar range: a zero range holds nothing");
+    check(!wraith::radarInRange(nan, 0.f, 100.f), "radar range: a bad value is outside");
+
+    // 1.36.0: aim offset and smooth variation.
     check(approx(wraith::aimOffsetError(10.f, 0), 10.f), "aim offset: 0 keeps the error");
     check(approx(wraith::aimOffsetError(10.f, 20), 30.f), "aim offset: positive aims lower");
     check(approx(wraith::aimOffsetError(10.f, -15), -5.f), "aim offset: negative aims higher");
@@ -1753,12 +1773,12 @@ void testTuning()
     check(approx(fx, 1.f) && approx(fy, 0.f),
         "radar: north up turns the facing marker with the yaw");
 
-    // 1.36.0: the ten tuning settings clamp, save and load.
+    // 1.37.0: the twelve tuning settings clamp, save and load.
     const nlohmann::json limits = { { "settings", {
         { "aim_point", 9 }, { "aim_sticky_ms", 5000 }, { "aim_delay_ms", -10 },
         { "snapline_origin", 7 }, { "health_text", true }, { "fov_only_aim", true },
         { "radar_north", true }, { "aim_offset_y", 99 }, { "aim_smooth_var", -5 },
-        { "head_dot", true } } } };
+        { "head_dot", true }, { "trigger_toggle", true }, { "trigger_jitter_ms", 900 } } } };
     std::string report;
     app::loadSettings(limits, &report);
     check(app::gSet.aimPoint.load() == 1, "tuning settings: aim_point clamps to body");
@@ -1770,11 +1790,14 @@ void testTuning()
     check(app::gSet.aimOffsetY.load() == 40, "tuning settings: aim_offset_y clamps to 40");
     check(app::gSet.aimSmoothVar.load() == 0, "tuning settings: aim_smooth_var clamps to 0");
     check(app::gSet.headDot.load(), "tuning settings: head_dot loads");
-    check(app::unknownSettingKeys(limits).empty(), "tuning settings: all ten keys are known");
+    check(app::gSet.triggerToggle.load(), "tuning settings: trigger_toggle loads");
+    check(app::gSet.triggerJitterMs.load() == 200, "tuning settings: trigger_jitter_ms clamps to 200");
+    check(app::unknownSettingKeys(limits).empty(), "tuning settings: all twelve keys are known");
     check(report.find("aim_sticky_ms") != std::string::npos
             && report.find("snapline_origin") != std::string::npos
             && report.find("aim_offset_y") != std::string::npos
-            && report.find("aim_smooth_var") != std::string::npos,
+            && report.find("aim_smooth_var") != std::string::npos
+            && report.find("trigger_jitter_ms") != std::string::npos,
         "tuning settings: the clamp report names the new keys");
 
     const fs::path dir = fs::temp_directory_path() / "combat-wraith-tuning-settings";
@@ -1791,6 +1814,8 @@ void testTuning()
     app::gSet.aimOffsetY = -12;
     app::gSet.aimSmoothVar = 25;
     app::gSet.headDot = true;
+    app::gSet.triggerToggle = true;
+    app::gSet.triggerJitterMs = 80;
     const std::string file = (dir / "settings.json").string();
     check(app::saveSettings(file), "tuning settings: the file saves");
     nlohmann::json saved;
@@ -1801,13 +1826,15 @@ void testTuning()
             && block.contains("aim_delay_ms") && block["aim_delay_ms"] == 120
             && block.contains("snapline_origin") && block["snapline_origin"] == 1
             && block.contains("aim_offset_y") && block["aim_offset_y"] == -12
-            && block.contains("aim_smooth_var") && block["aim_smooth_var"] == 25,
-        "tuning settings: the saved file carries the six numbers");
+            && block.contains("aim_smooth_var") && block["aim_smooth_var"] == 25
+            && block.contains("trigger_jitter_ms") && block["trigger_jitter_ms"] == 80,
+        "tuning settings: the saved file carries the seven numbers");
     check(block.is_object() && block.contains("health_text") && block["health_text"] == true
             && block.contains("fov_only_aim") && block["fov_only_aim"] == true
             && block.contains("radar_north") && block["radar_north"] == true
-            && block.contains("head_dot") && block["head_dot"] == true,
-        "tuning settings: the saved file carries the four switches");
+            && block.contains("head_dot") && block["head_dot"] == true
+            && block.contains("trigger_toggle") && block["trigger_toggle"] == true,
+        "tuning settings: the saved file carries the five switches");
     check(app::unknownSettingKeys(saved).empty(), "tuning settings: a fresh save has no unknown key");
     app::gSet.aimPoint = 0;
     app::gSet.aimStickyMs = 0;
@@ -1819,14 +1846,17 @@ void testTuning()
     app::gSet.aimOffsetY = 0;
     app::gSet.aimSmoothVar = 0;
     app::gSet.headDot = false;
+    app::gSet.triggerToggle = false;
+    app::gSet.triggerJitterMs = 0;
     app::loadSettings(saved);
     check(app::gSet.aimPoint.load() == 1 && app::gSet.aimStickyMs.load() == 250
             && app::gSet.aimDelayMs.load() == 120 && app::gSet.snaplineOrigin.load() == 1
-            && app::gSet.aimOffsetY.load() == -12 && app::gSet.aimSmoothVar.load() == 25,
-        "tuning settings: the six numbers load back");
+            && app::gSet.aimOffsetY.load() == -12 && app::gSet.aimSmoothVar.load() == 25
+            && app::gSet.triggerJitterMs.load() == 80,
+        "tuning settings: the seven numbers load back");
     check(app::gSet.healthText.load() && app::gSet.fovOnlyAim.load() && app::gSet.radarNorth.load()
-            && app::gSet.headDot.load(),
-        "tuning settings: the four switches load back");
+            && app::gSet.headDot.load() && app::gSet.triggerToggle.load(),
+        "tuning settings: the five switches load back");
     app::gSet.aimPoint = 0;
     app::gSet.aimStickyMs = 0;
     app::gSet.aimDelayMs = 0;
@@ -1837,6 +1867,8 @@ void testTuning()
     app::gSet.aimOffsetY = 0;
     app::gSet.aimSmoothVar = 0;
     app::gSet.headDot = false;
+    app::gSet.triggerToggle = false;
+    app::gSet.triggerJitterMs = 0;
     fs::remove_all(dir, ec);
 }
 

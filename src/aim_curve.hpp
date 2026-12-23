@@ -30,6 +30,20 @@ inline bool aimDelayReady(double elapsedMs, int delayMs)
     return elapsedMs >= static_cast<double>(delayMs);
 }
 
+// 1.37.0: trigger wait. The base delay plus a random share of the jitter, so
+// the click timing is not fixed. `roll01` is a random value from 0 to 1. A
+// bad roll keeps the base delay, and the jitter clamps to 0..200 ms.
+inline int triggerWaitMs(int delayMs, int jitterMs, float roll01)
+{
+    if (delayMs < 0) delayMs = 0;
+    if (jitterMs < 0) jitterMs = 0;
+    if (jitterMs > 200) jitterMs = 200;
+    if (!std::isfinite(roll01)) return delayMs;
+    if (roll01 < 0.f) roll01 = 0.f;
+    if (roll01 > 1.f) roll01 = 1.f;
+    return delayMs + static_cast<int>(std::lround(static_cast<float>(jitterMs) * roll01));
+}
+
 // 1.36.0: vertical aim offset. The offset is added to the vertical error in
 // pixels: a positive value aims lower, a negative value aims higher. A bad
 // error value stays as it is.

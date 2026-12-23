@@ -41,4 +41,13 @@ inline void radarFacing(bool northUp, float yawDeg, float& fx, float& fy)
     fy = -std::cos(rad);
 }
 
+// 1.37.0: a radar dot stays inside the round radar. The old square check let
+// a dot in the corner sit outside the circle.
+inline bool radarInRange(float lx, float lz, float range)
+{
+    if (!(range > 0.f)) return false;
+    if (!std::isfinite(lx) || !std::isfinite(lz)) return false;
+    return lx * lx + lz * lz <= range * range;
+}
+
 } // namespace wraith

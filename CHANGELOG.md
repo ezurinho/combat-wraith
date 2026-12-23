@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.37.0 - 2026-12-22
+
+- **Trigger toggle**: a new `trigger toggle` switch on the trigger card (saved as `trigger_toggle`, default off). The trigger key toggles the trigger on and off like aim toggle; the latch drops when the menu opens, panic is on or the triggerbot is off, and a held key is not a new press.
+- **Trigger jitter**: a new `jitter` slider on the trigger card (0..200 ms, saved as `trigger_jitter_ms`, default 0). Each shot waits the delay plus a random share of the jitter, so the click timing is not fixed. Pure helper `wraith::triggerWaitMs` in `src/aim_curve.hpp`.
+- **Radar fix**: the radar now keeps every dot inside the round radar. The old square check let a dot in the corner sit outside the circle. Pure helper `wraith::radarInRange` in `src/radar.hpp`.
+- **Tuning page**: `max step` and `deadzone` move from the aim page to the tuning page, so fine tuning lives in one place; the aim card now holds seven rows and the trigger card five rows.
+- **Tests**: `tests.cpp` adds the trigger wait and radar range checks and the two new settings (clamp, save, load); `src/menu_test.cpp` moves the max step and deadzone checks to the tuning page and adds the trigger toggle and jitter checks. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R85.md`.
+
 ## 1.36.0 - 2026-12-22
 
 - **Aim offset**: a new `aim offset` slider on the tuning page (-40..40 px, saved as `aim_offset_y`, default 0). The value is added to the vertical aim error: positive aims lower, negative aims higher. Pure helper `wraith::aimOffsetError` in `src/aim_curve.hpp`.

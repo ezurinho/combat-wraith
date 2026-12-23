@@ -924,19 +924,19 @@ void pageAim(Canvas& c, Host& host, State& state)
     int method = app::gSet.aimMethod.load();
     const char* methodHint = (method == 1 && !host.angleWriteReady()) ? "needs write chains" : nullptr;
     // 1.30.0: the old custom line moved into the card hint.
-    // 1.32.0: nine rows at 28 px: aimbot, method, fov, smooth x, smooth y,
-    // max step, deadzone, aim toggle and priority. The card ends at 470 and
-    // the trigger card at 618, above the footer.
+    // 1.37.0: max step and deadzone moved to the tuning page, so the aim card
+    // holds seven rows at 28 px (aimbot, method, fov, smooth x, smooth y, aim
+    // toggle, priority) and the trigger card holds five rows (triggerbot,
+    // trigger toggle, pixel radius, delay, jitter). The cards end at 414 and
+    // 618, above the footer.
     const char* aimHint = methodHint ? methodHint
         : (host.preset() < 0 ? "custom: no preset" : nullptr);
-    Card aim = card(c, 178.f, 166.f, 374.f, 9.f, "aim", 1, aimHint, false, 28.f);
+    Card aim = card(c, 178.f, 166.f, 374.f, 7.f, "aim", 1, aimHint, false, 28.f);
     bool aimbot = app::gSet.aimbot.load();
     bool aimToggle = app::gSet.aimToggle.load();
     float fov = app::gSet.aimFov.load();
     float smooth = app::gSet.aimSmooth.load();
     float smoothY = app::gSet.aimSmoothY.load();
-    float maxStep = app::gSet.aimMaxStep.load();
-    float deadzone = app::gSet.aimDeadzone.load();
     toggleRow(c, aim, 0.f, "aimbot", aimbot);
     // The Method row is one hit area. Its combo is only 24 px tall, so a click
     // on the label or on the row above the combo did nothing. One click on the
@@ -954,53 +954,56 @@ void pageAim(Canvas& c, Host& host, State& state)
     sliderRow(c, aim, 2.f, "fov", fov, 10.f, 600.f, " px", 0);
     sliderRow(c, aim, 3.f, "smooth x", smooth, 1.f, 30.f, "", 0);
     sliderRow(c, aim, 4.f, "smooth y", smoothY, 1.f, 30.f, "", 0);
-    // 1.32.0: max step caps one tick in pixels; deadzone holds still when the
-    // target is closer than that to the centre. 0 turns each one off.
-    sliderRow(c, aim, 5.f, "max step", maxStep, app::limits::aimMaxStepMin,
-        app::limits::aimMaxStepMax, " px", 0);
-    sliderRow(c, aim, 6.f, "deadzone", deadzone, app::limits::aimDeadzoneMin,
-        app::limits::aimDeadzoneMax, " px", 0);
-    toggleRow(c, aim, 7.f, "aim toggle", aimToggle);
+    toggleRow(c, aim, 5.f, "aim toggle", aimToggle);
     app::gSet.aimbot = aimbot;
     app::gSet.aimMethod = method;
     app::gSet.aimToggle = aimToggle;
     app::gSet.aimFov = fov;
     app::gSet.aimSmooth = smooth;
     app::gSet.aimSmoothY = smoothY;
-    app::gSet.aimMaxStep = maxStep;
-    app::gSet.aimDeadzone = deadzone;
-    // 1.30.0: row 8 picks the aim target: closest to the crosshair (the old
+    // 1.30.0: row 6 picks the aim target: closest to the crosshair (the old
     // rule), nearest in the world or lowest health.
     Card priorityCard = aim;
-    priorityCard.rowY = aim.rowY + 8.f * aim.rowH;
+    priorityCard.rowY = aim.rowY + 6.f * aim.rowH;
     int priority = app::gSet.aimPriority.load();
     if (segment(c, priorityCard, priorities, 3, priority, 348.f))
         app::gSet.aimPriority = priority;
 
-    Card trigger = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 3.f, "trigger", 6, nullptr, false, 28.f);
+    Card trigger = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 5.f, "trigger", 6, nullptr, false, 28.f);
     bool triggerbot = app::gSet.triggerbot.load();
+    bool triggerToggle = app::gSet.triggerToggle.load();
     float radius = app::gSet.triggerRadius.load();
     int delay = app::gSet.triggerDelay.load();
+    int jitter = app::gSet.triggerJitterMs.load();
     toggleRow(c, trigger, 0.f, "triggerbot", triggerbot);
-    sliderRow(c, trigger, 1.f, "pixel radius", radius, 1.f, 40.f, " px", 0);
+    // 1.37.0: the trigger key can toggle the trigger on and off like aim toggle.
+    toggleRow(c, trigger, 1.f, "trigger toggle", triggerToggle);
+    sliderRow(c, trigger, 2.f, "pixel radius", radius, 1.f, 40.f, " px", 0);
     // 1.35.0: the trigger delay uses the shared slider row, so a drag at 150%
     // lands at the same fraction as at 100% and the knob grows while held.
     float delayValue = static_cast<float>(delay);
-    sliderRow(c, trigger, 2.f, "delay", delayValue, 0.f, 1000.f, " ms", 0);
+    sliderRow(c, trigger, 3.f, "delay", delayValue, 0.f, 1000.f, " ms", 0);
+    // 1.37.0: random extra wait per shot, so the click timing is not fixed.
+    float jitterValue = static_cast<float>(jitter);
+    sliderRow(c, trigger, 4.f, "jitter", jitterValue, static_cast<float>(app::limits::triggerJitterMin),
+        static_cast<float>(app::limits::triggerJitterMax), " ms", 0);
     delay = static_cast<int>(std::lround(delayValue));
+    jitter = static_cast<int>(std::lround(jitterValue));
     app::gSet.triggerbot = triggerbot;
+    app::gSet.triggerToggle = triggerToggle;
     app::gSet.triggerRadius = radius;
     app::gSet.triggerDelay = delay;
+    app::gSet.triggerJitterMs = jitter;
 }
 
-// 1.36.0: fine tuning that does not fit on the main pages: aim point, sticky
-// target, start delay, aim offset, smooth variation, snapline origin, health
-// text and head dot. Advanced mode only.
+// 1.37.0: fine tuning that does not fit on the main pages: aim point, sticky
+// target, start delay, aim offset, smooth variation, max step, deadzone,
+// snapline origin, health text and head dot. Advanced mode only.
 void pageTuning(Canvas& c)
 {
     static const char* points[] = { "head", "body" };
     static const char* origins[] = { "bottom", "center", "top" };
-    Card aim = card(c, 178.f, 122.f, 374.f, 5.f, "aim", 1, "fine tuning");
+    Card aim = card(c, 178.f, 122.f, 374.f, 7.f, "aim", 1, "fine tuning");
     c.text(aim.x + 13.f, aim.rowY + 8.f, 15.f, "aim point", kText);
     Card pointCard = aim;
     pointCard.rowY = aim.rowY;
@@ -1021,10 +1024,19 @@ void pageTuning(Canvas& c)
     sliderRow(c, aim, 4.f, "smooth variation", smoothVar,
         static_cast<float>(app::limits::aimSmoothVarMin),
         static_cast<float>(app::limits::aimSmoothVarMax), " %", 0);
+    // 1.37.0: max step and deadzone moved here from the aim page.
+    float maxStep = app::gSet.aimMaxStep.load();
+    sliderRow(c, aim, 5.f, "max step", maxStep, app::limits::aimMaxStepMin,
+        app::limits::aimMaxStepMax, " px", 0);
+    float deadzone = app::gSet.aimDeadzone.load();
+    sliderRow(c, aim, 6.f, "deadzone", deadzone, app::limits::aimDeadzoneMin,
+        app::limits::aimDeadzoneMax, " px", 0);
     app::gSet.aimStickyMs = static_cast<int>(std::lround(sticky));
     app::gSet.aimDelayMs = static_cast<int>(std::lround(delay));
     app::gSet.aimOffsetY = static_cast<int>(std::lround(offset));
     app::gSet.aimSmoothVar = static_cast<int>(std::lround(smoothVar));
+    app::gSet.aimMaxStep = maxStep;
+    app::gSet.aimDeadzone = deadzone;
 
     Card esp = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 3.f, "esp", 0, nullptr);
     c.text(esp.x + 13.f, esp.rowY + 8.f, 15.f, "snapline from", kText);

@@ -170,8 +170,27 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
 
 void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Player>& players)
 {
-    if (gMenuOpen.load() || gPanic.load()) return;
-    if (!gSet.triggerbot.load() || !keyDown(gSet.triggerKey.load())) return;
+    static bool triggerLatched = false;
+    static bool triggerKeyWasDown = false;
+    const bool triggerKeyDown = keyDown(gSet.triggerKey.load());
+    // 1.37.0: the menu, panic hide and the triggerbot switch all drop the
+    // toggle latch, so closing the menu never resumes a trigger the user did
+    // not ask for. The key state keeps tracking, so a held key is not a press.
+    if (gMenuOpen.load() || gPanic.load() || !gSet.triggerbot.load()) {
+        triggerLatched = false;
+        triggerKeyWasDown = triggerKeyDown;
+        return;
+    }
+    bool active = false;
+    if (gSet.triggerToggle.load()) {
+        if (triggerKeyDown && !triggerKeyWasDown) triggerLatched = !triggerLatched;
+        triggerKeyWasDown = triggerKeyDown;
+        active = triggerLatched;
+    } else {
+        triggerKeyWasDown = triggerKeyDown;
+        active = triggerKeyDown;
+    }
+    if (!active) return;
 
     cam.width = gScreenWidth.load();
     cam.height = gScreenHeight.load();
@@ -179,8 +198,12 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
 
     static auto lastShot = std::chrono::steady_clock::now()
         - std::chrono::seconds(10);
+    // 1.37.0: the trigger jitter adds a random share of the jitter to the
+    // delay, so the click timing is not fixed.
     const int delay = gSet.triggerDelay.load() < 0 ? 0 : gSet.triggerDelay.load();
-    if (std::chrono::steady_clock::now() - lastShot < std::chrono::milliseconds(delay)) return;
+    const float roll01 = (nextAimRoll() + 1.f) * 0.5f;
+    const int wait = wraith::triggerWaitMs(delay, gSet.triggerJitterMs.load(), roll01);
+    if (std::chrono::steady_clock::now() - lastShot < std::chrono::milliseconds(wait)) return;
 
     const int myTeam = gSet.teamCheck.load() ? wraith::teamOf(players, me) : 0;
     if (wraith::pickAimTarget(players, cam, me, gSet.triggerRadius.load(),
