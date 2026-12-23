@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.46.0 - 2026-12-23
+
+- **Aim bones**: the tuning page `aim point` segment now has five cells in top-to-bottom order: `head`, `neck`, `chest`, `waist` and `legs` (`aim_point` 0..4; `chest` keeps the old body value 1, so an old file aims at the same spot). The extra points follow the head-to-body line: neck 35% from the head to the body, waist 55% past the body and legs 110% past the body. Pure helper `wraith::aimBonePoint` in `src/targetinfo.hpp`; `pickAimTarget` uses it.
+- **Target switch pause**: a new `switch pause` slider on the more page aim card (0..300 ms, saved as `aim_switch_ms`, default 0 moves at once). After the locked target changes the aim waits this long before it moves. Pure helper `wraith::aimSwitchReady` in `src/aim_curve.hpp`.
+- **Trigger grounded**: a new `trigger grounded` switch on the more page trigger and look card (saved as `trigger_ground`, default off). The trigger holds the shot while the local player jumps or falls (vertical speed above 2 m/s). Pure helper `wraith::localGrounded`.
+- **FOV opacity**: a new `fov opacity` slider on the more page trigger and look card (20..100 %, saved as `fov_opacity`, default 100 keeps the old ring). One slider fades the FOV ring, its fill, the four ticks and the centre dot together. Pure helper `esp::fovAlpha` in `src/esp_shape.hpp`.
+- **More page layout**: the more page splits into two cards: `aim` (`aim axis`, `aim flick`, `switch pause`) and `trigger and look` (`trigger still`, `trigger grounded`, `fov color`, `fov opacity`, `radar opacity`).
+- **Search by settings key**: the search page treats underscores and dashes as spaces and an alias table maps the keys whose row name differs, so `aim_flick` finds `aim flick`, `trigger_cooldown_ms` finds `shot cooldown` and `radar_bg` finds `radar background`.
+- **Tests**: `tests.cpp` adds the aim bone, switch pause, grounded and fov opacity checks and the settings (clamp, save, load, reset); `src/menu_test.cpp` updates the tuning aim point cells and the more page cards and adds the search key alias checks. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R94.md`.
+
 ## 1.45.0 - 2026-12-23
 
 - **Pinned rows on the search page**: every search result row has a star button. A click pins or unpins the row; pinned rows show first when the search field is empty and the results card explains the pins. Pins live in `settings.json` under `favorites` as a list of row names (at most 24) and survive a settings save. `app::favoriteNames` and `app::toggleFavorite` in `src/config.cpp`; `menu::Host::favorites` and `toggleFavorite`; `menu::searchRows` takes the pinned list.

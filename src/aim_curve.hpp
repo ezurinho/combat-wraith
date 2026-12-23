@@ -343,4 +343,35 @@ inline bool localStill(const LeadVec& prev, const LeadVec& cur, double dtMs,
     return speed <= maxSpeed;
 }
 
+// 1.46.0: target switch pause. After the locked target changes the aim waits
+// `switchMs` before it moves. 0 or less moves at once, the value clamps to
+// 0..300 ms, and a bad elapsed time never moves.
+inline bool aimSwitchReady(double sinceSwitchMs, int switchMs)
+{
+    if (!(sinceSwitchMs >= 0.0)) return false;
+    if (switchMs <= 0) return true;
+    if (switchMs > 300) switchMs = 300;
+    return sinceSwitchMs >= static_cast<double>(switchMs);
+}
+
+// 1.46.0: trigger grounded check. True when the local player moves up or down
+// slower than `maxUpSpeed` meters per second between two body points. A bad
+// time or a teleport (above 30 m/s) counts as grounded, so a bad read never
+// blocks the trigger.
+inline bool localGrounded(const LeadVec& prev, const LeadVec& cur, double dtMs,
+    float maxUpSpeed = 2.0f)
+{
+    if (!(maxUpSpeed > 0.f)) maxUpSpeed = 2.0f;
+    if (!std::isfinite(dtMs) || dtMs < 1.0 || dtMs > 250.0) return true;
+    const float dt = static_cast<float>(dtMs / 1000.0);
+    if (!(dt > 0.f)) return true;
+    const float dx = cur.x - prev.x;
+    const float dy = cur.y - prev.y;
+    const float dz = cur.z - prev.z;
+    const float speed = std::sqrt(dx * dx + dy * dy + dz * dz) / dt;
+    if (!std::isfinite(speed)) return true;
+    if (speed > 30.f) return true;
+    return std::fabs(dy) / dt <= maxUpSpeed;
+}
+
 } // namespace wraith

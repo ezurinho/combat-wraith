@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.45.0`. These steps use a saved trace, so they need no
+The current version is `1.46.0`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Fixes 1.32.0
@@ -452,3 +452,13 @@ The movement sum counts a step only when both frames hold the same number of pla
 7. Pick `search` in the rail (page 15). Every result row has a star at the right edge. Click the star on the first row: the row is pinned, the status says `pinned <row>` and the star fills. Clear the field: the pinned row shows first and the results card says `pinned rows show first; click a star to pin or unpin`. Click the star again: the row unpins and the status says `unpinned <row>`. A click on the row itself still opens its page.
 8. Run `combat-wraith.exe --settings-check`: the file carries `aim_axis`, `aim_flick`, `trigger_still`, `fov_color` and `radar_opacity`, and the check names no clamped value. The `favorites` list sits at the top level of `settings.json` and survives a settings save.
 9. `combat-wraith.exe --shot more.png --page 14` renders the more page; `--shot search.png --page 15 --query fov` renders the search page with results; `--shot search-pins.png --page 15` renders the search page with the pinned rows first.
+
+## Aim bones, target switch pause, trigger grounded, fov opacity and search by key (1.46.0)
+
+1. Open the menu in advanced mode and pick `tuning` in the rail (page 9). The `aim` card `aim point` segment has five cells: `head`, `neck`, `chest`, `waist` and `legs`. Pick `neck`: the aim moves to the neck, between the head and the chest. Pick `waist` or `legs`: the aim moves below the chest. Pick `head`: the old aim comes back. A file with `"aim_point": 1` still aims at the chest.
+2. Pick `more` in the rail (page 14). The `aim` card shows `aim axis`, `aim flick` and `switch pause` (0..300 ms). Set `switch pause` to 200: when the locked target changes, the aim waits about 200 ms before it moves to the new target. Set it back to 0: the aim moves at once.
+3. The `trigger and look` card shows `trigger still`, `trigger grounded`, `fov color`, `fov opacity` (20..100 %) and `radar opacity` (20..100 %). Turn `trigger grounded` on: the trigger holds the shot while you jump or fall and fires again on the ground. Turn it off: the old trigger comes back.
+4. Drag `fov opacity` to 50 %: the FOV ring, its fill, the four ticks and the centre dot fade to about half. Drag it back to 100 %: the old ring comes back.
+5. Pick `search` in the rail (page 15). Type `aim_flick`: the first row is `aim flick`. Type `trigger_cooldown_ms`: the first row is `shot cooldown`. Type `radar_bg`: the first row is `radar background`. Type `aim_stick_pct`: the first row is `aim stick`.
+6. Run `combat-wraith.exe --settings-check`: the file carries `aim_switch_ms`, `trigger_ground` and `fov_opacity`, and the check names no clamped value.
+7. `combat-wraith.exe --shot more.png --page 14` renders the more page with both cards; `--shot tuning.png --page 9` renders the tuning page with the five aim point cells; `--shot search.png --page 15 --query aim_flick` renders the search page with the key hit.

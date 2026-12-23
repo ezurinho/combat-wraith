@@ -305,6 +305,18 @@ inline int radarBgAlpha(int pct)
     return (190 * pct + 50) / 100;
 }
 
+// 1.46.0: FOV ring opacity in percent, 20..100. Scales one base alpha, so the
+// ring, the fill, the ticks and the centre dot fade together. 100 keeps the
+// old alpha.
+inline int fovAlpha(int baseAlpha, int opacityPct)
+{
+    if (opacityPct < 20) opacityPct = 20;
+    if (opacityPct > 100) opacityPct = 100;
+    if (baseAlpha < 0) baseAlpha = 0;
+    if (baseAlpha > 255) baseAlpha = 255;
+    return (baseAlpha * opacityPct + 50) / 100;
+}
+
 // 1.42.0: target marker ring around the locked aim point, plus four ticks
 // just outside the ring.
 inline float markerRadius()
