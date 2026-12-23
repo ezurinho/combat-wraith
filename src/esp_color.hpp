@@ -157,4 +157,31 @@ inline const char* targetColorName(int mode)
     }
 }
 
+// 1.60.0: radar frame colour: 0 slate (the old rule), 1 teal, 2 gold,
+// 3 white, 4 red, 5 green. The frame, grid, ticks, rings, labels, north
+// mark, crosshair and sweep follow it.
+inline Rgb radarColor(int mode)
+{
+    switch (mode) {
+    case 1: return { 94, 214, 234 };
+    case 2: return { 245, 185, 66 };
+    case 3: return { 235, 235, 235 };
+    case 4: return { 255, 90, 90 };
+    case 5: return { 90, 235, 130 };
+    default: return { 148, 163, 184 };
+    }
+}
+
+inline const char* radarColorName(int mode)
+{
+    switch (mode) {
+    case 1: return "teal";
+    case 2: return "gold";
+    case 3: return "white";
+    case 4: return "red";
+    case 5: return "green";
+    default: return "slate";
+    }
+}
+
 } // namespace esp

@@ -21,6 +21,7 @@
 #include "radar.hpp"
 #include "sdk.hpp"
 #include "targetinfo.hpp"
+#include "trail.hpp"
 #include "xhair.hpp"
 
 #include <cmath>
@@ -5201,6 +5202,159 @@ void testRound159Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound160Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+
+    // Esp trail helpers.
+    check(wraith::clampTrailDots(1) == 3, "trail dots: a small value clamps to 3");
+    check(wraith::clampTrailDots(6) == 6, "trail dots: 6 stays 6");
+    check(wraith::clampTrailDots(12) == 12, "trail dots: 12 stays 12");
+    check(wraith::clampTrailDots(99) == 12, "trail dots: a big value clamps to 12");
+    check(wraith::clampTrailTime(0.1f) == 0.5f, "trail time: a small value clamps to 0.5 s");
+    check(wraith::clampTrailTime(1.5f) == 1.5f, "trail time: 1.5 s stays 1.5 s");
+    check(wraith::clampTrailTime(9.f) == 4.f, "trail time: a big value clamps to 4 s");
+    check(wraith::clampTrailTime(nan) == 1.5f, "trail time: a NaN value uses 1.5 s");
+    check(wraith::trailLifeMs(1.5f) == 1500.0, "trail time: 1.5 s is 1500 ms");
+    check(wraith::trailLifeMs(0.1f) == 500.0, "trail time: a bad value uses 0.5 s");
+    check(wraith::clampTrailWidth(0) == 1, "trail width: zero clamps to 1 px");
+    check(wraith::clampTrailWidth(2) == 2, "trail width: 2 px stays 2 px");
+    check(wraith::clampTrailWidth(9) == 4, "trail width: a big value clamps to 4 px");
+    check(wraith::trailAlpha(0, 6) == 30, "trail alpha: the oldest dot is dim");
+    check(wraith::trailAlpha(5, 6) == 220, "trail alpha: the newest dot is bright");
+    check(wraith::trailAlpha(2, 6) == 106, "trail alpha: the middle dot is half way");
+    check(wraith::trailAlpha(0, 1) == 220, "trail alpha: a single dot is bright");
+    check(wraith::trailAlpha(-3, 6) == 30, "trail alpha: a bad index clamps to the oldest");
+    check(wraith::trailAlpha(99, 6) == 220, "trail alpha: a big index clamps to the newest");
+    check(wraith::trailSampleDue(0.0, 100.0, 60.0), "trail sample: a first sample is due");
+    check(!wraith::trailSampleDue(1000.0, 1030.0, 60.0), "trail sample: 30 ms is too soon");
+    check(wraith::trailSampleDue(1000.0, 1060.0, 60.0), "trail sample: 60 ms is due");
+    check(wraith::trailSampleDue(1000.0, 900.0, 60.0), "trail sample: a clock jump is due");
+    check(wraith::trailSampleDue(std::numeric_limits<double>::quiet_NaN(), 100.0, 60.0),
+        "trail sample: a NaN clock is due");
+
+    // Move arrow helpers.
+    check(wraith::clampMoveArrowLen(1) == 6, "move arrow: a small length clamps to 6 px");
+    check(wraith::clampMoveArrowLen(10) == 10, "move arrow: 10 px stays 10 px");
+    check(wraith::clampMoveArrowLen(99) == 20, "move arrow: a big length clamps to 20 px");
+    float dx = 0.f, dy = 0.f;
+    check(wraith::moveArrowDir(100.f, 100.f, 130.f, 100.f, dx, dy) && approx(dx, 1.f)
+            && approx(dy, 0.f),
+        "move arrow: a right move points right");
+    check(wraith::moveArrowDir(100.f, 100.f, 100.f, 60.f, dx, dy) && approx(dx, 0.f)
+            && approx(dy, -1.f),
+        "move arrow: an up move points up");
+    check(!wraith::moveArrowDir(100.f, 100.f, 100.2f, 100.f, dx, dy),
+        "move arrow: a tiny move draws no arrow");
+    check(!wraith::moveArrowDir(nan, 100.f, 130.f, 100.f, dx, dy),
+        "move arrow: a NaN point draws no arrow");
+    const esp::Rgb base{ 255, 90, 90 };
+    check(wraith::moveArrowColor(0, base).r == 255, "move arrow color: 0 keeps the enemy colour");
+    check(wraith::moveArrowColor(1, base).r == 235, "move arrow color: 1 is white");
+    check(wraith::moveArrowColor(2, base).b == 235, "move arrow color: 2 is cyan");
+    check(wraith::moveArrowColor(3, base).g == 185, "move arrow color: 3 is gold");
+    check(wraith::moveArrowColor(9, base).r == 255, "move arrow color: a bad value keeps the enemy colour");
+    check(std::strcmp(wraith::moveArrowColorName(0), "enemy") == 0, "move arrow color: name 0 is enemy");
+    check(std::strcmp(wraith::moveArrowColorName(1), "white") == 0, "move arrow color: name 1 is white");
+    check(std::strcmp(wraith::moveArrowColorName(2), "cyan") == 0, "move arrow color: name 2 is cyan");
+    check(std::strcmp(wraith::moveArrowColorName(3), "gold") == 0, "move arrow color: name 3 is gold");
+    check(std::strcmp(wraith::moveArrowColorName(7), "enemy") == 0, "move arrow color: a bad value names enemy");
+
+    // Radar colour.
+    check(esp::radarColor(0).r == 148 && esp::radarColor(0).g == 163 && esp::radarColor(0).b == 184,
+        "radar color: 0 keeps the slate frame");
+    check(esp::radarColor(1).r == 94 && esp::radarColor(1).g == 214, "radar color: 1 is teal");
+    check(esp::radarColor(2).r == 245 && esp::radarColor(2).g == 185, "radar color: 2 is gold");
+    check(esp::radarColor(3).r == 235 && esp::radarColor(3).g == 235, "radar color: 3 is white");
+    check(esp::radarColor(4).r == 255 && esp::radarColor(4).g == 90, "radar color: 4 is red");
+    check(esp::radarColor(5).r == 90 && esp::radarColor(5).g == 235, "radar color: 5 is green");
+    check(esp::radarColor(9).r == 148, "radar color: a bad value keeps the slate frame");
+    check(std::strcmp(esp::radarColorName(0), "slate") == 0, "radar color: name 0 is slate");
+    check(std::strcmp(esp::radarColorName(1), "teal") == 0, "radar color: name 1 is teal");
+    check(std::strcmp(esp::radarColorName(2), "gold") == 0, "radar color: name 2 is gold");
+    check(std::strcmp(esp::radarColorName(3), "white") == 0, "radar color: name 3 is white");
+    check(std::strcmp(esp::radarColorName(4), "red") == 0, "radar color: name 4 is red");
+    check(std::strcmp(esp::radarColorName(5), "green") == 0, "radar color: name 5 is green");
+    check(std::strcmp(esp::radarColorName(9), "slate") == 0, "radar color: a bad value names slate");
+
+    // Config clamps, save, load and reset for the ten new keys.
+    std::string report;
+    const nlohmann::json lowDoc = { { "settings", {
+        { "trail_dots", 1 }, { "trail_time", 0.1 }, { "trail_width", 0 },
+        { "move_arrow_len", 1 }, { "move_arrow_color", -1 }, { "radar_color", -1 } } } };
+    app::loadSettings(lowDoc, &report);
+    check(app::gSet.trailDots.load() == 3, "round 1.60 settings: trail_dots clamps to 3");
+    check(app::gSet.trailTime.load() == 0.5f, "round 1.60 settings: trail_time clamps to 0.5");
+    check(app::gSet.trailWidth.load() == 1, "round 1.60 settings: trail_width clamps to 1");
+    check(app::gSet.moveArrowLen.load() == 6, "round 1.60 settings: move_arrow_len clamps to 6");
+    check(app::gSet.moveArrowColor.load() == 0, "round 1.60 settings: move_arrow_color clamps to 0");
+    check(app::gSet.radarColor.load() == 0, "round 1.60 settings: radar_color clamps to 0");
+    const nlohmann::json highDoc = { { "settings", {
+        { "trail_dots", 99 }, { "trail_time", 9.0 }, { "trail_width", 9 },
+        { "move_arrow_len", 99 }, { "move_arrow_color", 9 }, { "radar_color", 9 } } } };
+    app::loadSettings(highDoc, &report);
+    check(app::gSet.trailDots.load() == 12, "round 1.60 settings: trail_dots clamps to 12");
+    check(app::gSet.trailTime.load() == 4.0f, "round 1.60 settings: trail_time clamps to 4.0");
+    check(app::gSet.trailWidth.load() == 4, "round 1.60 settings: trail_width clamps to 4");
+    check(app::gSet.moveArrowLen.load() == 20, "round 1.60 settings: move_arrow_len clamps to 20");
+    check(app::gSet.moveArrowColor.load() == 3, "round 1.60 settings: move_arrow_color clamps to 3");
+    check(app::gSet.radarColor.load() == 5, "round 1.60 settings: radar_color clamps to 5");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-160";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(!app::gSet.espTrail.load() && app::gSet.trailDots.load() == 6
+            && app::gSet.trailTime.load() == 1.5f && app::gSet.trailWidth.load() == 2
+            && !app::gSet.moveArrow.load() && app::gSet.moveArrowLen.load() == 10
+            && app::gSet.moveArrowColor.load() == 0 && app::gSet.moveArrowMove.load()
+            && app::gSet.radarColor.load() == 0 && app::gSet.radarFrame.load(),
+        "round 1.60 settings: the defaults are off, 6 dots, 1.5 s, 2 px, 10 px and on");
+    app::gSet.espTrail = true;
+    app::gSet.trailDots = 9;
+    app::gSet.trailTime = 2.5f;
+    app::gSet.trailWidth = 3;
+    app::gSet.moveArrow = true;
+    app::gSet.moveArrowLen = 14;
+    app::gSet.moveArrowColor = 2;
+    app::gSet.moveArrowMove = false;
+    app::gSet.radarColor = 4;
+    app::gSet.radarFrame = false;
+    check(app::saveSettings(file), "round 1.60 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("esp_trail") && block["esp_trail"] == true
+            && block.contains("trail_dots") && block["trail_dots"] == 9
+            && block.contains("trail_time") && block["trail_time"] == 2.5
+            && block.contains("trail_width") && block["trail_width"] == 3
+            && block.contains("move_arrow") && block["move_arrow"] == true
+            && block.contains("move_arrow_len") && block["move_arrow_len"] == 14
+            && block.contains("move_arrow_color") && block["move_arrow_color"] == 2
+            && block.contains("move_arrow_move") && block["move_arrow_move"] == false
+            && block.contains("radar_color") && block["radar_color"] == 4
+            && block.contains("radar_frame") && block["radar_frame"] == false,
+        "round 1.60 settings: the saved file carries the ten keys");
+    app::resetSettings();
+    check(!app::gSet.espTrail.load() && app::gSet.trailDots.load() == 6
+            && app::gSet.trailTime.load() == 1.5f && !app::gSet.moveArrow.load()
+            && app::gSet.moveArrowMove.load() && app::gSet.radarColor.load() == 0
+            && app::gSet.radarFrame.load(),
+        "reset: the trail page goes back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.espTrail.load() && app::gSet.trailDots.load() == 9
+            && app::gSet.trailTime.load() == 2.5f && app::gSet.trailWidth.load() == 3
+            && app::gSet.moveArrow.load() && app::gSet.moveArrowLen.load() == 14
+            && app::gSet.moveArrowColor.load() == 2 && !app::gSet.moveArrowMove.load()
+            && app::gSet.radarColor.load() == 4 && !app::gSet.radarFrame.load(),
+        "round 1.60 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -5318,6 +5472,8 @@ int main(int argc, char** argv)
     testRound158Settings();
     std::printf("[round 1.59 settings]\n");
     testRound159Settings();
+    std::printf("[round 1.60 settings]\n");
+    testRound160Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.60.0 - 2026-12-23
+
+- **Trail page**: a new `trail` page (advanced mode, page 23) sits between fov and search and holds three cards at 24 px rows: `esp trail`, `move arrow` and `radar color`.
+- **Esp trail**: the `esp trail` card holds `esp trail` (`esp_trail`, default off: a fading trail of the last body points of each enemy on the ESP), `trail dots` (3..12, `trail_dots`, default 6), `trail time` (0.5..4.0 s, `trail_time`, default 1.5) and `trail width` (1..4 px, `trail_width`, default 2). Pure helpers `wraith::clampTrailDots`, `wraith::clampTrailTime`, `wraith::trailLifeMs`, `wraith::clampTrailWidth`, `wraith::trailAlpha` and `wraith::trailSampleDue` in `src/trail.hpp`; the drawing in `drawTrailAndArrows` in `src/render.cpp`.
+- **Move arrow**: the `move arrow` card holds `move arrow` (`move_arrow`, default off: a small arrow at the feet that points where the enemy walks), `arrow length` (6..20 px, `move_arrow_len`, default 10), `arrow color` (`enemy`, `white`, `cyan`, `gold`, `move_arrow_color` 0..3, default 0) and `arrow only moving` (`move_arrow_move`, default on: off shows the arrow even when the enemy stands still). Pure helpers `wraith::clampMoveArrowLen`, `wraith::moveArrowDir`, `wraith::moveArrowColor` and `wraith::moveArrowColorName` in `src/trail.hpp`.
+- **Radar colour**: the `radar color` card holds `radar color` (`slate`, `teal`, `gold`, `white`, `red`, `green`, `radar_color` 0..5, default 0) and `radar frame` (`radar_frame`, default on: off hides the frame, the ticks and the grid lines). The frame, grid, ticks, rings, labels, north mark, crosshair and sweep follow the radar colour. Pure helpers `esp::radarColor` and `esp::radarColorName` in `src/esp_color.hpp`.
+- **Fixes**: turning the death mark, the prediction dot or the target speed line off drops its stored samples at once, so nothing stays in memory.
+- **Layout**: the `trail` page uses 24 px rows, so the three cards end at 270, 426 and 534, all above the status toast. The rail fits twenty-five slots at 18 px steps and `--page` accepts 0..24; search is page 24.
+- **Search**: the index adds the ten trail rows and the aliases `esp_trail`, `trail_dots`, `trail_time`, `trail_width`, `move_arrow`, `move_arrow_len`, `move_arrow_color`, `move_arrow_move`, `radar_color` and `radar_frame`.
+- **Tests**: `tests.cpp` adds `testRound160Settings` with the trail dots, trail time, trail width, trail alpha, trail sample, move arrow length, move arrow direction, move arrow colour and radar colour cases plus the ten settings (load, save, reset, clamp, unknown keys); `src/menu_test.cpp` adds the trail page rows, segment, sliders and clicks, the new search rows and aliases, and the page step and rail slot updates; `src/flags_test.cpp` accepts page 22, 23 and 24 and rejects page 25. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R108.md`.
+
 ## 1.59.0 - 2026-12-23
 
 - **Fov page**: a new `fov` page (advanced mode, page 22) sits between view and search and holds three cards at 24 px rows: `fov circle`, `aim line` and `markers`.

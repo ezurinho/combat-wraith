@@ -240,6 +240,16 @@ nlohmann::json settingsMap()
         { "arrow_filled", gSet.arrowFilled.load() },
         { "radar_self", gSet.radarSelf.load() },
         { "menu_opacity", gSet.menuOpacity.load() },
+        { "esp_trail", gSet.espTrail.load() },
+        { "trail_dots", gSet.trailDots.load() },
+        { "trail_time", gSet.trailTime.load() },
+        { "trail_width", gSet.trailWidth.load() },
+        { "move_arrow", gSet.moveArrow.load() },
+        { "move_arrow_len", gSet.moveArrowLen.load() },
+        { "move_arrow_color", gSet.moveArrowColor.load() },
+        { "move_arrow_move", gSet.moveArrowMove.load() },
+        { "radar_color", gSet.radarColor.load() },
+        { "radar_frame", gSet.radarFrame.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -325,6 +335,9 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "fov_offset_x", "fov_offset_y", "fov_height", "aim_edge", "aim_line_color",
         "aim_line_opacity", "aim_line_dot", "marker_size", "marker_thickness",
         "arrow_scale", "arrow_filled", "radar_self", "menu_opacity",
+        "esp_trail", "trail_dots", "trail_time", "trail_width", "move_arrow",
+        "move_arrow_len", "move_arrow_color", "move_arrow_move", "radar_color",
+        "radar_frame",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -640,6 +653,23 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("radar_self", "radar_self", gSet.radarSelf);
     loadInt("menu_opacity", "menu_opacity", gSet.menuOpacity,
         limits::menuOpacityMin, limits::menuOpacityMax);
+    // 1.60.0: trail page.
+    loadBool("esp_trail", "esp_trail", gSet.espTrail);
+    loadInt("trail_dots", "trail_dots", gSet.trailDots,
+        limits::trailDotsMin, limits::trailDotsMax);
+    loadFloat("trail_time", "trail_time", gSet.trailTime,
+        limits::trailTimeMin, limits::trailTimeMax);
+    loadInt("trail_width", "trail_width", gSet.trailWidth,
+        limits::trailWidthMin, limits::trailWidthMax);
+    loadBool("move_arrow", "move_arrow", gSet.moveArrow);
+    loadInt("move_arrow_len", "move_arrow_len", gSet.moveArrowLen,
+        limits::moveArrowLenMin, limits::moveArrowLenMax);
+    loadInt("move_arrow_color", "move_arrow_color", gSet.moveArrowColor,
+        limits::moveArrowColorMin, limits::moveArrowColorMax);
+    loadBool("move_arrow_move", "move_arrow_move", gSet.moveArrowMove);
+    loadInt("radar_color", "radar_color", gSet.radarColor,
+        limits::radarColorMin, limits::radarColorMax);
+    loadBool("radar_frame", "radar_frame", gSet.radarFrame);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1333,6 +1363,17 @@ void resetSettings()
     gSet.arrowFilled = true;
     gSet.radarSelf = true;
     gSet.menuOpacity = 100;
+    // 1.60.0: trail page starts at defaults.
+    gSet.espTrail = false;
+    gSet.trailDots = 6;
+    gSet.trailTime = 1.5f;
+    gSet.trailWidth = 2;
+    gSet.moveArrow = false;
+    gSet.moveArrowLen = 10;
+    gSet.moveArrowColor = 0;
+    gSet.moveArrowMove = true;
+    gSet.radarColor = 0;
+    gSet.radarFrame = true;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;
