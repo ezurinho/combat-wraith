@@ -23,7 +23,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 25;
+constexpr int kPageCount = 26;
 
 bool simpleMode()
 {
@@ -149,7 +149,7 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "feel", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -161,7 +161,7 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "watermark, radar spot and menu size", "capture, menu, crosshair and radar marks",
     "radar look, target look and event log", "tracking marks, readouts and extras",
     "fov centre, aim edge, line and marks", "esp trail, move arrow and radar color",
-    "find any row by name" };
+    "aim pull, spring and trigger target", "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -462,6 +462,20 @@ void iconTrail(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.line(cx + 7.f * u, cy - 5.f * u, cx + 6.5f * u, cy - 2.5f * u, color, 1.4f);
 }
 
+// 1.61.0: a small dial with a needle for the feel page.
+void iconFeel(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float r = size * 0.38f;
+    c.circle(cx, cy, r, color, false);
+    for (int i = 0; i < 3; ++i) {
+        const float a = -2.2f + static_cast<float>(i) * 0.7f;
+        c.line(cx + std::cos(a) * r * 0.72f, cy + std::sin(a) * r * 0.72f,
+            cx + std::cos(a) * r, cy + std::sin(a) * r, color, 1.2f);
+    }
+    c.line(cx, cy, cx + r * 0.5f, cy - r * 0.45f, color, 1.5f);
+    c.circle(cx, cy, 1.4f, color);
+}
+
 // 1.48.0: a small status pill with a dot and two lines for the hud page.
 void iconHud(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
@@ -560,9 +574,11 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 21: iconHud(c, cx, cy, size, color); break;
     // 1.59.0: the fov page sits before search, so search moves to slot 23.
     // 1.60.0: the trail page sits before search, so search moves to slot 24.
+    // 1.61.0: the feel page sits before search, so search moves to slot 25.
     case 22: iconFov(c, cx, cy, size, color); break;
     case 23: iconTrail(c, cx, cy, size, color); break;
-    case 24: iconSearch(c, cx, cy, size, color); break;
+    case 24: iconFeel(c, cx, cy, size, color); break;
+    case 25: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -2382,7 +2398,10 @@ const SearchRow kSearchRows[] = {
     { "esp trail", 23 }, { "trail dots", 23 }, { "trail time", 23 },
     { "trail width", 23 }, { "move arrow", 23 }, { "arrow length", 23 },
     { "arrow color", 23 }, { "arrow only moving", 23 }, { "radar color", 23 },
-    { "radar frame", 23 }
+    { "radar frame", 23 },
+    { "aim strength", 24 }, { "vertical scale", 24 }, { "edge curve", 24 },
+    { "spring", 24 }, { "settle time", 24 }, { "damping", 24 },
+    { "trigger target", 24 }, { "box slack", 24 }, { "react var", 24 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2462,7 +2481,12 @@ const SearchAlias kSearchAliases[] = {
     { "trail_time", "trail time" }, { "trail_width", "trail width" },
     { "move_arrow", "move arrow" }, { "move_arrow_len", "arrow length" },
     { "move_arrow_color", "arrow color" }, { "move_arrow_move", "arrow only moving" },
-    { "radar_color", "radar color" }, { "radar_frame", "radar frame" }
+    { "radar_color", "radar color" }, { "radar_frame", "radar frame" },
+    { "aim_strength", "aim strength" }, { "aim_vertical", "vertical scale" },
+    { "aim_edge_curve", "edge curve" }, { "aim_spring", "spring" },
+    { "aim_settle", "settle time" }, { "aim_damping", "damping" },
+    { "trigger_target", "trigger target" }, { "trigger_slack", "box slack" },
+    { "trigger_react_var", "react var" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2787,6 +2811,69 @@ void pageTrail(Canvas& c)
     bool radarFrame = app::gSet.radarFrame.load();
     toggleRow(c, radar, 1.f, "radar frame", radarFrame);
     app::gSet.radarFrame = radarFrame;
+}
+
+// 1.61.0: feel page. Aim pull, aim spring and trigger target. Rows are 24 px,
+// so the cards end at 246, 378 and 510, above the status toast.
+void pageFeel(Canvas& c)
+{
+    Card pull = card(c, 178.f, 122.f, 374.f, 3.f, "aim pull", 9,
+        "strength, vertical and edge curve", false, 24.f);
+    float strength = static_cast<float>(app::gSet.aimStrength.load());
+    sliderRow(c, pull, 0.f, "aim strength", strength,
+        static_cast<float>(app::limits::aimStrengthMin),
+        static_cast<float>(app::limits::aimStrengthMax), " %", 0);
+    app::gSet.aimStrength = static_cast<int>(std::lround(strength));
+    float vertical = static_cast<float>(app::gSet.aimVertical.load());
+    sliderRow(c, pull, 1.f, "vertical scale", vertical,
+        static_cast<float>(app::limits::aimVerticalMin),
+        static_cast<float>(app::limits::aimVerticalMax), " %", 0);
+    app::gSet.aimVertical = static_cast<int>(std::lround(vertical));
+    static const char* const edgeCurves[] = { "soft", "linear", "sharp" };
+    Card curveCard = pull;
+    curveCard.rowY = pull.rowY + 2.f * pull.rowH;
+    c.text(pull.x + 13.f, curveCard.rowY + 8.f, 15.f, "edge curve", kText);
+    int edgeCurve = app::gSet.aimEdgeCurve.load();
+    if (segment(c, curveCard, edgeCurves, 3, edgeCurve, 236.f,
+            pull.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.aimEdgeCurve = edgeCurve;
+
+    Card spring = card(c, 178.f, pull.y + pull.h + 8.f, 374.f, 3.f, "aim spring", 9,
+        "settle time and damping", false, 24.f);
+    bool aimSpring = app::gSet.aimSpring.load();
+    toggleRow(c, spring, 0.f, "spring", aimSpring);
+    app::gSet.aimSpring = aimSpring;
+    float settle = static_cast<float>(app::gSet.aimSettle.load());
+    sliderRow(c, spring, 1.f, "settle time", settle,
+        static_cast<float>(app::limits::aimSettleMin),
+        static_cast<float>(app::limits::aimSettleMax), " ms", 0);
+    app::gSet.aimSettle = static_cast<int>(std::lround(settle));
+    float damping = static_cast<float>(app::gSet.aimDamping.load());
+    sliderRow(c, spring, 2.f, "damping", damping,
+        static_cast<float>(app::limits::aimDampingMin),
+        static_cast<float>(app::limits::aimDampingMax), " %", 0);
+    app::gSet.aimDamping = static_cast<int>(std::lround(damping));
+
+    Card trigger = card(c, 178.f, spring.y + spring.h + 8.f, 374.f, 3.f, "trigger target", 6,
+        "where the trigger fires", false, 24.f);
+    static const char* const targets[] = { "aim", "head", "chest", "box" };
+    Card targetCard = trigger;
+    targetCard.rowY = trigger.rowY;
+    c.text(trigger.x + 13.f, targetCard.rowY + 8.f, 15.f, "trigger target", kText);
+    int triggerTarget = app::gSet.triggerTarget.load();
+    if (segment(c, targetCard, targets, 4, triggerTarget, 236.f,
+            trigger.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.triggerTarget = triggerTarget;
+    float slack = static_cast<float>(app::gSet.triggerSlack.load());
+    sliderRow(c, trigger, 1.f, "box slack", slack,
+        static_cast<float>(app::limits::triggerSlackMin),
+        static_cast<float>(app::limits::triggerSlackMax), " px", 0);
+    app::gSet.triggerSlack = static_cast<int>(std::lround(slack));
+    float reactVar = static_cast<float>(app::gSet.triggerReactVar.load());
+    sliderRow(c, trigger, 2.f, "react var", reactVar,
+        static_cast<float>(app::limits::triggerReactVarMin),
+        static_cast<float>(app::limits::triggerReactVarMax), " ms", 0);
+    app::gSet.triggerReactVar = static_cast<int>(std::lround(reactVar));
 }
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
@@ -3602,7 +3689,9 @@ draw::Rect layout::nav(int page)
     // between view and search and the last slot still ends above the button.
     // 1.60.0: twenty-five pages fit at 18 px steps, so the trail page sits
     // between fov and search and the last slot still ends above the button.
-    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 18.f, 134.f, 18.f };
+    // 1.61.0: twenty-six pages fit at 17 px steps, so the feel page sits
+    // between trail and search and the last slot still ends above the button.
+    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 17.f, 134.f, 17.f };
 }
 
 draw::Rect layout::quit()
@@ -3737,7 +3826,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.58.0: the view page sits between look and search, so search is page 22.
     // 1.59.0: the fov page sits between view and search, so search is page 23.
     // 1.60.0: the trail page sits between fov and search, so search is page 24.
-    if (state.page != 24) {
+    // 1.61.0: the feel page sits between trail and search, so search is page 25.
+    if (state.page != 25) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -3776,7 +3866,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 21: pageView(c); break;
     case 22: pageFov(c); break;
     case 23: pageTrail(c); break;
-    case 24: pageSearch(c, host, state); break;
+    case 24: pageFeel(c); break;
+    case 25: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.

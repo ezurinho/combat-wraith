@@ -304,12 +304,14 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
             : ImGui::GetColorU32(theme::textDim);
 
         // 1.48.0: local speed from the local body point on a short clock.
+        // 1.61.0: turning the speed line off drops the old sample, so turning
+        // it back on never shows a spike from a stale point.
+        static bool haveLocal = false;
+        static wraith::Vec3 lastLocal{};
+        static double lastMs = 0.0;
         float speedMps = 0.f;
         bool speedKnown = false;
         if (gSet.hudSpeed.load()) {
-            static bool haveLocal = false;
-            static wraith::Vec3 lastLocal{};
-            static double lastMs = 0.0;
             const double nowMs = clipClock() * 1000.0;
             for (const auto& p : st.players) {
                 if (p.root != st.me) continue;
@@ -323,6 +325,10 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
                 haveLocal = true;
                 break;
             }
+        } else if (haveLocal) {
+            haveLocal = false;
+            lastLocal = {};
+            lastMs = 0.0;
         }
 
         // 1.48.0: near alert and the extra HUD lines.
@@ -654,7 +660,9 @@ void drawCompass()
         if (p.root == st.me) continue;
         const bool mate = skipMates && p.team != 0 && p.team == myTeam;
         if (mate && !showMates) continue;
-        if (hideDead && p.health <= 0.f) continue;
+        // 1.61.0: the compass hides dead players with the same rule as the
+        // ESP, so both lists always agree.
+        if (esp::hideDeadPlayer(p.health, hideDead)) continue;
         if (maxDist > 0.f && p.distance > maxDist) continue;
         const wraith::Vec3 target = p.hasHead ? p.head : p.body;
         const float bearing = wraith::compassBearing(origin, target);
@@ -1114,11 +1122,15 @@ void drawEsp()
         }
 
         // 1.49.0: prediction dot on the predicted aim point.
+        // 1.61.0: the dot follows the real aim bone point, not only head or
+        // body, so neck, waist and legs match the aim pick.
         if (gSet.predictionDot.load() && leadMs > 0) {
             const auto it = predSpeeds.find(p.root);
             if (it != predSpeeds.end()) {
-                const bool headAim = gSet.aimPoint.load() == 0 && p.hasHead;
-                const wraith::Vec3 base = headAim ? p.head : p.body;
+                const wraith::Vec3 aimHead = p.hasHead ? p.head : p.body;
+                const wraith::Vec3 aimBody = p.hasBody ? p.body : p.head;
+                const wraith::Vec3 base = wraith::aimBonePoint(aimHead, aimBody,
+                    gSet.aimPoint.load());
                 const wraith::LeadVec lead = wraith::aimLeadPoint(
                     { base.x, base.y, base.z },
                     { it->second.x, it->second.y, it->second.z }, leadMs);
@@ -1134,10 +1146,15 @@ void drawEsp()
             if (p.hasHead)
                 draw->AddCircle(ImVec2(hx, hy), 4.f, lockedColor(220), 12, 1.6f);
             // 1.42.0: target marker ring and four ticks on the locked aim point.
+            // 1.61.0: the marker sits on the real aim bone point, so neck,
+            // waist and legs match the aim pick.
             if (gSet.targetMarker.load()) {
-                const bool headAim = gSet.aimPoint.load() == 0 && p.hasHead;
-                const float mx = headAim ? hx : bx;
-                const float my = headAim ? hy : by;
+                const wraith::Vec3 aimHead = p.hasHead ? p.head : p.body;
+                const wraith::Vec3 aimBody = p.hasBody ? p.body : p.head;
+                const wraith::Vec3 aimAt = wraith::aimBonePoint(aimHead, aimBody,
+                    gSet.aimPoint.load());
+                float mx = hx, my = hy;
+                wraith::worldToScreen(cam, aimAt, mx, my);
                 // 1.59.0: the marker size and line width follow the sliders.
                 const float mr = esp::markerRadius(gSet.markerSize.load());
                 const float mw = esp::markerLineWidth(gSet.markerThickness.load());
@@ -1217,8 +1234,12 @@ void drawEsp()
     if (gSet.aimLine.load() && target != 0) {
         for (const auto& p : st.players) {
             if (p.root != target) continue;
-            const bool headAim = gSet.aimPoint.load() == 0 && p.hasHead;
-            const wraith::Vec3 point = headAim ? p.head : p.body;
+            // 1.61.0: the line ends on the real aim bone point, so neck,
+            // waist and legs match the aim pick.
+            const wraith::Vec3 aimHead = p.hasHead ? p.head : p.body;
+            const wraith::Vec3 aimBody = p.hasBody ? p.body : p.head;
+            const wraith::Vec3 point = wraith::aimBonePoint(aimHead, aimBody,
+                gSet.aimPoint.load());
             float tx = 0.f, ty = 0.f;
             if (!wraith::worldToScreen(cam, point, tx, ty)) break;
             const esp::Point from = esp::snaplineStart(gSet.aimLineFrom.load(), cx, cy, display.y);
@@ -1576,9 +1597,11 @@ void drawRadar()
             center.y + (faceY * c - perpY * s) * radius);
         const ImVec2 rightEdge(center.x + (faceX * c + perpX * s) * radius,
             center.y + (faceY * c + perpY * s) * radius);
-        draw->AddTriangleFilled(center, left, rightEdge, IM_COL32(120, 190, 255, 26));
-        draw->AddLine(center, left, IM_COL32(120, 190, 255, 90), 1.f);
-        draw->AddLine(center, rightEdge, IM_COL32(120, 190, 255, 90), 1.f);
+        // 1.61.0: the view cone follows the radar colour too.
+        draw->AddTriangleFilled(center, left, rightEdge,
+            IM_COL32(frameRgb.r, frameRgb.g, frameRgb.b, 26));
+        draw->AddLine(center, left, IM_COL32(frameRgb.r, frameRgb.g, frameRgb.b, 90), 1.f);
+        draw->AddLine(center, rightEdge, IM_COL32(frameRgb.r, frameRgb.g, frameRgb.b, 90), 1.f);
     }
 
     // 1.56.0: radar sweep. A rotating line with a short fading tail.
@@ -1820,7 +1843,9 @@ void drawRadar()
             if (!wraith::radarInRangeShape(lx, lz, range, square)) continue;
             const ImVec2 at(center.x + lx * scale, center.y - lz * scale);
             draw->AddCircle(at, 4.6f, IM_COL32(11, 14, 20, 200 * alpha / 255), 14, 2.4f);
-            draw->AddCircle(at, 4.6f, IM_COL32(200, 210, 225, alpha), 14, 1.4f);
+            // 1.61.0: the last seen ring follows the radar colour too.
+            draw->AddCircle(at, 4.6f, IM_COL32(frameRgb.r, frameRgb.g, frameRgb.b, alpha),
+                14, 1.4f);
         }
     }
 

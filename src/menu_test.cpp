@@ -263,15 +263,20 @@ int main()
         // 1.60.0: the trail page sits between fov and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 23, "the next arrow moves from fov to trail");
+        // 1.61.0: the feel page sits between trail and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 24, "the next arrow moves from trail to search");
+        check(state.page == 24, "the next arrow moves from trail to feel");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 25, "the next arrow moves from feel to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 24, "the previous arrow wraps to search");
+        check(state.page == 25, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 23, "the previous arrow moves from search to trail");
+        check(state.page == 24, "the previous arrow moves from search to feel");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 23, "the previous arrow moves from feel to trail");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 22, "the previous arrow moves from trail to fov");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -362,8 +367,9 @@ int main()
                 && !menu::pageVisible(15) && !menu::pageVisible(16) && !menu::pageVisible(17)
                 && !menu::pageVisible(18) && !menu::pageVisible(19) && !menu::pageVisible(20)
                 && !menu::pageVisible(21) && !menu::pageVisible(22)
-                && !menu::pageVisible(23) && !menu::pageVisible(24),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail and search");
+                && !menu::pageVisible(23) && !menu::pageVisible(24)
+                && !menu::pageVisible(25),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail, feel and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -4215,6 +4221,112 @@ int main()
         app::gSet.radarFrame = true;
     }
 
+    // 1.61.0: the feel page holds the aim pull, the aim spring and the
+    // trigger target.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(24), "feel: advanced mode lists the feel page");
+        menu::State state;
+        state.page = 24;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawPull = false, sawSpring = false, sawTrigger = false;
+        bool sawStrength = false, sawVertical = false, sawCurve = false;
+        bool sawSpringRow = false, sawSettle = false, sawDamping = false;
+        bool sawSlack = false, sawReactVar = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "feel") sawTitle = true;
+            if (t.text == "aim pull") sawPull = true;
+            if (t.text == "aim spring") sawSpring = true;
+            if (t.text == "trigger target") sawTrigger = true;
+            if (t.text == "aim strength") sawStrength = true;
+            if (t.text == "vertical scale") sawVertical = true;
+            if (t.text == "edge curve") sawCurve = true;
+            if (t.text == "spring") sawSpringRow = true;
+            if (t.text == "settle time") sawSettle = true;
+            if (t.text == "damping") sawDamping = true;
+            if (t.text == "box slack") sawSlack = true;
+            if (t.text == "react var") sawReactVar = true;
+        }
+        check(sawTitle && sawPull && sawSpring && sawTrigger,
+            "feel: the page paints its title and three cards");
+        check(sawStrength && sawVertical && sawCurve && sawSpringRow && sawSettle && sawDamping
+                && sawSlack && sawReactVar,
+            "feel: the cards list all nine rows");
+        float bottom = 0.f;
+        int cards = 0;
+        for (const draw::Rect& r : list.rects) {
+            if (r.x != 178.f || r.w != 374.f || r.y < 122.f) continue;
+            ++cards;
+            if (r.y + r.h > bottom) bottom = r.y + r.h;
+        }
+        check(cards == 3, "feel: three cards are drawn");
+        check(bottom > 0.f && bottom <= 596.f,
+            "feel: the last card ends above the status toast");
+
+        // Cards start at 122, 254 and 386; rows are 24 px: pull rows at 161,
+        // 185 and 209; spring rows at 293, 317 and 341; trigger rows at 425,
+        // 449 and 473.
+        app::gSet.aimStrength = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 344.f, 170.f, 4.f, 4.f }), list);
+        check(app::gSet.aimStrength.load() < 100 && app::gSet.aimStrength.load() >= 10,
+            "feel: the aim strength slider lowers the pull");
+        app::gSet.aimVertical = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 194.f, 4.f, 4.f }), list);
+        check(app::gSet.aimVertical.load() > 100 && app::gSet.aimVertical.load() <= 200,
+            "feel: the vertical scale slider raises the vertical step");
+        app::gSet.aimEdgeCurve = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 221.f, 4.f, 4.f }), list);
+        check(app::gSet.aimEdgeCurve.load() == 1, "feel: the edge curve segment picks linear");
+        menu::build(host, state, clickAt(draw::Rect{ 500.f, 221.f, 4.f, 4.f }), list);
+        check(app::gSet.aimEdgeCurve.load() == 2, "feel: the edge curve segment picks sharp");
+        app::gSet.aimSpring = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 305.f, 4.f, 4.f }), list);
+        check(app::gSet.aimSpring.load(), "feel: the spring row turns the spring on");
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 305.f, 4.f, 4.f }), list);
+        check(!app::gSet.aimSpring.load(), "feel: the spring row turns the spring off");
+        app::gSet.aimSettle = 160;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 329.f, 4.f, 4.f }), list);
+        check(app::gSet.aimSettle.load() > 160 && app::gSet.aimSettle.load() <= 600,
+            "feel: the settle time slider makes the spring slower");
+        app::gSet.aimDamping = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 353.f, 4.f, 4.f }), list);
+        check(app::gSet.aimDamping.load() > 100 && app::gSet.aimDamping.load() <= 150,
+            "feel: the damping slider raises the damping");
+        app::gSet.triggerTarget = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 450.f, 437.f, 4.f, 4.f }), list);
+        check(app::gSet.triggerTarget.load() == 2, "feel: the trigger target segment picks chest");
+        menu::build(host, state, clickAt(draw::Rect{ 510.f, 437.f, 4.f, 4.f }), list);
+        check(app::gSet.triggerTarget.load() == 3, "feel: the trigger target segment picks box");
+        app::gSet.triggerSlack = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 461.f, 4.f, 4.f }), list);
+        check(app::gSet.triggerSlack.load() > 0 && app::gSet.triggerSlack.load() <= 20,
+            "feel: the box slack slider adds slack");
+        app::gSet.triggerReactVar = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 485.f, 4.f, 4.f }), list);
+        check(app::gSet.triggerReactVar.load() > 0 && app::gSet.triggerReactVar.load() <= 200,
+            "feel: the react var slider adds a random wait");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(24), "feel: simple mode hides the feel page");
+        menu::State fallback;
+        fallback.page = 24;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "feel: simple mode falls back to visuals from feel");
+        app::gSet.uiMode = 1;
+
+        app::gSet.aimStrength = 100;
+        app::gSet.aimVertical = 100;
+        app::gSet.aimEdgeCurve = 0;
+        app::gSet.aimSpring = false;
+        app::gSet.aimSettle = 160;
+        app::gSet.aimDamping = 100;
+        app::gSet.triggerTarget = 0;
+        app::gSet.triggerSlack = 0;
+        app::gSet.triggerReactVar = 0;
+    }
+
     // 1.52.0: the menu scale zooms the panel and a small window still wins.
     {
         const menu::Fit normal = menu::fitFor(1920.f, 1080.f, 10.f, 100.f);
@@ -4237,7 +4349,7 @@ int main()
     // 1.43.0: the search page finds any row by name and jumps to its page.
     {
         app::gSet.uiMode = 1;
-        check(menu::pageVisible(24), "search: advanced mode lists the search page");
+        check(menu::pageVisible(25), "search: advanced mode lists the search page");
         const std::vector<menu::SearchHit> all = menu::searchRows("");
         check(all.size() >= 120, "search: an empty query lists every row");
         const std::vector<menu::SearchHit> line = menu::searchRows("aim line");
@@ -4695,6 +4807,43 @@ int main()
         check(!radarFrameRows.empty() && radarFrameRows[0].name == "radar frame"
                 && radarFrameRows[0].page == 23,
             "search: radar_frame finds the radar frame row");
+        // 1.61.0: the feel page rows and their settings keys.
+        const std::vector<menu::SearchHit> aimStrengthRows = menu::searchRows("aim_strength");
+        check(!aimStrengthRows.empty() && aimStrengthRows[0].name == "aim strength"
+                && aimStrengthRows[0].page == 24,
+            "search: aim_strength finds the aim strength row");
+        const std::vector<menu::SearchHit> aimVerticalRows = menu::searchRows("aim_vertical");
+        check(!aimVerticalRows.empty() && aimVerticalRows[0].name == "vertical scale"
+                && aimVerticalRows[0].page == 24,
+            "search: aim_vertical finds the vertical scale row");
+        const std::vector<menu::SearchHit> edgeCurveRows = menu::searchRows("aim_edge_curve");
+        check(!edgeCurveRows.empty() && edgeCurveRows[0].name == "edge curve"
+                && edgeCurveRows[0].page == 24,
+            "search: aim_edge_curve finds the edge curve row");
+        const std::vector<menu::SearchHit> aimSpringRows = menu::searchRows("aim_spring");
+        check(!aimSpringRows.empty() && aimSpringRows[0].name == "spring"
+                && aimSpringRows[0].page == 24,
+            "search: aim_spring finds the spring row");
+        const std::vector<menu::SearchHit> aimSettleRows = menu::searchRows("aim_settle");
+        check(!aimSettleRows.empty() && aimSettleRows[0].name == "settle time"
+                && aimSettleRows[0].page == 24,
+            "search: aim_settle finds the settle time row");
+        const std::vector<menu::SearchHit> aimDampingRows = menu::searchRows("aim_damping");
+        check(!aimDampingRows.empty() && aimDampingRows[0].name == "damping"
+                && aimDampingRows[0].page == 24,
+            "search: aim_damping finds the damping row");
+        const std::vector<menu::SearchHit> triggerTargetRows = menu::searchRows("trigger_target");
+        check(!triggerTargetRows.empty() && triggerTargetRows[0].name == "trigger target"
+                && triggerTargetRows[0].page == 24,
+            "search: trigger_target finds the trigger target row");
+        const std::vector<menu::SearchHit> triggerSlackRows = menu::searchRows("trigger_slack");
+        check(!triggerSlackRows.empty() && triggerSlackRows[0].name == "box slack"
+                && triggerSlackRows[0].page == 24,
+            "search: trigger_slack finds the box slack row");
+        const std::vector<menu::SearchHit> triggerReactVarRows = menu::searchRows("trigger_react_var");
+        check(!triggerReactVarRows.empty() && triggerReactVarRows[0].name == "react var"
+                && triggerReactVarRows[0].page == 24,
+            "search: trigger_react_var finds the react var row");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -4733,7 +4882,10 @@ int main()
                  "aim_line_dot", "marker_size", "marker_thickness", "arrow_scale",
                  "arrow_filled", "radar_self", "esp_trail", "trail_dots", "trail_time",
                  "trail_width", "move_arrow", "move_arrow_len", "move_arrow_color",
-                 "move_arrow_move", "radar_color", "radar_frame" }) {
+                 "move_arrow_move", "radar_color", "radar_frame",
+                 "aim_strength", "aim_vertical", "aim_edge_curve", "aim_spring",
+                 "aim_settle", "aim_damping", "trigger_target", "trigger_slack",
+                 "trigger_react_var" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -4752,7 +4904,7 @@ int main()
         check(aliasRowsOk, "search: every settings key alias finds its row once");
 
         menu::State state;
-        state.page = 24;
+        state.page = 25;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -4815,7 +4967,7 @@ int main()
         check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 24;
+        state.page = 25;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -4839,7 +4991,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 24;
+        state.page = 25;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -4866,7 +5018,7 @@ int main()
         };
         HighlightClock clockHost;
         menu::State hs;
-        hs.page = 24;
+        hs.page = 25;
         hs.searchQuery = "aim jitter";
         hs.searchEdit = false;
         hs.searchPick = 0;
@@ -4909,7 +5061,7 @@ int main()
         check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
             "search: pins do not change a typed query");
 
-        state.page = 24;
+        state.page = 25;
         state.searchQuery.clear();
         state.searchEdit = false;
         state.searchPick = 0;
@@ -4941,26 +5093,26 @@ int main()
             "search: a click on the row still opens its page");
 
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(24), "search: simple mode hides the search page");
+        check(!menu::pageVisible(25), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 24;
+        fallback.page = 25;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(24);
+        const draw::Rect last = menu::layout::nav(25);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the twenty-fifth rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the twenty-fifth rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the twenty-sixth rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the twenty-sixth rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 23; ++page) {
+        for (int page = 0; page <= 24; ++page) {
             menu::State state;
             state.page = page;
             list.clear();

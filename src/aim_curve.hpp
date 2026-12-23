@@ -189,6 +189,86 @@ struct AimVec {
     float dy = 0.f;
 };
 
+// 1.61.0: aim strength. Scales the whole aim step: 100 keeps the old step
+// and lower values pull softer. The value clamps to 10..100.
+inline float aimStrengthFactor(int pct)
+{
+    if (pct < 10) pct = 10;
+    if (pct > 100) pct = 100;
+    return static_cast<float>(pct) / 100.f;
+}
+
+// 1.61.0: vertical scale. Scales the vertical aim step: 100 keeps the old
+// step, 0 leaves the vertical to the hand and 200 doubles it. The value
+// clamps to 0..200.
+inline float aimVerticalFactor(int pct)
+{
+    if (pct < 0) pct = 0;
+    if (pct > 200) pct = 200;
+    return static_cast<float>(pct) / 100.f;
+}
+
+// 1.61.0: aim spring. A damped spring moves the aim toward the target: the
+// step is the spring speed times the tick time and the speed carries across
+// ticks. `settleMs` (60..600) sets how long a correction takes and
+// `dampingPct` (30..150) sets how it arrives: under 100 overshoots a little,
+// 100 lands clean and over 100 drags. A deadzone stops the move and clears
+// the speed; maxStep caps the step and the speed together. A bad error or
+// time gives no step.
+inline int clampAimSettle(int ms)
+{
+    if (ms < 60) return 60;
+    if (ms > 600) return 600;
+    return ms;
+}
+
+inline int clampAimDamping(int pct)
+{
+    if (pct < 30) return 30;
+    if (pct > 150) return 150;
+    return pct;
+}
+
+inline AimVec aimSpringStep(float errorX, float errorY, float& velX, float& velY,
+    float dtMs, int settleMs, int dampingPct, float maxStep = 0.f, float deadzone = 0.f)
+{
+    if (!std::isfinite(errorX) || !std::isfinite(errorY)) return {};
+    if (!std::isfinite(velX)) velX = 0.f;
+    if (!std::isfinite(velY)) velY = 0.f;
+    if (!std::isfinite(dtMs) || dtMs <= 0.f) return {};
+    if (dtMs > 50.f) dtMs = 50.f;
+    if (!std::isfinite(maxStep)) maxStep = 0.f;
+    if (!std::isfinite(deadzone)) deadzone = 0.f;
+    if (deadzone > 0.f) {
+        const float error = std::sqrt(errorX * errorX + errorY * errorY);
+        if (error < deadzone) {
+            velX = 0.f;
+            velY = 0.f;
+            return {};
+        }
+    }
+    const float omega = 4000.f / static_cast<float>(clampAimSettle(settleMs));
+    const float zeta = static_cast<float>(clampAimDamping(dampingPct)) / 100.f;
+    const float dt = dtMs / 1000.f;
+    const float ax = omega * omega * errorX - 2.f * zeta * omega * velX;
+    const float ay = omega * omega * errorY - 2.f * zeta * omega * velY;
+    velX += ax * dt;
+    velY += ay * dt;
+    float dx = velX * dt;
+    float dy = velY * dt;
+    if (maxStep > 0.f) {
+        const float length = std::sqrt(dx * dx + dy * dy);
+        if (length > maxStep) {
+            const float scale = maxStep / length;
+            dx *= scale;
+            dy *= scale;
+            velX *= scale;
+            velY *= scale;
+        }
+    }
+    return { dx, dy };
+}
+
 inline AimVec aimCurveStep(float dx, float dy, int curvePct)
 {
     if (curvePct <= 0) return { dx, dy };
@@ -254,6 +334,22 @@ inline bool triggerReactReady(double insideMs, int reactMs)
     if (reactMs <= 0) return true;
     if (reactMs > 500) reactMs = 500;
     return insideMs >= static_cast<double>(reactMs);
+}
+
+// 1.61.0: trigger react delay with variance. Each entry waits the base react
+// delay plus a random share of the variance, so the first shot is not fixed.
+// `roll01` is a random value from 0 to 1. A bad roll keeps the base delay,
+// the base clamps to 0..500 ms and the variance to 0..200 ms.
+inline int triggerReactWaitMs(int reactMs, int varMs, float roll01)
+{
+    if (reactMs < 0) reactMs = 0;
+    if (reactMs > 500) reactMs = 500;
+    if (varMs < 0) varMs = 0;
+    if (varMs > 200) varMs = 200;
+    if (!std::isfinite(roll01)) return reactMs;
+    if (roll01 < 0.f) roll01 = 0.f;
+    if (roll01 > 1.f) roll01 = 1.f;
+    return reactMs + static_cast<int>(std::lround(static_cast<float>(varMs) * roll01));
 }
 
 // 1.43.0: trigger hold time. The mouse button stays down for this many ms
@@ -581,7 +677,9 @@ inline float fovNormDistance(float dx, float dy, float rx, float ry)
 // 1.59.0: aim edge. Scales the aim step by how near the target is to the fov
 // edge: full strength at the centre and edgePct/100 at the ring. 100 keeps
 // the old full strength everywhere.
-inline float aimEdgeFactor(float normDist, int edgePct)
+// 1.61.0: edge curve shapes the fade: 0 soft (the old t^2 rule), 1 linear
+// (t) and 2 sharp (t^4, almost nothing until the aim is close).
+inline float aimEdgeFactor(float normDist, int edgePct, int curve = 0)
 {
     if (!std::isfinite(normDist)) return 1.f;
     int pct = edgePct < 0 ? 0 : edgePct > 100 ? 100 : edgePct;
@@ -589,7 +687,10 @@ inline float aimEdgeFactor(float normDist, int edgePct)
     float t = normDist;
     if (!(t > 0.f)) return 1.f;
     if (t > 1.f) t = 1.f;
-    return 1.f - (1.f - static_cast<float>(pct) / 100.f) * t * t;
+    float shape = t * t;
+    if (curve == 1) shape = t;
+    else if (curve == 2) shape = t * t * t * t;
+    return 1.f - (1.f - static_cast<float>(pct) / 100.f) * shape;
 }
 
 // 1.50.0: feature key edge. True on the tick a key goes down.

@@ -250,6 +250,15 @@ nlohmann::json settingsMap()
         { "move_arrow_move", gSet.moveArrowMove.load() },
         { "radar_color", gSet.radarColor.load() },
         { "radar_frame", gSet.radarFrame.load() },
+        { "aim_strength", gSet.aimStrength.load() },
+        { "aim_vertical", gSet.aimVertical.load() },
+        { "aim_edge_curve", gSet.aimEdgeCurve.load() },
+        { "aim_spring", gSet.aimSpring.load() },
+        { "aim_settle", gSet.aimSettle.load() },
+        { "aim_damping", gSet.aimDamping.load() },
+        { "trigger_target", gSet.triggerTarget.load() },
+        { "trigger_slack", gSet.triggerSlack.load() },
+        { "trigger_react_var", gSet.triggerReactVar.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -338,6 +347,8 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "esp_trail", "trail_dots", "trail_time", "trail_width", "move_arrow",
         "move_arrow_len", "move_arrow_color", "move_arrow_move", "radar_color",
         "radar_frame",
+        "aim_strength", "aim_vertical", "aim_edge_curve", "aim_spring", "aim_settle",
+        "aim_damping", "trigger_target", "trigger_slack", "trigger_react_var",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -670,6 +681,24 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadInt("radar_color", "radar_color", gSet.radarColor,
         limits::radarColorMin, limits::radarColorMax);
     loadBool("radar_frame", "radar_frame", gSet.radarFrame);
+    // 1.61.0: feel page.
+    loadInt("aim_strength", "aim_strength", gSet.aimStrength,
+        limits::aimStrengthMin, limits::aimStrengthMax);
+    loadInt("aim_vertical", "aim_vertical", gSet.aimVertical,
+        limits::aimVerticalMin, limits::aimVerticalMax);
+    loadInt("aim_edge_curve", "aim_edge_curve", gSet.aimEdgeCurve,
+        limits::aimEdgeCurveMin, limits::aimEdgeCurveMax);
+    loadBool("aim_spring", "aim_spring", gSet.aimSpring);
+    loadInt("aim_settle", "aim_settle", gSet.aimSettle,
+        limits::aimSettleMin, limits::aimSettleMax);
+    loadInt("aim_damping", "aim_damping", gSet.aimDamping,
+        limits::aimDampingMin, limits::aimDampingMax);
+    loadInt("trigger_target", "trigger_target", gSet.triggerTarget,
+        limits::triggerTargetMin, limits::triggerTargetMax);
+    loadInt("trigger_slack", "trigger_slack", gSet.triggerSlack,
+        limits::triggerSlackMin, limits::triggerSlackMax);
+    loadInt("trigger_react_var", "trigger_react_var", gSet.triggerReactVar,
+        limits::triggerReactVarMin, limits::triggerReactVarMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1374,6 +1403,16 @@ void resetSettings()
     gSet.moveArrowMove = true;
     gSet.radarColor = 0;
     gSet.radarFrame = true;
+    // 1.61.0: feel page starts at defaults.
+    gSet.aimStrength = 100;
+    gSet.aimVertical = 100;
+    gSet.aimEdgeCurve = 0;
+    gSet.aimSpring = false;
+    gSet.aimSettle = 160;
+    gSet.aimDamping = 100;
+    gSet.triggerTarget = 0;
+    gSet.triggerSlack = 0;
+    gSet.triggerReactVar = 0;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

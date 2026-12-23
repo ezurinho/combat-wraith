@@ -5355,6 +5355,267 @@ void testRound160Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound161Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+
+    // Aim pull helpers.
+    check(approx(wraith::aimStrengthFactor(100), 1.f), "aim strength: 100 % keeps the full step");
+    check(approx(wraith::aimStrengthFactor(50), 0.5f), "aim strength: 50 % halves the step");
+    check(approx(wraith::aimStrengthFactor(1), 0.1f), "aim strength: a small value clamps to 10 %");
+    check(approx(wraith::aimStrengthFactor(500), 1.f), "aim strength: a big value clamps to 100 %");
+    check(approx(wraith::aimVerticalFactor(100), 1.f), "vertical scale: 100 % keeps the full step");
+    check(approx(wraith::aimVerticalFactor(0), 0.f), "vertical scale: 0 % drops the vertical step");
+    check(approx(wraith::aimVerticalFactor(200), 2.f), "vertical scale: 200 % doubles the vertical step");
+    check(approx(wraith::aimVerticalFactor(-5), 0.f), "vertical scale: a small value clamps to 0 %");
+    check(approx(wraith::aimVerticalFactor(900), 2.f), "vertical scale: a big value clamps to 200 %");
+
+    // Edge curve shapes the aim edge fade.
+    check(approx(wraith::aimEdgeFactor(0.5f, 0), 0.75f), "edge curve: the default stays soft");
+    check(approx(wraith::aimEdgeFactor(0.5f, 0, 0), 0.75f), "edge curve: soft is the old t^2 fade");
+    check(approx(wraith::aimEdgeFactor(0.5f, 0, 1), 0.5f), "edge curve: linear is an even ramp");
+    check(approx(wraith::aimEdgeFactor(0.5f, 0, 2), 0.9375f), "edge curve: sharp fades late");
+    check(approx(wraith::aimEdgeFactor(1.f, 50, 1), 0.5f), "edge curve: linear reaches the edge share");
+    check(approx(wraith::aimEdgeFactor(1.f, 50, 2), 0.5f), "edge curve: sharp reaches the edge share");
+    check(wraith::aimEdgeFactor(0.5f, 100, 2) == 1.f, "edge curve: 100 % keeps full strength");
+    check(wraith::aimEdgeFactor(0.f, 0, 2) == 1.f, "edge curve: the centre keeps full strength");
+
+    // Aim spring clamps and step.
+    check(wraith::clampAimSettle(10) == 60, "aim spring: a small settle clamps to 60 ms");
+    check(wraith::clampAimSettle(160) == 160, "aim spring: 160 ms stays 160 ms");
+    check(wraith::clampAimSettle(900) == 600, "aim spring: a big settle clamps to 600 ms");
+    check(wraith::clampAimDamping(10) == 30, "aim spring: a small damping clamps to 30 %");
+    check(wraith::clampAimDamping(100) == 100, "aim spring: 100 % stays 100 %");
+    check(wraith::clampAimDamping(300) == 150, "aim spring: a big damping clamps to 150 %");
+    {
+        float vx = 0.f, vy = 0.f;
+        const wraith::AimVec bad = wraith::aimSpringStep(nan, 0.f, vx, vy, 8.f, 160, 100);
+        check(bad.dx == 0.f && bad.dy == 0.f, "aim spring: a NaN error gives no step");
+        const wraith::AimVec zero = wraith::aimSpringStep(100.f, 0.f, vx, vy, 0.f, 160, 100);
+        check(zero.dx == 0.f, "aim spring: a zero tick gives no step");
+    }
+    {
+        float vx = 0.f, vy = 0.f;
+        const wraith::AimVec first = wraith::aimSpringStep(100.f, 0.f, vx, vy, 8.f, 160, 100);
+        check(first.dx > 0.f && first.dx < 100.f, "aim spring: the first step moves toward the target");
+        check(vx > 0.f, "aim spring: the speed builds toward the target");
+    }
+    {
+        float vx = 0.f, vy = 0.f;
+        float error = 100.f;
+        bool overshoot = false;
+        for (int i = 0; i < 200; ++i) {
+            const wraith::AimVec step = wraith::aimSpringStep(error, 0.f, vx, vy, 8.f, 160, 100);
+            error -= step.dx;
+            if (error < -0.5f) overshoot = true;
+        }
+        check(!overshoot && std::fabs(error) < 2.f, "aim spring: damping 100 lands without overshoot");
+    }
+    {
+        float vx = 0.f, vy = 0.f;
+        float error = 100.f;
+        bool overshoot = false;
+        for (int i = 0; i < 200; ++i) {
+            const wraith::AimVec step = wraith::aimSpringStep(error, 0.f, vx, vy, 8.f, 160, 30);
+            error -= step.dx;
+            if (error < -0.5f) overshoot = true;
+        }
+        check(overshoot, "aim spring: damping 30 overshoots a little");
+    }
+    {
+        float vx = 0.f, vy = 0.f;
+        const wraith::AimVec fast = wraith::aimSpringStep(100.f, 0.f, vx, vy, 8.f, 60, 100);
+        vx = 0.f;
+        vy = 0.f;
+        const wraith::AimVec slow = wraith::aimSpringStep(100.f, 0.f, vx, vy, 8.f, 600, 100);
+        check(fast.dx > slow.dx, "aim spring: a shorter settle moves faster");
+    }
+    {
+        float vx = 5.f, vy = 5.f;
+        const wraith::AimVec dz = wraith::aimSpringStep(3.f, 0.f, vx, vy, 8.f, 160, 100, 0.f, 5.f);
+        check(dz.dx == 0.f && dz.dy == 0.f && vx == 0.f && vy == 0.f,
+            "aim spring: the deadzone stops the move and clears the speed");
+    }
+    {
+        float vx = 0.f, vy = 0.f;
+        const wraith::AimVec capped = wraith::aimSpringStep(1000.f, 0.f, vx, vy, 8.f, 60, 100, 2.f);
+        const float len = std::sqrt(capped.dx * capped.dx + capped.dy * capped.dy);
+        check(len <= 2.001f, "aim spring: max step caps the step");
+    }
+
+    // Trigger react variance.
+    check(wraith::triggerReactWaitMs(0, 0, 0.5f) == 0, "react var: zero stays zero");
+    check(wraith::triggerReactWaitMs(120, 0, 0.5f) == 120, "react var: no variance keeps the base");
+    check(wraith::triggerReactWaitMs(120, 100, 0.5f) == 170, "react var: half a roll adds half the variance");
+    check(wraith::triggerReactWaitMs(120, 100, 0.f) == 120, "react var: a zero roll keeps the base");
+    check(wraith::triggerReactWaitMs(120, 100, 1.f) == 220, "react var: a full roll adds the whole variance");
+    check(wraith::triggerReactWaitMs(120, 100, nan) == 120, "react var: a NaN roll keeps the base");
+    check(wraith::triggerReactWaitMs(900, 500, 1.f) == 700, "react var: the base and variance clamp");
+    check(wraith::triggerReactWaitMs(-5, -5, 0.5f) == 0, "react var: negative values clamp to zero");
+
+    // Trigger target names and clamps.
+    check(wraith::clampTriggerTarget(-1) == 0, "trigger target: a small value clamps to aim");
+    check(wraith::clampTriggerTarget(2) == 2, "trigger target: 2 stays chest");
+    check(wraith::clampTriggerTarget(9) == 3, "trigger target: a big value clamps to box");
+    check(std::strcmp(wraith::triggerTargetName(0), "aim") == 0, "trigger target: name 0 is aim");
+    check(std::strcmp(wraith::triggerTargetName(1), "head") == 0, "trigger target: name 1 is head");
+    check(std::strcmp(wraith::triggerTargetName(2), "chest") == 0, "trigger target: name 2 is chest");
+    check(std::strcmp(wraith::triggerTargetName(3), "box") == 0, "trigger target: name 3 is box");
+    check(std::strcmp(wraith::triggerTargetName(9), "box") == 0, "trigger target: a bad value names box");
+
+    // Box rect: the ESP box and the trigger box share one rule.
+    {
+        const esp::BoxRect box = esp::boxRect(100.f, 100.f, 100.f, 150.f);
+        check(approx(box.height, 110.f), "box rect: the height is 2.2 times the head to body gap");
+        check(approx(box.width, 46.2f), "box rect: the width is 42 % of the height");
+        check(approx(box.left, 76.9f), "box rect: the box is centred on the head");
+        check(approx(box.top, 100.f), "box rect: the box starts at the head");
+        const esp::BoxRect moved = esp::boxRect(100.f, 100.f, 100.f, 150.f, 100, 100, 20);
+        check(approx(moved.top, 120.f), "box rect: the offset moves the box down");
+        const esp::BoxRect tall = esp::boxRect(100.f, 100.f, 100.f, 150.f, 150, 100, 0);
+        check(approx(tall.height, 165.f), "box rect: the height percent scales the box");
+        const esp::BoxRect tiny = esp::boxRect(100.f, 100.f, 100.f, 101.f);
+        check(approx(tiny.height, 12.f) && approx(tiny.width, 6.f),
+            "box rect: a tiny box keeps the 12 x 6 minimum");
+    }
+
+    // Trigger pick: aim, head, chest and box targets.
+    {
+        const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+        const std::vector<wraith::Player> players = {
+            makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+            makePlayer(2, 2, 100.f, 10.f, { 0.f, 0.f, 10.f }),
+        };
+        const wraith::AimPick aim = wraith::pickTriggerTarget(players, cam, 1, 5.f, 0.f, 1,
+            wraith::triggerAim, wraith::aimHead);
+        check(aim.found && aim.root == 2, "trigger pick: aim target hits the head at the crosshair");
+        const wraith::AimPick chestAim = wraith::pickTriggerTarget(players, cam, 1, 5.f, 0.f, 1,
+            wraith::triggerAim, wraith::aimBody);
+        check(!chestAim.found, "trigger pick: aim target on the chest misses a 5 px radius");
+        const wraith::AimPick chest = wraith::pickTriggerTarget(players, cam, 1, 5.f, 0.f, 1,
+            wraith::triggerChest, wraith::aimHead);
+        check(!chest.found, "trigger pick: chest target misses a 5 px radius at the head");
+        const wraith::AimPick chestWide = wraith::pickTriggerTarget(players, cam, 1, 100.f, 0.f, 1,
+            wraith::triggerChest, wraith::aimHead);
+        check(chestWide.found && chestWide.root == 2, "trigger pick: chest target hits with a wide radius");
+        const wraith::AimPick head = wraith::pickTriggerTarget(players, cam, 1, 5.f, 0.f, 1,
+            wraith::triggerHead, wraith::aimBody);
+        check(head.found && head.root == 2, "trigger pick: head target hits even when the aim point is chest");
+        const wraith::AimPick box = wraith::pickTriggerTarget(players, cam, 1, 0.f, 0.f, 1,
+            wraith::triggerBox, wraith::aimHead);
+        check(box.found && box.root == 2, "trigger pick: box target hits inside the box");
+        const wraith::AimPick mate = wraith::pickTriggerTarget(players, cam, 1, 5.f, 0.f, 2,
+            wraith::triggerAim, wraith::aimHead);
+        check(!mate.found, "trigger pick: a mate is skipped when a team is passed in");
+        const wraith::AimPick tooFar = wraith::pickTriggerTarget(players, cam, 1, 5.f, 5.f, 1,
+            wraith::triggerAim, wraith::aimHead);
+        check(!tooFar.found, "trigger pick: max distance drops the far player");
+        const std::vector<wraith::Player> downed = {
+            makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+            makePlayer(2, 2, 100.f, 10.f, { 0.f, 0.f, 10.f }),
+            makePlayer(3, 2, 0.f, 8.f, { 0.f, 0.f, 8.f }),
+        };
+        const wraith::AimPick dead = wraith::pickTriggerTarget(downed, cam, 1, 5.f, 0.f, 1,
+            wraith::triggerAim, wraith::aimHead);
+        check(dead.found && dead.root == 2, "trigger pick: a downed player is skipped when health reads");
+    }
+    {
+        const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+        const std::vector<wraith::Player> players = {
+            makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+            makePlayer(2, 2, 100.f, 10.f, { 0.6f, 0.f, 10.f }),
+        };
+        const wraith::AimPick tight = wraith::pickTriggerTarget(players, cam, 1, 0.f, 0.f, 1,
+            wraith::triggerBox, wraith::aimHead, 0);
+        check(!tight.found, "trigger pick: box target misses when the crosshair is outside the box");
+        const wraith::AimPick slack = wraith::pickTriggerTarget(players, cam, 1, 0.f, 0.f, 1,
+            wraith::triggerBox, wraith::aimHead, 20);
+        check(slack.found && slack.root == 2, "trigger pick: box slack catches a near miss");
+    }
+
+    // Config clamps, save, load and reset for the nine new keys.
+    std::string report;
+    const nlohmann::json lowDoc = { { "settings", {
+        { "aim_strength", 1 }, { "aim_vertical", -5 }, { "aim_edge_curve", -1 },
+        { "aim_settle", 10 }, { "aim_damping", 10 }, { "trigger_target", -1 },
+        { "trigger_slack", -1 }, { "trigger_react_var", -1 } } } };
+    app::loadSettings(lowDoc, &report);
+    check(app::gSet.aimStrength.load() == 10, "round 1.61 settings: aim_strength clamps to 10");
+    check(app::gSet.aimVertical.load() == 0, "round 1.61 settings: aim_vertical clamps to 0");
+    check(app::gSet.aimEdgeCurve.load() == 0, "round 1.61 settings: aim_edge_curve clamps to 0");
+    check(app::gSet.aimSettle.load() == 60, "round 1.61 settings: aim_settle clamps to 60");
+    check(app::gSet.aimDamping.load() == 30, "round 1.61 settings: aim_damping clamps to 30");
+    check(app::gSet.triggerTarget.load() == 0, "round 1.61 settings: trigger_target clamps to 0");
+    check(app::gSet.triggerSlack.load() == 0, "round 1.61 settings: trigger_slack clamps to 0");
+    check(app::gSet.triggerReactVar.load() == 0, "round 1.61 settings: trigger_react_var clamps to 0");
+    const nlohmann::json highDoc = { { "settings", {
+        { "aim_strength", 999 }, { "aim_vertical", 999 }, { "aim_edge_curve", 9 },
+        { "aim_settle", 9999 }, { "aim_damping", 999 }, { "trigger_target", 9 },
+        { "trigger_slack", 999 }, { "trigger_react_var", 999 } } } };
+    app::loadSettings(highDoc, &report);
+    check(app::gSet.aimStrength.load() == 100, "round 1.61 settings: aim_strength clamps to 100");
+    check(app::gSet.aimVertical.load() == 200, "round 1.61 settings: aim_vertical clamps to 200");
+    check(app::gSet.aimEdgeCurve.load() == 2, "round 1.61 settings: aim_edge_curve clamps to 2");
+    check(app::gSet.aimSettle.load() == 600, "round 1.61 settings: aim_settle clamps to 600");
+    check(app::gSet.aimDamping.load() == 150, "round 1.61 settings: aim_damping clamps to 150");
+    check(app::gSet.triggerTarget.load() == 3, "round 1.61 settings: trigger_target clamps to 3");
+    check(app::gSet.triggerSlack.load() == 20, "round 1.61 settings: trigger_slack clamps to 20");
+    check(app::gSet.triggerReactVar.load() == 200, "round 1.61 settings: trigger_react_var clamps to 200");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-161";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(app::gSet.aimStrength.load() == 100 && app::gSet.aimVertical.load() == 100
+            && app::gSet.aimEdgeCurve.load() == 0 && !app::gSet.aimSpring.load()
+            && app::gSet.aimSettle.load() == 160 && app::gSet.aimDamping.load() == 100
+            && app::gSet.triggerTarget.load() == 0 && app::gSet.triggerSlack.load() == 0
+            && app::gSet.triggerReactVar.load() == 0,
+        "round 1.61 settings: the defaults are 100, 100, soft, off, 160 ms, 100, aim, 0 and 0");
+    app::gSet.aimStrength = 60;
+    app::gSet.aimVertical = 140;
+    app::gSet.aimEdgeCurve = 2;
+    app::gSet.aimSpring = true;
+    app::gSet.aimSettle = 240;
+    app::gSet.aimDamping = 70;
+    app::gSet.triggerTarget = 3;
+    app::gSet.triggerSlack = 8;
+    app::gSet.triggerReactVar = 90;
+    check(app::saveSettings(file), "round 1.61 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("aim_strength") && block["aim_strength"] == 60
+            && block.contains("aim_vertical") && block["aim_vertical"] == 140
+            && block.contains("aim_edge_curve") && block["aim_edge_curve"] == 2
+            && block.contains("aim_spring") && block["aim_spring"] == true
+            && block.contains("aim_settle") && block["aim_settle"] == 240
+            && block.contains("aim_damping") && block["aim_damping"] == 70
+            && block.contains("trigger_target") && block["trigger_target"] == 3
+            && block.contains("trigger_slack") && block["trigger_slack"] == 8
+            && block.contains("trigger_react_var") && block["trigger_react_var"] == 90,
+        "round 1.61 settings: the saved file carries the nine keys");
+    app::resetSettings();
+    check(app::gSet.aimStrength.load() == 100 && app::gSet.aimVertical.load() == 100
+            && app::gSet.aimEdgeCurve.load() == 0 && !app::gSet.aimSpring.load()
+            && app::gSet.aimSettle.load() == 160 && app::gSet.aimDamping.load() == 100
+            && app::gSet.triggerTarget.load() == 0 && app::gSet.triggerSlack.load() == 0
+            && app::gSet.triggerReactVar.load() == 0,
+        "reset: the feel page goes back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.aimStrength.load() == 60 && app::gSet.aimVertical.load() == 140
+            && app::gSet.aimEdgeCurve.load() == 2 && app::gSet.aimSpring.load()
+            && app::gSet.aimSettle.load() == 240 && app::gSet.aimDamping.load() == 70
+            && app::gSet.triggerTarget.load() == 3 && app::gSet.triggerSlack.load() == 8
+            && app::gSet.triggerReactVar.load() == 90,
+        "round 1.61 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -5474,6 +5735,8 @@ int main(int argc, char** argv)
     testRound159Settings();
     std::printf("[round 1.60 settings]\n");
     testRound160Settings();
+    std::printf("[round 1.61 settings]\n");
+    testRound161Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

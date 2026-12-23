@@ -299,6 +299,29 @@ inline float boxTop(float top, int offsetPx)
     return top + static_cast<float>(offsetPx);
 }
 
+// 1.61.0: the box rectangle on screen. The ESP draws it and the trigger box
+// target tests it, so what you see is what fires. `hx, hy` is the head point
+// and `bx, by` the body point.
+struct BoxRect {
+    float left = 0.f;
+    float top = 0.f;
+    float width = 0.f;
+    float height = 0.f;
+};
+
+inline BoxRect boxRect(float hx, float hy, float bx, float by, int heightPct = 100,
+    int widthPct = 100, int offsetY = 0)
+{
+    float height = std::fabs(by - hy) * 2.2f;
+    if (height < 12.f) height = 12.f;
+    float width = height * 0.42f;
+    if (width < 6.f) width = 6.f;
+    height = boxHeight(height, heightPct);
+    width = boxWidth(width, widthPct);
+    const float top = boxTop(hy, offsetY);
+    return { hx - width * 0.5f, top, width, height };
+}
+
 // 1.42.0: distance and health text size in pixels, 10..24. 17 keeps the old
 // text.
 inline float textSize(int px)

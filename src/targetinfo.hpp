@@ -1,6 +1,7 @@
 #pragma once
 
 #include "aim_curve.hpp"
+#include "esp_shape.hpp"
 #include "sdk.hpp"
 
 #include <cmath>
@@ -177,6 +178,34 @@ inline int randomBone(float roll01)
     return bone;
 }
 
+// 1.61.0: trigger target. The trigger tests the aim point (the old rule),
+// the head, the chest, or the whole screen box the ESP draws. Box mode fires
+// while the crosshair sits inside the box plus `slack` pixels.
+enum TriggerTarget {
+    triggerAim = 0,
+    triggerHead = 1,
+    triggerChest = 2,
+    triggerBox = 3,
+    triggerTargetCount = 4,
+};
+
+inline int clampTriggerTarget(int mode)
+{
+    if (mode < 0) return triggerAim;
+    if (mode >= triggerTargetCount) return triggerBox;
+    return mode;
+}
+
+inline const char* triggerTargetName(int mode)
+{
+    switch (clampTriggerTarget(mode)) {
+    case triggerHead: return "head";
+    case triggerChest: return "chest";
+    case triggerBox: return "box";
+    default: return "aim";
+    }
+}
+
 struct AimPick {
     bool found = false;
     uintptr_t root = 0;
@@ -286,6 +315,80 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
         best.health = p.health;
         best.team = p.team;
         bestDist = dist;
+    }
+    return best;
+}
+
+// 1.61.0: trigger pick. The trigger uses the same filters as the aim pick
+// (never the local player, never a teammate, never a downed player when
+// health reads, never past the range) and tests the chosen trigger target:
+// the aim point, the head, the chest, or the screen box the ESP draws plus
+// `slackPx` pixels. The closest hit to the crosshair wins.
+inline AimPick pickTriggerTarget(const std::vector<Player>& players, const Camera& cam,
+    uintptr_t me, float radius, float maxDistance, int myTeam, int targetMode,
+    int aimPoint = aimHead, int slackPx = 0, int boxHeightPct = 100, int boxWidthPct = 100,
+    int boxOffsetY = 0)
+{
+    AimPick best{};
+    const int mode = clampTriggerTarget(targetMode);
+    if (mode != triggerBox && !(radius > 0.f)) return best;
+    const float cx = static_cast<float>(cam.width) * 0.5f;
+    const float cy = static_cast<float>(cam.height) * 0.5f;
+    int slack = slackPx < 0 ? 0 : slackPx > 20 ? 20 : slackPx;
+    const float kFar = 1e9f;
+    float bestScreen = kFar;
+    bool healthKnown = false;
+    for (const Player& p : players) {
+        if (p.health > 0.f) {
+            healthKnown = true;
+            break;
+        }
+    }
+    for (const Player& p : players) {
+        if (p.root == me) continue;
+        if (!p.hasHead && !p.hasBody) continue;
+        if (healthKnown && p.health <= 0.f) continue;
+        if (myTeam != 0 && p.team != 0 && p.team == myTeam) continue;
+        if (maxDistance > 0.f && p.distance > maxDistance) continue;
+        const Vec3 head = p.hasHead ? p.head : p.body;
+        const Vec3 body = p.hasBody ? p.body : p.head;
+        Vec3 point{};
+        float screen = kFar;
+        if (mode == triggerBox) {
+            float hx = 0.f, hy = 0.f, bx = 0.f, by = 0.f;
+            if (!worldToScreen(cam, head, hx, hy)) continue;
+            if (!worldToScreen(cam, body, bx, by)) continue;
+            const esp::BoxRect box = esp::boxRect(hx, hy, bx, by, boxHeightPct,
+                boxWidthPct, boxOffsetY);
+            const float left = box.left - static_cast<float>(slack);
+            const float right = box.left + box.width + static_cast<float>(slack);
+            const float top = box.top - static_cast<float>(slack);
+            const float bottom = box.top + box.height + static_cast<float>(slack);
+            if (cx < left || cx > right || cy < top || cy > bottom) continue;
+            point = body;
+            const float mx = box.left + box.width * 0.5f;
+            const float my = box.top + box.height * 0.5f;
+            screen = std::sqrt((cx - mx) * (cx - mx) + (cy - my) * (cy - my));
+        } else {
+            const int bone = mode == triggerHead ? aimHead
+                : (mode == triggerChest ? aimBody : aimPoint);
+            point = aimBonePoint(head, body, bone);
+            float sx = 0.f, sy = 0.f;
+            if (!worldToScreen(cam, point, sx, sy)) continue;
+            const float dx = sx - cx;
+            const float dy = sy - cy;
+            screen = std::sqrt(dx * dx + dy * dy);
+            if (screen > radius) continue;
+        }
+        if (best.found && !(screen < bestScreen)) continue;
+        best.found = true;
+        best.root = p.root;
+        best.point = point;
+        best.screenDistance = screen;
+        best.distance = p.distance;
+        best.health = p.health;
+        best.team = p.team;
+        bestScreen = screen;
     }
     return best;
 }
