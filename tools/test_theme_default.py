@@ -62,7 +62,10 @@ def problems() -> list[str]:
         found.append("violet accent is still hard-coded")
     if "accents[] = { \"carbon\", \"amber\", \"lime\", \"sky\", \"rose\", \"rgb\" }" not in menu:
         found.append("menu.cpp: accent picker row is missing")
-    if menu.count('"export config"') != 1 or menu.count('"import config"') != 1:
+    # 1.43.0: the search index repeats row names, so the config page body is
+    # the place that must hold one export and one import button.
+    config_page = menu.split("void pageConfig", 1)[-1].split("void pageInfo", 1)[0]
+    if config_page.count('"export config"') != 1 or config_page.count('"import config"') != 1:
         found.append("menu.cpp: export/import config buttons are missing")
     light_block = theme.split("} else {", 1)
     if len(light_block) < 2 or "text = rgba(24, 26, 34);" not in light_block[1]:
@@ -71,7 +74,7 @@ def problems() -> list[str]:
     # 4. The menu paints from the setting every frame and offers one row.
     if "applyPalette(app::gSet.dark.load(), app::gSet.accent.load(), host.animationTime());" not in menu:
         found.append("menu.cpp: build does not apply the saved palette and accent")
-    if menu.count('"dark theme"') != 1:
+    if config_page.count('"dark theme"') != 1:
         found.append("menu.cpp: expected exactly one dark theme row")
     if "app::gSet.dark = dark;" not in menu:
         found.append("menu.cpp: the theme row does not write the setting")

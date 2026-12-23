@@ -213,4 +213,44 @@ inline bool triggerEntry(bool inside, bool wasInside, bool entryOnly)
     return inside && !wasInside;
 }
 
+// 1.43.0: trigger react delay. The trigger waits `reactMs` after a target
+// enters the box before the first shot. 0 or less fires at once, and a bad
+// elapsed time never fires.
+inline bool triggerReactReady(double insideMs, int reactMs)
+{
+    if (!(insideMs >= 0.0)) return false;
+    if (reactMs <= 0) return true;
+    if (reactMs > 500) reactMs = 500;
+    return insideMs >= static_cast<double>(reactMs);
+}
+
+// 1.43.0: trigger hold time. The mouse button stays down for this many ms
+// per shot. 0 keeps the old quick tap, and the value clamps to 0..200.
+inline int triggerHoldMs(int holdMs)
+{
+    if (holdMs < 0) return 0;
+    if (holdMs > 200) return 200;
+    return holdMs;
+}
+
+// 1.43.0: true when the held mouse button is due to go up.
+inline bool triggerReleaseDue(double nowMs, double releaseMs)
+{
+    if (!std::isfinite(nowMs) || !std::isfinite(releaseMs)) return false;
+    return nowMs >= releaseMs;
+}
+
+// 1.43.0: aim jitter. Each tick adds a random offset from -jitter to jitter
+// pixels to the aim error. `roll` is a random value from -1 to 1. 0 keeps
+// the error, and the jitter clamps to 0..10 px.
+inline float aimJitterPx(int jitterPx, float roll)
+{
+    if (jitterPx <= 0) return 0.f;
+    if (jitterPx > 10) jitterPx = 10;
+    if (!std::isfinite(roll)) return 0.f;
+    if (roll < -1.f) roll = -1.f;
+    if (roll > 1.f) roll = 1.f;
+    return static_cast<float>(jitterPx) * roll;
+}
+
 } // namespace wraith

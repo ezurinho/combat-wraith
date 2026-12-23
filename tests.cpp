@@ -2535,6 +2535,135 @@ void testExtrasSettings()
     fs::remove_all(dir, ec);
 }
 
+// 1.43.0: trigger react delay, trigger hold time, aim jitter, box rounding,
+// text scale and health colour.
+void testRound143Settings()
+{
+    namespace fs = std::filesystem;
+    // Pure helpers.
+    check(wraith::triggerReactReady(0.0, 0), "react: no delay fires at once");
+    check(!wraith::triggerReactReady(99.0, 100),
+        "react: a target inside for less than the delay waits");
+    check(wraith::triggerReactReady(100.0, 100), "react: a target inside for the delay fires");
+    check(!wraith::triggerReactReady(-1.0, 0), "react: a bad elapsed time never fires");
+    check(wraith::triggerReactReady(1000.0, 9999), "react: the delay clamps to 500 ms");
+    check(!wraith::triggerReactReady(400.0, 9999), "react: a delay above 500 waits 500 ms");
+    check(wraith::triggerHoldMs(-5) == 0 && wraith::triggerHoldMs(0) == 0
+            && wraith::triggerHoldMs(120) == 120 && wraith::triggerHoldMs(999) == 200,
+        "hold: the hold time clamps to 0..200 ms");
+    check(wraith::triggerReleaseDue(100.0, 100.0) && !wraith::triggerReleaseDue(99.9, 100.0),
+        "hold: the button goes up when the hold time is over");
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    check(!wraith::triggerReleaseDue(nan, 100.0), "hold: a NaN clock never releases");
+    check(wraith::aimJitterPx(0, 0.5f) == 0.f && wraith::aimJitterPx(5, 1.f) == 5.f
+            && wraith::aimJitterPx(5, -1.f) == -5.f && wraith::aimJitterPx(5, 2.f) == 5.f
+            && wraith::aimJitterPx(99, 1.f) == 10.f && wraith::aimJitterPx(5, nan) == 0.f,
+        "jitter: the offset clamps to 0..10 px and the roll to -1..1");
+    check(esp::boxRadius(100.f, 40.f, 0) == 0.f && esp::boxRadius(100.f, 40.f, 6) == 6.f
+            && esp::boxRadius(100.f, 40.f, 99) == 12.f && esp::boxRadius(10.f, 6.f, 12) == 3.f
+            && esp::boxRadius(0.f, 40.f, 6) == 0.f,
+        "rounding: the radius clamps to 0..12 px and half the shorter side");
+    const esp::BoxLines square = esp::boxLines(0, 10.f, 20.f, 100.f, 40.f, 28, 0);
+    check(square.count == 4, "rounding: a square box keeps four lines");
+    const esp::BoxLines round = esp::boxLines(0, 10.f, 20.f, 100.f, 40.f, 28, 8);
+    check(round.count == 16, "rounding: a rounded box draws four edges and four arcs");
+    check(approx(round.segs[0].x1, 18.f) && approx(round.segs[0].y1, 20.f)
+            && approx(round.segs[0].x2, 102.f) && approx(round.segs[0].y2, 20.f),
+        "rounding: the top edge stops at the corner radius");
+    check(approx(round.segs[15].x2, 18.f) && approx(round.segs[15].y2, 20.f),
+        "rounding: the last arc closes the top left corner");
+    bool inside = true;
+    for (int i = 0; i < round.count; ++i) {
+        const esp::Seg& s = round.segs[i];
+        if (s.x1 < 9.9f || s.x1 > 110.1f || s.y1 < 19.9f || s.y1 > 60.1f
+            || s.x2 < 9.9f || s.x2 > 110.1f || s.y2 < 19.9f || s.y2 > 60.1f)
+            inside = false;
+    }
+    check(inside, "rounding: every rounded segment stays inside the box");
+    const esp::BoxLines brackets = esp::boxLines(1, 10.f, 20.f, 100.f, 40.f, 28, 8);
+    check(brackets.count == 8, "rounding: the corner brackets ignore the rounding");
+    check(approx(esp::scaledTextSize(17.f, 100.f, 200.f, false), 17.f)
+            && approx(esp::scaledTextSize(17.f, 100.f, 200.f, true), 13.6f)
+            && approx(esp::scaledTextSize(17.f, 200.f, 200.f, true), 10.2f)
+            && approx(esp::scaledTextSize(17.f, 300.f, 200.f, true), 10.2f)
+            && approx(esp::scaledTextSize(17.f, 100.f, 0.f, true), 17.f)
+            && approx(esp::scaledTextSize(17.f, nan, 200.f, true), 17.f),
+        "text scale: the text shrinks to 60% at max distance");
+    const esp::Rgb autoColor = esp::healthColor(50.f);
+    const esp::Rgb sameAuto = esp::healthColor(50.f, 0);
+    check(autoColor.r == sameAuto.r && autoColor.g == sameAuto.g && autoColor.b == sameAuto.b,
+        "health colour: mode 0 keeps the auto rule");
+    const esp::Rgb green = esp::healthColor(50.f, 1);
+    const esp::Rgb red = esp::healthColor(50.f, 2);
+    const esp::Rgb white = esp::healthColor(50.f, 3);
+    check(green.r == 90 && green.g == 235 && green.b == 130 && red.r == 255 && red.g == 90
+            && red.b == 90 && white.r == 235 && white.g == 235 && white.b == 235,
+        "health colour: green, red and white are fixed");
+    check(std::strcmp(esp::healthColorName(0), "auto") == 0
+            && std::strcmp(esp::healthColorName(1), "green") == 0
+            && std::strcmp(esp::healthColorName(2), "red") == 0
+            && std::strcmp(esp::healthColorName(3), "white") == 0,
+        "health colour: the names match the modes");
+
+    // Settings: clamp, save, reset and load back.
+    const nlohmann::json limits = { { "settings", {
+        { "trigger_react_ms", 9999 }, { "trigger_hold_ms", 9999 }, { "aim_jitter", 99 },
+        { "box_rounding", 99 }, { "text_scale", true }, { "health_color", 99 } } } };
+    std::string report;
+    app::loadSettings(limits, &report);
+    check(app::gSet.triggerReactMs.load() == 500,
+        "round 1.43 settings: trigger_react_ms clamps to 500");
+    check(app::gSet.triggerHoldMs.load() == 200,
+        "round 1.43 settings: trigger_hold_ms clamps to 200");
+    check(app::gSet.aimJitter.load() == 10, "round 1.43 settings: aim_jitter clamps to 10");
+    check(app::gSet.boxRounding.load() == 12, "round 1.43 settings: box_rounding clamps to 12");
+    check(app::gSet.textScale.load(), "round 1.43 settings: text_scale loads");
+    check(app::gSet.healthColor.load() == 3, "round 1.43 settings: health_color clamps to 3");
+    check(app::unknownSettingKeys(limits).empty(), "round 1.43 settings: all keys are known");
+    check(report.find("trigger_react_ms") != std::string::npos
+            && report.find("trigger_hold_ms") != std::string::npos
+            && report.find("aim_jitter") != std::string::npos
+            && report.find("box_rounding") != std::string::npos
+            && report.find("health_color") != std::string::npos,
+        "round 1.43 settings: the clamp report names the new keys");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-143";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.triggerReactMs = 180;
+    app::gSet.triggerHoldMs = 90;
+    app::gSet.aimJitter = 4;
+    app::gSet.boxRounding = 7;
+    app::gSet.textScale = true;
+    app::gSet.healthColor = 2;
+    check(app::saveSettings(file), "round 1.43 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("trigger_react_ms") && block["trigger_react_ms"] == 180
+            && block.contains("trigger_hold_ms") && block["trigger_hold_ms"] == 90
+            && block.contains("aim_jitter") && block["aim_jitter"] == 4
+            && block.contains("box_rounding") && block["box_rounding"] == 7
+            && block.contains("text_scale") && block["text_scale"] == true
+            && block.contains("health_color") && block["health_color"] == 2,
+        "round 1.43 settings: the saved file carries the six keys");
+    app::resetSettings();
+    check(app::gSet.triggerReactMs.load() == 0 && app::gSet.triggerHoldMs.load() == 0
+            && app::gSet.aimJitter.load() == 0 && app::gSet.boxRounding.load() == 0
+            && !app::gSet.textScale.load() && app::gSet.healthColor.load() == 0,
+        "reset: the round 1.43 settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.triggerReactMs.load() == 180 && app::gSet.triggerHoldMs.load() == 90
+            && app::gSet.aimJitter.load() == 4 && app::gSet.boxRounding.load() == 7
+            && app::gSet.textScale.load() && app::gSet.healthColor.load() == 2,
+        "round 1.43 settings: the six keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 // 1.39.0: named profiles stored in settings.json under "profiles".
 void testProfiles()
 {
@@ -2661,6 +2790,8 @@ int main(int argc, char** argv)
     testAimSettings();
     std::printf("[extras settings]\n");
     testExtrasSettings();
+    std::printf("[round 1.43 settings]\n");
+    testRound143Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

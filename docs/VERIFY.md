@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.42.0`. These steps use a saved trace, so they need no
+The current version is `1.43.0`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Fixes 1.32.0
@@ -415,3 +415,16 @@ The movement sum counts a step only when both frames hold the same number of pla
 9. Open the esp page (page 11): the preview follows the box size, box offset and text size.
 10. Run `combat-wraith.exe --settings-check`: the file carries `aim_line`, `aim_line_from`, `aim_line_width`, `target_marker`, `aim_smooth_mode`, `trigger_mode`, `trigger_entry`, `box_height`, `box_width`, `box_offset_y`, `text_size`, `fov_thickness` and `fov_fill`, and the check names no clamped value.
 11. `combat-wraith.exe --shot extras.png --page 12` renders the extras page; `--page 1` renders the aim page; `--page 11` renders the esp page.
+
+## Trigger timing, aim jitter, box rounding, text scale, health colour and search (1.43.0)
+
+1. Open the menu in advanced mode and pick `extras` in the rail (page 12). The `aim` card shows `aim line`, `line from` (`bottom`, `crosshair`, `top`), `line width` (1..4 px), `target marker`, `smoothing` (`linear`, `exp`, `smooth`, `ease`) and `aim jitter` (0..10 px); the `trigger` card shows `trigger on entry`, `react delay` (0..500 ms) and `hold time` (0..200 ms). The overlay rows moved to the new `overlay` page.
+2. Set `aim jitter` to 4: the aim path gets a small random offset each tick. Set it back to 0: the old aim comes back.
+3. Set `react delay` to 150: the trigger waits about 150 ms after a target enters the box before the first shot. Set `hold time` to 120: the mouse button stays down for about 120 ms per shot. Turn the trigger off while the button is down: the button goes up at once.
+4. Pick `overlay` in the rail (page 13). The `box and health` card shows `box height` (50..150 %), `box width` (50..150 %), `box offset` (-40..40 px), `box rounding` (0..12 px) and `health color` (`auto`, `green`, `red`, `white`); the `text and fov` card shows `text size` (10..24 px), `text scale`, `fov thickness` (1..4) and `fov fill`.
+5. Set `box rounding` to 8: the full box corners and the fill get round. Pick `corners` in `box style` on the visuals page: the brackets stay square.
+6. Turn on `text scale`: the distance and health text shrink with distance (60% at max distance). Pick `green`, `red` or `white` in `health color`: the health bar and health number use that colour; `auto` keeps the old green to amber to red rule.
+7. Pick `search` in the rail (page 14). Click the field and type `fov`: the list shows `fov`, `fov circle`, `fov only aim`, `fov thickness` and `fov fill` with their page names. Click `fov thickness`: the menu opens the overlay page. Type `box rounding` and press Enter: the menu opens the overlay page too.
+8. Click `save settings` on the config page: the status toast shows and hides after four seconds, so it never sits over the bottom rows forever.
+9. Run `combat-wraith.exe --settings-check`: the file carries `trigger_react_ms`, `trigger_hold_ms`, `aim_jitter`, `box_rounding`, `text_scale` and `health_color`, and the check names no clamped value.
+10. `combat-wraith.exe --shot overlay.png --page 13` renders the overlay page; `--shot search.png --page 14 --query fov` renders the search page with results; `--page 12` renders the extras page.

@@ -48,10 +48,24 @@ inline const char* enemyColorName(int setting)
 
 // 1.41.0: health bar colour: green at full health, amber near half, red when
 // nearly dead. The overlay and the menu preview share this rule.
-inline Rgb healthColor(float hp)
+// 1.43.0: mode 0 keeps the auto rule, 1 green, 2 red, 3 white.
+inline Rgb healthColor(float hp, int mode = 0)
 {
+    if (mode == 1) return { 90, 235, 130 };
+    if (mode == 2) return { 255, 90, 90 };
+    if (mode == 3) return { 235, 235, 235 };
     const float t = hp <= 0.f ? 0.f : (hp >= 100.f ? 1.f : hp / 100.f);
     return { static_cast<int>(235.f * (1.f - t)), static_cast<int>(200.f * t), 45 };
+}
+
+inline const char* healthColorName(int mode)
+{
+    switch (mode) {
+    case 1: return "green";
+    case 2: return "red";
+    case 3: return "white";
+    default: return "auto";
+    }
 }
 
 } // namespace esp

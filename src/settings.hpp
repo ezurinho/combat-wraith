@@ -70,6 +70,16 @@ inline constexpr int textSizeMin = 10;
 inline constexpr int textSizeMax = 24;
 inline constexpr int fovThicknessMin = 1;
 inline constexpr int fovThicknessMax = 4;
+inline constexpr int triggerReactMin = 0;
+inline constexpr int triggerReactMax = 500;
+inline constexpr int triggerHoldMin = 0;
+inline constexpr int triggerHoldMax = 200;
+inline constexpr int aimJitterMin = 0;
+inline constexpr int aimJitterMax = 10;
+inline constexpr int boxRoundingMin = 0;
+inline constexpr int boxRoundingMax = 12;
+inline constexpr int healthColorMin = 0;
+inline constexpr int healthColorMax = 3;
 inline constexpr int healthSideMin = 0;
 inline constexpr int healthSideMax = 3;
 inline constexpr int healthThicknessMin = 1;
@@ -233,6 +243,24 @@ struct Settings {
     std::atomic<int> fovThickness{ 1 };
     // 1.42.0: faint fill inside the FOV ring.
     std::atomic<bool> fovFill{ false };
+    // 1.43.0: trigger react delay in ms (0..500). The trigger waits this long
+    // after a target enters the box before the first shot. 0 fires at once.
+    std::atomic<int> triggerReactMs{ 0 };
+    // 1.43.0: trigger hold time in ms (0..200). How long the mouse button
+    // stays down for one shot. 0 keeps the old quick tap.
+    std::atomic<int> triggerHoldMs{ 0 };
+    // 1.43.0: aim jitter in pixels (0..10). Each tick adds a small random
+    // offset to the aim error, so the path is not a perfect line. 0 keeps the
+    // old aim.
+    std::atomic<int> aimJitter{ 0 };
+    // 1.43.0: box corner rounding in pixels (0..12). 0 keeps square corners.
+    std::atomic<int> boxRounding{ 0 };
+    // 1.43.0: scale the distance and health text with distance. Off keeps
+    // one text size for every target.
+    std::atomic<bool> textScale{ false };
+    // 1.43.0: health bar colour: 0 auto (the old rule), 1 green, 2 red,
+    // 3 white.
+    std::atomic<int> healthColor{ 0 };
     // 1.39.0: health bar side: 0 left (the old rule), 1 right.
     // 1.40.0: 2 top, 3 bottom.
     std::atomic<int> healthSide{ 0 };

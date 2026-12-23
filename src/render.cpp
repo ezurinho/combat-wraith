@@ -35,6 +35,7 @@
 namespace app {
 
 int gMenuPage = 0;
+std::string gMenuQuery;
 
 namespace {
 
@@ -106,9 +107,10 @@ ImU32 enemyColor(int setting, int team, float seconds)
 }
 
 // Green at full health, amber near half, red when nearly dead.
-ImU32 healthColor(float hp)
+// 1.43.0: mode 0 auto, 1 green, 2 red, 3 white.
+ImU32 healthColor(float hp, int mode = 0)
 {
-    const esp::Rgb rgb = esp::healthColor(hp);
+    const esp::Rgb rgb = esp::healthColor(hp, mode);
     return IM_COL32(rgb.r, rgb.g, rgb.b, 240);
 }
 
@@ -348,7 +350,10 @@ void drawEsp()
         const float boxTop = esp::boxTop(hy, gSet.boxOffsetY.load());
         const float boxBottom = boxTop + height;
         // 1.42.0: distance and health text follow the text size slider.
-        const float textPx = esp::textSize(gSet.textSize.load());
+        // 1.43.0: text scale shrinks the text with distance.
+        const float baseTextPx = esp::textSize(gSet.textSize.load());
+        const float textPx = esp::scaledTextSize(baseTextPx, p.distance,
+            gSet.maxDistance.load(), gSet.textScale.load());
         ImFont* textFont = theme::fontBody;
 
         const bool locked = target != 0 && p.root == target;
@@ -363,17 +368,20 @@ void drawEsp()
             const float left = hx - width * 0.5f;
             // 1.38.0: the box line width follows the box thickness slider.
             const float thick = esp::boxLineWidth(gSet.boxThickness.load(), locked);
+            // 1.43.0: the full box corners can be rounded.
+            const int rounding = gSet.boxRounding.load();
             if (gSet.boxFilled.load()) {
                 // 1.40.0: the fill strength follows the fill slider.
                 const int fillAlpha = static_cast<int>(
                     static_cast<float>(esp::boxFillAlpha(gSet.boxFillAlpha.load())) * fade);
                 const ImU32 fill = (color & 0x00FFFFFFu) | (static_cast<ImU32>(fillAlpha) << 24);
-                draw->AddRectFilled(ImVec2(left, boxTop), ImVec2(left + width, boxBottom), fill, 0.f);
+                draw->AddRectFilled(ImVec2(left, boxTop), ImVec2(left + width, boxBottom), fill,
+                    esp::boxRadius(width, height, rounding));
             }
             const int style = gSet.boxStyle.load();
             // 1.40.0: the corner brackets follow the corner size slider.
             const esp::BoxLines lines = esp::boxLines(style, left, boxTop, width, height,
-                gSet.cornerSize.load());
+                gSet.cornerSize.load(), rounding);
             for (int i = 0; i < lines.count; ++i) {
                 const esp::Seg& seg = lines.segs[i];
                 draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2),
@@ -404,10 +412,12 @@ void drawEsp()
                 ImVec2(bar.x + bar.w + 1.f, bar.y + bar.h + 1.f), IM_COL32(0, 0, 0, 150), 1.5f);
             if (gSet.healthSide.load() >= 2) {
                 draw->AddRectFilled(ImVec2(bar.x, bar.y),
-                    ImVec2(bar.x + bar.w * (hp / 100.f), bar.y + bar.h), healthColor(hp), 1.f);
+                    ImVec2(bar.x + bar.w * (hp / 100.f), bar.y + bar.h),
+                    healthColor(hp, gSet.healthColor.load()), 1.f);
             } else {
                 draw->AddRectFilled(ImVec2(bar.x, bar.y + bar.h * (1.f - hp / 100.f)),
-                    ImVec2(bar.x + bar.w, bar.y + bar.h), healthColor(hp), 1.f);
+                    ImVec2(bar.x + bar.w, bar.y + bar.h),
+                    healthColor(hp, gSet.healthColor.load()), 1.f);
             }
         }
         // 1.36.0: the health number sits above the box and draws even when the
@@ -420,15 +430,15 @@ void drawEsp()
             std::snprintf(hpText, sizeof(hpText), "%.0f", hp);
             const float hpY = boxTop + esp::healthTextOffset(gSet.healthSide.load(),
                 gSet.healthThickness.load(), gSet.healthBar.load() && p.health >= 0.f,
-                gSet.textSize.load());
+                static_cast<int>(std::lround(textPx)));
             const ImVec2 at(hx - width * 0.5f, hpY);
             if (textFont) {
                 draw->AddText(textFont, textPx, ImVec2(at.x + 1.f, at.y + 1.f),
                     IM_COL32(0, 0, 0, 170), hpText);
-                draw->AddText(textFont, textPx, at, healthColor(hp), hpText);
+                draw->AddText(textFont, textPx, at, healthColor(hp, gSet.healthColor.load()), hpText);
             } else {
                 draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 170), hpText);
-                draw->AddText(at, healthColor(hp), hpText);
+                draw->AddText(at, healthColor(hp, gSet.healthColor.load()), hpText);
             }
         }
 
@@ -996,6 +1006,12 @@ void drawMenu(wraith::Process& process, wraith::Game& game, const std::string& c
     state.page = gMenuPage;
     state.open = menuOpen;
     state.fps = ImGui::GetIO().Framerate;
+    // 1.43.0: the shot mode can type a search query once.
+    if (!gMenuQuery.empty()) {
+        state.searchQuery = gMenuQuery;
+        state.searchEdit = true;
+        gMenuQuery.clear();
+    }
 
     const ImGuiIO& io = ImGui::GetIO();
     const menu::Fit fit = menu::fitFor(io.DisplaySize.x, io.DisplaySize.y);

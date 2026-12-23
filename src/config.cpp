@@ -127,6 +127,12 @@ nlohmann::json settingsMap()
         { "text_size", gSet.textSize.load() },
         { "fov_thickness", gSet.fovThickness.load() },
         { "fov_fill", gSet.fovFill.load() },
+        { "trigger_react_ms", gSet.triggerReactMs.load() },
+        { "trigger_hold_ms", gSet.triggerHoldMs.load() },
+        { "aim_jitter", gSet.aimJitter.load() },
+        { "box_rounding", gSet.boxRounding.load() },
+        { "text_scale", gSet.textScale.load() },
+        { "health_color", gSet.healthColor.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -186,6 +192,8 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "aim_line", "aim_line_from", "aim_line_width", "target_marker", "aim_smooth_mode",
         "trigger_mode", "trigger_entry", "box_height", "box_width", "box_offset_y",
         "text_size", "fov_thickness", "fov_fill",
+        "trigger_react_ms", "trigger_hold_ms", "aim_jitter", "box_rounding", "text_scale",
+        "health_color",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -331,6 +339,16 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadInt("fov_thickness", "fov_thickness", gSet.fovThickness,
         limits::fovThicknessMin, limits::fovThicknessMax);
     loadBool("fov_fill", "fov_fill", gSet.fovFill);
+    loadInt("trigger_react_ms", "trigger_react_ms", gSet.triggerReactMs,
+        limits::triggerReactMin, limits::triggerReactMax);
+    loadInt("trigger_hold_ms", "trigger_hold_ms", gSet.triggerHoldMs,
+        limits::triggerHoldMin, limits::triggerHoldMax);
+    loadInt("aim_jitter", "aim_jitter", gSet.aimJitter, limits::aimJitterMin, limits::aimJitterMax);
+    loadInt("box_rounding", "box_rounding", gSet.boxRounding,
+        limits::boxRoundingMin, limits::boxRoundingMax);
+    loadBool("text_scale", "text_scale", gSet.textScale);
+    loadInt("health_color", "health_color", gSet.healthColor,
+        limits::healthColorMin, limits::healthColorMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -629,6 +647,13 @@ void applyPreset(int preset)
     gSet.textSize = 17;
     gSet.fovThickness = 1;
     gSet.fovFill = false;
+    // 1.43.0: the new trigger, aim and overlay rows also start at defaults.
+    gSet.triggerReactMs = 0;
+    gSet.triggerHoldMs = 0;
+    gSet.aimJitter = 0;
+    gSet.boxRounding = 0;
+    gSet.textScale = false;
+    gSet.healthColor = 0;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
@@ -770,6 +795,12 @@ void resetSettings()
     gSet.textSize = 17;
     gSet.fovThickness = 1;
     gSet.fovFill = false;
+    gSet.triggerReactMs = 0;
+    gSet.triggerHoldMs = 0;
+    gSet.aimJitter = 0;
+    gSet.boxRounding = 0;
+    gSet.textScale = false;
+    gSet.healthColor = 0;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

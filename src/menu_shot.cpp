@@ -85,7 +85,7 @@ struct PreviewHost : menu::Host {
 
 int usage()
 {
-    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..12] [--mode simple|advanced] [--width N] [--height N]\n");
+    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..14] [--query text] [--mode simple|advanced] [--width N] [--height N]\n");
     return 2;
 }
 
@@ -94,6 +94,7 @@ int usage()
 int main(int argc, char** argv)
 {
     std::string path;
+    std::string query;
     int page = 0;
     int width = 720;
     int height = 680;
@@ -117,8 +118,10 @@ int main(int argc, char** argv)
             const char* text = argv[++i];
             char* end = nullptr;
             const long value = std::strtol(text, &end, 10);
-            if (end == text || *end != '\0' || value < 0 || value > 12) return usage();
+            if (end == text || *end != '\0' || value < 0 || value > 14) return usage();
             page = static_cast<int>(value);
+        } else if (std::strcmp(argv[i], "--query") == 0 && i + 1 < argc) {
+            query = argv[++i];
         } else {
             return usage();
         }
@@ -129,6 +132,8 @@ int main(int argc, char** argv)
     menu::State state;
     state.page = page;
     state.fps = 60.f;
+    state.searchQuery = query;
+    state.searchEdit = !query.empty();
     draw::List list;
     menu::build(host, state, draw::Input{}, list);
 

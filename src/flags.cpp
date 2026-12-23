@@ -41,12 +41,18 @@ bool parseFlags(int argc, char** argv, Flags& flags)
             const char* text = argv[++i];
             char* end = nullptr;
             const long value = std::strtol(text, &end, 10);
-            if (end == text || (end && *end != '\0') || value < 0 || value > 12) {
-                std::printf("[flags] --page wants 0..12, got %s\n", text);
+            if (end == text || (end && *end != '\0') || value < 0 || value > 14) {
+                std::printf("[flags] --page wants 0..14, got %s\n", text);
                 return false;
             }
             flags.pageSet = true;
             flags.page = static_cast<int>(value);
+        } else if (std::strcmp(argv[i], "--query") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("[flags] --query needs a text\n");
+                return false;
+            }
+            flags.query = argv[++i];
         } else if (std::strcmp(argv[i], "--shot-size") == 0) {
             if (i + 1 >= argc) {
                 std::printf("[flags] --shot-size needs a width x height pair\n");
@@ -140,6 +146,10 @@ bool parseFlags(int argc, char** argv, Flags& flags)
     }
     if (flags.pageSet && !flags.shot) {
         std::printf("[flags] --page is only used with --shot\n");
+        return false;
+    }
+    if (!flags.query.empty() && !flags.shot) {
+        std::printf("[flags] --query is only used with --shot\n");
         return false;
     }
     if ((flags.shotWidth > 0 || flags.shotHeight > 0) && !flags.shot) {
