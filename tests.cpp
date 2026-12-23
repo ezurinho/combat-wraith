@@ -5783,6 +5783,232 @@ void testRound162Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound163Settings()
+{
+    namespace fs = std::filesystem;
+
+    // Target filter helpers: clamps, names and the pass rule.
+    check(wraith::clampHealthFilter(-1) == 0, "health filter: a small value clamps to off");
+    check(wraith::clampHealthFilter(1) == 1, "health filter: 1 stays low");
+    check(wraith::clampHealthFilter(9) == 2, "health filter: a big value clamps to high");
+    check(wraith::clampFilterHealth(0) == 1, "filter health: 0 clamps to 1 %");
+    check(wraith::clampFilterHealth(50) == 50, "filter health: 50 stays 50 %");
+    check(wraith::clampFilterHealth(999) == 100, "filter health: 999 clamps to 100 %");
+    check(std::strcmp(wraith::healthFilterName(0), "off") == 0, "health filter: name 0 is off");
+    check(std::strcmp(wraith::healthFilterName(1), "low") == 0, "health filter: name 1 is low");
+    check(std::strcmp(wraith::healthFilterName(2), "high") == 0, "health filter: name 2 is high");
+    check(std::strcmp(wraith::healthFilterName(9), "high") == 0,
+        "health filter: a bad value names high");
+
+    const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+    const std::vector<wraith::Player> players = {
+        makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+        makePlayer(2, 2, 80.f, 30.f, { 2.f, 0.f, 10.f }),
+        makePlayer(3, 2, 20.f, 10.f, { 6.f, 0.f, 10.f }),
+        makePlayer(4, 1, 100.f, 5.f, { 0.f, 0.f, 8.f }),
+        makePlayer(5, 2, 0.f, 3.f, { 0.f, 0.f, 9.f }),
+    };
+    const int myTeam = 1;
+
+    // Pass rule: downed, min distance and health band.
+    wraith::TargetFilter filter{};
+    check(wraith::targetPassesFilter(players[1], true, filter),
+        "target filter: an enemy passes the default filter");
+    check(!wraith::targetPassesFilter(players[4], true, filter),
+        "target filter: a downed enemy is skipped by default");
+    filter.focusDowned = true;
+    check(wraith::targetPassesFilter(players[4], true, filter),
+        "target filter: focus downed lets a downed enemy pass");
+    filter = wraith::TargetFilter{};
+    filter.minDistance = 15.f;
+    check(!wraith::targetPassesFilter(players[2], true, filter),
+        "target filter: min distance drops a close enemy");
+    check(wraith::targetPassesFilter(players[1], true, filter),
+        "target filter: min distance keeps a far enemy");
+    filter = wraith::TargetFilter{};
+    filter.healthFilter = 1;
+    filter.filterHealth = 50;
+    check(wraith::targetPassesFilter(players[2], true, filter),
+        "target filter: low health keeps a weak enemy");
+    check(!wraith::targetPassesFilter(players[1], true, filter),
+        "target filter: low health drops a healthy enemy");
+    filter.healthFilter = 2;
+    check(wraith::targetPassesFilter(players[1], true, filter),
+        "target filter: high health keeps a healthy enemy");
+    check(!wraith::targetPassesFilter(players[2], true, filter),
+        "target filter: high health drops a weak enemy");
+    filter = wraith::TargetFilter{};
+    filter.healthFilter = 1;
+    filter.filterHealth = 50;
+    check(wraith::targetPassesFilter(players[4], false, filter),
+        "target filter: unknown health passes the health filter");
+
+    // Aim pick with filters.
+    const wraith::AimPick plain = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, myTeam,
+        wraith::aimCrosshair);
+    check(plain.found && plain.root == 2, "aim pick filter: the default filter keeps the old pick");
+    wraith::TargetFilter farFilter{};
+    farFilter.minDistance = 15.f;
+    const wraith::AimPick farPick = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, myTeam,
+        wraith::aimCrosshair, wraith::aimHead, 0, false, 0.f, 0.f, 100, farFilter);
+    check(farPick.found && farPick.root == 2, "aim pick filter: min distance skips the close enemy");
+    wraith::TargetFilter weakFilter{};
+    weakFilter.healthFilter = 1;
+    weakFilter.filterHealth = 50;
+    const wraith::AimPick weakPick = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, myTeam,
+        wraith::aimCrosshair, wraith::aimHead, 0, false, 0.f, 0.f, 100, weakFilter);
+    check(weakPick.found && weakPick.root == 3, "aim pick filter: low health picks the weak enemy");
+    wraith::TargetFilter strongFilter{};
+    strongFilter.healthFilter = 2;
+    strongFilter.filterHealth = 70;
+    const wraith::AimPick strongPick = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, myTeam,
+        wraith::aimCrosshair, wraith::aimHead, 0, false, 0.f, 0.f, 100, strongFilter);
+    check(strongPick.found && strongPick.root == 2,
+        "aim pick filter: high health picks the healthy enemy");
+    wraith::TargetFilter downedFilter{};
+    downedFilter.focusDowned = true;
+    const wraith::AimPick downedPick = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, myTeam,
+        wraith::aimNearest, wraith::aimHead, 0, false, 0.f, 0.f, 100, downedFilter);
+    check(downedPick.found && downedPick.root == 5,
+        "aim pick filter: focus downed picks the downed enemy");
+
+    // Trigger pick with filters.
+    const wraith::AimPick trigPlain = wraith::pickTriggerTarget(players, cam, 1, 600.f, 0.f,
+        myTeam, wraith::triggerAim, wraith::aimHead, 0, 100, 100, 0);
+    check(trigPlain.found && trigPlain.root == 2,
+        "trigger filter: the default filter keeps the old pick");
+    const wraith::AimPick trigFar = wraith::pickTriggerTarget(players, cam, 1, 600.f, 0.f,
+        myTeam, wraith::triggerAim, wraith::aimHead, 0, 100, 100, 0, farFilter);
+    check(trigFar.found && trigFar.root == 2,
+        "trigger filter: min distance skips the close enemy");
+    const wraith::AimPick trigDowned = wraith::pickTriggerTarget(players, cam, 1, 600.f, 0.f,
+        myTeam, wraith::triggerAim, wraith::aimHead, 0, 100, 100, 0, downedFilter);
+    check(trigDowned.found && trigDowned.root == 5,
+        "trigger filter: focus downed lets the trigger see the downed enemy");
+
+    // Nearest enemy distance for the dynamic fov.
+    check(approx(wraith::nearestEnemyDistance(players, 1, myTeam, false), 10.f),
+        "nearest enemy: skips the mate and the downed enemy");
+    check(approx(wraith::nearestEnemyDistance(players, 1, myTeam, true), 3.f),
+        "nearest enemy: focus downed counts the downed enemy");
+    check(approx(wraith::nearestEnemyDistance(players, 1, 0, false), 5.f),
+        "nearest enemy: no team filter counts the mate");
+    check(wraith::nearestEnemyDistance({}, 1, myTeam, false) == 0.f,
+        "nearest enemy: an empty list gives zero");
+
+    // Dynamic fov.
+    check(wraith::clampDynamicRange(5) == 10, "dynamic fov: range clamps to 10 m");
+    check(wraith::clampDynamicRange(40) == 40, "dynamic fov: range 40 stays 40 m");
+    check(wraith::clampDynamicRange(999) == 200, "dynamic fov: range clamps to 200 m");
+    check(wraith::clampDynamicMax(50) == 100, "dynamic fov: max clamps to 100 %");
+    check(wraith::clampDynamicMax(150) == 150, "dynamic fov: max 150 stays 150 %");
+    check(wraith::clampDynamicMax(999) == 300, "dynamic fov: max clamps to 300 %");
+    check(approx(wraith::dynamicAimFov(10.f, false, 5.f, 40, 200), 10.f),
+        "dynamic fov: off keeps the base fov");
+    check(approx(wraith::dynamicAimFov(10.f, true, 0.f, 40, 200), 10.f),
+        "dynamic fov: no enemy keeps the base fov");
+    check(approx(wraith::dynamicAimFov(10.f, true, 40.f, 40, 200), 10.f),
+        "dynamic fov: an enemy at the range keeps the base fov");
+    check(approx(wraith::dynamicAimFov(10.f, true, 20.f, 40, 200), 15.f),
+        "dynamic fov: half range gives half the growth");
+    check(approx(wraith::dynamicAimFov(10.f, true, 5.f, 40, 200), 18.75f),
+        "dynamic fov: a close enemy grows the fov");
+    check(approx(wraith::dynamicAimFov(10.f, true, 5.f, 40, 100), 10.f),
+        "dynamic fov: max 100 % keeps the base fov");
+
+    // Bone cycle.
+    check(wraith::boneCycleIndex(2, 0, 5000.0) == 2, "bone cycle: 0 ms keeps the picked bone");
+    check(wraith::boneCycleIndex(0, 400, 0.0) == 0, "bone cycle: step 0 is head");
+    check(wraith::boneCycleIndex(0, 400, 400.0) == 1, "bone cycle: step 1 is neck");
+    check(wraith::boneCycleIndex(0, 400, 800.0) == 2, "bone cycle: step 2 is chest");
+    check(wraith::boneCycleIndex(0, 400, 1200.0) == 0, "bone cycle: step 3 wraps to head");
+    check(wraith::boneCycleIndex(2, 400, 400.0) == 0, "bone cycle: the base bone shifts the cycle");
+    check(wraith::boneCycleIndex(9, 0, 100.0) == 4, "bone cycle: a bad base bone clamps to legs");
+
+    // Config clamps, save, load and reset for the nine new keys.
+    std::string report;
+    const nlohmann::json lowDoc = { { "settings", {
+        { "focus_downed", false }, { "min_distance", -5 }, { "health_filter", -1 },
+        { "filter_health", 0 }, { "dynamic_fov", false }, { "dynamic_range", 1 },
+        { "dynamic_max", 10 }, { "deadzone_ring", false }, { "bone_cycle", -10 } } } };
+    app::loadSettings(lowDoc, &report);
+    check(!app::gSet.focusDowned.load(), "round 1.63 settings: focus_downed stays off");
+    check(app::gSet.minDistance.load() == 0, "round 1.63 settings: min_distance clamps to 0");
+    check(app::gSet.healthFilter.load() == 0, "round 1.63 settings: health_filter clamps to 0");
+    check(app::gSet.filterHealth.load() == 1, "round 1.63 settings: filter_health clamps to 1");
+    check(!app::gSet.dynamicFov.load(), "round 1.63 settings: dynamic_fov stays off");
+    check(app::gSet.dynamicRange.load() == 10, "round 1.63 settings: dynamic_range clamps to 10");
+    check(app::gSet.dynamicMax.load() == 100, "round 1.63 settings: dynamic_max clamps to 100");
+    check(!app::gSet.deadzoneRing.load(), "round 1.63 settings: deadzone_ring stays off");
+    check(app::gSet.boneCycle.load() == 0, "round 1.63 settings: bone_cycle clamps to 0");
+    const nlohmann::json highDoc = { { "settings", {
+        { "focus_downed", true }, { "min_distance", 999 }, { "health_filter", 9 },
+        { "filter_health", 999 }, { "dynamic_fov", true }, { "dynamic_range", 999 },
+        { "dynamic_max", 999 }, { "deadzone_ring", true }, { "bone_cycle", 99999 } } } };
+    app::loadSettings(highDoc, &report);
+    check(app::gSet.focusDowned.load(), "round 1.63 settings: focus_downed loads on");
+    check(app::gSet.minDistance.load() == 200, "round 1.63 settings: min_distance clamps to 200");
+    check(app::gSet.healthFilter.load() == 2, "round 1.63 settings: health_filter clamps to 2");
+    check(app::gSet.filterHealth.load() == 100, "round 1.63 settings: filter_health clamps to 100");
+    check(app::gSet.dynamicFov.load(), "round 1.63 settings: dynamic_fov loads on");
+    check(app::gSet.dynamicRange.load() == 200, "round 1.63 settings: dynamic_range clamps to 200");
+    check(app::gSet.dynamicMax.load() == 300, "round 1.63 settings: dynamic_max clamps to 300");
+    check(app::gSet.deadzoneRing.load(), "round 1.63 settings: deadzone_ring loads on");
+    check(app::gSet.boneCycle.load() == 2000, "round 1.63 settings: bone_cycle clamps to 2000");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-163";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(!app::gSet.focusDowned.load() && app::gSet.minDistance.load() == 0
+            && app::gSet.healthFilter.load() == 0 && app::gSet.filterHealth.load() == 50
+            && !app::gSet.dynamicFov.load() && app::gSet.dynamicRange.load() == 40
+            && app::gSet.dynamicMax.load() == 150 && !app::gSet.deadzoneRing.load()
+            && app::gSet.boneCycle.load() == 0,
+        "round 1.63 settings: the defaults are off, 0, off, 50, off, 40, 150, off and 0");
+    app::gSet.focusDowned = true;
+    app::gSet.minDistance = 15;
+    app::gSet.healthFilter = 1;
+    app::gSet.filterHealth = 60;
+    app::gSet.dynamicFov = true;
+    app::gSet.dynamicRange = 60;
+    app::gSet.dynamicMax = 200;
+    app::gSet.deadzoneRing = true;
+    app::gSet.boneCycle = 400;
+    check(app::saveSettings(file), "round 1.63 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("focus_downed") && block["focus_downed"] == true
+            && block.contains("min_distance") && block["min_distance"] == 15
+            && block.contains("health_filter") && block["health_filter"] == 1
+            && block.contains("filter_health") && block["filter_health"] == 60
+            && block.contains("dynamic_fov") && block["dynamic_fov"] == true
+            && block.contains("dynamic_range") && block["dynamic_range"] == 60
+            && block.contains("dynamic_max") && block["dynamic_max"] == 200
+            && block.contains("deadzone_ring") && block["deadzone_ring"] == true
+            && block.contains("bone_cycle") && block["bone_cycle"] == 400,
+        "round 1.63 settings: the saved file carries the nine keys");
+    app::resetSettings();
+    check(!app::gSet.focusDowned.load() && app::gSet.minDistance.load() == 0
+            && app::gSet.healthFilter.load() == 0 && app::gSet.filterHealth.load() == 50
+            && !app::gSet.dynamicFov.load() && app::gSet.dynamicRange.load() == 40
+            && app::gSet.dynamicMax.load() == 150 && !app::gSet.deadzoneRing.load()
+            && app::gSet.boneCycle.load() == 0,
+        "reset: the filters page goes back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.focusDowned.load() && app::gSet.minDistance.load() == 15
+            && app::gSet.healthFilter.load() == 1 && app::gSet.filterHealth.load() == 60
+            && app::gSet.dynamicFov.load() && app::gSet.dynamicRange.load() == 60
+            && app::gSet.dynamicMax.load() == 200 && app::gSet.deadzoneRing.load()
+            && app::gSet.boneCycle.load() == 400,
+        "round 1.63 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -5906,6 +6132,8 @@ int main(int argc, char** argv)
     testRound161Settings();
     std::printf("[round 1.62 settings]\n");
     testRound162Settings();
+    std::printf("[round 1.63 settings]\n");
+    testRound163Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

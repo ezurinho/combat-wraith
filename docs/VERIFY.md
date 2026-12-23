@@ -1,7 +1,18 @@
 # Check Combat Wraith
 
-The current version is `1.62.0`. These steps use a saved trace, so they need no
+The current version is `1.63.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Filters page 1.63.0
+
+1. Open the filters page (advanced mode, page 26). It holds three cards: `target`, `dynamic fov` and `aim marks`, with nine rows in total.
+2. Turn on `focus downed`: the aim and the trigger can now pick a downed enemy. Set `min distance` to 15 m: enemies closer than 15 m are skipped. Pick `health filter` `low` with `filter health` 50 %: only enemies at or below 50 % health are picked; `high` keeps enemies at or above it.
+3. Turn on `dynamic fov` with `dynamic range` 40 m and `dynamic max` 200 %. The FOV ring grows when the nearest enemy is closer than 40 m and reaches twice the base fov at zero distance; the aim pick uses the same fov.
+4. Turn on `deadzone ring`: a small circle at the crosshair shows the aim deadzone radius while the aimbot is on.
+5. Set `bone cycle` to 400 ms: the aim bone steps through head, neck and chest every 400 ms, and the target marker, the aim line, the prediction dot and the trigger mark follow the same bone. 0 keeps the picked bone.
+6. Save and run `combat-wraith.exe --settings-check`: the file carries the nine keys and the check names no clamped value. A file with `"min_distance": 999` clamps to 200, `"health_filter": 9` to 2 and `"bone_cycle": 99999` to 2000.
+7. Run `combat-wraith.exe --shot filters.png --page 26` and `--shot search.png --page 27 --query focus_downed`. The first shot shows the filters page; the second shows the focus downed row in the search results.
+8. `combat-wraith-tests` covers the target filter, nearest enemy, dynamic fov and bone cycle helpers plus the nine settings.
 
 ## Colors page 1.62.0
 

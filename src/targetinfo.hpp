@@ -178,6 +178,80 @@ inline int randomBone(float roll01)
     return bone;
 }
 
+// 1.63.0: target filters shared by the aim pick and the trigger pick.
+// focusDowned lets a downed enemy (health 0) be picked; minDistance skips
+// enemies closer than that many meters; healthFilter 0 off, 1 low (health at
+// or below filterHealth), 2 high (health at or above filterHealth).
+struct TargetFilter {
+    bool focusDowned = false;
+    float minDistance = 0.f;
+    int healthFilter = 0;
+    int filterHealth = 50;
+};
+
+inline int clampHealthFilter(int mode)
+{
+    if (mode < 0) return 0;
+    if (mode > 2) return 2;
+    return mode;
+}
+
+inline int clampFilterHealth(int pct)
+{
+    if (pct < 1) return 1;
+    if (pct > 100) return 100;
+    return pct;
+}
+
+inline const char* healthFilterName(int mode)
+{
+    switch (clampHealthFilter(mode)) {
+    case 1: return "low";
+    case 2: return "high";
+    default: return "off";
+    }
+}
+
+inline bool targetPassesFilter(const Player& p, bool healthKnown, const TargetFilter& filter)
+{
+    if (!filter.focusDowned && healthKnown && p.health <= 0.f) return false;
+    if (std::isfinite(filter.minDistance) && filter.minDistance > 0.f
+        && p.distance > 0.f && p.distance < filter.minDistance)
+        return false;
+    const int mode = clampHealthFilter(filter.healthFilter);
+    if (mode != 0 && std::isfinite(p.health) && p.health >= 0.f) {
+        const float hp = p.health > 100.f ? 100.f : p.health;
+        const float mark = static_cast<float>(clampFilterHealth(filter.filterHealth));
+        if (mode == 1 && hp > mark) return false;
+        if (mode == 2 && hp < mark) return false;
+    }
+    return true;
+}
+
+// 1.63.0: nearest enemy distance for the dynamic fov. Skips the local
+// player, mates when a team is passed in, and downed players unless focus
+// downed is on. Returns 0 when no enemy is found.
+inline float nearestEnemyDistance(const std::vector<Player>& players, uintptr_t me,
+    int myTeam, bool focusDowned = false)
+{
+    bool healthKnown = false;
+    for (const Player& p : players) {
+        if (p.health > 0.f) {
+            healthKnown = true;
+            break;
+        }
+    }
+    float best = 0.f;
+    for (const Player& p : players) {
+        if (p.root == me) continue;
+        if (myTeam != 0 && p.team != 0 && p.team == myTeam) continue;
+        if (!focusDowned && healthKnown && p.health <= 0.f) continue;
+        if (!std::isfinite(p.distance) || !(p.distance > 0.f)) continue;
+        if (best == 0.f || p.distance < best) best = p.distance;
+    }
+    return best;
+}
+
 // 1.61.0: trigger target. The trigger tests the aim point (the old rule),
 // the head, the chest, or the whole screen box the ESP draws. Box mode fires
 // while the crosshair sits inside the box plus `slack` pixels.
@@ -227,7 +301,8 @@ struct AimPick {
 inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& cam,
     uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam, int priority,
     int aimPoint = aimHead, uintptr_t onlyRoot = 0, bool closestBone = false,
-    float fovOffsetX = 0.f, float fovOffsetY = 0.f, int fovHeightPct = 100)
+    float fovOffsetX = 0.f, float fovOffsetY = 0.f, int fovHeightPct = 100,
+    const TargetFilter& filter = TargetFilter{})
 {
     AimPick best{};
     const int mode = clampAimPriority(priority);
@@ -254,7 +329,8 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
         if (p.root == me) continue;
         if (onlyRoot != 0 && p.root != onlyRoot) continue;
         if (!p.hasHead && !p.hasBody) continue;
-        if (healthKnown && p.health <= 0.f) continue;
+        // 1.63.0: target filters: focus downed, min distance and health.
+        if (!targetPassesFilter(p, healthKnown, filter)) continue;
         if (myTeam != 0 && p.team != 0 && p.team == myTeam) continue;
         if (maxDistance > 0.f && p.distance > maxDistance) continue;
 
@@ -327,7 +403,7 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
 inline AimPick pickTriggerTarget(const std::vector<Player>& players, const Camera& cam,
     uintptr_t me, float radius, float maxDistance, int myTeam, int targetMode,
     int aimPoint = aimHead, int slackPx = 0, int boxHeightPct = 100, int boxWidthPct = 100,
-    int boxOffsetY = 0)
+    int boxOffsetY = 0, const TargetFilter& filter = TargetFilter{})
 {
     AimPick best{};
     const int mode = clampTriggerTarget(targetMode);
@@ -347,7 +423,8 @@ inline AimPick pickTriggerTarget(const std::vector<Player>& players, const Camer
     for (const Player& p : players) {
         if (p.root == me) continue;
         if (!p.hasHead && !p.hasBody) continue;
-        if (healthKnown && p.health <= 0.f) continue;
+        // 1.63.0: the trigger uses the same target filters as the aim pick.
+        if (!targetPassesFilter(p, healthKnown, filter)) continue;
         if (myTeam != 0 && p.team != 0 && p.team == myTeam) continue;
         if (maxDistance > 0.f && p.distance > maxDistance) continue;
         const Vec3 head = p.hasHead ? p.head : p.body;
@@ -442,17 +519,18 @@ inline AimPick pickAimTargetSticky(const std::vector<Player>& players, const Cam
     uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam, int priority,
     int aimPoint, StickyTarget& sticky, double nowMs, int delayMs, int stickPct = 100,
     int lockPct = 100, bool closestBone = false, float fovOffsetX = 0.f,
-    float fovOffsetY = 0.f, int fovHeightPct = 100)
+    float fovOffsetY = 0.f, int fovHeightPct = 100, const TargetFilter& filter = TargetFilter{})
 {
     const AimPick fresh = pickAimTarget(players, cam, me, maxScreenDistance, maxDistance,
-        myTeam, priority, aimPoint, 0, closestBone, fovOffsetX, fovOffsetY, fovHeightPct);
+        myTeam, priority, aimPoint, 0, closestBone, fovOffsetX, fovOffsetY, fovHeightPct,
+        filter);
     // 1.47.0: lock strictness. While a target is locked, another target must
     // be closer by this share to take the lock.
     if (sticky.root != 0 && fresh.found && sticky.root != fresh.root
         && clampLockPct(lockPct) > 100) {
         const AimPick held = pickAimTarget(players, cam, me,
             stickyFov(maxScreenDistance, stickPct), maxDistance, myTeam, priority, aimPoint,
-            sticky.root, closestBone, fovOffsetX, fovOffsetY, fovHeightPct);
+            sticky.root, closestBone, fovOffsetX, fovOffsetY, fovHeightPct, filter);
         if (held.found && lockKeepsHeld(priority, held, fresh, lockPct)) return held;
     }
     const bool switching = sticky.root != 0 && fresh.found && sticky.root != fresh.root
@@ -461,7 +539,7 @@ inline AimPick pickAimTargetSticky(const std::vector<Player>& players, const Cam
     if (holding) {
         const AimPick held = pickAimTarget(players, cam, me,
             stickyFov(maxScreenDistance, stickPct), maxDistance, myTeam, priority, aimPoint,
-            sticky.root, closestBone, fovOffsetX, fovOffsetY, fovHeightPct);
+            sticky.root, closestBone, fovOffsetX, fovOffsetY, fovHeightPct, filter);
         if (held.found) return held;
     }
     if (!fresh.found) {

@@ -274,6 +274,18 @@ inline constexpr int elementColorMin = 0;
 inline constexpr int elementColorMax = 4;
 inline constexpr int rgbSpeedMin = 10;
 inline constexpr int rgbSpeedMax = 400;
+inline constexpr int minDistanceMin = 0;
+inline constexpr int minDistanceMax = 200;
+inline constexpr int healthFilterMin = 0;
+inline constexpr int healthFilterMax = 2;
+inline constexpr int filterHealthMin = 1;
+inline constexpr int filterHealthMax = 100;
+inline constexpr int dynamicRangeMin = 10;
+inline constexpr int dynamicRangeMax = 200;
+inline constexpr int dynamicMaxMin = 100;
+inline constexpr int dynamicMaxMax = 300;
+inline constexpr int boneCycleMin = 0;
+inline constexpr int boneCycleMax = 2000;
 } // namespace limits
 
 namespace key {
@@ -767,6 +779,21 @@ struct Settings {
     std::atomic<int> compassColor{ 0 };
     std::atomic<int> rgbSpeed{ 100 };
     std::atomic<bool> triggerMark{ false };
+    // 1.63.0: filters page. focus downed lets a downed enemy be picked; min
+    // distance skips enemies closer than that; health filter 0 off, 1 low
+    // (health at or below filter health), 2 high (at or above); dynamic fov
+    // grows the aim fov when an enemy is closer than dynamic range, up to
+    // dynamic max percent; deadzone ring draws the aim deadzone; bone cycle
+    // moves the aim bone through head, neck and chest every X ms.
+    std::atomic<bool> focusDowned{ false };
+    std::atomic<int> minDistance{ 0 };
+    std::atomic<int> healthFilter{ 0 };
+    std::atomic<int> filterHealth{ 50 };
+    std::atomic<bool> dynamicFov{ false };
+    std::atomic<int> dynamicRange{ 40 };
+    std::atomic<int> dynamicMax{ 150 };
+    std::atomic<bool> deadzoneRing{ false };
+    std::atomic<int> boneCycle{ 0 };
 };
 
 extern Settings gSet;

@@ -693,6 +693,46 @@ inline float aimEdgeFactor(float normDist, int edgePct, int curve = 0)
     return 1.f - (1.f - static_cast<float>(pct) / 100.f) * shape;
 }
 
+// 1.63.0: dynamic fov. The aim fov grows when the nearest enemy is closer
+// than rangeM, up to maxPct percent of the base fov. A closer enemy gives a
+// bigger fov; no enemy or a far one keeps the base fov.
+inline int clampDynamicRange(int meters)
+{
+    if (meters < 10) return 10;
+    if (meters > 200) return 200;
+    return meters;
+}
+
+inline int clampDynamicMax(int pct)
+{
+    if (pct < 100) return 100;
+    if (pct > 300) return 300;
+    return pct;
+}
+
+inline float dynamicAimFov(float baseFov, bool enabled, float nearestM, int rangeM, int maxPct)
+{
+    if (!enabled || !std::isfinite(baseFov) || !(baseFov > 0.f)) return baseFov;
+    if (!std::isfinite(nearestM) || !(nearestM > 0.f)) return baseFov;
+    const float range = static_cast<float>(clampDynamicRange(rangeM));
+    if (nearestM >= range) return baseFov;
+    const float maxFactor = static_cast<float>(clampDynamicMax(maxPct)) / 100.f;
+    const float t = 1.f - nearestM / range;
+    return baseFov * (1.f + (maxFactor - 1.f) * t);
+}
+
+// 1.63.0: bone cycle. 0 keeps the picked bone; above 0 the aim bone steps
+// through head, neck and chest every cycleMs, so the aim point moves on the
+// upper body instead of sitting on one spot.
+inline int boneCycleIndex(int baseBone, int cycleMs, double nowMs)
+{
+    const int base = baseBone < 0 ? 0 : baseBone > 4 ? 4 : baseBone;
+    if (cycleMs <= 0 || !std::isfinite(nowMs)) return base;
+    const int step = static_cast<int>(nowMs / static_cast<double>(cycleMs));
+    const int idx = (base + step) % 3;
+    return idx < 0 ? idx + 3 : idx;
+}
+
 // 1.50.0: feature key edge. True on the tick a key goes down.
 inline bool togglePressed(bool wasDown, bool down)
 {

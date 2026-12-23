@@ -23,7 +23,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 27;
+constexpr int kPageCount = 28;
 
 bool simpleMode()
 {
@@ -149,7 +149,7 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "feel", "colors", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "feel", "colors", "filters", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -162,7 +162,7 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "radar look, target look and event log", "tracking marks, readouts and extras",
     "fov centre, aim edge, line and marks", "esp trail, move arrow and radar color",
     "aim pull, spring and trigger target", "per-element colors and rgb speed",
-    "find any row by name" };
+    "target filters, dynamic fov and aim marks", "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -488,6 +488,17 @@ void iconColors(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.circle(cx, cy + gap * 0.5f, r, color, false);
 }
 
+// 1.63.0: a funnel for the filters page.
+void iconFilters(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float u = size / 16.f;
+    c.line(cx - 6.f * u, cy - 4.f * u, cx + 6.f * u, cy - 4.f * u, color, 1.5f);
+    c.line(cx - 6.f * u, cy - 4.f * u, cx - 1.5f * u, cy + 1.f * u, color, 1.4f);
+    c.line(cx + 6.f * u, cy - 4.f * u, cx + 1.5f * u, cy + 1.f * u, color, 1.4f);
+    c.line(cx - 1.5f * u, cy + 1.f * u, cx - 1.5f * u, cy + 5.f * u, color, 1.4f);
+    c.line(cx + 1.5f * u, cy + 1.f * u, cx + 1.5f * u, cy + 5.f * u, color, 1.4f);
+}
+
 // 1.48.0: a small status pill with a dot and two lines for the hud page.
 void iconHud(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
@@ -590,8 +601,10 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 22: iconFov(c, cx, cy, size, color); break;
     case 23: iconTrail(c, cx, cy, size, color); break;
     case 24: iconFeel(c, cx, cy, size, color); break;
+    // 1.63.0: the filters page sits before search, so search moves to slot 27.
     case 25: iconColors(c, cx, cy, size, color); break;
-    case 26: iconSearch(c, cx, cy, size, color); break;
+    case 26: iconFilters(c, cx, cy, size, color); break;
+    case 27: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -2424,7 +2437,10 @@ const SearchRow kSearchRows[] = {
     { "trigger mark", 24 },
     { "box color", 25 }, { "snapline color", 25 }, { "text color", 25 },
     { "head color", 25 }, { "radar dot color", 25 }, { "offscreen color", 25 },
-    { "trail color", 25 }, { "compass color", 25 }, { "rgb speed", 25 }
+    { "trail color", 25 }, { "compass color", 25 }, { "rgb speed", 25 },
+    { "focus downed", 26 }, { "min distance", 26 }, { "health filter", 26 },
+    { "filter health", 26 }, { "dynamic fov", 26 }, { "dynamic range", 26 },
+    { "dynamic max", 26 }, { "deadzone ring", 26 }, { "bone cycle", 26 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2514,7 +2530,12 @@ const SearchAlias kSearchAliases[] = {
     { "text_color", "text color" }, { "head_color", "head color" },
     { "radar_dot_color", "radar dot color" }, { "offscreen_color", "offscreen color" },
     { "trail_color", "trail color" }, { "compass_color", "compass color" },
-    { "rgb_speed", "rgb speed" }
+    { "rgb_speed", "rgb speed" },
+    { "focus_downed", "focus downed" }, { "min_distance", "min distance" },
+    { "health_filter", "health filter" }, { "filter_health", "filter health" },
+    { "dynamic_fov", "dynamic fov" }, { "dynamic_range", "dynamic range" },
+    { "dynamic_max", "dynamic max" }, { "deadzone_ring", "deadzone ring" },
+    { "bone_cycle", "bone cycle" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2977,6 +2998,64 @@ void pageColors(Canvas& c)
         static_cast<float>(app::limits::rgbSpeedMin),
         static_cast<float>(app::limits::rgbSpeedMax), " %", 0);
     app::gSet.rgbSpeed = static_cast<int>(std::lround(rgbSpeed));
+}
+
+// 1.63.0: filters page. Target filters for the aim and the trigger, dynamic
+// fov that grows when an enemy is close, and aim marks: the deadzone ring
+// and the bone cycle. Rows are 24 px, so the cards end at 270, 402 and 510,
+// above the status toast.
+void pageFilters(Canvas& c)
+{
+    Card target = card(c, 178.f, 122.f, 374.f, 4.f, "target", 9,
+        "who the aim and trigger pick", false, 24.f);
+    bool focusDowned = app::gSet.focusDowned.load();
+    toggleRow(c, target, 0.f, "focus downed", focusDowned);
+    app::gSet.focusDowned = focusDowned;
+    float minDistance = static_cast<float>(app::gSet.minDistance.load());
+    sliderRow(c, target, 1.f, "min distance", minDistance,
+        static_cast<float>(app::limits::minDistanceMin),
+        static_cast<float>(app::limits::minDistanceMax), " m", 0);
+    app::gSet.minDistance = static_cast<int>(std::lround(minDistance));
+    static const char* const healthFilters[] = { "off", "low", "high" };
+    Card healthCard = target;
+    healthCard.rowY = target.rowY + 2.f * target.rowH;
+    c.text(target.x + 13.f, healthCard.rowY + 8.f, 15.f, "health filter", kText);
+    int healthFilter = app::gSet.healthFilter.load();
+    if (segment(c, healthCard, healthFilters, 3, healthFilter, 236.f,
+            target.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.healthFilter = healthFilter;
+    float filterHealth = static_cast<float>(app::gSet.filterHealth.load());
+    sliderRow(c, target, 3.f, "filter health", filterHealth,
+        static_cast<float>(app::limits::filterHealthMin),
+        static_cast<float>(app::limits::filterHealthMax), " %", 0);
+    app::gSet.filterHealth = static_cast<int>(std::lround(filterHealth));
+
+    Card dyn = card(c, 178.f, target.y + target.h + 8.f, 374.f, 3.f, "dynamic fov", 9,
+        "grow the fov when an enemy is close", false, 24.f);
+    bool dynamicFov = app::gSet.dynamicFov.load();
+    toggleRow(c, dyn, 0.f, "dynamic fov", dynamicFov);
+    app::gSet.dynamicFov = dynamicFov;
+    float dynamicRange = static_cast<float>(app::gSet.dynamicRange.load());
+    sliderRow(c, dyn, 1.f, "dynamic range", dynamicRange,
+        static_cast<float>(app::limits::dynamicRangeMin),
+        static_cast<float>(app::limits::dynamicRangeMax), " m", 0);
+    app::gSet.dynamicRange = static_cast<int>(std::lround(dynamicRange));
+    float dynamicMax = static_cast<float>(app::gSet.dynamicMax.load());
+    sliderRow(c, dyn, 2.f, "dynamic max", dynamicMax,
+        static_cast<float>(app::limits::dynamicMaxMin),
+        static_cast<float>(app::limits::dynamicMaxMax), " %", 0);
+    app::gSet.dynamicMax = static_cast<int>(std::lround(dynamicMax));
+
+    Card marks = card(c, 178.f, dyn.y + dyn.h + 8.f, 374.f, 2.f, "aim marks", 9,
+        "deadzone ring and bone cycle", false, 24.f);
+    bool deadzoneRing = app::gSet.deadzoneRing.load();
+    toggleRow(c, marks, 0.f, "deadzone ring", deadzoneRing);
+    app::gSet.deadzoneRing = deadzoneRing;
+    float boneCycle = static_cast<float>(app::gSet.boneCycle.load());
+    sliderRow(c, marks, 1.f, "bone cycle", boneCycle,
+        static_cast<float>(app::limits::boneCycleMin),
+        static_cast<float>(app::limits::boneCycleMax), " ms", 0);
+    app::gSet.boneCycle = static_cast<int>(std::lround(boneCycle));
 }
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
@@ -3796,6 +3875,8 @@ draw::Rect layout::nav(int page)
     // between trail and search and the last slot still ends above the button.
     // 1.62.0: twenty-seven pages fit at 16 px steps, so the colors page sits
     // between feel and search and the last slot still ends above the button.
+    // 1.63.0: twenty-eight pages fit at 16 px steps, so the filters page sits
+    // between colors and search and the last slot still ends above the button.
     return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 16.f, 134.f, 16.f };
 }
 
@@ -3933,7 +4014,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.60.0: the trail page sits between fov and search, so search is page 24.
     // 1.61.0: the feel page sits between trail and search, so search is page 25.
     // 1.62.0: the colors page sits between feel and search, so search is page 26.
-    if (state.page != 26) {
+    // 1.63.0: the filters page sits between colors and search, so search is page 27.
+    if (state.page != 27) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -3974,7 +4056,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 23: pageTrail(c); break;
     case 24: pageFeel(c); break;
     case 25: pageColors(c); break;
-    case 26: pageSearch(c, host, state); break;
+    case 26: pageFilters(c); break;
+    case 27: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.

@@ -25,6 +25,10 @@ extern std::atomic<uintptr_t> gAimTarget;
 // The FOV circle can follow it so it only shows while aiming.
 extern std::atomic<bool> gAimActive;
 
+// 1.63.0: the aim bone the aim loop is using this tick, so the marker, the
+// aim line, the prediction dot and the trigger follow a bone cycle.
+extern std::atomic<int> gAimBone;
+
 // True when the camera basis came from the game matrix instead of a transform.
 extern std::atomic<bool> gCameraMatrix;
 

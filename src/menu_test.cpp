@@ -269,15 +269,20 @@ int main()
         check(state.page == 24, "the next arrow moves from trail to feel");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 25, "the next arrow moves from feel to colors");
+        // 1.63.0: the filters page sits between colors and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 26, "the next arrow moves from colors to search");
+        check(state.page == 26, "the next arrow moves from colors to filters");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 27, "the next arrow moves from filters to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 26, "the previous arrow wraps to search");
+        check(state.page == 27, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 25, "the previous arrow moves from search to colors");
+        check(state.page == 26, "the previous arrow moves from search to filters");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 25, "the previous arrow moves from filters to colors");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 24, "the previous arrow moves from colors to feel");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -373,8 +378,9 @@ int main()
                 && !menu::pageVisible(18) && !menu::pageVisible(19) && !menu::pageVisible(20)
                 && !menu::pageVisible(21) && !menu::pageVisible(22)
                 && !menu::pageVisible(23) && !menu::pageVisible(24)
-                && !menu::pageVisible(25) && !menu::pageVisible(26),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail, feel, colors and search");
+                && !menu::pageVisible(25) && !menu::pageVisible(26)
+                && !menu::pageVisible(27),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail, feel, colors, filters and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -4437,6 +4443,110 @@ int main()
         app::gSet.rgbSpeed = 100;
     }
 
+    // 1.63.0: the filters page holds the target filters, the dynamic fov and
+    // the aim marks.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(26), "filters: advanced mode lists the filters page");
+        menu::State state;
+        state.page = 26;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawTarget = false, sawDyn = false, sawMarks = false;
+        bool sawFocus = false, sawMin = false, sawHealth = false, sawFilterHealth = false;
+        bool sawDynFov = false, sawDynRange = false, sawDynMax = false;
+        bool sawDeadzone = false, sawBone = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "filters") sawTitle = true;
+            if (t.text == "target") sawTarget = true;
+            if (t.text == "dynamic fov") sawDyn = true;
+            if (t.text == "aim marks") sawMarks = true;
+            if (t.text == "focus downed") sawFocus = true;
+            if (t.text == "min distance") sawMin = true;
+            if (t.text == "health filter") sawHealth = true;
+            if (t.text == "filter health") sawFilterHealth = true;
+            if (t.text == "dynamic range") sawDynRange = true;
+            if (t.text == "dynamic max") sawDynMax = true;
+            if (t.text == "deadzone ring") sawDeadzone = true;
+            if (t.text == "bone cycle") sawBone = true;
+        }
+        // "dynamic fov" is both the card title and the toggle row label.
+        for (const draw::Text& t : list.texts)
+            if (t.text == "dynamic fov" && t.y > 300.f) sawDynFov = true;
+        check(sawTitle && sawTarget && sawDyn && sawMarks,
+            "filters: the page paints its title and three cards");
+        check(sawFocus && sawMin && sawHealth && sawFilterHealth && sawDynFov
+                && sawDynRange && sawDynMax && sawDeadzone && sawBone,
+            "filters: the cards list all nine rows");
+        float bottom = 0.f;
+        int cards = 0;
+        for (const draw::Rect& r : list.rects) {
+            if (r.x != 178.f || r.w != 374.f || r.y < 122.f) continue;
+            ++cards;
+            if (r.y + r.h > bottom) bottom = r.y + r.h;
+        }
+        check(cards == 3, "filters: three cards are drawn");
+        check(bottom > 0.f && bottom <= 596.f,
+            "filters: the last card ends above the status toast");
+
+        // Cards start at 122, 278 and 410; rows are 24 px: target rows at
+        // 161, 185, 209 and 233; dynamic fov rows at 317, 341 and 365; aim
+        // marks rows at 449 and 473.
+        app::gSet.focusDowned = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 173.f, 4.f, 4.f }), list);
+        check(app::gSet.focusDowned.load(), "filters: the focus downed row flips the switch");
+        app::gSet.focusDowned = false;
+        app::gSet.minDistance = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 197.f, 4.f, 4.f }), list);
+        check(app::gSet.minDistance.load() > 0 && app::gSet.minDistance.load() <= 200,
+            "filters: the min distance slider raises the limit");
+        app::gSet.healthFilter = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 420.f, 221.f, 4.f, 4.f }), list);
+        check(app::gSet.healthFilter.load() == 1, "filters: the health filter segment picks low");
+        menu::build(host, state, clickAt(draw::Rect{ 470.f, 221.f, 4.f, 4.f }), list);
+        check(app::gSet.healthFilter.load() == 2, "filters: the health filter segment picks high");
+        app::gSet.filterHealth = 50;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 245.f, 4.f, 4.f }), list);
+        check(app::gSet.filterHealth.load() != 50, "filters: the filter health slider moves");
+        app::gSet.dynamicFov = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 329.f, 4.f, 4.f }), list);
+        check(app::gSet.dynamicFov.load(), "filters: the dynamic fov row flips the switch");
+        app::gSet.dynamicFov = false;
+        app::gSet.dynamicRange = 40;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 353.f, 4.f, 4.f }), list);
+        check(app::gSet.dynamicRange.load() != 40, "filters: the dynamic range slider moves");
+        app::gSet.dynamicMax = 150;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 377.f, 4.f, 4.f }), list);
+        check(app::gSet.dynamicMax.load() != 150, "filters: the dynamic max slider moves");
+        app::gSet.deadzoneRing = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 461.f, 4.f, 4.f }), list);
+        check(app::gSet.deadzoneRing.load(), "filters: the deadzone ring row flips the switch");
+        app::gSet.deadzoneRing = false;
+        app::gSet.boneCycle = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 485.f, 4.f, 4.f }), list);
+        check(app::gSet.boneCycle.load() > 0 && app::gSet.boneCycle.load() <= 2000,
+            "filters: the bone cycle slider raises the cycle");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(26), "filters: simple mode hides the filters page");
+        menu::State fallback;
+        fallback.page = 26;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "filters: simple mode falls back to visuals from filters");
+        app::gSet.uiMode = 1;
+
+        app::gSet.focusDowned = false;
+        app::gSet.minDistance = 0;
+        app::gSet.healthFilter = 0;
+        app::gSet.filterHealth = 50;
+        app::gSet.dynamicFov = false;
+        app::gSet.dynamicRange = 40;
+        app::gSet.dynamicMax = 150;
+        app::gSet.deadzoneRing = false;
+        app::gSet.boneCycle = 0;
+    }
+
     // 1.52.0: the menu scale zooms the panel and a small window still wins.
     {
         const menu::Fit normal = menu::fitFor(1920.f, 1080.f, 10.f, 100.f);
@@ -4459,7 +4569,7 @@ int main()
     // 1.43.0: the search page finds any row by name and jumps to its page.
     {
         app::gSet.uiMode = 1;
-        check(menu::pageVisible(26), "search: advanced mode lists the search page");
+        check(menu::pageVisible(27), "search: advanced mode lists the search page");
         const std::vector<menu::SearchHit> all = menu::searchRows("");
         check(all.size() >= 120, "search: an empty query lists every row");
         const std::vector<menu::SearchHit> line = menu::searchRows("aim line");
@@ -4995,6 +5105,43 @@ int main()
         check(!rgbSpeedRows.empty() && rgbSpeedRows[0].name == "rgb speed"
                 && rgbSpeedRows[0].page == 25,
             "search: rgb_speed finds the rgb speed row");
+        // 1.63.0: the filters page rows and their settings keys.
+        const std::vector<menu::SearchHit> focusRows = menu::searchRows("focus_downed");
+        check(!focusRows.empty() && focusRows[0].name == "focus downed"
+                && focusRows[0].page == 26,
+            "search: focus_downed finds the focus downed row");
+        const std::vector<menu::SearchHit> minDistRows = menu::searchRows("min_distance");
+        check(!minDistRows.empty() && minDistRows[0].name == "min distance"
+                && minDistRows[0].page == 26,
+            "search: min_distance finds the min distance row");
+        const std::vector<menu::SearchHit> healthFilterRows = menu::searchRows("health_filter");
+        check(!healthFilterRows.empty() && healthFilterRows[0].name == "health filter"
+                && healthFilterRows[0].page == 26,
+            "search: health_filter finds the health filter row");
+        const std::vector<menu::SearchHit> filterHealthRows = menu::searchRows("filter_health");
+        check(!filterHealthRows.empty() && filterHealthRows[0].name == "filter health"
+                && filterHealthRows[0].page == 26,
+            "search: filter_health finds the filter health row");
+        const std::vector<menu::SearchHit> dynFovRows = menu::searchRows("dynamic_fov");
+        check(!dynFovRows.empty() && dynFovRows[0].name == "dynamic fov"
+                && dynFovRows[0].page == 26,
+            "search: dynamic_fov finds the dynamic fov row");
+        const std::vector<menu::SearchHit> dynRangeRows = menu::searchRows("dynamic_range");
+        check(!dynRangeRows.empty() && dynRangeRows[0].name == "dynamic range"
+                && dynRangeRows[0].page == 26,
+            "search: dynamic_range finds the dynamic range row");
+        const std::vector<menu::SearchHit> dynMaxRows = menu::searchRows("dynamic_max");
+        check(!dynMaxRows.empty() && dynMaxRows[0].name == "dynamic max"
+                && dynMaxRows[0].page == 26,
+            "search: dynamic_max finds the dynamic max row");
+        const std::vector<menu::SearchHit> deadzoneRows = menu::searchRows("deadzone_ring");
+        check(!deadzoneRows.empty() && deadzoneRows[0].name == "deadzone ring"
+                && deadzoneRows[0].page == 26,
+            "search: deadzone_ring finds the deadzone ring row");
+        const std::vector<menu::SearchHit> boneCycleRows = menu::searchRows("bone_cycle");
+        check(!boneCycleRows.empty() && boneCycleRows[0].name == "bone cycle"
+                && boneCycleRows[0].page == 26,
+            "search: bone_cycle finds the bone cycle row");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -5038,7 +5185,10 @@ int main()
                  "aim_settle", "aim_damping", "trigger_target", "trigger_slack",
                  "trigger_react_var", "trigger_mark", "box_color", "snapline_color",
                  "text_color", "head_color", "radar_dot_color", "offscreen_color",
-                 "trail_color", "compass_color", "rgb_speed" }) {
+                 "trail_color", "compass_color", "rgb_speed",
+                 "focus_downed", "min_distance", "health_filter", "filter_health",
+                 "dynamic_fov", "dynamic_range", "dynamic_max", "deadzone_ring",
+                 "bone_cycle" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -5057,7 +5207,7 @@ int main()
         check(aliasRowsOk, "search: every settings key alias finds its row once");
 
         menu::State state;
-        state.page = 26;
+        state.page = 27;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -5120,7 +5270,7 @@ int main()
         check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 26;
+        state.page = 27;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -5144,7 +5294,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 26;
+        state.page = 27;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -5171,7 +5321,7 @@ int main()
         };
         HighlightClock clockHost;
         menu::State hs;
-        hs.page = 26;
+        hs.page = 27;
         hs.searchQuery = "aim jitter";
         hs.searchEdit = false;
         hs.searchPick = 0;
@@ -5214,7 +5364,7 @@ int main()
         check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
             "search: pins do not change a typed query");
 
-        state.page = 26;
+        state.page = 27;
         state.searchQuery.clear();
         state.searchEdit = false;
         state.searchPick = 0;
@@ -5246,26 +5396,26 @@ int main()
             "search: a click on the row still opens its page");
 
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(26), "search: simple mode hides the search page");
+        check(!menu::pageVisible(27), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 26;
+        fallback.page = 27;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(26);
+        const draw::Rect last = menu::layout::nav(27);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the twenty-seventh rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the twenty-seventh rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the twenty-eighth rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the twenty-eighth rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 25; ++page) {
+        for (int page = 0; page <= 26; ++page) {
             menu::State state;
             state.page = page;
             list.clear();

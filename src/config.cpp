@@ -17,6 +17,7 @@ std::atomic<int> gScreenWidth{ 0 };
 std::atomic<int> gScreenHeight{ 0 };
 std::atomic<uintptr_t> gAimTarget{ 0 };
 std::atomic<bool> gAimActive{ false };
+std::atomic<int> gAimBone{ 0 };
 std::atomic<bool> gCameraMatrix{ false };
 std::atomic<bool> gMenuOpen{ false };
 std::atomic<bool> gPanic{ false };
@@ -269,6 +270,15 @@ nlohmann::json settingsMap()
         { "compass_color", gSet.compassColor.load() },
         { "rgb_speed", gSet.rgbSpeed.load() },
         { "trigger_mark", gSet.triggerMark.load() },
+        { "focus_downed", gSet.focusDowned.load() },
+        { "min_distance", gSet.minDistance.load() },
+        { "health_filter", gSet.healthFilter.load() },
+        { "filter_health", gSet.filterHealth.load() },
+        { "dynamic_fov", gSet.dynamicFov.load() },
+        { "dynamic_range", gSet.dynamicRange.load() },
+        { "dynamic_max", gSet.dynamicMax.load() },
+        { "deadzone_ring", gSet.deadzoneRing.load() },
+        { "bone_cycle", gSet.boneCycle.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -361,6 +371,8 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "aim_damping", "trigger_target", "trigger_slack", "trigger_react_var",
         "box_color", "snapline_color", "text_color", "head_color", "radar_dot_color",
         "offscreen_color", "trail_color", "compass_color", "rgb_speed", "trigger_mark",
+        "focus_downed", "min_distance", "health_filter", "filter_health", "dynamic_fov",
+        "dynamic_range", "dynamic_max", "deadzone_ring", "bone_cycle",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -731,6 +743,22 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadInt("rgb_speed", "rgb_speed", gSet.rgbSpeed,
         limits::rgbSpeedMin, limits::rgbSpeedMax);
     loadBool("trigger_mark", "trigger_mark", gSet.triggerMark);
+    // 1.63.0: filters page.
+    loadBool("focus_downed", "focus_downed", gSet.focusDowned);
+    loadInt("min_distance", "min_distance", gSet.minDistance,
+        limits::minDistanceMin, limits::minDistanceMax);
+    loadInt("health_filter", "health_filter", gSet.healthFilter,
+        limits::healthFilterMin, limits::healthFilterMax);
+    loadInt("filter_health", "filter_health", gSet.filterHealth,
+        limits::filterHealthMin, limits::filterHealthMax);
+    loadBool("dynamic_fov", "dynamic_fov", gSet.dynamicFov);
+    loadInt("dynamic_range", "dynamic_range", gSet.dynamicRange,
+        limits::dynamicRangeMin, limits::dynamicRangeMax);
+    loadInt("dynamic_max", "dynamic_max", gSet.dynamicMax,
+        limits::dynamicMaxMin, limits::dynamicMaxMax);
+    loadBool("deadzone_ring", "deadzone_ring", gSet.deadzoneRing);
+    loadInt("bone_cycle", "bone_cycle", gSet.boneCycle,
+        limits::boneCycleMin, limits::boneCycleMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1456,6 +1484,16 @@ void resetSettings()
     gSet.compassColor = 0;
     gSet.rgbSpeed = 100;
     gSet.triggerMark = false;
+    // 1.63.0: filters page starts at defaults.
+    gSet.focusDowned = false;
+    gSet.minDistance = 0;
+    gSet.healthFilter = 0;
+    gSet.filterHealth = 50;
+    gSet.dynamicFov = false;
+    gSet.dynamicRange = 40;
+    gSet.dynamicMax = 150;
+    gSet.deadzoneRing = false;
+    gSet.boneCycle = 0;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;
