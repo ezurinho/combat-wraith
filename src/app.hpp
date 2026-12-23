@@ -105,6 +105,9 @@ bool saveSettings(const std::string& path);
 // short status line the config page can show as-is.
 bool exportSettingsToFile(const std::string& path, std::string& status);
 bool importSettingsFromFile(const std::string& path, std::string& status);
+// 1.51.0: the same export and import as text, for the clipboard buttons.
+bool exportSettingsText(std::string& out, std::string& status);
+bool importSettingsText(const std::string& text, std::string& status);
 
 // Two actions on one key do both at once: opening the menu while aiming, or
 // aiming while the trigger fires. Return one line per pair, or an empty string.

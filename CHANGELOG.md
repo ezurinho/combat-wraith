@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.51.0 - 2026-12-23
+
+- **Clipboard config share**: the config page appearance card gains `copy config` and `paste config` buttons in advanced mode. Copy puts the config JSON on the clipboard; paste loads it back with the same clamp and skip report as the file import, applies the palette and saves. The note row is replaced by the two buttons and the card hint reads `copy and paste share text`. Pure helpers `app::exportSettingsText` and `app::importSettingsText` in `src/config.cpp`; the Win32 clipboard code in `src/render.cpp` opens no window and retries a busy clipboard five times. `menu::Host::copyConfig`, `pasteConfig` and `copyText`.
+- **Hold feature keys**: a new `key mode` card on the hotkeys page holds `hold feature keys` (saved as `feature_keys_hold`, default off) and the note `hold keeps a switch on while the key is down`. On keeps a feature switch on only while its key is down; off keeps the old press-to-flip rule. Pure helper `wraith::featureKeyNext` in `src/aim_curve.hpp`; the main loop uses it.
+- **Quick save**: the profiles page gains a third button `quick save` that writes the current sliders into the default profile. With no default profile the status says `star a profile first`. The list note reads `the star loads at start; quick save writes it`.
+- **Copy report**: the info page gains a `copy report` button that copies the version, pid, module, base, static block, local player, aim target, players, camera and patches to the clipboard for a bug report. The note reads `version and process state`.
+- **Fix**: the feature keys card on the hotkeys page now uses the key cap icon instead of the search icon.
+- **Search**: the index adds `hold feature keys`, `copy config`, `paste config`, `quick save` and `copy report`; the alias `feature_keys_hold` finds `hold feature keys`.
+- **Tests**: `tests.cpp` adds the key mode helper, the text export and import round trip, the empty, bad, missing block, clamp and skip cases, the new setting (save, load, reset) and the quick save overwrite; `src/menu_test.cpp` adds the config copy and paste buttons, the key mode card, the quick save button, the copy report button and the new search rows. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R99.md`.
+
 ## 1.50.0 - 2026-12-23
 
 - **Hotkeys page**: a new `hotkeys` page (advanced mode, page 17) holds the `feature keys` card with five key chips: `esp key` (saved as `esp_key`), `aimbot key` (`aimbot_key`), `triggerbot key` (`triggerbot_key`), `radar key` (`radar_key`) and `crosshair key` (`crosshair_key`), all 0..255 with 0 = none. A key press flips the matching switch (`esp`, `aimbot`, `triggerbot`, `radar`, `crosshair`) on the edge, so a held key never flips twice; a key capture or panic hide skips the flip. Pure helper `wraith::togglePressed` in `src/aim_curve.hpp`.

@@ -532,4 +532,12 @@ inline bool togglePressed(bool wasDown, bool down)
     return down && !wasDown;
 }
 
+// 1.51.0: feature key mode. Toggle mode flips the switch on the press edge;
+// hold mode keeps the switch on only while the key is down.
+inline bool featureKeyNext(bool hold, bool down, bool wasDown, bool current)
+{
+    if (hold) return down;
+    return togglePressed(wasDown, down) ? !current : current;
+}
+
 } // namespace wraith

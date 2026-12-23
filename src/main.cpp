@@ -338,11 +338,14 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
 
         // 1.50.0: feature keys flip their switch on press. A key capture or
         // panic hide skips them, so a bind never flips a switch by accident.
+        // 1.51.0: hold mode keeps a switch on only while its key is down.
         {
             const bool keysBlocked = app::keyCaptureActive() || app::gPanic.load();
+            const bool hold = app::gSet.featureKeysHold.load();
             const auto flipKey = [&](int vk, std::atomic<bool>& flag, bool& wasDown) {
                 const bool down = vk > 0 && app::keyDown(vk);
-                if (!keysBlocked && wraith::togglePressed(wasDown, down)) flag = !flag.load();
+                if (!keysBlocked && vk > 0)
+                    flag = wraith::featureKeyNext(hold, down, wasDown, flag.load());
                 wasDown = down;
             };
             flipKey(app::gSet.espKey.load(), app::gSet.esp, espKeyWasDown);

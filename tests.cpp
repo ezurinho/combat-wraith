@@ -3774,6 +3774,99 @@ void testRound150Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound151Settings()
+{
+    namespace fs = std::filesystem;
+    // Feature key mode: toggle flips on the press edge, hold follows the key.
+    check(wraith::featureKeyNext(false, true, false, false),
+        "feature key mode: toggle flips on a press");
+    check(wraith::featureKeyNext(false, true, true, true),
+        "feature key mode: toggle keeps the switch while held");
+    check(wraith::featureKeyNext(false, false, true, true),
+        "feature key mode: toggle keeps the switch on release");
+    check(!wraith::featureKeyNext(false, true, false, true),
+        "feature key mode: toggle flips back off");
+    check(wraith::featureKeyNext(true, true, false, false),
+        "feature key mode: hold turns on while down");
+    check(wraith::featureKeyNext(true, true, true, true),
+        "feature key mode: hold stays on while held");
+    check(!wraith::featureKeyNext(true, false, true, true),
+        "feature key mode: hold turns off on release");
+    check(!wraith::featureKeyNext(true, false, false, false),
+        "feature key mode: hold stays off while up");
+
+    // Clipboard text export and import.
+    app::resetSettings();
+    app::gSet.aimFov = 222.f;
+    app::gSet.teamColor = 2;
+    app::gSet.featureKeysHold = true;
+    std::string text;
+    std::string status;
+    check(app::exportSettingsText(text, status) && status == "copied config",
+        "config text: export names the copy status");
+    check(text.find("\"app\": \"combat-wraith\"") != std::string::npos
+            && text.find("\"aim_fov\": 222") != std::string::npos
+            && text.find("\"feature_keys_hold\": true") != std::string::npos,
+        "config text: the text carries the app name and the settings");
+    app::resetSettings();
+    check(app::gSet.aimFov.load() == 140.f && !app::gSet.featureKeysHold.load(),
+        "config text: reset clears the values before the paste");
+    check(app::importSettingsText(text, status) && status == "pasted config",
+        "config text: a pasted config loads");
+    check(app::gSet.aimFov.load() == 222.f && app::gSet.teamColor.load() == 2
+            && app::gSet.featureKeysHold.load(),
+        "config text: the pasted config restores the values");
+    check(!app::importSettingsText("", status) && status == "paste failed: clipboard is empty",
+        "config text: an empty clipboard is named");
+    check(!app::importSettingsText("not json", status) && status == "paste failed: not valid JSON",
+        "config text: bad JSON is named");
+    check(!app::importSettingsText("{}", status) && status == "paste failed: no settings block",
+        "config text: a missing settings block is named");
+    check(app::importSettingsText("{\"settings\":{\"aim_fov\":9999,\"bogus_key\":1}}", status)
+            && status.find("pasted config") == 0 && status.find("1 clamped") != std::string::npos
+            && status.find("1 skipped") != std::string::npos,
+        "config text: a pasted config reports clamps and skips");
+    check(app::gSet.aimFov.load() == 600.f, "config text: the pasted fov clamps to 600");
+
+    // Settings: clamp, save, reset and load back.
+    const nlohmann::json limits = { { "settings", { { "feature_keys_hold", true } } } };
+    std::string report;
+    app::loadSettings(limits, &report);
+    check(app::gSet.featureKeysHold.load(), "round 1.51 settings: feature_keys_hold loads");
+    check(app::unknownSettingKeys(limits).empty(), "round 1.51 settings: the key is known");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-151";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.featureKeysHold = true;
+    check(app::saveSettings(file), "round 1.51 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("feature_keys_hold")
+            && block["feature_keys_hold"] == true,
+        "round 1.51 settings: the saved file carries feature_keys_hold");
+    app::resetSettings();
+    check(!app::gSet.featureKeysHold.load(), "reset: feature_keys_hold goes back to off");
+    app::loadSettings(saved);
+    check(app::gSet.featureKeysHold.load(), "round 1.51 settings: feature_keys_hold loads back");
+
+    // Quick save: saving the same profile again overwrites it.
+    app::resetSettings();
+    app::gSet.aimFov = 111.f;
+    check(app::saveProfile(file, "main"), "quick save: the default profile saves");
+    app::gSet.aimFov = 333.f;
+    check(app::saveProfile(file, "main"), "quick save: the default profile saves again");
+    app::gSet.aimFov = 140.f;
+    check(app::loadProfile(file, "main") && app::gSet.aimFov.load() == 333.f,
+        "quick save: the second save overwrites the profile");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -3873,6 +3966,8 @@ int main(int argc, char** argv)
     testRound149Settings();
     std::printf("[round 1.50 settings]\n");
     testRound150Settings();
+    std::printf("[round 1.51 settings]\n");
+    testRound151Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

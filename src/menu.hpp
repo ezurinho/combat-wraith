@@ -60,6 +60,11 @@ public:
     virtual float animationTime() const { return 0.f; }
     virtual std::string exportConfig() { return "export unavailable"; }
     virtual std::string importConfig() { return "import unavailable"; }
+    // 1.51.0: share the config as text through the clipboard, and copy a
+    // short report for a bug report.
+    virtual std::string copyConfig() { return "copy unavailable"; }
+    virtual std::string pasteConfig() { return "paste unavailable"; }
+    virtual std::string copyText(const std::string&) { return "copy unavailable"; }
 
     // Update check. The defaults keep previews and tests headless; the live
     // WinHost overrides them with WinHTTP, the cache and ShellExecuteW.

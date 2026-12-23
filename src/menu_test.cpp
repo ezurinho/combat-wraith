@@ -58,6 +58,17 @@ struct TestHost : menu::Host {
     std::string installUpdate() override { installCalled = true; return "installing"; }
     std::string exportConfig() override { ++exported; return "exported config"; }
     std::string importConfig() override { ++imported; return "imported, 1 clamped"; }
+    // 1.51.0: clipboard share and the copied report text.
+    int copiedConfig = 0;
+    int pastedConfig = 0;
+    std::string copiedText;
+    std::string copyConfig() override { ++copiedConfig; return "copied config"; }
+    std::string pasteConfig() override { ++pastedConfig; return "pasted config · saved"; }
+    std::string copyText(const std::string& text) override
+    {
+        copiedText = text;
+        return "copied to clipboard";
+    }
     std::string resetSettings() override { ++resets; return "settings reset to defaults"; }
     // 1.39.0: named profiles in memory.
     std::vector<std::string> names;
@@ -345,14 +356,15 @@ int main()
         cfg.page = 4;
         list.clear();
         menu::build(host, cfg, draw::Input{}, list);
-        bool sawExport = false, sawKeys = false, sawSave = false;
+        bool sawExport = false, sawCopy = false, sawKeys = false, sawSave = false;
         for (const draw::Text& text : list.texts) {
             if (text.text == "export config") sawExport = true;
+            if (text.text == "copy config") sawCopy = true;
             if (text.text == "menu key") sawKeys = true;
             if (text.text == "save settings") sawSave = true;
         }
         check(sawKeys && sawSave, "simple config keeps keys and save");
-        check(!sawExport, "simple config hides export and import");
+        check(!sawExport && !sawCopy, "simple config hides export, import, copy and paste");
 
         // A hidden page falls back to visuals.
         menu::State hidden;
@@ -834,6 +846,17 @@ int main()
         check(host.exported == 1 && state.status == "exported config", "config: export config calls the host");
         menu::build(host, state, clickAt(draw::Rect{ 369.f, 529.f, 170.f, 28.f }), list);
         check(host.imported == 1 && state.status.find("imported") == 0, "config: import config calls the host");
+        // 1.51.0: copy and paste share the config as text through the clipboard.
+        bool sawShareHint = false;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "copy and paste share text") sawShareHint = true;
+        check(sawShareHint, "config: the appearance card names the share hint");
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 551.f, 170.f, 24.f }), list);
+        check(host.copiedConfig == 1 && state.status == "copied config",
+            "config: copy config calls the host");
+        menu::build(host, state, clickAt(draw::Rect{ 369.f, 551.f, 170.f, 24.f }), list);
+        check(host.pastedConfig == 1 && state.status == "pasted config · saved",
+            "config: paste config calls the host");
         float appearanceBottom = 0.f;
         for (const draw::Rect& r : list.rects)
             if (r.x == 178.f && r.w == 374.f && r.y == 344.f) appearanceBottom = r.y + r.h;
@@ -977,6 +1000,19 @@ int main()
         check(state.status == "settings reset to defaults", "info: the reset status is shown");
         menu::build(host, state, clickAt(menu::layout::reset()), list);
         check(state.resetArmed, "info: the reset button arms again after a reset");
+        // 1.51.0: copy report copies a short text for a bug report.
+        bool sawReportNote = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == "version and process state") sawReportNote = true;
+        check(sawReportNote, "info: the copy report note is drawn");
+        host.copiedText.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 528.f, 170.f, 28.f }), list);
+        check(state.status == "copied to clipboard", "info: copy report shows the copy status");
+        check(host.copiedText.find("combat-wraith") != std::string::npos
+                && host.copiedText.find("players 0") != std::string::npos
+                && host.copiedText.find("patches 0/0") != std::string::npos
+                && host.copiedText.find("aim 0x1234ABCD") != std::string::npos,
+            "info: the copied report names the version, players, patches and aim target");
         menu::build(host, state, clickAt(menu::layout::nav(0)), list);
         check(!state.resetArmed, "info: leaving the page disarms the reset button");
     }
@@ -2060,15 +2096,17 @@ int main()
         state.page = 10;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
-        bool sawTitle = false, sawField = false, sawSave = false, sawClear = false, sawList = false;
+        bool sawTitle = false, sawField = false, sawSave = false, sawQuick = false;
+        bool sawClear = false, sawList = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "profiles") sawTitle = true;
             if (t.text == "profile name") sawField = true;
             if (t.text == "save profile") sawSave = true;
+            if (t.text == "quick save") sawQuick = true;
             if (t.text == "clear name") sawClear = true;
             if (t.text == "saved profiles") sawList = true;
         }
-        check(sawTitle && sawField && sawSave && sawClear && sawList,
+        check(sawTitle && sawField && sawSave && sawQuick && sawClear && sawList,
             "profiles: the page paints the name card and the list card");
         bool sawEmpty = false;
         for (const draw::Text& t : list.texts)
@@ -2094,18 +2132,22 @@ int main()
         check(!state.profileEdit, "profiles: saving drops the field focus");
 
         // Clear the name, then save an empty name: the page asks for a name.
-        menu::build(host, state, clickAt(draw::Rect{ 369.f, 198.f, 170.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 427.f, 198.f, 112.f, 28.f }), list);
         check(state.profileName.empty(), "profiles: clear name empties the field");
-        menu::build(host, state, clickAt(draw::Rect{ 191.f, 198.f, 170.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 198.f, 112.f, 28.f }), list);
         check(state.status == "type a profile name first",
             "profiles: saving an empty name asks for a name");
+        // 1.51.0: quick save needs a default profile first.
+        host.defaultName.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 309.f, 198.f, 112.f, 28.f }), list);
+        check(state.status == "star a profile first", "profiles: quick save asks for a star first");
 
         // Type a second name and save it with the button.
         menu::build(host, state, clickAt(draw::Rect{ 191.f, 164.f, 348.f, 28.f }), list);
         draw::Input typed2;
         typed2.typed = "second";
         menu::build(host, state, typed2, list);
-        menu::build(host, state, clickAt(draw::Rect{ 191.f, 198.f, 170.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 198.f, 112.f, 28.f }), list);
         check(host.names.size() == 2 && host.names[0] == "Mai" && host.names[1] == "second",
             "profiles: the save button saves the second name");
 
@@ -2123,6 +2165,9 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 373.f, 297.f, 26.f, 26.f }), list);
         check(host.defaultName == "Mai" && state.status == "default profile: Mai",
             "profiles: the star sets the default profile");
+        // 1.51.0: quick save writes the current sliders into the default profile.
+        menu::build(host, state, clickAt(draw::Rect{ 309.f, 198.f, 112.f, 28.f }), list);
+        check(state.status == "saved profile Mai", "profiles: quick save writes the default profile");
         menu::build(host, state, clickAt(draw::Rect{ 373.f, 297.f, 26.f, 26.f }), list);
         check(host.defaultName.empty() && state.status == "default profile cleared",
             "profiles: a second star click clears the default");
@@ -3087,10 +3132,10 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawNote = false;
         bool sawEsp = false, sawAimbot = false, sawTriggerbot = false, sawRadar = false;
-        bool sawCrosshair = false;
+        bool sawCrosshair = false, sawMode = false, sawHold = false, sawModeNote = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "hotkeys" && t.size == 24.f) sawTitle = true;
-            if (t.text == "flip switches with a key") sawHint = true;
+            if (t.text == "flip or hold switches with a key") sawHint = true;
             if (t.text == "feature keys") sawCard = true;
             if (t.text == "a key press flips its switch; 0 means no key") sawNote = true;
             if (t.text == "esp key") sawEsp = true;
@@ -3098,15 +3143,30 @@ int main()
             if (t.text == "triggerbot key") sawTriggerbot = true;
             if (t.text == "radar key") sawRadar = true;
             if (t.text == "crosshair key") sawCrosshair = true;
+            if (t.text == "key mode") sawMode = true;
+            if (t.text == "hold feature keys") sawHold = true;
+            if (t.text == "hold keeps a switch on while the key is down") sawModeNote = true;
         }
         check(sawTitle && sawHint, "hotkeys: the page paints its title and hint");
         check(sawCard && sawNote, "hotkeys: the page paints the card and the note");
         check(sawEsp && sawAimbot && sawTriggerbot && sawRadar && sawCrosshair,
             "hotkeys: the card lists all five feature keys");
+        check(sawMode && sawHold && sawModeNote,
+            "hotkeys: the key mode card holds the hold switch and its note");
         float cardBottom = 0.f;
-        for (const draw::Rect& r : list.rects)
+        float modeBottom = 0.f;
+        for (const draw::Rect& r : list.rects) {
             if (r.x == 178.f && r.w == 374.f && r.y == 122.f) cardBottom = r.y + r.h;
+            if (r.x == 178.f && r.w == 374.f && r.y == 342.f) modeBottom = r.y + r.h;
+        }
         check(cardBottom > 0.f && cardBottom <= 596.f, "hotkeys: the card ends above the toast");
+        check(modeBottom > 0.f && modeBottom <= 596.f, "hotkeys: the key mode card ends above the toast");
+        // 1.51.0: the hold row sits at 381..415.
+        app::gSet.featureKeysHold = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 381.f, 374.f, 34.f }), list);
+        check(app::gSet.featureKeysHold.load(), "hotkeys: the hold row turns hold mode on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 381.f, 374.f, 34.f }), list);
+        check(!app::gSet.featureKeysHold.load(), "hotkeys: the hold row turns hold mode off");
 
         // Rows at 161 + i * 28; the chip is 132 x 24 at the right edge.
         host.startedCapture = -1;
@@ -3316,6 +3376,20 @@ int main()
         check(!keyCrosshair.empty() && keyCrosshair[0].name == "crosshair key"
                 && keyCrosshair[0].page == 17,
             "search: crosshair_key finds the crosshair key row");
+        // 1.51.0: the hold switch and the share buttons are in the index too.
+        const std::vector<menu::SearchHit> keyHoldMode = menu::searchRows("feature_keys_hold");
+        check(!keyHoldMode.empty() && keyHoldMode[0].name == "hold feature keys"
+                && keyHoldMode[0].page == 17,
+            "search: feature_keys_hold finds the hold feature keys row");
+        const std::vector<menu::SearchHit> copyCfg = menu::searchRows("copy config");
+        check(!copyCfg.empty() && copyCfg[0].name == "copy config" && copyCfg[0].page == 4,
+            "search: copy config finds the config page");
+        const std::vector<menu::SearchHit> quickSave = menu::searchRows("quick save");
+        check(!quickSave.empty() && quickSave[0].name == "quick save" && quickSave[0].page == 10,
+            "search: quick save finds the profiles page");
+        const std::vector<menu::SearchHit> copyReport = menu::searchRows("copy report");
+        check(!copyReport.empty() && copyReport[0].name == "copy report" && copyReport[0].page == 5,
+            "search: copy report finds the info page");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -3337,7 +3411,7 @@ int main()
                  "block_key", "trigger_burst", "trigger_burst_pause", "trigger_magnet",
                  "trigger_circle", "aim_offset_x", "prediction_dot", "aim_random_bone",
                  "team_esp", "aim_360", "team_color", "hud_enemies", "esp_key", "aimbot_key",
-                 "triggerbot_key", "radar_key", "crosshair_key" }) {
+                 "triggerbot_key", "radar_key", "crosshair_key", "feature_keys_hold" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);

@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.50.0`. These steps use a saved trace, so they need no
+The current version is `1.51.0`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Fixes 1.32.0
@@ -507,3 +507,13 @@ The movement sum counts a step only when both frames hold the same number of pla
 5. Pick `search` in the rail (page 18). Type `esp_key`: the first row is `esp key`. Type `aim_360`: the first row is `aim 360`. Type `team_color`: the first row is `team color`. Type `hud_enemies`: the first row is `hud enemies`.
 6. Run `combat-wraith.exe --settings-check`: the file carries `esp_key`, `aimbot_key`, `triggerbot_key`, `radar_key`, `crosshair_key`, `aim_360`, `team_color` and `hud_enemies`, and the check names no clamped value. The key line names the five feature keys. A file with `"esp_key": 45` exits 6 and prints `menu_key and esp_key share 0x2D`.
 7. `combat-wraith.exe --shot hotkeys.png --page 17` renders the hotkeys page with the five chips; `--shot misc.png --page 16` renders the misc page with the aim 360 row and the team color segment; `--shot hud.png --page 15` renders the hud page with the hud enemies row; `--shot search.png --page 18 --query esp_key` renders the search page with the key hit.
+
+## Clipboard config share, hold feature keys, quick save and copy report (1.51.0)
+
+1. Open the menu in advanced mode and pick `config` in the rail (page 4). The `appearance` card shows `copy config` and `paste config` under `export config` and `import config`, and the hint reads `copy and paste share text`. Click `copy config`: the status says `copied config`. Change a slider, then click `paste config`: the status says `pasted config · saved` and the slider goes back to the copied value. Paste from an empty clipboard: the status says `paste failed: clipboard is empty`. Paste text that is not JSON: the status says `paste failed: not valid JSON`.
+2. Pick `hotkeys` in the rail (page 17). The `feature keys` card shows the key cap icon and five chips; the `key mode` card shows `hold feature keys` and the note `hold keeps a switch on while the key is down`. Turn `hold feature keys` on: a bound feature key turns its switch on while the key is down and off when the key goes up. Turn it off: a press flips the switch again.
+3. Pick `profiles` in the rail (page 10). The name card shows `save profile`, `quick save` and `clear name`. With no default profile, click `quick save`: the status says `star a profile first`. Star a profile, change a slider and click `quick save`: the status says `saved profile <name>` and the default profile now holds the new value. The list note reads `the star loads at start; quick save writes it`.
+4. Pick `info` in the rail (page 5). The page shows a `copy report` button with the note `version and process state`. Click it: the status says `copied to clipboard` and the clipboard holds the version, pid, module, base, static block, local player, aim target, players, camera and patches.
+5. Pick `search` in the rail (page 18). Type `feature_keys_hold`: the first row is `hold feature keys`. Type `copy config`: the first row is `copy config`. Type `quick save`: the first row is `quick save`. Type `copy report`: the first row is `copy report`.
+6. Run `combat-wraith.exe --settings-check`: the file carries `feature_keys_hold`, and the check names no clamped value.
+7. `combat-wraith.exe --shot config.png --page 4` renders the config page with the copy and paste buttons; `--shot hotkeys.png --page 17` renders the hotkeys page with the key mode card; `--shot profiles.png --page 10` renders the profiles page with the quick save button; `--shot info.png --page 5` renders the info page with the copy report button; `--shot search.png --page 18 --query feature_keys_hold` renders the search page with the key hit.
