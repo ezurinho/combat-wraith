@@ -114,6 +114,19 @@ nlohmann::json settingsMap()
         { "aim_curve", gSet.aimCurve.load() },
         { "aim_distance", gSet.aimDistance.load() },
         { "esp_color", gSet.espColor.load() },
+        { "aim_line", gSet.aimLine.load() },
+        { "aim_line_from", gSet.aimLineFrom.load() },
+        { "aim_line_width", gSet.aimLineWidth.load() },
+        { "target_marker", gSet.targetMarker.load() },
+        { "aim_smooth_mode", gSet.aimSmoothMode.load() },
+        { "trigger_mode", gSet.triggerMode.load() },
+        { "trigger_entry", gSet.triggerEntry.load() },
+        { "box_height", gSet.boxHeight.load() },
+        { "box_width", gSet.boxWidth.load() },
+        { "box_offset_y", gSet.boxOffsetY.load() },
+        { "text_size", gSet.textSize.load() },
+        { "fov_thickness", gSet.fovThickness.load() },
+        { "fov_fill", gSet.fovFill.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -170,6 +183,9 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "aim_sticky_ms", "aim_delay_ms", "snapline_origin", "health_text", "fov_only_aim",
         "radar_north", "radar_mates", "aim_offset_y", "aim_smooth_var", "aim_prediction",
         "aim_mode", "aim_curve", "aim_distance", "esp_color",
+        "aim_line", "aim_line_from", "aim_line_width", "target_marker", "aim_smooth_mode",
+        "trigger_mode", "trigger_entry", "box_height", "box_width", "box_offset_y",
+        "text_size", "fov_thickness", "fov_fill",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -295,6 +311,26 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadFloat("aim_distance", "aim_distance", gSet.aimDistance,
         limits::aimDistanceMin, limits::aimDistanceMax);
     loadInt("esp_color", "esp_color", gSet.espColor, limits::espColorMin, limits::espColorMax);
+    loadBool("aim_line", "aim_line", gSet.aimLine);
+    loadInt("aim_line_from", "aim_line_from", gSet.aimLineFrom,
+        limits::aimLineFromMin, limits::aimLineFromMax);
+    loadInt("aim_line_width", "aim_line_width", gSet.aimLineWidth,
+        limits::aimLineWidthMin, limits::aimLineWidthMax);
+    loadBool("target_marker", "target_marker", gSet.targetMarker);
+    loadInt("aim_smooth_mode", "aim_smooth_mode", gSet.aimSmoothMode,
+        limits::aimSmoothModeMin, limits::aimSmoothModeMax);
+    loadInt("trigger_mode", "trigger_mode", gSet.triggerMode,
+        limits::triggerModeMin, limits::triggerModeMax);
+    loadBool("trigger_entry", "trigger_entry", gSet.triggerEntry);
+    loadInt("box_height", "box_height", gSet.boxHeight,
+        limits::boxHeightMin, limits::boxHeightMax);
+    loadInt("box_width", "box_width", gSet.boxWidth, limits::boxWidthMin, limits::boxWidthMax);
+    loadInt("box_offset_y", "box_offset_y", gSet.boxOffsetY,
+        limits::boxOffsetMin, limits::boxOffsetMax);
+    loadInt("text_size", "text_size", gSet.textSize, limits::textSizeMin, limits::textSizeMax);
+    loadInt("fov_thickness", "fov_thickness", gSet.fovThickness,
+        limits::fovThicknessMin, limits::fovThicknessMax);
+    loadBool("fov_fill", "fov_fill", gSet.fovFill);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -579,6 +615,20 @@ void applyPreset(int preset)
     gSet.aimCurve = 0;
     gSet.aimDistance = 0.f;
     gSet.espColor = 0;
+    // 1.42.0: the extras rows also start at their defaults.
+    gSet.aimLine = false;
+    gSet.aimLineFrom = 1;
+    gSet.aimLineWidth = 1;
+    gSet.targetMarker = false;
+    gSet.aimSmoothMode = 0;
+    gSet.triggerMode = 0;
+    gSet.triggerEntry = false;
+    gSet.boxHeight = 100;
+    gSet.boxWidth = 100;
+    gSet.boxOffsetY = 0;
+    gSet.textSize = 17;
+    gSet.fovThickness = 1;
+    gSet.fovFill = false;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
@@ -707,6 +757,19 @@ void resetSettings()
     gSet.aimCurve = 0;
     gSet.aimDistance = 0.f;
     gSet.espColor = 0;
+    gSet.aimLine = false;
+    gSet.aimLineFrom = 1;
+    gSet.aimLineWidth = 1;
+    gSet.targetMarker = false;
+    gSet.aimSmoothMode = 0;
+    gSet.triggerMode = 0;
+    gSet.triggerEntry = false;
+    gSet.boxHeight = 100;
+    gSet.boxWidth = 100;
+    gSet.boxOffsetY = 0;
+    gSet.textSize = 17;
+    gSet.fovThickness = 1;
+    gSet.fovFill = false;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

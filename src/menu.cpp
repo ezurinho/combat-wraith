@@ -22,7 +22,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 12;
+constexpr int kPageCount = 13;
 
 bool simpleMode()
 {
@@ -136,12 +136,13 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap without the camera", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
     "the dot in the middle of your screen", "fine tuning for aim, esp and radar",
-    "save and load named settings", "targets, box and distance options" };
+    "save and load named settings", "targets, box and distance options",
+    "aim line, marker, box size and fov ring" };
 
 float textWidth(const char* text, float size)
 {
@@ -376,6 +377,19 @@ void iconTarget(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.circle(cx, cy, 1.5f * u, color);
 }
 
+// 1.42.0: a plus in a rounded square for the extras page.
+void iconPlus(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float r = size * 0.36f;
+    const float arm = size * 0.2f;
+    c.line(cx - r, cy - r, cx + r, cy - r, color, 1.4f);
+    c.line(cx + r, cy - r, cx + r, cy + r, color, 1.4f);
+    c.line(cx + r, cy + r, cx - r, cy + r, color, 1.4f);
+    c.line(cx - r, cy + r, cx - r, cy - r, color, 1.4f);
+    c.line(cx - arm, cy, cx + arm, cy, color, 1.5f);
+    c.line(cx, cy - arm, cx, cy + arm, color, 1.5f);
+}
+
 void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color)
 {
     switch (kind) {
@@ -391,6 +405,7 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 9: iconTune(c, cx, cy, size, color); break;
     case 10: iconFolder(c, cx, cy, size, color); break;
     case 11: iconTarget(c, cx, cy, size, color); break;
+    case 12: iconPlus(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -961,6 +976,25 @@ void setAimActivation(int activation)
     app::gSet.aimToggle = activation == 1;
 }
 
+// 1.42.0: trigger mode. The segment has three cells: hold, toggle and always.
+// Toggle stays in settings.json as trigger_toggle, so an old file keeps its
+// mode.
+const char* const triggerModes[] = { "hold", "toggle", "always" };
+
+int triggerModeValue()
+{
+    const int mode = app::gSet.triggerMode.load();
+    if (mode == 2) return 2;
+    if (mode == 1) return 1;
+    return app::gSet.triggerToggle.load() ? 1 : 0;
+}
+
+void setTriggerMode(int mode)
+{
+    app::gSet.triggerMode = mode == 2 ? 2 : (mode == 1 ? 1 : 0);
+    app::gSet.triggerToggle = mode == 1;
+}
+
 void pageAim(Canvas& c, Host& host, State& state)
 {
     static const char* priorities[] = { "crosshair", "nearest", "health" };
@@ -1064,13 +1098,19 @@ void pageAim(Canvas& c, Host& host, State& state)
 
     Card trigger = card(c, 178.f, aim.y + aim.h + 8.f, 374.f, 5.f, "trigger", 6, nullptr, false, 28.f);
     bool triggerbot = app::gSet.triggerbot.load();
-    bool triggerToggle = app::gSet.triggerToggle.load();
     float radius = app::gSet.triggerRadius.load();
     int delay = app::gSet.triggerDelay.load();
     int jitter = app::gSet.triggerJitterMs.load();
     toggleRow(c, trigger, 0.f, "triggerbot", triggerbot);
-    // 1.37.0: the trigger key can toggle the trigger on and off like aim toggle.
-    toggleRow(c, trigger, 1.f, "trigger toggle", triggerToggle);
+    // 1.42.0: trigger mode segment replaces the trigger toggle switch. Toggle
+    // stays in settings.json as trigger_toggle, so an old file keeps its mode.
+    Card triggerModeCard = trigger;
+    triggerModeCard.rowY = trigger.rowY + 1.f * trigger.rowH;
+    c.text(trigger.x + 13.f, triggerModeCard.rowY + 8.f, 15.f, "trigger mode", kText);
+    int triggerMode = triggerModeValue();
+    if (segment(c, triggerModeCard, triggerModes, 3, triggerMode, 236.f,
+            trigger.x + 13.f + 112.f, 13.f))
+        setTriggerMode(triggerMode);
     sliderRow(c, trigger, 2.f, "pixel radius", radius, 1.f, 40.f, " px", 0);
     // 1.35.0: the trigger delay uses the shared slider row, so a drag at 150%
     // lands at the same fraction as at 100% and the knob grows while held.
@@ -1083,7 +1123,6 @@ void pageAim(Canvas& c, Host& host, State& state)
     delay = static_cast<int>(std::lround(delayValue));
     jitter = static_cast<int>(std::lround(jitterValue));
     app::gSet.triggerbot = triggerbot;
-    app::gSet.triggerToggle = triggerToggle;
     app::gSet.triggerRadius = radius;
     app::gSet.triggerDelay = delay;
     app::gSet.triggerJitterMs = jitter;
@@ -1242,8 +1281,20 @@ void pageRadar(Canvas& c)
 // box and `cx` the centre of the preview column.
 void espPreview(Canvas& c, float top, float cx, float clock)
 {
-    const float w = 22.f;
-    const float h = 44.f;
+    // 1.42.0: the preview follows the box size, box offset and text size
+    // settings, clamped so it always fits inside the card. `top` is the head
+    // position; the box top moves with the box offset.
+    const float headY = top;
+    const float cardBottom = top + 78.f;
+    const float textPx = esp::textSize(app::gSet.textSize.load());
+    const float textTop = cardBottom - 8.f - textPx;
+    const float boxBottomMax = textTop - 3.f;
+    const float boxTop = std::clamp(esp::boxTop(headY, app::gSet.boxOffsetY.load()),
+        top - 6.f, boxBottomMax - 20.f);
+    const float h = std::clamp(esp::boxHeight(44.f, app::gSet.boxHeight.load()), 20.f,
+        boxBottomMax - boxTop);
+    const float w = std::clamp(esp::boxWidth(22.f, app::gSet.boxWidth.load()), 12.f, 34.f);
+    const float bottom = boxTop + h;
     const float left = cx - w * 0.5f;
     const esp::Rgb rgb = esp::enemyColor(app::gSet.espColor.load(), 1, clock);
     const draw::Color color = draw::rgba(rgb.r, rgb.g, rgb.b, 235);
@@ -1255,9 +1306,9 @@ void espPreview(Canvas& c, float top, float cx, float clock)
     if (app::gSet.box.load()) {
         if (app::gSet.boxFilled.load()) {
             const int alpha = esp::boxFillAlpha(app::gSet.boxFillAlpha.load());
-            c.rect(left, top, w, h, 0.f, draw::rgba(rgb.r, rgb.g, rgb.b, alpha));
+            c.rect(left, boxTop, w, h, 0.f, draw::rgba(rgb.r, rgb.g, rgb.b, alpha));
         }
-        const esp::BoxLines lines = esp::boxLines(app::gSet.boxStyle.load(), left, top, w, h,
+        const esp::BoxLines lines = esp::boxLines(app::gSet.boxStyle.load(), left, boxTop, w, h,
             app::gSet.cornerSize.load());
         const float thick = esp::boxLineWidth(app::gSet.boxThickness.load(), false);
         for (int i = 0; i < lines.count; ++i) {
@@ -1270,7 +1321,7 @@ void espPreview(Canvas& c, float top, float cx, float clock)
         }
     }
     if (barOn) {
-        const esp::Rect bar = esp::healthBarRect(left, top, w, h, side, thickness);
+        const esp::Rect bar = esp::healthBarRect(left, boxTop, w, h, side, thickness);
         c.rect(bar.x - 1.f, bar.y - 1.f, bar.w + 2.f, bar.h + 2.f, 1.5f, draw::rgba(0, 0, 0, 150));
         const esp::Rgb hpRgb = esp::healthColor(hp);
         const draw::Color hpColor = draw::rgba(hpRgb.r, hpRgb.g, hpRgb.b, 240);
@@ -1282,9 +1333,9 @@ void espPreview(Canvas& c, float top, float cx, float clock)
     }
     if (app::gSet.snaplines.load()) {
         const int origin = app::gSet.snaplineOrigin.load();
-        const esp::Point from = esp::snaplineStart(origin, cx, top + h * 0.5f, top + h + 21.f);
-        const float fromY = origin == 2 ? top - 11.f : from.y;
-        c.line(from.x, fromY, cx, top + h, color,
+        const esp::Point from = esp::snaplineStart(origin, cx, boxTop + h * 0.5f, bottom + 21.f);
+        const float fromY = origin == 2 ? boxTop - 11.f : from.y;
+        c.line(from.x, fromY, cx, bottom, color,
             esp::snaplineWidth(app::gSet.snaplineWidth.load()));
     }
     if (app::gSet.distance.load()) {
@@ -1292,13 +1343,13 @@ void espPreview(Canvas& c, float top, float cx, float clock)
         char text[32]{};
         std::snprintf(text, sizeof(text), "%.0f %s",
             esp::distanceValue(42.f, unit), esp::distanceUnitName(unit));
-        const float y = top + h + esp::distanceTextOffset(side, thickness, barOn);
-        c.text(left, y, 13.f, text, color);
+        const float y = bottom + esp::distanceTextOffset(side, thickness, barOn);
+        c.text(left, y, textPx, text, color);
     }
     if (app::gSet.headDot.load()) {
         const float r = esp::headDotRadius(app::gSet.headDotSize.load());
-        c.circle(cx, top, r + 1.4f, draw::rgba(0, 0, 0, 150));
-        c.circle(cx, top, r, color);
+        c.circle(cx, headY, r + 1.4f, draw::rgba(0, 0, 0, 150));
+        c.circle(cx, headY, r, color);
     }
 }
 
@@ -1366,6 +1417,75 @@ void pageEsp(Canvas& c, float clock)
     c.line(178.f + 13.f, previewY + 13.f + 26.f - 0.5f, 178.f + 374.f - 13.f,
         previewY + 13.f + 26.f - 0.5f, kRowLine, 1.f);
     espPreview(c, previewY + 50.f, 178.f + 374.f * 0.5f, clock);
+}
+
+// 1.42.0: aim line, target marker, smoothing curve, trigger on entry, box
+// size and offset, text size and the FOV ring options. Advanced mode only.
+void pageExtras(Canvas& c)
+{
+    static const char* lineFrom[] = { "bottom", "crosshair", "top" };
+    static const char* smoothModes[] = { "linear", "exp", "smooth", "ease" };
+    // The aim card holds six rows at 28 px and ends at 342; the overlay card
+    // holds six rows and ends at 570, both above the status toast.
+    Card aim = card(c, 178.f, 122.f, 374.f, 6.f, "aim and trigger", 1, nullptr, false, 28.f);
+    bool aimLine = app::gSet.aimLine.load();
+    bool targetMarker = app::gSet.targetMarker.load();
+    bool triggerEntry = app::gSet.triggerEntry.load();
+    toggleRow(c, aim, 0.f, "aim line", aimLine);
+    Card lineCard = aim;
+    lineCard.rowY = aim.rowY + 1.f * aim.rowH;
+    c.text(aim.x + 13.f, lineCard.rowY + 8.f, 15.f, "line from", kText);
+    int lineFromValue = app::gSet.aimLineFrom.load();
+    if (segment(c, lineCard, lineFrom, 3, lineFromValue, 236.f,
+            aim.x + 13.f + 112.f, 13.f))
+        app::gSet.aimLineFrom = lineFromValue;
+    float lineWidth = static_cast<float>(app::gSet.aimLineWidth.load());
+    sliderRow(c, aim, 2.f, "line width", lineWidth,
+        static_cast<float>(app::limits::aimLineWidthMin),
+        static_cast<float>(app::limits::aimLineWidthMax), " px", 0);
+    toggleRow(c, aim, 3.f, "target marker", targetMarker);
+    Card smoothCard = aim;
+    smoothCard.rowY = aim.rowY + 4.f * aim.rowH;
+    c.text(aim.x + 13.f, smoothCard.rowY + 8.f, 15.f, "smoothing", kText);
+    int smoothMode = app::gSet.aimSmoothMode.load();
+    if (segment(c, smoothCard, smoothModes, 4, smoothMode, 236.f,
+            aim.x + 13.f + 112.f, 13.f))
+        app::gSet.aimSmoothMode = smoothMode;
+    toggleRow(c, aim, 5.f, "trigger on entry", triggerEntry);
+    app::gSet.aimLine = aimLine;
+    app::gSet.targetMarker = targetMarker;
+    app::gSet.triggerEntry = triggerEntry;
+    app::gSet.aimLineWidth = static_cast<int>(std::lround(lineWidth));
+
+    Card overlay = card(c, 178.f, aim.y + aim.h + 8.f, 374.f, 6.f, "overlay", 0, nullptr, false, 28.f);
+    float boxHeight = static_cast<float>(app::gSet.boxHeight.load());
+    sliderRow(c, overlay, 0.f, "box height", boxHeight,
+        static_cast<float>(app::limits::boxHeightMin),
+        static_cast<float>(app::limits::boxHeightMax), " %", 0);
+    float boxWidth = static_cast<float>(app::gSet.boxWidth.load());
+    sliderRow(c, overlay, 1.f, "box width", boxWidth,
+        static_cast<float>(app::limits::boxWidthMin),
+        static_cast<float>(app::limits::boxWidthMax), " %", 0);
+    float boxOffset = static_cast<float>(app::gSet.boxOffsetY.load());
+    sliderRow(c, overlay, 2.f, "box offset", boxOffset,
+        static_cast<float>(app::limits::boxOffsetMin),
+        static_cast<float>(app::limits::boxOffsetMax), " px", 0);
+    float textSize = static_cast<float>(app::gSet.textSize.load());
+    sliderRow(c, overlay, 3.f, "text size", textSize,
+        static_cast<float>(app::limits::textSizeMin),
+        static_cast<float>(app::limits::textSizeMax), " px", 0);
+    float fovThickness = static_cast<float>(app::gSet.fovThickness.load());
+    sliderRow(c, overlay, 4.f, "fov thickness", fovThickness,
+        static_cast<float>(app::limits::fovThicknessMin),
+        static_cast<float>(app::limits::fovThicknessMax), " px", 0);
+    bool fovFill = app::gSet.fovFill.load();
+    toggleRow(c, overlay, 5.f, "fov fill", fovFill);
+    app::gSet.boxHeight = static_cast<int>(std::lround(boxHeight));
+    app::gSet.boxWidth = static_cast<int>(std::lround(boxWidth));
+    app::gSet.boxOffsetY = static_cast<int>(std::lround(boxOffset));
+    app::gSet.textSize = static_cast<int>(std::lround(textSize));
+    app::gSet.fovThickness = static_cast<int>(std::lround(fovThickness));
+    app::gSet.fovFill = fovFill;
 }
 
 void pagePatches(Canvas& c, Host& host, State& state)
@@ -2006,6 +2126,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 9: pageTuning(c); break;
     case 10: pageProfiles(c, host, state); break;
     case 11: pageEsp(c, clock); break;
+    case 12: pageExtras(c); break;
     default: pageBinds(c); break;
     }
     if (state.pageFade < 1.f) {

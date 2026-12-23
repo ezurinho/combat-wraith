@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.42.0 - 2026-12-23
+
+- **Aim line**: a new `aim line` switch on the extras page (saved as `aim_line`, default off) draws a gold line to the locked aim point. `line from` picks `bottom`, `crosshair` or `top` (`aim_line_from` 0..2, default 1) and `line width` sets 1..4 px (`aim_line_width`, default 1 keeps the old 1.2 px line).
+- **Target marker**: a new `target marker` switch on the extras page (saved as `target_marker`, default off) draws a 12 px ring and four ticks on the locked aim point. Pure helpers `esp::markerRadius` and `esp::markerTicks` in `src/esp_shape.hpp`.
+- **Smoothing curve**: a new `smoothing` segment on the extras page (`linear`, `exp`, `smooth`, `ease`, saved as `aim_smooth_mode` 0..3, default 0 keeps the old linear rule). Pure helper `wraith::smoothFactor` in `src/aim_curve.hpp`; `wraith::aimStepPixels` takes the mode.
+- **Trigger mode**: the trigger card `trigger toggle` switch becomes the `trigger mode` segment (`hold`, `toggle`, `always`, saved as `trigger_mode` 0..2; `toggle` keeps using `trigger_toggle`, so an old file keeps its mode). Pure helper `wraith::triggerActive`.
+- **Trigger on entry**: a new `trigger on entry` switch on the extras page (saved as `trigger_entry`, default off). The trigger fires only on the tick a target enters the trigger box, not every tick while it stays inside. Pure helper `wraith::triggerEntry`.
+- **Box size and offset**: new `box height` and `box width` sliders (50..150 %, saved as `box_height` and `box_width`, default 100 keeps the old box) and a `box offset` slider (-40..40 px, saved as `box_offset_y`, default 0) on the extras page. Pure helpers `esp::boxHeight`, `esp::boxWidth` and `esp::boxTop`.
+- **Text size**: a new `text size` slider on the extras page (10..24 px, saved as `text_size`, default 17 keeps the old text). The distance and health text follow it, and the health number moves up with a bigger text so it never overlaps the box. Pure helper `esp::textSize`.
+- **FOV ring**: new `fov thickness` (1..4, saved as `fov_thickness`, default 1 keeps the old 1.6 px ring) and `fov fill` (saved as `fov_fill`, default off) on the extras page. Pure helpers `esp::fovLineWidth` and `esp::fovFillAlpha`.
+- **Extras page**: a new `extras` page (advanced mode, page 12) holds the `aim and trigger` card and the `overlay` card. The ESP preview follows the box size, box offset and text size. `--page` accepts 0..12.
+- **Tests**: `tests.cpp` adds the box size, box offset, text size, FOV width and fill, marker ticks, smoothing curve, trigger mode and trigger entry checks and the thirteen settings (clamp, save, load, reset); `src/menu_test.cpp` updates the trigger card and preview text size and adds the extras page checks; `src/flags_test.cpp` checks page 12 and rejects page 13. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R90.md`.
+
 ## 1.41.0 - 2026-12-23
 
 - **Enemy colour**: a new `enemy color` segment on the esp page `box and lines` card (`team`, `red`, `green`, `cyan`, `white`, `rgb`, saved as `esp_color` 0..5, default 0 keeps the old team rule). `rgb` cycles the hue once every 6 s. The ESP box, fill, snapline, distance text, head dot, offscreen arrows, radar enemy dots and the HUD closest line follow it; a locked target stays gold. Pure helpers `esp::enemyColor`, `esp::enemyColorName` and `esp::healthColor` in `src/esp_color.hpp`.

@@ -285,22 +285,28 @@ void drawEsp()
     const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
 
     // 1.35.0: fov only aim hides the ring until the aim key is active.
+    // 1.42.0: the ring width follows the fov thickness slider and the fill
+    // switch draws a faint disc inside the ring.
     if (gSet.aimbot.load() && gSet.fovCircle.load()
         && (!gSet.fovOnlyAim.load() || gAimActive.load())) {
         const float fov = gSet.aimFov.load();
         const ImVec2 center(cx, cy);
+        const float ringW = esp::fovLineWidth(gSet.fovThickness.load());
+        const int fillAlpha = esp::fovFillAlpha(gSet.fovFill.load());
+        if (fillAlpha > 0)
+            draw->AddCircleFilled(center, fov, IM_COL32(245, 185, 66, fillAlpha), 48);
         const int segments = 36;
         for (int i = 0; i < segments; ++i) {
             const float a0 = static_cast<float>(i) * 6.2831853f / static_cast<float>(segments) + 0.035f;
             const float a1 = static_cast<float>(i + 1) * 6.2831853f / static_cast<float>(segments) - 0.035f;
             draw->PathArcTo(center, fov, a0, a1, 5);
-            draw->PathStroke(IM_COL32(245, 185, 66, 120), 0, 1.6f);
+            draw->PathStroke(IM_COL32(245, 185, 66, 120), 0, ringW);
         }
         for (int i = 0; i < 4; ++i) {
             const float a = static_cast<float>(i) * 1.5707963f;
             const float dx = std::cos(a), dy = std::sin(a);
             draw->AddLine(ImVec2(cx + dx * (fov - 5.f), cy + dy * (fov - 5.f)),
-                ImVec2(cx + dx * (fov + 5.f), cy + dy * (fov + 5.f)), IM_COL32(245, 185, 66, 190), 1.6f);
+                ImVec2(cx + dx * (fov + 5.f), cy + dy * (fov + 5.f)), IM_COL32(245, 185, 66, 190), ringW);
         }
         draw->AddCircleFilled(center, 2.f, IM_COL32(245, 185, 66, 200));
     }
@@ -335,6 +341,15 @@ void drawEsp()
         if (height < 12.f) height = 12.f;
         float width = height * 0.42f;
         if (width < 6.f) width = 6.f;
+        // 1.42.0: box height and width scale in percent and the box can move
+        // up or down. The head dot stays on the head.
+        height = esp::boxHeight(height, gSet.boxHeight.load());
+        width = esp::boxWidth(width, gSet.boxWidth.load());
+        const float boxTop = esp::boxTop(hy, gSet.boxOffsetY.load());
+        const float boxBottom = boxTop + height;
+        // 1.42.0: distance and health text follow the text size slider.
+        const float textPx = esp::textSize(gSet.textSize.load());
+        ImFont* textFont = theme::fontBody;
 
         const bool locked = target != 0 && p.root == target;
         const ImU32 color = locked ? IM_COL32(255, 205, 70, 255)
@@ -353,11 +368,11 @@ void drawEsp()
                 const int fillAlpha = static_cast<int>(
                     static_cast<float>(esp::boxFillAlpha(gSet.boxFillAlpha.load())) * fade);
                 const ImU32 fill = (color & 0x00FFFFFFu) | (static_cast<ImU32>(fillAlpha) << 24);
-                draw->AddRectFilled(ImVec2(left, hy), ImVec2(left + width, hy + height), fill, 0.f);
+                draw->AddRectFilled(ImVec2(left, boxTop), ImVec2(left + width, boxBottom), fill, 0.f);
             }
             const int style = gSet.boxStyle.load();
             // 1.40.0: the corner brackets follow the corner size slider.
-            const esp::BoxLines lines = esp::boxLines(style, left, hy, width, height,
+            const esp::BoxLines lines = esp::boxLines(style, left, boxTop, width, height,
                 gSet.cornerSize.load());
             for (int i = 0; i < lines.count; ++i) {
                 const esp::Seg& seg = lines.segs[i];
@@ -372,9 +387,9 @@ void drawEsp()
                 // Dark corner ticks keep the full box readable against bright scenery.
                 const float tick = width * 0.28f;
                 const ImU32 edge = IM_COL32(0, 0, 0, 120);
-                draw->AddLine(ImVec2(left, hy), ImVec2(left + tick, hy), edge, 1.f);
-                draw->AddLine(ImVec2(left + width - tick, hy + height),
-                    ImVec2(left + width, hy + height), edge, 1.f);
+                draw->AddLine(ImVec2(left, boxTop), ImVec2(left + tick, boxTop), edge, 1.f);
+                draw->AddLine(ImVec2(left + width - tick, boxBottom),
+                    ImVec2(left + width, boxBottom), edge, 1.f);
             }
         }
 
@@ -383,7 +398,7 @@ void drawEsp()
             // 1.39.0: the bar sits on the left or the right of the box and
             // follows the bar thickness slider.
             // 1.40.0: the bar can also sit above or below the box.
-            const esp::Rect bar = esp::healthBarRect(hx - width * 0.5f, hy, width, height,
+            const esp::Rect bar = esp::healthBarRect(hx - width * 0.5f, boxTop, width, height,
                 gSet.healthSide.load(), gSet.healthThickness.load());
             draw->AddRectFilled(ImVec2(bar.x - 1.f, bar.y - 1.f),
                 ImVec2(bar.x + bar.w + 1.f, bar.y + bar.h + 1.f), IM_COL32(0, 0, 0, 150), 1.5f);
@@ -398,22 +413,30 @@ void drawEsp()
         // 1.36.0: the health number sits above the box and draws even when the
         // health bar is off.
         // 1.41.0: a top health bar pushes the number up, so they never overlap.
+        // 1.42.0: the number follows the text size slider.
         if (gSet.healthText.load() && p.health >= 0.f) {
             const float hp = p.health > 100.f ? 100.f : p.health;
             char hpText[16]{};
             std::snprintf(hpText, sizeof(hpText), "%.0f", hp);
-            const float hpY = hy + esp::healthTextOffset(gSet.healthSide.load(),
-                gSet.healthThickness.load(), gSet.healthBar.load() && p.health >= 0.f);
+            const float hpY = boxTop + esp::healthTextOffset(gSet.healthSide.load(),
+                gSet.healthThickness.load(), gSet.healthBar.load() && p.health >= 0.f,
+                gSet.textSize.load());
             const ImVec2 at(hx - width * 0.5f, hpY);
-            draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 170), hpText);
-            draw->AddText(at, healthColor(hp), hpText);
+            if (textFont) {
+                draw->AddText(textFont, textPx, ImVec2(at.x + 1.f, at.y + 1.f),
+                    IM_COL32(0, 0, 0, 170), hpText);
+                draw->AddText(textFont, textPx, at, healthColor(hp), hpText);
+            } else {
+                draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 170), hpText);
+                draw->AddText(at, healthColor(hp), hpText);
+            }
         }
 
         if (gSet.snaplines.load()) {
             // 1.35.0: the line starts at the bottom, the centre or the top.
             // 1.40.0: the line width follows the snapline width slider.
             const esp::Point from = esp::snaplineStart(gSet.snaplineOrigin.load(), cx, cy, display.y);
-            draw->AddLine(ImVec2(from.x, from.y), ImVec2(hx, hy + height), drawColor,
+            draw->AddLine(ImVec2(from.x, from.y), ImVec2(hx, boxBottom), drawColor,
                 esp::snaplineWidth(gSet.snaplineWidth.load()));
         }
 
@@ -423,11 +446,17 @@ void drawEsp()
             std::snprintf(text, sizeof(text), "%.0f %s",
                 esp::distanceValue(p.distance, distanceUnit), esp::distanceUnitName(distanceUnit));
             // 1.41.0: a bottom health bar pushes the distance text down.
-            const float distY = hy + height + esp::distanceTextOffset(gSet.healthSide.load(),
+            const float distY = boxBottom + esp::distanceTextOffset(gSet.healthSide.load(),
                 gSet.healthThickness.load(), gSet.healthBar.load() && p.health >= 0.f);
             const ImVec2 at(hx - width * 0.5f, distY);
-            draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 160), text);
-            draw->AddText(at, drawColor, text);
+            if (textFont) {
+                draw->AddText(textFont, textPx, ImVec2(at.x + 1.f, at.y + 1.f),
+                    IM_COL32(0, 0, 0, 160), text);
+                draw->AddText(textFont, textPx, at, drawColor, text);
+            } else {
+                draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 160), text);
+                draw->AddText(at, drawColor, text);
+            }
         }
 
         // 1.36.0: a small dot on every enemy head.
@@ -438,8 +467,39 @@ void drawEsp()
             draw->AddCircleFilled(ImVec2(hx, hy), dotR, drawColor, 12);
         }
 
-        if (locked && p.hasHead) {
-            draw->AddCircle(ImVec2(hx, hy), 4.f, IM_COL32(255, 205, 70, 220), 12, 1.6f);
+        if (locked) {
+            if (p.hasHead)
+                draw->AddCircle(ImVec2(hx, hy), 4.f, IM_COL32(255, 205, 70, 220), 12, 1.6f);
+            // 1.42.0: target marker ring and four ticks on the locked aim point.
+            if (gSet.targetMarker.load()) {
+                const bool headAim = gSet.aimPoint.load() == 0 && p.hasHead;
+                const float mx = headAim ? hx : bx;
+                const float my = headAim ? hy : by;
+                const float mr = esp::markerRadius();
+                draw->AddCircle(ImVec2(mx, my), mr, IM_COL32(255, 205, 70, 235), 24, 2.f);
+                const esp::BoxLines ticks = esp::markerTicks(mx, my, mr);
+                for (int i = 0; i < ticks.count; ++i) {
+                    const esp::Seg& seg = ticks.segs[i];
+                    draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2),
+                        IM_COL32(255, 205, 70, 235), 2.f);
+                }
+            }
+        }
+    }
+
+    // 1.42.0: aim line from the bottom, the crosshair or the top to the
+    // locked target aim point. It follows the aim point setting.
+    if (gSet.aimLine.load() && target != 0) {
+        for (const auto& p : st.players) {
+            if (p.root != target) continue;
+            const bool headAim = gSet.aimPoint.load() == 0 && p.hasHead;
+            const wraith::Vec3 point = headAim ? p.head : p.body;
+            float tx = 0.f, ty = 0.f;
+            if (!wraith::worldToScreen(cam, point, tx, ty)) break;
+            const esp::Point from = esp::snaplineStart(gSet.aimLineFrom.load(), cx, cy, display.y);
+            draw->AddLine(ImVec2(from.x, from.y), ImVec2(tx, ty), IM_COL32(255, 205, 70, 235),
+                esp::snaplineWidth(gSet.aimLineWidth.load()));
+            break;
         }
     }
 

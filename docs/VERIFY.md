@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.41.0`. These steps use a saved trace, so they need no
+The current version is `1.42.0`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Fixes 1.32.0
@@ -401,3 +401,17 @@ The movement sum counts a step only when both frames hold the same number of pla
 7. The aim still skips a downed player when health reads, and a sticky target drops at once when it dies; the existing tests cover both.
 8. Run `combat-wraith.exe --settings-check`: the file carries `esp_color`, `aim_distance`, `aim_mode` and `aim_curve`, and the check names no clamped value.
 9. `combat-wraith.exe --shot esp.png --page 11` renders the esp page with the preview; `--page 1` renders the aim page; `--page 0` renders the visuals page; `--page 9` renders the tuning page.
+
+## Aim line, target marker, smoothing curves, trigger modes and box size (1.42.0)
+
+1. Open the menu in advanced mode and pick `extras` in the rail (page 12). The `aim and trigger` card shows `aim line`, `line from` (`bottom`, `crosshair`, `top`), `line width` (1..4 px), `target marker`, `smoothing` (`linear`, `exp`, `smooth`, `ease`) and `trigger on entry`; the `overlay` card shows `box height` (50..150 %), `box width` (50..150 %), `box offset` (-40..40 px), `text size` (10..24 px), `fov thickness` (1..4) and `fov fill`.
+2. Turn on `aim line` and pick `crosshair`: a gold line runs from the crosshair to the locked aim point while the aim is active. Pick `bottom` or `top`: the line starts at the bottom or the top edge.
+3. Turn on `target marker`: a 12 px gold ring with four ticks sits on the locked aim point (head or body, per `aim point`).
+4. Pick `exp`, `smooth` or `ease` in `smoothing`: the aim moves a different share of the error each tick. Pick `linear`: the old rule comes back.
+5. Open the aim page (page 1). The trigger card row 1 is now the `trigger mode` segment (`hold`, `toggle`, `always`). Pick `always`: the trigger fires without a key. Pick `toggle`: the trigger key turns it on and off. Pick `hold`: the old hold rule comes back.
+6. Turn on `trigger on entry`: the trigger fires once when a target enters the trigger box and stays quiet while it stays inside.
+7. Set `box height` to 150 and `box width` to 150: the box grows. Set `box offset` to 20: the box moves down while the head dot stays on the head. Set `text size` to 22: the distance and health numbers grow and the health number moves up so it never overlaps the box.
+8. Set `fov thickness` to 3 and turn on `fov fill`: the FOV ring gets thick and a faint disc fills it.
+9. Open the esp page (page 11): the preview follows the box size, box offset and text size.
+10. Run `combat-wraith.exe --settings-check`: the file carries `aim_line`, `aim_line_from`, `aim_line_width`, `target_marker`, `aim_smooth_mode`, `trigger_mode`, `trigger_entry`, `box_height`, `box_width`, `box_offset_y`, `text_size`, `fov_thickness` and `fov_fill`, and the check names no clamped value.
+11. `combat-wraith.exe --shot extras.png --page 12` renders the extras page; `--page 1` renders the aim page; `--page 11` renders the esp page.

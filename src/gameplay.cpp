@@ -192,8 +192,9 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         std::tan(wrapDegrees(desiredPitch - cam.pitch) * 3.14159265f / 180.f)
             / tanHalfY * (static_cast<float>(cam.height) * 0.5f),
         gSet.aimOffsetY.load());
+    // 1.42.0: the smoothing curve picks how much of the error one tick moves.
     const wraith::AimStep step = wraith::aimStepPixels(errorX, errorY, smoothX, smoothY,
-        gSet.aimMaxStep.load(), gSet.aimDeadzone.load());
+        gSet.aimMaxStep.load(), gSet.aimDeadzone.load(), gSet.aimSmoothMode.load());
     // 1.41.0: aim curve bends the step while the error is large.
     const wraith::AimVec curved = wraith::aimCurveStep(step.dx, step.dy, gSet.aimCurve.load());
 
@@ -206,6 +207,7 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
 {
     static bool triggerLatched = false;
     static bool triggerKeyWasDown = false;
+    static bool triggerWasInside = false;
     const bool triggerKeyDown = keyDown(gSet.triggerKey.load());
     // 1.37.0: the menu, panic hide and the triggerbot switch all drop the
     // toggle latch, so closing the menu never resumes a trigger the user did
@@ -213,18 +215,18 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     if (gMenuOpen.load() || gPanic.load() || !gSet.triggerbot.load()) {
         triggerLatched = false;
         triggerKeyWasDown = triggerKeyDown;
+        triggerWasInside = false;
         return;
     }
-    bool active = false;
-    if (gSet.triggerToggle.load()) {
-        if (triggerKeyDown && !triggerKeyWasDown) triggerLatched = !triggerLatched;
-        triggerKeyWasDown = triggerKeyDown;
-        active = triggerLatched;
-    } else {
-        triggerKeyWasDown = triggerKeyDown;
-        active = triggerKeyDown;
+    // 1.42.0: trigger mode: 0 hold (or toggle per triggerToggle), 1 toggle,
+    // 2 always on.
+    const bool active = wraith::triggerActive(gSet.triggerMode.load(), gSet.triggerToggle.load(),
+        triggerKeyDown, triggerLatched, triggerKeyWasDown);
+    triggerKeyWasDown = triggerKeyDown;
+    if (!active) {
+        triggerWasInside = false;
+        return;
     }
-    if (!active) return;
 
     cam.width = gScreenWidth.load();
     cam.height = gScreenHeight.load();
@@ -237,15 +239,17 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     const int delay = gSet.triggerDelay.load() < 0 ? 0 : gSet.triggerDelay.load();
     const float roll01 = (nextAimRoll() + 1.f) * 0.5f;
     const int wait = wraith::triggerWaitMs(delay, gSet.triggerJitterMs.load(), roll01);
-    if (std::chrono::steady_clock::now() - lastShot < std::chrono::milliseconds(wait)) return;
-
     const int myTeam = gSet.teamCheck.load() ? wraith::teamOf(players, me) : 0;
     const float range = wraith::aimRange(gSet.aimDistance.load(), gSet.maxDistance.load());
-    if (wraith::pickAimTarget(players, cam, me, gSet.triggerRadius.load(),
-            range, myTeam, wraith::aimCrosshair, gSet.aimPoint.load()).found) {
-        click();
-        lastShot = std::chrono::steady_clock::now();
-    }
+    const bool inside = wraith::pickAimTarget(players, cam, me, gSet.triggerRadius.load(),
+        range, myTeam, wraith::aimCrosshair, gSet.aimPoint.load()).found;
+    // 1.42.0: on box entry fires only on the tick a target enters the box.
+    const bool fire = wraith::triggerEntry(inside, triggerWasInside, gSet.triggerEntry.load());
+    triggerWasInside = inside;
+    if (!fire) return;
+    if (std::chrono::steady_clock::now() - lastShot < std::chrono::milliseconds(wait)) return;
+    click();
+    lastShot = std::chrono::steady_clock::now();
 }
 
 void cheatLoop(wraith::Game& game)

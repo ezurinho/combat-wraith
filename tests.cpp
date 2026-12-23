@@ -1981,6 +1981,106 @@ void testTuning()
     check(approx(esp::healthTextOffset(2, 3, false), -14.f),
         "health text offset: no bar keeps the old number spot");
 
+    // 1.42.0: box size and offset. 100 keeps the old box; the box never gets
+    // smaller than 12 px high or 6 px wide.
+    check(approx(esp::boxHeight(100.f, 100), 100.f), "box height: 100 keeps the box");
+    check(approx(esp::boxHeight(100.f, 150), 150.f), "box height: 150 grows the box");
+    check(approx(esp::boxHeight(100.f, 50), 50.f), "box height: 50 shrinks the box");
+    check(approx(esp::boxHeight(100.f, 999), 150.f), "box height: a high value clamps to 150");
+    check(approx(esp::boxHeight(10.f, 50), 12.f), "box height: the box never drops under 12 px");
+    check(approx(esp::boxWidth(100.f, 100), 100.f), "box width: 100 keeps the box");
+    check(approx(esp::boxWidth(100.f, 150), 150.f), "box width: 150 grows the box");
+    check(approx(esp::boxWidth(100.f, 1), 50.f), "box width: a low value clamps to 50");
+    check(approx(esp::boxWidth(8.f, 50), 6.f), "box width: the box never drops under 6 px");
+    check(approx(esp::boxTop(200.f, 0), 200.f), "box offset: 0 keeps the box");
+    check(approx(esp::boxTop(200.f, 20), 220.f), "box offset: positive moves the box down");
+    check(approx(esp::boxTop(200.f, -20), 180.f), "box offset: negative moves the box up");
+    check(approx(esp::boxTop(200.f, 99), 240.f), "box offset: a high value clamps to 40");
+    check(approx(esp::boxTop(200.f, -99), 160.f), "box offset: a low value clamps to -40");
+
+    // 1.42.0: text size. 17 keeps the old text; a top bar and a bigger text
+    // push the health number up.
+    check(approx(esp::textSize(17), 17.f), "text size: 17 keeps the old text");
+    check(approx(esp::textSize(1), 10.f), "text size: a low value clamps to 10");
+    check(approx(esp::textSize(99), 24.f), "text size: a high value clamps to 24");
+    check(approx(esp::healthTextOffset(0, 3, true, 17), -14.f),
+        "health text offset: text size 17 keeps the old spot");
+    check(approx(esp::healthTextOffset(0, 3, true, 24), -21.f),
+        "health text offset: a bigger text moves the number up");
+    check(approx(esp::healthTextOffset(2, 3, true, 24), -29.f),
+        "health text offset: a top bar and a bigger text stack");
+
+    // 1.42.0: FOV ring width and fill.
+    check(approx(esp::fovLineWidth(1), 1.6f), "fov width: 1 keeps the old ring");
+    check(approx(esp::fovLineWidth(4), 6.4f), "fov width: 4 draws a thick ring");
+    check(approx(esp::fovLineWidth(0), 1.6f), "fov width: a low value clamps to 1");
+    check(approx(esp::fovLineWidth(9), 6.4f), "fov width: a high value clamps to 4");
+    check(esp::fovFillAlpha(false) == 0, "fov fill: off draws no fill");
+    check(esp::fovFillAlpha(true) == 18, "fov fill: on draws a faint fill");
+
+    // 1.42.0: target marker ring and ticks.
+    check(approx(esp::markerRadius(), 12.f), "marker: the ring radius is 12 px");
+    const esp::BoxLines ticks = esp::markerTicks(100.f, 200.f, 12.f);
+    check(ticks.count == 4, "marker: four ticks sit around the ring");
+    check(approx(ticks.segs[0].x1, 100.f) && approx(ticks.segs[0].y1, 186.f)
+            && approx(ticks.segs[0].y2, 182.f),
+        "marker: the top tick starts just above the ring");
+    check(approx(ticks.segs[1].y1, 214.f) && approx(ticks.segs[1].y2, 218.f),
+        "marker: the bottom tick sits below the ring");
+    check(approx(ticks.segs[2].x1, 86.f) && approx(ticks.segs[2].x2, 82.f),
+        "marker: the left tick sits left of the ring");
+    check(approx(ticks.segs[3].x1, 114.f) && approx(ticks.segs[3].x2, 118.f),
+        "marker: the right tick sits right of the ring");
+
+    // 1.42.0: smoothing curve. 0 linear keeps the old rule; the other curves
+    // move a different share of the error.
+    check(approx(wraith::smoothFactor(0, 8.f), 0.125f), "smooth mode: linear is 1 / smooth");
+    check(approx(wraith::smoothFactor(1, 8.f), 1.f - std::exp(-0.125f)),
+        "smooth mode: exp moves 1 - exp(-1 / smooth)");
+    check(approx(wraith::smoothFactor(2, 8.f), 0.04296875f),
+        "smooth mode: smoothstep uses t * t * (3 - 2t)");
+    check(approx(wraith::smoothFactor(3, 8.f), 0.234375f),
+        "smooth mode: ease out moves 1 - (1 - t)^2");
+    check(approx(wraith::smoothFactor(1, 1.f), 1.f - std::exp(-1.f)),
+        "smooth mode: smooth 1 snaps with exp");
+    check(approx(wraith::smoothFactor(2, 0.f), 1.f), "smooth mode: a low smooth counts as 1");
+    check(approx(wraith::smoothFactor(3, nan), 1.f), "smooth mode: a bad smooth counts as 1");
+    const wraith::AimStep expStep = wraith::aimStepPixels(80.f, -40.f, 8.f, 8.f, 0.f, 0.f, 1);
+    check(approx(expStep.dx, 80.f * (1.f - std::exp(-0.125f)))
+            && approx(expStep.dy, -40.f * (1.f - std::exp(-0.125f))),
+        "smooth mode: aimStepPixels uses the exp curve");
+    const wraith::AimStep linearStep = wraith::aimStepPixels(80.f, -40.f, 8.f, 8.f, 0.f, 0.f, 0);
+    check(approx(linearStep.dx, 10.f) && approx(linearStep.dy, -5.f),
+        "smooth mode: mode 0 keeps the old linear step");
+
+    // 1.42.0: trigger activation. 0 hold (or toggle per triggerToggle),
+    // 1 toggle, 2 always on.
+    bool tLatch = false;
+    check(!wraith::triggerActive(0, false, false, tLatch, false),
+        "trigger mode: hold waits for the trigger key");
+    check(wraith::triggerActive(0, false, true, tLatch, false),
+        "trigger mode: hold fires while the trigger key is down");
+    check(wraith::triggerActive(0, true, true, tLatch, false) && tLatch,
+        "trigger mode: an old toggle file still toggles");
+    check(wraith::triggerActive(0, true, false, tLatch, true),
+        "trigger mode: the old toggle latch stays on");
+    tLatch = false;
+    check(wraith::triggerActive(1, false, true, tLatch, false) && tLatch,
+        "trigger mode: toggle turns on with a press");
+    check(wraith::triggerActive(1, false, false, tLatch, true),
+        "trigger mode: toggle stays on after the key goes up");
+    check(!wraith::triggerActive(1, false, true, tLatch, false) && !tLatch,
+        "trigger mode: a second press turns toggle off");
+    check(wraith::triggerActive(2, false, false, tLatch, false),
+        "trigger mode: always fires without a key");
+
+    // 1.42.0: trigger on box entry.
+    check(wraith::triggerEntry(true, false, false), "trigger entry: off fires while inside");
+    check(wraith::triggerEntry(false, true, false) == false, "trigger entry: off never fires outside");
+    check(wraith::triggerEntry(true, false, true), "trigger entry: on fires on the entry tick");
+    check(!wraith::triggerEntry(true, true, true), "trigger entry: on stays quiet while inside");
+    check(!wraith::triggerEntry(false, false, true), "trigger entry: on stays quiet outside");
+
     // 1.36.0: aim offset and smooth variation.
     check(approx(wraith::aimOffsetError(10.f, 0), 10.f), "aim offset: 0 keeps the error");
     check(approx(wraith::aimOffsetError(10.f, 20), 30.f), "aim offset: positive aims lower");
@@ -2346,6 +2446,95 @@ void testAimSettings()
     fs::remove_all(dir, ec);
 }
 
+// 1.42.0: the thirteen extras settings clamp, save, load and reset.
+void testExtrasSettings()
+{
+    namespace fs = std::filesystem;
+    const nlohmann::json limits = { { "settings", {
+        { "aim_line", true }, { "aim_line_from", 9 }, { "aim_line_width", 99 },
+        { "target_marker", true }, { "aim_smooth_mode", 9 }, { "trigger_mode", 9 },
+        { "trigger_entry", true }, { "box_height", 999 }, { "box_width", 1 },
+        { "box_offset_y", -999 }, { "text_size", 99 }, { "fov_thickness", 99 },
+        { "fov_fill", true } } } };
+    std::string report;
+    app::loadSettings(limits, &report);
+    check(app::gSet.aimLine.load() && app::gSet.targetMarker.load()
+            && app::gSet.triggerEntry.load() && app::gSet.fovFill.load(),
+        "extras settings: the four switches load");
+    check(app::gSet.aimLineFrom.load() == 2, "extras settings: aim_line_from clamps to 2");
+    check(app::gSet.aimLineWidth.load() == 4, "extras settings: aim_line_width clamps to 4");
+    check(app::gSet.aimSmoothMode.load() == 3, "extras settings: aim_smooth_mode clamps to 3");
+    check(app::gSet.triggerMode.load() == 2, "extras settings: trigger_mode clamps to 2");
+    check(app::gSet.boxHeight.load() == 150, "extras settings: box_height clamps to 150");
+    check(app::gSet.boxWidth.load() == 50, "extras settings: box_width clamps to 50");
+    check(app::gSet.boxOffsetY.load() == -40, "extras settings: box_offset_y clamps to -40");
+    check(app::gSet.textSize.load() == 24, "extras settings: text_size clamps to 24");
+    check(app::gSet.fovThickness.load() == 4, "extras settings: fov_thickness clamps to 4");
+    check(app::unknownSettingKeys(limits).empty(), "extras settings: all keys are known");
+    check(report.find("aim_line_from") != std::string::npos
+            && report.find("box_height") != std::string::npos
+            && report.find("fov_thickness") != std::string::npos,
+        "extras settings: the clamp report names the new keys");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-extras-settings";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.aimLine = true;
+    app::gSet.aimLineFrom = 2;
+    app::gSet.aimLineWidth = 3;
+    app::gSet.targetMarker = true;
+    app::gSet.aimSmoothMode = 2;
+    app::gSet.triggerMode = 1;
+    app::gSet.triggerEntry = true;
+    app::gSet.boxHeight = 120;
+    app::gSet.boxWidth = 80;
+    app::gSet.boxOffsetY = -12;
+    app::gSet.textSize = 20;
+    app::gSet.fovThickness = 2;
+    app::gSet.fovFill = true;
+    check(app::saveSettings(file), "extras settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("aim_line") && block["aim_line"] == true
+            && block.contains("aim_line_from") && block["aim_line_from"] == 2
+            && block.contains("aim_line_width") && block["aim_line_width"] == 3
+            && block.contains("target_marker") && block["target_marker"] == true
+            && block.contains("aim_smooth_mode") && block["aim_smooth_mode"] == 2
+            && block.contains("trigger_mode") && block["trigger_mode"] == 1
+            && block.contains("trigger_entry") && block["trigger_entry"] == true
+            && block.contains("box_height") && block["box_height"] == 120
+            && block.contains("box_width") && block["box_width"] == 80
+            && block.contains("box_offset_y") && block["box_offset_y"] == -12
+            && block.contains("text_size") && block["text_size"] == 20
+            && block.contains("fov_thickness") && block["fov_thickness"] == 2
+            && block.contains("fov_fill") && block["fov_fill"] == true,
+        "extras settings: the saved file carries the thirteen keys");
+    app::resetSettings();
+    check(!app::gSet.aimLine.load() && app::gSet.aimLineFrom.load() == 1
+            && app::gSet.aimLineWidth.load() == 1 && !app::gSet.targetMarker.load()
+            && app::gSet.aimSmoothMode.load() == 0 && app::gSet.triggerMode.load() == 0
+            && !app::gSet.triggerEntry.load() && app::gSet.boxHeight.load() == 100
+            && app::gSet.boxWidth.load() == 100 && app::gSet.boxOffsetY.load() == 0
+            && app::gSet.textSize.load() == 17 && app::gSet.fovThickness.load() == 1
+            && !app::gSet.fovFill.load(),
+        "reset: the extras settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.aimLine.load() && app::gSet.aimLineFrom.load() == 2
+            && app::gSet.aimLineWidth.load() == 3 && app::gSet.targetMarker.load()
+            && app::gSet.aimSmoothMode.load() == 2 && app::gSet.triggerMode.load() == 1
+            && app::gSet.triggerEntry.load() && app::gSet.boxHeight.load() == 120
+            && app::gSet.boxWidth.load() == 80 && app::gSet.boxOffsetY.load() == -12
+            && app::gSet.textSize.load() == 20 && app::gSet.fovThickness.load() == 2
+            && app::gSet.fovFill.load(),
+        "extras settings: the thirteen keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 // 1.39.0: named profiles stored in settings.json under "profiles".
 void testProfiles()
 {
@@ -2470,6 +2659,8 @@ int main(int argc, char** argv)
     testEspSettings();
     std::printf("[aim settings]\n");
     testAimSettings();
+    std::printf("[extras settings]\n");
+    testExtrasSettings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");
