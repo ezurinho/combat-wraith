@@ -3187,6 +3187,7 @@ int main()
 
     // 1.49.0: the misc page holds the trigger burst, magnet and circle rows,
     // the aim marks and the team ESP switch.
+    // 1.56.0: rows are 26 px and the aim marks card gains the target hud row.
     {
         app::gSet.uiMode = 1;
         app::gSet.triggerBurst = 1;
@@ -3197,6 +3198,7 @@ int main()
         app::gSet.predictionDot = false;
         app::gSet.aimRandomBone = false;
         app::gSet.aim360 = false;
+        app::gSet.targetHud = false;
         app::gSet.teamEsp = false;
         app::gSet.teamColor = 0;
         check(menu::pageVisible(16), "misc: advanced mode lists the misc page");
@@ -3207,6 +3209,7 @@ int main()
         bool sawTitle = false, sawHint = false, sawTrigger = false, sawMarks = false, sawTeam = false;
         bool sawBurst = false, sawPause = false, sawMagnet = false, sawCircle = false;
         bool sawOffset = false, sawDot = false, sawBone = false, sawAim360 = false;
+        bool sawTargetHud = false;
         bool sawTeamEsp = false, sawTeamColor = false;
         bool sawBlue = false, sawGreen = false, sawCyan = false, sawYellow = false;
         for (const draw::Text& t : list.texts) {
@@ -3223,6 +3226,7 @@ int main()
             if (t.text == "prediction dot") sawDot = true;
             if (t.text == "random bone") sawBone = true;
             if (t.text == "aim 360") sawAim360 = true;
+            if (t.text == "target hud") sawTargetHud = true;
             if (t.text == "team esp") sawTeamEsp = true;
             if (t.text == "team color") sawTeamColor = true;
             if (t.text == "blue" && t.size == 13.f) sawBlue = true;
@@ -3233,55 +3237,61 @@ int main()
         check(sawTitle && sawHint, "misc: the page paints its title and hint");
         check(sawTrigger && sawMarks && sawTeam, "misc: the page paints its three cards");
         check(sawBurst && sawPause && sawMagnet && sawCircle && sawOffset && sawDot && sawBone
-                && sawAim360 && sawTeamEsp && sawTeamColor,
-            "misc: the cards list all ten rows");
+                && sawAim360 && sawTargetHud && sawTeamEsp && sawTeamColor,
+            "misc: the cards list all eleven rows");
         check(sawBlue && sawGreen && sawCyan && sawYellow,
             "misc: the team color segment lists the four cells");
         float teamBottom = 0.f;
         for (const draw::Rect& r : list.rects)
-            if (r.x == 178.f && r.w == 374.f && r.y == 466.f) teamBottom = r.y + r.h;
+            if (r.x == 178.f && r.w == 374.f && r.y == 476.f) teamBottom = r.y + r.h;
         check(teamBottom > 0.f && teamBottom <= 596.f, "misc: the last card ends above the toast");
 
-        // Rows at 28 px: trigger card at 122 (rows 161, 189, 217, 245), aim
-        // marks at 294 (rows 333, 361, 389, 417), team at 466 (rows 505, 533).
+        // 1.56.0: rows at 26 px: trigger card at 122 (rows 161, 187, 213, 239),
+        // aim marks at 286 (rows 325, 351, 377, 403, 429), team at 476 (rows
+        // 515, 541).
         app::gSet.triggerBurst = 1;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 174.5f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 172.f, 4.f, 4.f }), list);
         check(app::gSet.triggerBurst.load() > 1 && app::gSet.triggerBurst.load() < 5,
             "misc: the burst shots slider adds shots");
         app::gSet.triggerBurstPause = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 202.5f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 198.f, 4.f, 4.f }), list);
         check(app::gSet.triggerBurstPause.load() > 300 && app::gSet.triggerBurstPause.load() < 700,
             "misc: the burst pause slider sets a pause");
         app::gSet.triggerMagnet = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 230.5f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 224.f, 4.f, 4.f }), list);
         check(app::gSet.triggerMagnet.load() > 30 && app::gSet.triggerMagnet.load() < 70,
             "misc: the magnet slider sets a pull");
         app::gSet.triggerCircle = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 245.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 239.f, 374.f, 26.f }), list);
         check(app::gSet.triggerCircle.load(), "misc: the trigger circle row flips the switch");
         app::gSet.aimOffsetX = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 346.5f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 336.f, 4.f, 4.f }), list);
         check(app::gSet.aimOffsetX.load() > 0, "misc: the aim offset x slider aims right");
         app::gSet.predictionDot = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 361.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 351.f, 374.f, 26.f }), list);
         check(app::gSet.predictionDot.load(), "misc: the prediction dot row flips the switch");
         app::gSet.aimRandomBone = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 389.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 377.f, 374.f, 26.f }), list);
         check(app::gSet.aimRandomBone.load(), "misc: the random bone row flips the switch");
         app::gSet.aim360 = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 417.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 403.f, 374.f, 26.f }), list);
         check(app::gSet.aim360.load(), "misc: the aim 360 row flips the switch");
+        app::gSet.targetHud = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 429.f, 374.f, 26.f }), list);
+        check(app::gSet.targetHud.load(), "misc: the target hud row flips the switch");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 429.f, 374.f, 26.f }), list);
+        check(!app::gSet.targetHud.load(), "misc: the target hud row flips it back");
         app::gSet.teamEsp = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 505.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 515.f, 374.f, 26.f }), list);
         check(app::gSet.teamEsp.load(), "misc: the team esp row flips the switch");
         app::gSet.teamColor = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 362.f, 533.f, 59.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 362.f, 541.f, 59.f, 26.f }), list);
         check(app::gSet.teamColor.load() == 1, "misc: the green cell sets team color 1");
-        menu::build(host, state, clickAt(draw::Rect{ 421.f, 533.f, 59.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 541.f, 59.f, 26.f }), list);
         check(app::gSet.teamColor.load() == 2, "misc: the cyan cell sets team color 2");
-        menu::build(host, state, clickAt(draw::Rect{ 480.f, 533.f, 59.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 541.f, 59.f, 26.f }), list);
         check(app::gSet.teamColor.load() == 3, "misc: the yellow cell sets team color 3");
-        menu::build(host, state, clickAt(draw::Rect{ 303.f, 533.f, 59.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 541.f, 59.f, 26.f }), list);
         check(app::gSet.teamColor.load() == 0, "misc: the blue cell sets team color 0");
 
         app::gSet.uiMode = 0;
@@ -3304,6 +3314,7 @@ int main()
         app::gSet.predictionDot = false;
         app::gSet.aimRandomBone = false;
         app::gSet.aim360 = false;
+        app::gSet.targetHud = false;
         app::gSet.teamEsp = false;
         app::gSet.teamColor = 0;
     }
@@ -3577,6 +3588,7 @@ int main()
 
     // 1.54.0: the screen page holds capture, menu, aim view and radar marks.
     // 1.55.0: the radar marks card gains a second row with the icon style.
+    // 1.56.0: it gains radar rings and radar sweep as rows 2 and 3.
     {
         app::gSet.uiMode = 1;
         check(menu::pageVisible(19), "screen: advanced mode lists the screen page");
@@ -3586,7 +3598,7 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawCapture = false, sawMenu = false, sawView = false;
         bool sawMarks = false, sawStream = false, sawHold = false, sawHide = false;
-        bool sawRadarHealth = false, sawRadarIcon = false;
+        bool sawRadarHealth = false, sawRadarIcon = false, sawRings = false, sawSweep = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "screen") sawTitle = true;
             if (t.text == "capture") sawCapture = true;
@@ -3598,10 +3610,13 @@ int main()
             if (t.text == "hide crosshair") sawHide = true;
             if (t.text == "radar health") sawRadarHealth = true;
             if (t.text == "radar icon") sawRadarIcon = true;
+            if (t.text == "radar rings") sawRings = true;
+            if (t.text == "radar sweep") sawSweep = true;
         }
         check(sawTitle && sawCapture && sawMenu && sawView && sawMarks,
             "screen: the page paints four cards");
-        check(sawStream && sawHold && sawHide && sawRadarHealth && sawRadarIcon,
+        check(sawStream && sawHold && sawHide && sawRadarHealth && sawRadarIcon && sawRings
+                && sawSweep,
             "screen: every card holds its rows");
         float bottom = 0.f;
         int cards = 0;
@@ -3630,19 +3645,30 @@ int main()
         check(app::gSet.crosshairAimHide.load(), "screen: the hide crosshair row turns hiding on");
         menu::build(host, state, clickAt(draw::Rect{ 178.f, 375.f, 374.f, 27.f }), list);
         check(!app::gSet.crosshairAimHide.load(), "screen: the hide crosshair row turns hiding off");
+        // 1.56.0: marks rows at 482, 506, 530 and 554, 24 px high.
         app::gSet.radarHealth = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 482.f, 374.f, 27.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 482.f, 374.f, 24.f }), list);
         check(app::gSet.radarHealth.load(), "screen: the radar health row turns the ring on");
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 482.f, 374.f, 27.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 482.f, 374.f, 24.f }), list);
         check(!app::gSet.radarHealth.load(), "screen: the radar health row turns the ring off");
-        // 1.55.0: radar icon segment at y 509, x 303, three 78 px cells.
+        // Radar icon segment at y 506, x 303, three 78 px cells.
         app::gSet.radarIcon = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 382.f, 509.f, 78.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 382.f, 506.f, 78.f, 24.f }), list);
         check(app::gSet.radarIcon.load() == 1, "screen: the arrow cell picks the arrow icon");
-        menu::build(host, state, clickAt(draw::Rect{ 461.f, 509.f, 78.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 461.f, 506.f, 78.f, 24.f }), list);
         check(app::gSet.radarIcon.load() == 2, "screen: the ring cell picks the ring icon");
-        menu::build(host, state, clickAt(draw::Rect{ 303.f, 509.f, 78.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 506.f, 78.f, 24.f }), list);
         check(app::gSet.radarIcon.load() == 0, "screen: the dot cell picks the dot icon");
+        app::gSet.radarRings = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 530.f, 374.f, 24.f }), list);
+        check(app::gSet.radarRings.load(), "screen: the radar rings row turns the rings on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 530.f, 374.f, 24.f }), list);
+        check(!app::gSet.radarRings.load(), "screen: the radar rings row turns the rings off");
+        app::gSet.radarSweep = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 554.f, 374.f, 24.f }), list);
+        check(app::gSet.radarSweep.load(), "screen: the radar sweep row turns the sweep on");
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 554.f, 374.f, 24.f }), list);
+        check(!app::gSet.radarSweep.load(), "screen: the radar sweep row turns the sweep off");
 
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(19), "screen: simple mode hides the screen page");
@@ -3939,6 +3965,19 @@ int main()
         check(!duplicateRows.empty() && duplicateRows[0].name == "duplicate"
                 && duplicateRows[0].page == 10,
             "search: duplicate finds the profiles duplicate button");
+        // 1.56.0: radar rings, radar sweep and target hud.
+        const std::vector<menu::SearchHit> radarRingsRows = menu::searchRows("radar_rings");
+        check(!radarRingsRows.empty() && radarRingsRows[0].name == "radar rings"
+                && radarRingsRows[0].page == 19,
+            "search: radar_rings finds the radar rings row");
+        const std::vector<menu::SearchHit> radarSweepRows = menu::searchRows("radar_sweep");
+        check(!radarSweepRows.empty() && radarSweepRows[0].name == "radar sweep"
+                && radarSweepRows[0].page == 19,
+            "search: radar_sweep finds the radar sweep row");
+        const std::vector<menu::SearchHit> targetHudRows = menu::searchRows("target_hud");
+        check(!targetHudRows.empty() && targetHudRows[0].name == "target hud"
+                && targetHudRows[0].page == 16,
+            "search: target_hud finds the target hud row");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -3965,7 +4004,8 @@ int main()
                  "radar_offset_y", "radar_cross", "arrow_radius", "menu_scale",
                  "overlay_fps", "health_style", "distance_side", "radar_heading",
                  "key_list", "profile_key", "stream_proof", "menu_hold",
-                 "crosshair_aim_hide", "radar_health", "radar_icon", "compass" }) {
+                 "crosshair_aim_hide", "radar_health", "radar_icon", "compass",
+                 "radar_rings", "radar_sweep", "target_hud" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);

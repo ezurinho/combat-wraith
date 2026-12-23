@@ -54,6 +54,20 @@ inline std::string closestTargetText(const ClosestTarget& target)
     return text;
 }
 
+// 1.56.0: target HUD line near the crosshair. Empty when there is no target.
+inline std::string targetHudText(const ClosestTarget& target)
+{
+    if (!target.found || !std::isfinite(target.distance) || target.distance < 0.f) return {};
+    char text[96]{};
+    if (target.health >= 0.f) {
+        std::snprintf(text, sizeof(text), "target %.0f m  hp %.0f%%",
+            target.distance, target.health > 100.f ? 100.f : target.health);
+    } else {
+        std::snprintf(text, sizeof(text), "target %.0f m  hp ?", target.distance);
+    }
+    return text;
+}
+
 // ---- aim target pick -------------------------------------------------------
 
 // 1.30.0: the aim target can favor the player closest to the crosshair (the

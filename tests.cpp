@@ -4441,6 +4441,99 @@ void testRound155Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound156Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+
+    // Radar distance rings: two rings at one third and two thirds of range.
+    check(approx(wraith::radarRingDistance(120.f, 1), 40.f), "radar rings: ring 1 is one third");
+    check(approx(wraith::radarRingDistance(120.f, 2), 80.f), "radar rings: ring 2 is two thirds");
+    check(approx(wraith::radarRingDistance(120.f, 0), 0.f), "radar rings: ring 0 is hidden");
+    check(approx(wraith::radarRingDistance(120.f, 3), 0.f), "radar rings: ring 3 is hidden");
+    check(approx(wraith::radarRingDistance(0.f, 1), 0.f), "radar rings: a zero range has no rings");
+    check(approx(wraith::radarRingDistance(-50.f, 1), 0.f), "radar rings: a negative range has no rings");
+    check(approx(wraith::radarRingDistance(nan, 1), 0.f), "radar rings: a NaN range has no rings");
+    check(wraith::radarRingLabel(120.f, 1) == "40 m", "radar rings: the first label reads 40 m");
+    check(wraith::radarRingLabel(120.f, 2) == "80 m", "radar rings: the second label reads 80 m");
+    check(wraith::radarRingLabel(100.f, 2) == "67 m", "radar rings: the label rounds to meters");
+    check(wraith::radarRingLabel(120.f, 0).empty(), "radar rings: a bad ring has no label");
+    check(wraith::radarRingLabel(0.f, 1).empty(), "radar rings: a zero range has no label");
+
+    // Radar sweep: one turn every 4 seconds, bad input holds still.
+    check(approx(wraith::radarSweepAngle(0.0), 0.f), "radar sweep: zero starts at angle 0");
+    check(approx(wraith::radarSweepAngle(1.0), 1.5707963f), "radar sweep: one second is a quarter turn");
+    check(approx(wraith::radarSweepAngle(2.0), 3.1415926f), "radar sweep: two seconds is half a turn");
+    check(approx(wraith::radarSweepAngle(4.0), 0.f), "radar sweep: four seconds wraps to 0");
+    check(approx(wraith::radarSweepAngle(5.0), 1.5707963f), "radar sweep: five seconds is a quarter turn");
+    check(approx(wraith::radarSweepAngle(-1.0), 4.712389f), "radar sweep: a negative clock wraps");
+    check(approx(wraith::radarSweepAngle(1.0, 0.0), 0.f), "radar sweep: a zero period holds still");
+    check(approx(wraith::radarSweepAngle(std::numeric_limits<double>::quiet_NaN()), 0.f),
+        "radar sweep: a NaN clock holds still");
+
+    // Target HUD: empty without a target, else distance and health.
+    wraith::ClosestTarget none{};
+    check(wraith::targetHudText(none).empty(), "target hud: no target gives no line");
+    wraith::ClosestTarget target{};
+    target.found = true;
+    target.distance = 12.f;
+    target.health = 87.f;
+    check(wraith::targetHudText(target) == "target 12 m  hp 87%",
+        "target hud: the line names distance and health");
+    target.health = 150.f;
+    check(wraith::targetHudText(target) == "target 12 m  hp 100%",
+        "target hud: health above 100 reads 100");
+    target.health = -1.f;
+    check(wraith::targetHudText(target) == "target 12 m  hp ?",
+        "target hud: unknown health reads a question mark");
+    target.health = 50.f;
+    target.distance = nan;
+    check(wraith::targetHudText(target).empty(), "target hud: a NaN distance gives no line");
+    target.distance = -5.f;
+    check(wraith::targetHudText(target).empty(), "target hud: a negative distance gives no line");
+
+    // Settings: load, save, reset and unknown keys for the three new entries.
+    const nlohmann::json doc = { { "settings", {
+        { "radar_rings", true }, { "radar_sweep", true }, { "target_hud", true } } } };
+    std::string report;
+    app::loadSettings(doc, &report);
+    check(app::gSet.radarRings.load(), "round 1.56 settings: radar_rings loads");
+    check(app::gSet.radarSweep.load(), "round 1.56 settings: radar_sweep loads");
+    check(app::gSet.targetHud.load(), "round 1.56 settings: target_hud loads");
+    check(app::unknownSettingKeys(doc).empty(), "round 1.56 settings: the keys are known");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-156";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(!app::gSet.radarRings.load() && !app::gSet.radarSweep.load()
+            && !app::gSet.targetHud.load(),
+        "round 1.56 settings: the defaults are rings, sweep and target hud off");
+    app::gSet.radarRings = true;
+    app::gSet.radarSweep = true;
+    app::gSet.targetHud = true;
+    check(app::saveSettings(file), "round 1.56 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("radar_rings") && block["radar_rings"] == true
+            && block.contains("radar_sweep") && block["radar_sweep"] == true
+            && block.contains("target_hud") && block["target_hud"] == true,
+        "round 1.56 settings: the saved file carries the three keys");
+    app::resetSettings();
+    check(!app::gSet.radarRings.load() && !app::gSet.radarSweep.load()
+            && !app::gSet.targetHud.load(),
+        "reset: radar rings, radar sweep and target hud go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.radarRings.load() && app::gSet.radarSweep.load()
+            && app::gSet.targetHud.load(),
+        "round 1.56 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -4550,6 +4643,8 @@ int main(int argc, char** argv)
     testRound154Settings();
     std::printf("[round 1.55 settings]\n");
     testRound155Settings();
+    std::printf("[round 1.56 settings]\n");
+    testRound156Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

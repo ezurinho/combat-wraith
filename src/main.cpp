@@ -419,6 +419,7 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         // the test target and the preview window.
         if (!drawHidden) app::drawWatermark();
         if (!drawHidden) app::drawCompass();
+        if (!drawHidden) app::drawTargetHud();
         if (!drawHidden) app::drawCrosshair();
         if (testTarget && !drawHidden) drawTestTargets();
         app::drawMenu(process, game, settingsPath, menuOpen, quit);

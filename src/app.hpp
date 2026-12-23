@@ -193,6 +193,8 @@ void drawWatermark();
 // 1.55.0: compass strip at the top centre with the main directions and a
 // mark for every shown enemy.
 void drawCompass();
+// 1.56.0: small target pill near the crosshair with distance and health.
+void drawTargetHud();
 // 1.53.0: short line near the bottom of the overlay, e.g. "profile main".
 void pushOverlayToast(const std::string& text);
 
