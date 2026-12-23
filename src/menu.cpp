@@ -993,14 +993,14 @@ void pageAim(Canvas& c, Host& host, State& state)
     app::gSet.triggerDelay = delay;
 }
 
-// 1.35.0: fine tuning that does not fit on the main pages: aim point, sticky
-// target, start delay, snapline origin, health text, fov only aim and radar
-// north up. Advanced mode only.
+// 1.36.0: fine tuning that does not fit on the main pages: aim point, sticky
+// target, start delay, aim offset, smooth variation, snapline origin, health
+// text and head dot. Advanced mode only.
 void pageTuning(Canvas& c)
 {
     static const char* points[] = { "head", "body" };
     static const char* origins[] = { "bottom", "center", "top" };
-    Card aim = card(c, 178.f, 122.f, 374.f, 3.f, "aim", 1, "fine tuning");
+    Card aim = card(c, 178.f, 122.f, 374.f, 5.f, "aim", 1, "fine tuning");
     c.text(aim.x + 13.f, aim.rowY + 8.f, 15.f, "aim point", kText);
     Card pointCard = aim;
     pointCard.rowY = aim.rowY;
@@ -1013,10 +1013,20 @@ void pageTuning(Canvas& c)
     float delay = static_cast<float>(app::gSet.aimDelayMs.load());
     sliderRow(c, aim, 2.f, "start delay", delay, static_cast<float>(app::limits::aimDelayMin),
         static_cast<float>(app::limits::aimDelayMax), " ms", 0);
+    // 1.36.0: vertical aim offset and smooth variation.
+    float offset = static_cast<float>(app::gSet.aimOffsetY.load());
+    sliderRow(c, aim, 3.f, "aim offset", offset, static_cast<float>(app::limits::aimOffsetMin),
+        static_cast<float>(app::limits::aimOffsetMax), " px", 0);
+    float smoothVar = static_cast<float>(app::gSet.aimSmoothVar.load());
+    sliderRow(c, aim, 4.f, "smooth variation", smoothVar,
+        static_cast<float>(app::limits::aimSmoothVarMin),
+        static_cast<float>(app::limits::aimSmoothVarMax), " %", 0);
     app::gSet.aimStickyMs = static_cast<int>(std::lround(sticky));
     app::gSet.aimDelayMs = static_cast<int>(std::lround(delay));
+    app::gSet.aimOffsetY = static_cast<int>(std::lround(offset));
+    app::gSet.aimSmoothVar = static_cast<int>(std::lround(smoothVar));
 
-    Card esp = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 2.f, "esp", 0, nullptr);
+    Card esp = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 3.f, "esp", 0, nullptr);
     c.text(esp.x + 13.f, esp.rowY + 8.f, 15.f, "snapline from", kText);
     Card originCard = esp;
     originCard.rowY = esp.rowY;
@@ -1025,15 +1035,11 @@ void pageTuning(Canvas& c)
         app::gSet.snaplineOrigin = origin;
     bool healthText = app::gSet.healthText.load();
     toggleRow(c, esp, 1.f, "health text", healthText);
+    // 1.36.0: a small dot on every enemy head.
+    bool headDot = app::gSet.headDot.load();
+    toggleRow(c, esp, 2.f, "head dot", headDot);
     app::gSet.healthText = healthText;
-
-    Card world = card(c, 178.f, esp.y + esp.h + 12.f, 374.f, 2.f, "world", 2, "fov and radar");
-    bool fovOnly = app::gSet.fovOnlyAim.load();
-    bool north = app::gSet.radarNorth.load();
-    toggleRow(c, world, 0.f, "fov only aim", fovOnly);
-    toggleRow(c, world, 1.f, "radar north up", north);
-    app::gSet.fovOnlyAim = fovOnly;
-    app::gSet.radarNorth = north;
+    app::gSet.headDot = headDot;
 }
 
 void pageRadar(Canvas& c)
@@ -1052,11 +1058,19 @@ void pageRadar(Canvas& c)
     app::gSet.radarSize = size;
     app::gSet.radarRange = range;
 
-    Card extras = card(c, 178.f, radar.y + radar.h + 12.f, 374.f, 1.f, "world", 1, nullptr, true);
+    Card extras = card(c, 178.f, radar.y + radar.h + 12.f, 374.f, 3.f, "world", 1, nullptr, true);
     bool fov = app::gSet.fovCircle.load();
+    bool fovOnly = app::gSet.fovOnlyAim.load();
+    bool north = app::gSet.radarNorth.load();
     toggleRow(c, extras, 0.f, "fov circle", fov);
+    // 1.36.0: fov only aim and radar north up moved here from the tuning page,
+    // so every world option sits together.
+    toggleRow(c, extras, 1.f, "fov only aim", fovOnly);
+    toggleRow(c, extras, 2.f, "radar north up", north);
     app::gSet.fovCircle = fov;
-    cardNote(c, extras, "rotates with your own yaw, drawn from the player list alone");
+    app::gSet.fovOnlyAim = fovOnly;
+    app::gSet.radarNorth = north;
+    cardNote(c, extras, "fov ring sits at the screen centre, radar turns with your yaw");
 }
 
 void pagePatches(Canvas& c, Host& host, State& state)

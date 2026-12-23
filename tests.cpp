@@ -1707,6 +1707,27 @@ void testTuning()
     check(wraith::aimDelayReady(200.0, 200), "start delay: moves when the delay is met");
     check(!wraith::aimDelayReady(-5.0, 0), "start delay: a bad elapsed time never moves");
 
+    // 1.36.0: aim offset and smooth variation.
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    check(approx(wraith::aimOffsetError(10.f, 0), 10.f), "aim offset: 0 keeps the error");
+    check(approx(wraith::aimOffsetError(10.f, 20), 30.f), "aim offset: positive aims lower");
+    check(approx(wraith::aimOffsetError(10.f, -15), -5.f), "aim offset: negative aims higher");
+    check(std::isnan(wraith::aimOffsetError(nan, 20)), "aim offset: a bad error stays bad");
+    check(approx(wraith::aimSmoothWithVariation(8.f, 0, 0.5f), 8.f),
+        "smooth variation: 0 keeps the base value");
+    check(approx(wraith::aimSmoothWithVariation(8.f, 50, 1.f), 12.f),
+        "smooth variation: a full roll up adds half");
+    check(approx(wraith::aimSmoothWithVariation(8.f, 50, -1.f), 4.f),
+        "smooth variation: a full roll down takes half");
+    check(approx(wraith::aimSmoothWithVariation(1.f, 50, -1.f), 1.f),
+        "smooth variation: the value never drops below 1");
+    check(approx(wraith::aimSmoothWithVariation(8.f, 50, nan), 8.f),
+        "smooth variation: a bad roll keeps the base value");
+    check(approx(wraith::aimSmoothWithVariation(8.f, 99, 1.f), 12.f),
+        "smooth variation: the percent clamps to 50");
+    check(approx(wraith::aimSmoothWithVariation(0.2f, 0, 0.f), 1.f),
+        "smooth variation: a low smooth value clamps to 1");
+
     // 1.35.0: snapline origin.
     const esp::Point bottom = esp::snaplineStart(0, 960.f, 540.f, 1080.f);
     const esp::Point center = esp::snaplineStart(1, 960.f, 540.f, 1080.f);
@@ -1732,11 +1753,12 @@ void testTuning()
     check(approx(fx, 1.f) && approx(fy, 0.f),
         "radar: north up turns the facing marker with the yaw");
 
-    // 1.35.0: the seven new settings clamp, save and load.
+    // 1.36.0: the ten tuning settings clamp, save and load.
     const nlohmann::json limits = { { "settings", {
         { "aim_point", 9 }, { "aim_sticky_ms", 5000 }, { "aim_delay_ms", -10 },
         { "snapline_origin", 7 }, { "health_text", true }, { "fov_only_aim", true },
-        { "radar_north", true } } } };
+        { "radar_north", true }, { "aim_offset_y", 99 }, { "aim_smooth_var", -5 },
+        { "head_dot", true } } } };
     std::string report;
     app::loadSettings(limits, &report);
     check(app::gSet.aimPoint.load() == 1, "tuning settings: aim_point clamps to body");
@@ -1745,9 +1767,14 @@ void testTuning()
     check(app::gSet.snaplineOrigin.load() == 2, "tuning settings: snapline_origin clamps to top");
     check(app::gSet.healthText.load() && app::gSet.fovOnlyAim.load() && app::gSet.radarNorth.load(),
         "tuning settings: the three switches load");
-    check(app::unknownSettingKeys(limits).empty(), "tuning settings: all seven keys are known");
+    check(app::gSet.aimOffsetY.load() == 40, "tuning settings: aim_offset_y clamps to 40");
+    check(app::gSet.aimSmoothVar.load() == 0, "tuning settings: aim_smooth_var clamps to 0");
+    check(app::gSet.headDot.load(), "tuning settings: head_dot loads");
+    check(app::unknownSettingKeys(limits).empty(), "tuning settings: all ten keys are known");
     check(report.find("aim_sticky_ms") != std::string::npos
-            && report.find("snapline_origin") != std::string::npos,
+            && report.find("snapline_origin") != std::string::npos
+            && report.find("aim_offset_y") != std::string::npos
+            && report.find("aim_smooth_var") != std::string::npos,
         "tuning settings: the clamp report names the new keys");
 
     const fs::path dir = fs::temp_directory_path() / "combat-wraith-tuning-settings";
@@ -1761,6 +1788,9 @@ void testTuning()
     app::gSet.healthText = true;
     app::gSet.fovOnlyAim = true;
     app::gSet.radarNorth = true;
+    app::gSet.aimOffsetY = -12;
+    app::gSet.aimSmoothVar = 25;
+    app::gSet.headDot = true;
     const std::string file = (dir / "settings.json").string();
     check(app::saveSettings(file), "tuning settings: the file saves");
     nlohmann::json saved;
@@ -1769,12 +1799,15 @@ void testTuning()
     check(block.is_object() && block.contains("aim_point") && block["aim_point"] == 1
             && block.contains("aim_sticky_ms") && block["aim_sticky_ms"] == 250
             && block.contains("aim_delay_ms") && block["aim_delay_ms"] == 120
-            && block.contains("snapline_origin") && block["snapline_origin"] == 1,
-        "tuning settings: the saved file carries the four numbers");
+            && block.contains("snapline_origin") && block["snapline_origin"] == 1
+            && block.contains("aim_offset_y") && block["aim_offset_y"] == -12
+            && block.contains("aim_smooth_var") && block["aim_smooth_var"] == 25,
+        "tuning settings: the saved file carries the six numbers");
     check(block.is_object() && block.contains("health_text") && block["health_text"] == true
             && block.contains("fov_only_aim") && block["fov_only_aim"] == true
-            && block.contains("radar_north") && block["radar_north"] == true,
-        "tuning settings: the saved file carries the three switches");
+            && block.contains("radar_north") && block["radar_north"] == true
+            && block.contains("head_dot") && block["head_dot"] == true,
+        "tuning settings: the saved file carries the four switches");
     check(app::unknownSettingKeys(saved).empty(), "tuning settings: a fresh save has no unknown key");
     app::gSet.aimPoint = 0;
     app::gSet.aimStickyMs = 0;
@@ -1783,12 +1816,17 @@ void testTuning()
     app::gSet.healthText = false;
     app::gSet.fovOnlyAim = false;
     app::gSet.radarNorth = false;
+    app::gSet.aimOffsetY = 0;
+    app::gSet.aimSmoothVar = 0;
+    app::gSet.headDot = false;
     app::loadSettings(saved);
     check(app::gSet.aimPoint.load() == 1 && app::gSet.aimStickyMs.load() == 250
-            && app::gSet.aimDelayMs.load() == 120 && app::gSet.snaplineOrigin.load() == 1,
-        "tuning settings: the four numbers load back");
-    check(app::gSet.healthText.load() && app::gSet.fovOnlyAim.load() && app::gSet.radarNorth.load(),
-        "tuning settings: the three switches load back");
+            && app::gSet.aimDelayMs.load() == 120 && app::gSet.snaplineOrigin.load() == 1
+            && app::gSet.aimOffsetY.load() == -12 && app::gSet.aimSmoothVar.load() == 25,
+        "tuning settings: the six numbers load back");
+    check(app::gSet.healthText.load() && app::gSet.fovOnlyAim.load() && app::gSet.radarNorth.load()
+            && app::gSet.headDot.load(),
+        "tuning settings: the four switches load back");
     app::gSet.aimPoint = 0;
     app::gSet.aimStickyMs = 0;
     app::gSet.aimDelayMs = 0;
@@ -1796,6 +1834,9 @@ void testTuning()
     app::gSet.healthText = false;
     app::gSet.fovOnlyAim = false;
     app::gSet.radarNorth = false;
+    app::gSet.aimOffsetY = 0;
+    app::gSet.aimSmoothVar = 0;
+    app::gSet.headDot = false;
     fs::remove_all(dir, ec);
 }
 

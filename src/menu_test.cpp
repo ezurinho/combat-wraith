@@ -638,6 +638,23 @@ int main()
         menu::build(host, state, clickAt(menu::layout::nav(2)), list);
         menu::build(host, state, clickAt(draw::Rect{ 178.f, 161.f, 374.f, 34.f }), list);
         check(app::gSet.radar.load() != before, "the radar row toggles from the label");
+        // 1.36.0: the world card on the radar page holds fov circle, fov only
+        // aim and radar north up.
+        bool sawFov = false, sawOnly = false, sawNorth = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "fov circle") sawFov = true;
+            if (t.text == "fov only aim") sawOnly = true;
+            if (t.text == "radar north up") sawNorth = true;
+        }
+        check(sawFov && sawOnly && sawNorth, "radar: the world card lists the three world rows");
+        app::gSet.fovOnlyAim = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 395.f, 374.f, 34.f }), list);
+        check(app::gSet.fovOnlyAim.load(), "radar: the fov only aim row flips the switch");
+        app::gSet.radarNorth = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 429.f, 374.f, 34.f }), list);
+        check(app::gSet.radarNorth.load(), "radar: the radar north up row flips the switch");
+        app::gSet.fovOnlyAim = false;
+        app::gSet.radarNorth = false;
     }
 
     {
@@ -1486,8 +1503,8 @@ int main()
         app::gSet.uiMode = 1;
     }
 
-    // 1.35.0: the tuning page holds the fine tuning rows, the trigger delay
-    // slider uses the shared row and the tenth rail slot fits above the pager.
+    // 1.36.0: the tuning page holds the aim offset, smooth variation and head
+    // dot rows; fov only aim and radar north up moved to the radar page.
     {
         app::gSet.uiMode = 1;
         check(menu::pageVisible(9), "tuning: advanced mode lists the tuning page");
@@ -1496,21 +1513,26 @@ int main()
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawPoint = false, sawSticky = false, sawStart = false;
-        bool sawOrigin = false, sawHealth = false, sawFov = false, sawNorth = false;
+        bool sawOffset = false, sawSmooth = false, sawOrigin = false, sawHealth = false;
+        bool sawDot = false, sawFov = false, sawNorth = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "tuning") sawTitle = true;
             if (t.text == "aim point") sawPoint = true;
             if (t.text == "switch delay") sawSticky = true;
             if (t.text == "start delay") sawStart = true;
+            if (t.text == "aim offset") sawOffset = true;
+            if (t.text == "smooth variation") sawSmooth = true;
             if (t.text == "snapline from") sawOrigin = true;
             if (t.text == "health text") sawHealth = true;
+            if (t.text == "head dot") sawDot = true;
             if (t.text == "fov only aim") sawFov = true;
             if (t.text == "radar north up") sawNorth = true;
         }
         check(sawTitle, "tuning: the page paints its title");
-        check(sawPoint && sawSticky && sawStart, "tuning: the aim card lists the three aim rows");
-        check(sawOrigin && sawHealth, "tuning: the esp card lists the two esp rows");
-        check(sawFov && sawNorth, "tuning: the world card lists the two world rows");
+        check(sawPoint && sawSticky && sawStart && sawOffset && sawSmooth,
+            "tuning: the aim card lists the five aim rows");
+        check(sawOrigin && sawHealth && sawDot, "tuning: the esp card lists the three esp rows");
+        check(!sawFov && !sawNorth, "tuning: the world rows moved to the radar page");
 
         app::gSet.aimPoint = 0;
         menu::build(host, state, clickAt(draw::Rect{ 421.f, 161.f, 118.f, 28.f }), list);
@@ -1518,23 +1540,31 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 303.f, 161.f, 118.f, 28.f }), list);
         check(app::gSet.aimPoint.load() == 0, "tuning: the head cell sets aim point 0");
 
+        app::gSet.aimOffsetY = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 280.f, 4.f, 4.f }), list);
+        check(app::gSet.aimOffsetY.load() > 10 && app::gSet.aimOffsetY.load() < 30,
+            "tuning: the aim offset slider sets a lower aim");
+        app::gSet.aimSmoothVar = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 314.f, 4.f, 4.f }), list);
+        check(app::gSet.aimSmoothVar.load() > 15 && app::gSet.aimSmoothVar.load() < 35,
+            "tuning: the smooth variation slider sets a percent");
+        app::gSet.aimOffsetY = 0;
+        app::gSet.aimSmoothVar = 0;
+
         app::gSet.snaplineOrigin = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 470.f, 327.f, 60.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 470.f, 395.f, 60.f, 28.f }), list);
         check(app::gSet.snaplineOrigin.load() == 2, "tuning: the top cell sets snapline origin 2");
-        menu::build(host, state, clickAt(draw::Rect{ 390.f, 327.f, 60.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 390.f, 395.f, 60.f, 28.f }), list);
         check(app::gSet.snaplineOrigin.load() == 1, "tuning: the center cell sets snapline origin 1");
-        menu::build(host, state, clickAt(draw::Rect{ 310.f, 327.f, 60.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 310.f, 395.f, 60.f, 28.f }), list);
         check(app::gSet.snaplineOrigin.load() == 0, "tuning: the bottom cell sets snapline origin 0");
 
         app::gSet.healthText = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 361.f, 374.f, 34.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 429.f, 374.f, 34.f }), list);
         check(app::gSet.healthText.load(), "tuning: the health text row flips the switch");
-        app::gSet.fovOnlyAim = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 459.f, 374.f, 34.f }), list);
-        check(app::gSet.fovOnlyAim.load(), "tuning: the fov only aim row flips the switch");
-        app::gSet.radarNorth = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 493.f, 374.f, 34.f }), list);
-        check(app::gSet.radarNorth.load(), "tuning: the radar north up row flips the switch");
+        app::gSet.headDot = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 463.f, 374.f, 34.f }), list);
+        check(app::gSet.headDot.load(), "tuning: the head dot row flips the switch");
 
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(9), "tuning: simple mode hides the tuning page");

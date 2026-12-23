@@ -338,3 +338,13 @@ The movement sum counts a step only when both frames hold the same number of pla
 6. Turn on `health text`: the health number shows above the box. Turn on `fov only aim`: the FOV circle shows only while the aim key is active. Turn on `radar north up`: the radar keeps fixed world axes and the facing marker turns with the yaw.
 7. Open the aimbot page and drag the trigger `delay` slider at 150%: the value lands at the same fraction as at 100%.
 8. `combat-wraith.exe --shot tuning.png --page 9` renders the tuning page. `--page 10` is rejected.
+
+## Aim offset, smooth variation and head dot (1.36.0)
+
+1. Open the menu in advanced mode and pick `tuning` in the rail (page 9). The `aim` card shows `aim point`, `switch delay`, `start delay`, `aim offset` (-40..40 px) and `smooth variation` (0..50 %); the `esp` card shows `snapline from`, `health text` and `head dot`.
+2. Set `aim offset` to 20 px: the aim sits a little lower than the target point. Set it to -20 px: the aim sits a little higher. Set it back to 0: the aim returns to the point.
+3. Set `smooth variation` to 25 %: the aim speed changes a little each tick, so the path is not a perfect line. Set it back to 0: the smoothing is fixed again.
+4. Turn on `head dot`: a small dot shows on every enemy head. Turn it off: the dot hides.
+5. Turn on `health text` and turn off `health bar`: the health number still shows above the box.
+6. Open the radar page: the `world` card shows `fov circle`, `fov only aim` and `radar north up`. The tuning page no longer lists the two world rows.
+7. `combat-wraith.exe --shot tuning.png --page 9` renders the tuning page; `--page 2` renders the radar page.

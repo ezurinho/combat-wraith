@@ -56,6 +56,15 @@ float wrapDegrees(float value)
     return value;
 }
 
+// 1.36.0: a small random value from -1 to 1 for the smooth variation. The
+// sequence is fixed, so the aim never depends on the system clock.
+float nextAimRoll()
+{
+    static unsigned int state = 0x9E3779B9u;
+    state = state * 1664525u + 1013904223u;
+    return static_cast<float>((state >> 8) & 0xFFFFu) / 32767.5f - 1.f;
+}
+
 } // namespace
 
 void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
@@ -138,13 +147,19 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const float aspect = static_cast<float>(cam.width) / static_cast<float>(cam.height);
     const float tanHalfY = std::tan(cam.fovY * 0.5f * 3.14159265f / 180.f);
     const float tanHalfX = tanHalfY * aspect;
-    const float smoothX = gSet.aimSmooth.load() < 1.f ? 1.f : gSet.aimSmooth.load();
-    const float smoothY = gSet.aimSmoothY.load() < 1.f ? 1.f : gSet.aimSmoothY.load();
+    // 1.36.0: smooth variation moves the smoothing value up or down a little
+    // each tick, so the aim path is not a perfect line.
+    const int smoothVar = gSet.aimSmoothVar.load();
+    const float smoothX = wraith::aimSmoothWithVariation(gSet.aimSmooth.load(), smoothVar, nextAimRoll());
+    const float smoothY = wraith::aimSmoothWithVariation(gSet.aimSmoothY.load(), smoothVar, nextAimRoll());
 
     const float errorX = std::tan(wrapDegrees(desiredYaw - cam.yaw) * 3.14159265f / 180.f)
         / tanHalfX * (static_cast<float>(cam.width) * 0.5f);
-    const float errorY = std::tan(wrapDegrees(desiredPitch - cam.pitch) * 3.14159265f / 180.f)
-        / tanHalfY * (static_cast<float>(cam.height) * 0.5f);
+    // 1.36.0: the aim offset shifts the vertical error: positive aims lower.
+    const float errorY = wraith::aimOffsetError(
+        std::tan(wrapDegrees(desiredPitch - cam.pitch) * 3.14159265f / 180.f)
+            / tanHalfY * (static_cast<float>(cam.height) * 0.5f),
+        gSet.aimOffsetY.load());
     const wraith::AimStep step = wraith::aimStepPixels(errorX, errorY, smoothX, smoothY,
         gSet.aimMaxStep.load(), gSet.aimDeadzone.load());
 

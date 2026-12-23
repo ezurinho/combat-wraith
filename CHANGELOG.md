@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.36.0 - 2026-12-22
+
+- **Aim offset**: a new `aim offset` slider on the tuning page (-40..40 px, saved as `aim_offset_y`, default 0). The value is added to the vertical aim error: positive aims lower, negative aims higher. Pure helper `wraith::aimOffsetError` in `src/aim_curve.hpp`.
+- **Smooth variation**: a new `smooth variation` slider on the tuning page (0..50 %, saved as `aim_smooth_var`, default 0). Each tick the smoothing value moves up or down by up to this share, so the aim path is not a perfect line. Pure helper `wraith::aimSmoothWithVariation` in `src/aim_curve.hpp`; the result never drops below 1.
+- **Head dot**: a new `head dot` switch on the tuning page (saved as `head_dot`, default off). It draws a small dot on every enemy head; a locked target keeps its gold ring.
+- **Health text fix**: the health number now draws even when the health bar is off.
+- **Radar page**: `fov only aim` and `radar north up` move from the tuning page to the `world` card on the radar page, next to `fov circle`, so every world option sits together.
+- **Tests**: `tests.cpp` adds the aim offset and smooth variation checks and the three new settings (clamp, save, load); `src/menu_test.cpp` updates the tuning page rows and moves the world row checks to the radar page. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R84.md`.
+
 ## 1.35.0 - 2026-12-22
 
 - **Tuning page**: a new `tuning` page (advanced mode, page 9) holds the fine tuning rows. `aim point` picks `head` (the default) or `body` (`aim_point`); `switch delay` (0..1000 ms, `aim_sticky_ms`) keeps the current target for a moment before switching to a better one; `start delay` (0..500 ms, `aim_delay_ms`) waits after the aim key goes down before the aim moves; `snapline from` picks `bottom`, `center` or `top` (`snapline_origin`); `health text` draws the health number above the box (`health_text`); `fov only aim` shows the FOV circle only while the aim key is active (`fov_only_aim`); `radar north up` keeps the radar on fixed world axes and turns the facing marker with the yaw (`radar_north`). All seven settings clamp, save, export, import and are known to `--settings-check`.
