@@ -20,7 +20,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 10;
+constexpr int kPageCount = 11;
 
 bool simpleMode()
 {
@@ -134,11 +134,12 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap without the camera", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
-    "the dot in the middle of your screen", "fine tuning for aim, esp and radar" };
+    "the dot in the middle of your screen", "fine tuning for aim, esp and radar",
+    "save and load named settings" };
 
 float textWidth(const char* text, float size)
 {
@@ -318,6 +319,18 @@ void iconInfo(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.line(cx, cy - size * 0.02f, cx, cy + size * 0.2f, color, 1.5f);
 }
 
+// 1.39.0: a folder for the profiles page.
+void iconFolder(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float w = size * 0.92f;
+    const float h = size * 0.62f;
+    const float x = cx - w * 0.5f;
+    const float y = cy - h * 0.5f + 1.5f;
+    c.rect(x, y, w, h, 2.5f, draw::rgba(0, 0, 0, 0), color, 1.3f);
+    c.line(x + 2.f, y - 2.5f, x + w * 0.42f, y - 2.5f, color, 1.3f);
+    c.line(x + w * 0.42f, y - 2.5f, x + w * 0.5f, y, color, 1.3f);
+}
+
 void iconClose(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
     const float r = size * 0.3f;
@@ -356,6 +369,7 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 7: iconKeyboard(c, cx, cy, size, color); break;
     case 8: iconReticle(c, cx, cy, size, color); break;
     case 9: iconTune(c, cx, cy, size, color); break;
+    case 10: iconFolder(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -847,7 +861,9 @@ void pageVisuals(Canvas& c, float clock)
     // 1.38.0: the limits card merged into the elements card, so the box
     // thickness slider fits next to the box style and the card ends at 568,
     // above the status toast.
-    Card elements = card(c, 178.f, 122.f, 374.f, 11.f, "elements", 0, "per-player drawing", true);
+    // 1.39.0: rows are 28 px high, so the card also holds the head dot switch
+    // and the head size slider, and still ends above the status toast.
+    Card elements = card(c, 178.f, 122.f, 374.f, 13.f, "elements", 0, "per-player drawing", true, 28.f);
     bool esp = app::gSet.esp.load();
     bool box = app::gSet.box.load();
     bool boxFilled = app::gSet.boxFilled.load();
@@ -856,14 +872,15 @@ void pageVisuals(Canvas& c, float clock)
     bool snaplines = app::gSet.snaplines.load();
     bool team = app::gSet.teamCheck.load();
     bool offscreen = app::gSet.offscreen.load();
+    bool headDot = app::gSet.headDot.load();
     int style = app::gSet.boxStyle.load();
     toggleRow(c, elements, 0.f, "esp master", esp);
     toggleRow(c, elements, 1.f, "boxes", box);
     // 1.33.0: the label sits on the left and the two-cell segment on the
     // right, like the method row. The old full-width segment covered the label.
-    c.text(elements.x + 13.f, elements.rowY + 2.f * 34.f + 8.f, 15.f, "box style", kText);
+    c.text(elements.x + 13.f, elements.rowY + 2.f * elements.rowH + 8.f, 15.f, "box style", kText);
     Card styleCard = elements;
-    styleCard.rowY = elements.rowY + 2.f * 34.f;
+    styleCard.rowY = elements.rowY + 2.f * elements.rowH;
     if (segment(c, styleCard, boxStyles, 2, style, 236.f, elements.x + 13.f + 112.f))
         app::gSet.boxStyle = style;
     // 1.38.0: box line width, 1..4 px.
@@ -880,6 +897,13 @@ void pageVisuals(Canvas& c, float clock)
     toggleRow(c, elements, 9.f, "offscreen arrows", offscreen);
     float maxDistance = app::gSet.maxDistance.load();
     sliderRow(c, elements, 10.f, "max distance", maxDistance, 0.f, 1000.f, " m", 0);
+    // 1.39.0: the head dot switch moved here from the tuning page, next to
+    // the head size slider.
+    toggleRow(c, elements, 11.f, "head dot", headDot);
+    float headSize = static_cast<float>(app::gSet.headDotSize.load());
+    sliderRow(c, elements, 12.f, "head size", headSize,
+        static_cast<float>(app::limits::headDotSizeMin),
+        static_cast<float>(app::limits::headDotSizeMax), " px", 0);
     app::gSet.esp = esp;
     app::gSet.box = box;
     app::gSet.boxFilled = boxFilled;
@@ -888,6 +912,8 @@ void pageVisuals(Canvas& c, float clock)
     app::gSet.snaplines = snaplines;
     app::gSet.teamCheck = team;
     app::gSet.offscreen = offscreen;
+    app::gSet.headDot = headDot;
+    app::gSet.headDotSize = static_cast<int>(std::lround(headSize));
     app::gSet.maxDistance = maxDistance;
     cardNote(c, elements, "0 m draws every player the list holds");
 }
@@ -1010,7 +1036,10 @@ void pageTuning(Canvas& c)
 {
     static const char* points[] = { "head", "body" };
     static const char* origins[] = { "bottom", "center", "top" };
-    Card aim = card(c, 178.f, 122.f, 374.f, 7.f, "aim", 1, "fine tuning");
+    static const char* sides[] = { "left", "right" };
+    // 1.39.0: rows are 28 px high, so the aim card holds eight rows and the
+    // esp card four rows, both above the status toast.
+    Card aim = card(c, 178.f, 122.f, 374.f, 8.f, "aim", 1, "fine tuning", false, 28.f);
     c.text(aim.x + 13.f, aim.rowY + 8.f, 15.f, "aim point", kText);
     Card pointCard = aim;
     pointCard.rowY = aim.rowY;
@@ -1038,14 +1067,20 @@ void pageTuning(Canvas& c)
     float deadzone = app::gSet.aimDeadzone.load();
     sliderRow(c, aim, 6.f, "deadzone", deadzone, app::limits::aimDeadzoneMin,
         app::limits::aimDeadzoneMax, " px", 0);
+    // 1.39.0: lead a moving target by its speed times this time.
+    float prediction = static_cast<float>(app::gSet.aimPrediction.load());
+    sliderRow(c, aim, 7.f, "prediction", prediction,
+        static_cast<float>(app::limits::aimPredictionMin),
+        static_cast<float>(app::limits::aimPredictionMax), " ms", 0);
     app::gSet.aimStickyMs = static_cast<int>(std::lround(sticky));
     app::gSet.aimDelayMs = static_cast<int>(std::lround(delay));
     app::gSet.aimOffsetY = static_cast<int>(std::lround(offset));
     app::gSet.aimSmoothVar = static_cast<int>(std::lround(smoothVar));
     app::gSet.aimMaxStep = maxStep;
     app::gSet.aimDeadzone = deadzone;
+    app::gSet.aimPrediction = static_cast<int>(std::lround(prediction));
 
-    Card esp = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 3.f, "esp", 0, nullptr);
+    Card esp = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 4.f, "esp", 0, nullptr, false, 28.f);
     c.text(esp.x + 13.f, esp.rowY + 8.f, 15.f, "snapline from", kText);
     Card originCard = esp;
     originCard.rowY = esp.rowY;
@@ -1054,11 +1089,20 @@ void pageTuning(Canvas& c)
         app::gSet.snaplineOrigin = origin;
     bool healthText = app::gSet.healthText.load();
     toggleRow(c, esp, 1.f, "health text", healthText);
-    // 1.36.0: a small dot on every enemy head.
-    bool headDot = app::gSet.headDot.load();
-    toggleRow(c, esp, 2.f, "head dot", headDot);
+    // 1.39.0: the health bar sits on the left or the right of the box.
+    Card sideCard = esp;
+    sideCard.rowY = esp.rowY + 2.f * esp.rowH;
+    c.text(esp.x + 13.f, sideCard.rowY + 8.f, 15.f, "health side", kText);
+    int side = app::gSet.healthSide.load();
+    if (segment(c, sideCard, sides, 2, side, 236.f, esp.x + 13.f + 112.f))
+        app::gSet.healthSide = side;
+    // 1.39.0: the health bar width, 1..5 px.
+    float barThickness = static_cast<float>(app::gSet.healthThickness.load());
+    sliderRow(c, esp, 3.f, "bar thickness", barThickness,
+        static_cast<float>(app::limits::healthThicknessMin),
+        static_cast<float>(app::limits::healthThicknessMax), " px", 0);
     app::gSet.healthText = healthText;
-    app::gSet.headDot = headDot;
+    app::gSet.healthThickness = static_cast<int>(std::lround(barThickness));
 }
 
 void pageRadar(Canvas& c)
@@ -1077,11 +1121,14 @@ void pageRadar(Canvas& c)
     app::gSet.radarSize = size;
     app::gSet.radarRange = range;
 
-    Card extras = card(c, 178.f, radar.y + radar.h + 12.f, 374.f, 4.f, "world", 1, nullptr, true);
+    // 1.39.0: rows are 28 px high, so the world card holds six rows and the
+    // note, above the status toast.
+    Card extras = card(c, 178.f, radar.y + radar.h + 12.f, 374.f, 6.f, "world", 1, nullptr, true, 28.f);
     bool fov = app::gSet.fovCircle.load();
     bool fovOnly = app::gSet.fovOnlyAim.load();
     bool north = app::gSet.radarNorth.load();
     bool mates = app::gSet.radarMates.load();
+    bool square = app::gSet.radarSquare.load();
     toggleRow(c, extras, 0.f, "fov circle", fov);
     // 1.36.0: fov only aim and radar north up moved here from the tuning page,
     // so every world option sits together.
@@ -1089,10 +1136,19 @@ void pageRadar(Canvas& c)
     toggleRow(c, extras, 2.f, "radar north up", north);
     // 1.38.0: teammates show on the radar as small green dots.
     toggleRow(c, extras, 3.f, "radar mates", mates);
+    // 1.39.0: square radar frame instead of the round one.
+    toggleRow(c, extras, 4.f, "radar square", square);
+    // 1.39.0: radar dot size, 2..8 px.
+    float dotSize = static_cast<float>(app::gSet.radarDotSize.load());
+    sliderRow(c, extras, 5.f, "dot size", dotSize,
+        static_cast<float>(app::limits::radarDotSizeMin),
+        static_cast<float>(app::limits::radarDotSizeMax), " px", 0);
     app::gSet.fovCircle = fov;
     app::gSet.fovOnlyAim = fovOnly;
     app::gSet.radarNorth = north;
     app::gSet.radarMates = mates;
+    app::gSet.radarSquare = square;
+    app::gSet.radarDotSize = static_cast<int>(std::lround(dotSize));
     cardNote(c, extras, "fov ring sits at the screen centre, radar turns with your yaw");
 }
 
@@ -1494,6 +1550,80 @@ void pageCrosshair(Canvas& c, float clock)
         xhair::clampOpacity(static_cast<int>(opacity + 0.5f)));
 }
 
+// 1.39.0: named profiles. The name field takes typed letters, digits, space,
+// dash and underscore; save writes the current settings under that name, load
+// applies a saved profile at once and delete removes it.
+void pageProfiles(Canvas& c, Host& host, State& state)
+{
+    Card nameCard = card(c, 178.f, 122.f, 374.f, 2.f, "profile name", 4,
+        "letters, digits, space, - and _");
+    const draw::Rect field{ nameCard.x + 13.f, nameCard.rowY + 3.f, 348.f, 28.f };
+    const bool hotField = c.hot(field);
+    c.rect(field.x, field.y, field.w, field.h, 7.f, kSurface,
+        state.profileEdit ? kAccent : (hotField ? kBorderStrong : kBorder),
+        state.profileEdit ? 1.5f : 1.f);
+    const bool empty = state.profileName.empty();
+    c.text(field.x + 10.f, field.y + 5.f, 15.f,
+        empty ? "type a name" : state.profileName.c_str(), empty ? kDim : kText);
+    if (c.clicked(field)) state.profileEdit = true;
+    if (state.profileEdit) {
+        for (char ch : c.input().typed) {
+            if (state.profileName.size() >= 16) break;
+            const bool letter = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+            const bool digit = ch >= '0' && ch <= '9';
+            if (letter || digit || ch == ' ' || ch == '-' || ch == '_')
+                state.profileName.push_back(ch);
+        }
+        if (c.input().backspace && !state.profileName.empty()) state.profileName.pop_back();
+    }
+    const float buttonY = nameCard.rowY + 34.f + 3.f;
+    if (accentButton(c, nameCard.x + 13.f, buttonY, 170.f, 28.f, "save profile")) {
+        if (state.profileName.empty()) {
+            state.status = "type a profile name first";
+        } else {
+            state.status = host.saveProfile(state.profileName);
+            state.profileEdit = false;
+        }
+    }
+    if (ghostButton(c, nameCard.x + 13.f + 178.f, buttonY, 170.f, 28.f, "clear name")) {
+        state.profileName.clear();
+        state.profileEdit = false;
+    }
+    if (state.profileEdit && c.input().enter && !state.profileName.empty()) {
+        state.status = host.saveProfile(state.profileName);
+        state.profileEdit = false;
+    }
+
+    const std::vector<std::string> names = host.profiles();
+    const int shown = static_cast<int>(names.size() > 6 ? 6 : names.size());
+    Card list = card(c, 178.f, nameCard.y + nameCard.h + 12.f, 374.f,
+        static_cast<float>(shown > 0 ? shown : 1), "saved profiles", 5, nullptr, true);
+    if (names.empty()) {
+        cardNote(c, list, "no saved profiles yet");
+        return;
+    }
+    for (int i = 0; i < shown; ++i) {
+        const float y = list.rowY + static_cast<float>(i) * 34.f;
+        c.text(list.x + 13.f, y + 8.f, 15.f, names[static_cast<size_t>(i)].c_str(), kText);
+        const draw::Rect loadHit{ list.x + list.w - 13.f - 132.f, y + 4.f, 62.f, 26.f };
+        const draw::Rect delHit{ list.x + list.w - 13.f - 62.f, y + 4.f, 62.f, 26.f };
+        if (ghostButton(c, loadHit.x, loadHit.y, loadHit.w, loadHit.h, "load")) {
+            state.status = host.loadProfile(names[static_cast<size_t>(i)]);
+            applyPalette(app::gSet.dark.load(), app::gSet.accent.load(), host.animationTime());
+        }
+        if (ghostButton(c, delHit.x, delHit.y, delHit.w, delHit.h, "delete"))
+            state.status = host.deleteProfile(names[static_cast<size_t>(i)]);
+        rowLine(c, list, y);
+    }
+    if (names.size() > 6) {
+        char note[64]{};
+        std::snprintf(note, sizeof(note), "showing 6 of %zu profiles", names.size());
+        cardNote(c, list, note);
+    } else {
+        cardNote(c, list, "load applies at once; profiles live in settings.json");
+    }
+}
+
 void pageBinds(Canvas& c)
 {
     // Every key in one place: the five overlay binds saved in settings.json
@@ -1636,6 +1766,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     rail(c, host, state);
     // 1.38.0: leaving the info page disarms the reset button.
     if (state.page != 5) state.resetArmed = false;
+    // 1.39.0: leaving the profiles page drops the name field focus.
+    if (state.page != 10) state.profileEdit = false;
 
     c.rect(166.f, 73.f, 3.f, 16.f, 1.5f, kAccent);
     c.text(178.f, 68.f, 24.f, kPages[state.page], kText, true);
@@ -1656,6 +1788,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 7: pageBinds(c); break;
     case 8: pageCrosshair(c, clock); break;
     case 9: pageTuning(c); break;
+    case 10: pageProfiles(c, host, state); break;
     default: pageBinds(c); break;
     }
     if (state.pageFade < 1.f) {

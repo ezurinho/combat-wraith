@@ -1735,6 +1735,62 @@ void testTuning()
     check(!wraith::radarInRange(0.f, 0.f, 0.f), "radar range: a zero range holds nothing");
     check(!wraith::radarInRange(nan, 0.f, 100.f), "radar range: a bad value is outside");
 
+    // 1.39.0: aim prediction helpers.
+    const wraith::LeadVec still = wraith::aimVelocity({ 1.f, 0.f, 2.f }, { 1.f, 0.f, 2.f }, 8.0);
+    check(still.x == 0.f && still.y == 0.f && still.z == 0.f,
+        "aim lead: a still target has no speed");
+    const wraith::LeadVec moving = wraith::aimVelocity({ 0.f, 0.f, 0.f }, { 0.08f, 0.f, 0.f }, 8.0);
+    check(approx(moving.x, 10.f) && approx(moving.y, 0.f) && approx(moving.z, 0.f),
+        "aim lead: 0.08 m in 8 ms is 10 m/s");
+    const wraith::LeadVec fast = wraith::aimVelocity({ 0.f, 0.f, 0.f }, { 10.f, 0.f, 0.f }, 8.0);
+    check(fast.x == 0.f && fast.y == 0.f && fast.z == 0.f,
+        "aim lead: a speed above the cap gives no lead");
+    const wraith::LeadVec gap = wraith::aimVelocity({ 0.f, 0.f, 0.f }, { 0.08f, 0.f, 0.f }, 400.0);
+    check(gap.x == 0.f, "aim lead: a long gap gives no lead");
+    const wraith::LeadVec badTime = wraith::aimVelocity({ 0.f, 0.f, 0.f }, { 0.08f, 0.f, 0.f }, 0.0);
+    check(badTime.x == 0.f, "aim lead: a zero gap gives no lead");
+    const wraith::LeadVec lead = wraith::aimLeadPoint({ 1.f, 2.f, 10.f }, { 10.f, 0.f, 0.f }, 100);
+    check(approx(lead.x, 2.f) && approx(lead.y, 2.f) && approx(lead.z, 10.f),
+        "aim lead: 100 ms at 10 m/s adds 1 m");
+    const wraith::LeadVec noLead = wraith::aimLeadPoint({ 1.f, 2.f, 10.f }, { 10.f, 0.f, 0.f }, 0);
+    check(approx(noLead.x, 1.f) && approx(noLead.y, 2.f) && approx(noLead.z, 10.f),
+        "aim lead: 0 ms keeps the point");
+    const wraith::LeadVec cappedLead = wraith::aimLeadPoint({ 0.f, 0.f, 0.f }, { 10.f, 0.f, 0.f }, 999);
+    check(approx(cappedLead.x, 2.f), "aim lead: the lead time clamps to 200 ms");
+
+    // 1.39.0: health bar side.
+    check(approx(esp::healthBarX(100.f, 40.f, 0), 92.f), "health side: left is the old rule");
+    check(approx(esp::healthBarX(100.f, 40.f, 1), 145.f), "health side: right sits past the box");
+    check(approx(esp::healthBarX(100.f, 40.f, 9), 92.f), "health side: a bad side falls back to left");
+
+    // 1.39.0: health bar width and head dot size.
+    check(approx(esp::healthBarWidth(3), 3.f), "health width: 3 keeps the old bar");
+    check(approx(esp::healthBarWidth(0), 1.f), "health width: a low value clamps to 1");
+    check(approx(esp::healthBarWidth(9), 5.f), "health width: a high value clamps to 5");
+    check(approx(esp::headDotRadius(4), 2.8f), "head size: 4 keeps the old dot");
+    check(approx(esp::headDotRadius(2), 1.4f), "head size: 2 draws a small dot");
+    check(approx(esp::headDotRadius(9), 5.6f), "head size: a high value clamps to 8");
+
+    // 1.39.0: radar dot size.
+    check(approx(wraith::radarDotRadius(3, false), 3.2f), "radar dot: 3 keeps the old normal dot");
+    check(approx(wraith::radarDotRadius(3, true), 4.5f), "radar dot: 3 keeps the old locked dot");
+    check(approx(wraith::radarDotOuter(3, false), 5.f), "radar dot: 3 keeps the old normal edge");
+    check(approx(wraith::radarDotOuter(3, true), 6.5f), "radar dot: 3 keeps the old locked edge");
+    check(approx(wraith::radarDotRadius(0, false), 2.2f), "radar dot: a low value clamps to 2");
+    check(approx(wraith::radarDotRadius(9, true), 9.5f), "radar dot: a high value clamps to 8");
+
+    // 1.39.0: square radar range.
+    check(wraith::radarInRangeShape(80.f, 80.f, 100.f, true),
+        "radar shape: a corner dot is inside the square");
+    check(!wraith::radarInRangeShape(80.f, 80.f, 100.f, false),
+        "radar shape: a corner dot is outside the circle");
+    check(!wraith::radarInRangeShape(101.f, 0.f, 100.f, true),
+        "radar shape: a dot past the square edge is outside");
+    check(!wraith::radarInRangeShape(0.f, 0.f, 0.f, true),
+        "radar shape: a zero range holds nothing");
+    check(!wraith::radarInRangeShape(nan, 0.f, 100.f, true),
+        "radar shape: a bad value is outside");
+
     // 1.36.0: aim offset and smooth variation.
     check(approx(wraith::aimOffsetError(10.f, 0), 10.f), "aim offset: 0 keeps the error");
     check(approx(wraith::aimOffsetError(10.f, 20), 30.f), "aim offset: positive aims lower");
@@ -1915,6 +1971,105 @@ void testTuning()
         "reset: the theme goes back to dark carbon");
     check(app::gSet.uiMode.load() == 1, "reset: the simple / advanced view mode stays");
     app::gSet.uiMode = 0;
+
+    // 1.39.0: the six new settings clamp, save, load and reset.
+    const nlohmann::json newLimits = { { "settings", {
+        { "aim_prediction", 999 }, { "health_side", 9 }, { "radar_square", true },
+        { "health_thickness", 99 }, { "head_dot_size", -5 }, { "radar_dot_size", 99 } } } };
+    std::string newReport;
+    app::loadSettings(newLimits, &newReport);
+    check(app::gSet.aimPrediction.load() == 200, "prediction settings: aim_prediction clamps to 200");
+    check(app::gSet.healthSide.load() == 1, "prediction settings: health_side clamps to 1");
+    check(app::gSet.radarSquare.load(), "prediction settings: radar_square loads");
+    check(app::gSet.healthThickness.load() == 5, "prediction settings: health_thickness clamps to 5");
+    check(app::gSet.headDotSize.load() == 2, "prediction settings: head_dot_size clamps to 2");
+    check(app::gSet.radarDotSize.load() == 8, "prediction settings: radar_dot_size clamps to 8");
+    check(app::unknownSettingKeys(newLimits).empty(),
+        "prediction settings: all six keys are known");
+    check(newReport.find("aim_prediction") != std::string::npos
+            && newReport.find("health_side") != std::string::npos
+            && newReport.find("health_thickness") != std::string::npos
+            && newReport.find("head_dot_size") != std::string::npos
+            && newReport.find("radar_dot_size") != std::string::npos,
+        "prediction settings: the clamp report names the new keys");
+    app::gSet.aimPrediction = 120;
+    app::gSet.healthSide = 1;
+    app::gSet.radarSquare = true;
+    app::gSet.healthThickness = 4;
+    app::gSet.headDotSize = 6;
+    app::gSet.radarDotSize = 5;
+    check(app::saveSettings(file), "prediction settings: the file saves");
+    nlohmann::json savedNew;
+    { std::ifstream in(file); in >> savedNew; }
+    const nlohmann::json& newBlock = savedNew["settings"];
+    check(newBlock.is_object() && newBlock.contains("aim_prediction") && newBlock["aim_prediction"] == 120
+            && newBlock.contains("health_side") && newBlock["health_side"] == 1
+            && newBlock.contains("radar_square") && newBlock["radar_square"] == true
+            && newBlock.contains("health_thickness") && newBlock["health_thickness"] == 4
+            && newBlock.contains("head_dot_size") && newBlock["head_dot_size"] == 6
+            && newBlock.contains("radar_dot_size") && newBlock["radar_dot_size"] == 5,
+        "prediction settings: the saved file carries the six keys");
+    app::gSet.aimPrediction = 0;
+    app::gSet.healthSide = 0;
+    app::gSet.radarSquare = false;
+    app::gSet.healthThickness = 3;
+    app::gSet.headDotSize = 4;
+    app::gSet.radarDotSize = 3;
+    app::loadSettings(savedNew);
+    check(app::gSet.aimPrediction.load() == 120 && app::gSet.healthSide.load() == 1
+            && app::gSet.radarSquare.load() && app::gSet.healthThickness.load() == 4
+            && app::gSet.headDotSize.load() == 6 && app::gSet.radarDotSize.load() == 5,
+        "prediction settings: the six keys load back");
+    app::gSet.uiMode = 1;
+    app::resetSettings();
+    check(app::gSet.aimPrediction.load() == 0 && app::gSet.healthSide.load() == 0
+            && !app::gSet.radarSquare.load() && app::gSet.healthThickness.load() == 3
+            && app::gSet.headDotSize.load() == 4 && app::gSet.radarDotSize.load() == 3,
+        "reset: prediction, health side, radar square and the three sizes go back to defaults");
+    app::gSet.uiMode = 0;
+    fs::remove_all(dir, ec);
+}
+
+// 1.39.0: named profiles stored in settings.json under "profiles".
+void testProfiles()
+{
+    namespace fs = std::filesystem;
+    check(app::cleanProfileName("  Main  ") == "Main",
+        "profile name: spaces at the ends are trimmed");
+    check(app::cleanProfileName("a b-c_1") == "a b-c_1",
+        "profile name: letters, digits, space, dash and underscore stay");
+    check(app::cleanProfileName("bad!@#name") == "badname",
+        "profile name: other characters are dropped");
+    check(app::cleanProfileName("12345678901234567890") == "1234567890123456",
+        "profile name: the name stops at 16 characters");
+    check(app::cleanProfileName("   ").empty(), "profile name: spaces alone give no name");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-profiles";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.aimFov = 222.f;
+    app::gSet.boxThickness = 4;
+    check(app::saveProfile(file, "Main"), "profiles: a profile saves");
+    check(app::profileNames(file).size() == 1 && app::profileNames(file)[0] == "Main",
+        "profiles: the saved name is listed");
+    app::gSet.aimFov = 140.f;
+    app::gSet.boxThickness = 2;
+    check(app::loadProfile(file, "Main"), "profiles: a profile loads");
+    check(app::gSet.aimFov.load() == 222.f && app::gSet.boxThickness.load() == 4,
+        "profiles: the loaded profile restores the saved values");
+    check(app::saveProfile(file, "second"), "profiles: a second profile saves");
+    check(app::profileNames(file).size() == 2 && app::profileNames(file)[0] == "Main"
+            && app::profileNames(file)[1] == "second",
+        "profiles: the names are sorted");
+    check(!app::loadProfile(file, "missing"), "profiles: a missing name does not load");
+    check(!app::saveProfile(file, "  "), "profiles: an empty name does not save");
+    check(app::deleteProfile(file, "second"), "profiles: a profile deletes");
+    check(app::profileNames(file).size() == 1, "profiles: the deleted name is gone");
+    check(!app::deleteProfile(file, "second"), "profiles: deleting a missing name fails");
+    app::resetSettings();
     fs::remove_all(dir, ec);
 }
 
@@ -1993,6 +2148,8 @@ int main(int argc, char** argv)
     testPanic();
     std::printf("[tuning]\n");
     testTuning();
+    std::printf("[profiles]\n");
+    testProfiles();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

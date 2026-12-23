@@ -102,7 +102,11 @@ nlohmann::json settingsMap()
         { "snapline_origin", gSet.snaplineOrigin.load() },
         { "aim_offset_y", gSet.aimOffsetY.load() },
         { "aim_smooth_var", gSet.aimSmoothVar.load() },
+        { "aim_prediction", gSet.aimPrediction.load() },
         { "head_dot", gSet.headDot.load() },
+        { "head_dot_size", gSet.headDotSize.load() },
+        { "health_side", gSet.healthSide.load() },
+        { "health_thickness", gSet.healthThickness.load() },
         { "health_text", gSet.healthText.load() },
         { "fov_only_aim", gSet.fovOnlyAim.load() },
         { "radar_north", gSet.radarNorth.load() },
@@ -114,6 +118,8 @@ nlohmann::json settingsMap()
         { "radar_size", gSet.radarSize.load() },
         { "radar_range", gSet.radarRange.load() },
         { "radar_cone", gSet.radarCone.load() },
+        { "radar_square", gSet.radarSquare.load() },
+        { "radar_dot_size", gSet.radarDotSize.load() },
         { "fov_circle", gSet.fovCircle.load() },
         { "trigger_delay_ms", gSet.triggerDelay.load() },
         { "trigger_toggle", gSet.triggerToggle.load() },
@@ -149,9 +155,11 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "aimbot_method", "aim_priority", "aim_toggle", "aim_fov",
         "aim_smooth", "aim_smooth_y", "aim_max_step", "aim_deadzone", "aim_point",
         "aim_sticky_ms", "aim_delay_ms", "snapline_origin", "health_text", "fov_only_aim",
-        "radar_north", "radar_mates", "aim_offset_y", "aim_smooth_var", "head_dot", "max_distance",
+        "radar_north", "radar_mates", "aim_offset_y", "aim_smooth_var", "aim_prediction",
+        "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
-        "radar_size", "radar_range", "radar_cone", "fov_circle", "trigger_delay_ms",
+        "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
+        "fov_circle", "trigger_delay_ms",
         "trigger_toggle", "trigger_jitter_ms",
         "hud", "dark", "accent", "box_style", "box_thickness", "box_filled", "ui_mode",
         "crosshair", "crosshair_style", "crosshair_length", "crosshair_gap",
@@ -264,7 +272,15 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
         limits::aimOffsetMin, limits::aimOffsetMax);
     loadInt("aim_smooth_var", "aim_smooth_var", gSet.aimSmoothVar,
         limits::aimSmoothVarMin, limits::aimSmoothVarMax);
+    loadInt("aim_prediction", "aim_prediction", gSet.aimPrediction,
+        limits::aimPredictionMin, limits::aimPredictionMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
+    loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
+        limits::headDotSizeMin, limits::headDotSizeMax);
+    loadInt("health_side", "health_side", gSet.healthSide,
+        limits::healthSideMin, limits::healthSideMax);
+    loadInt("health_thickness", "health_thickness", gSet.healthThickness,
+        limits::healthThicknessMin, limits::healthThicknessMax);
     loadBool("health_text", "health_text", gSet.healthText);
     loadBool("fov_only_aim", "fov_only_aim", gSet.fovOnlyAim);
     loadBool("radar_north", "radar_north", gSet.radarNorth);
@@ -285,6 +301,9 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadFloat("radar_range", "radar_range", gSet.radarRange,
         limits::radarRangeMin, limits::radarRangeMax);
     loadBool("radar_cone", "radar_cone", gSet.radarCone);
+    loadBool("radar_square", "radar_square", gSet.radarSquare);
+    loadInt("radar_dot_size", "radar_dot_size", gSet.radarDotSize,
+        limits::radarDotSizeMin, limits::radarDotSizeMax);
     loadBool("fov_circle", "fov_circle", gSet.fovCircle);
     loadInt("trigger_delay_ms", "trigger_delay_ms", gSet.triggerDelay,
         limits::triggerDelayMin, limits::triggerDelayMax);
@@ -499,11 +518,17 @@ void applyPreset(int preset)
     gSet.radarNorth = false;
     gSet.aimOffsetY = 0;
     gSet.aimSmoothVar = 0;
+    gSet.aimPrediction = 0;
     gSet.headDot = false;
+    gSet.headDotSize = 4;
+    gSet.healthSide = 0;
+    gSet.healthThickness = 3;
     gSet.triggerToggle = false;
     gSet.triggerJitterMs = 0;
     gSet.boxThickness = 2;
     gSet.radarMates = false;
+    gSet.radarSquare = false;
+    gSet.radarDotSize = 3;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
@@ -605,11 +630,17 @@ void resetSettings()
     gSet.snaplineOrigin = 0;
     gSet.aimOffsetY = 0;
     gSet.aimSmoothVar = 0;
+    gSet.aimPrediction = 0;
     gSet.headDot = false;
+    gSet.headDotSize = 4;
+    gSet.healthSide = 0;
+    gSet.healthThickness = 3;
     gSet.healthText = false;
     gSet.fovOnlyAim = false;
     gSet.radarNorth = false;
     gSet.radarMates = false;
+    gSet.radarSquare = false;
+    gSet.radarDotSize = 3;
     gSet.boxStyle = 0;
     gSet.boxThickness = 2;
     gSet.boxFilled = false;
@@ -639,6 +670,96 @@ void resetSettings()
     gSet.crosshairOpacity = 100.f;
     gSet.crosshairRgbSpeed = 0;
     gSet.crosshairColor = 0;
+}
+
+// ---- profiles --------------------------------------------------------------
+
+// 1.39.0: a profile name is 1..16 characters: letters, digits, space, dash or
+// underscore. Anything else is dropped, so a name is always safe as a JSON key
+// and on screen.
+std::string cleanProfileName(const std::string& raw)
+{
+    std::string out;
+    for (char ch : raw) {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        const bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        const bool digit = c >= '0' && c <= '9';
+        const bool extra = c == ' ' || c == '-' || c == '_';
+        if (!letter && !digit && !extra) continue;
+        if (out.size() >= 16) break;
+        out.push_back(ch);
+    }
+    while (!out.empty() && out.front() == ' ') out.erase(out.begin());
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+}
+
+namespace {
+
+bool readSettingsDoc(const std::string& path, nlohmann::json& doc)
+{
+    doc = nlohmann::json::object();
+    std::ifstream in(path);
+    if (!in) return true;
+    try {
+        nlohmann::json parsed;
+        in >> parsed;
+        if (parsed.is_object()) doc = std::move(parsed);
+    } catch (const std::exception&) {
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+std::vector<std::string> profileNames(const std::string& path)
+{
+    std::vector<std::string> names;
+    nlohmann::json doc;
+    if (!readSettingsDoc(path, doc)) return names;
+    if (!doc.contains("profiles") || !doc["profiles"].is_object()) return names;
+    for (const auto& item : doc["profiles"].items()) names.push_back(item.key());
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+bool saveProfile(const std::string& path, const std::string& name)
+{
+    const std::string clean = cleanProfileName(name);
+    if (clean.empty()) return false;
+    nlohmann::json doc;
+    if (!readSettingsDoc(path, doc)) doc = nlohmann::json::object();
+    if (!doc.contains("profiles") || !doc["profiles"].is_object())
+        doc["profiles"] = nlohmann::json::object();
+    doc["profiles"][clean] = settingsMap();
+    return writeFileAtomic(path, doc.dump(2));
+}
+
+bool loadProfile(const std::string& path, const std::string& name)
+{
+    const std::string clean = cleanProfileName(name);
+    if (clean.empty()) return false;
+    nlohmann::json doc;
+    if (!readSettingsDoc(path, doc)) return false;
+    if (!doc.contains("profiles") || !doc["profiles"].is_object()) return false;
+    if (!doc["profiles"].contains(clean) || !doc["profiles"][clean].is_object()) return false;
+    nlohmann::json wrapper = nlohmann::json::object();
+    wrapper["settings"] = doc["profiles"][clean];
+    loadSettings(wrapper);
+    return saveSettings(path);
+}
+
+bool deleteProfile(const std::string& path, const std::string& name)
+{
+    const std::string clean = cleanProfileName(name);
+    if (clean.empty()) return false;
+    nlohmann::json doc;
+    if (!readSettingsDoc(path, doc)) return false;
+    if (!doc.contains("profiles") || !doc["profiles"].is_object()) return false;
+    if (!doc["profiles"].contains(clean)) return false;
+    doc["profiles"].erase(clean);
+    return writeFileAtomic(path, doc.dump(2));
 }
 
 // ---- patches ---------------------------------------------------------------

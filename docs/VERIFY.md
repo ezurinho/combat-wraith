@@ -367,3 +367,13 @@ The movement sum counts a step only when both frames hold the same number of pla
 4. Open the info page (page 5). Click `reset settings`: the button arms and the status reads `click reset again to clear every setting`. Click it again: every setting goes back to its default and the status reads `settings reset to defaults`. The simple / advanced view mode stays. Click the button once and open another page: the button disarms.
 5. Close the menu: the settings file is written, so the changes survive a crash or a kill.
 6. `combat-wraith.exe --shot visuals.png --page 0` renders the visuals page; `--page 2` renders the radar page; `--page 5` renders the info page.
+
+## Aim prediction, health bar options and radar shape (1.39.0)
+
+1. Open the menu in advanced mode and pick `tuning` in the rail (page 9). The `aim` card shows eight rows, including `prediction` (0..200 ms). Set it to 100: the aim leads a moving target by its speed times 0.1 s. Set it back to 0: the aim points at the target itself again.
+2. The tuning `esp` card shows `snapline from`, `health text`, `health side` (`left` / `right`) and `bar thickness` (1..5 px). Pick `right`: the health bar moves to the right side of the box. Set `bar thickness` to 5: the bar gets wider; set it back to 3: the old 3 px bar comes back.
+3. Open the visuals page (page 0). The `elements` card uses 28 px rows and now also shows `head dot` and `head size` (2..8). Turn `head dot` on and set `head size` to 6: the dot on every enemy head gets bigger; 4 keeps the old dot.
+4. Open the radar page (page 2). The `world` card shows `fov circle`, `fov only aim`, `radar north up`, `radar mates`, `radar square` and `dot size` (2..8 px). Turn `radar square` on: the radar frame becomes a square with grid lines and a dot in the corner stays inside the square. Set `dot size` to 5: the radar dots get bigger; 3 keeps the old dots.
+5. Run `combat-wraith.exe --settings-check`: the file carries `aim_prediction`, `health_side`, `health_thickness`, `head_dot_size`, `radar_square` and `radar_dot_size`, and the check names no clamped value.
+6. Open the profiles page (page 10). Click the name field, type `main`, click `save profile`: the status reads `saved profile main` and the list shows `main` with `load` and `delete`. Click `load`: the status reads `loaded profile main`. Click `delete`: the row goes away. Profiles live in `settings.json` under `profiles`, so a normal save keeps them.
+7. `combat-wraith.exe --shot tuning.png --page 9` renders the tuning page; `--page 0` renders the visuals page; `--page 2` renders the radar page; `--page 10` renders the profiles page.

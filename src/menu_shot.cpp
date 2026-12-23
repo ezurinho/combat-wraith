@@ -67,11 +67,25 @@ struct PreviewHost : menu::Host {
         info.releaseUrl = wraith::update::kReleasePage;
         return info;
     }
+    // 1.39.0: two sample profiles, so the profiles page render shows the list.
+    std::vector<std::string> profiles() const override { return { "legit", "main" }; }
+    std::string saveProfile(const std::string& name) override
+    {
+        return "preview: profile " + name + " not written";
+    }
+    std::string loadProfile(const std::string& name) override
+    {
+        return "preview: profile " + name + " not loaded";
+    }
+    std::string deleteProfile(const std::string& name) override
+    {
+        return "preview: profile " + name + " not deleted";
+    }
 };
 
 int usage()
 {
-    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..9] [--mode simple|advanced] [--width N] [--height N]\n");
+    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..10] [--mode simple|advanced] [--width N] [--height N]\n");
     return 2;
 }
 
@@ -103,7 +117,7 @@ int main(int argc, char** argv)
             const char* text = argv[++i];
             char* end = nullptr;
             const long value = std::strtol(text, &end, 10);
-            if (end == text || *end != '\0' || value < 0 || value > 9) return usage();
+            if (end == text || *end != '\0' || value < 0 || value > 10) return usage();
             page = static_cast<int>(value);
         } else {
             return usage();

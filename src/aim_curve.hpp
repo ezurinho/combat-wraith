@@ -71,6 +71,38 @@ inline float aimSmoothWithVariation(float smooth, int variationPct, float roll)
     return out < 1.f ? 1.f : out;
 }
 
+// 1.39.0: aim prediction. A moving target gets a lead point: the point plus
+// its speed times the lead time. The speed comes from two positions and the
+// time between them. A bad time, a long gap or a speed above the cap gives no
+// speed, so a teleport or a bad read never throws the aim away.
+struct LeadVec {
+    float x = 0.f, y = 0.f, z = 0.f;
+};
+
+inline LeadVec aimVelocity(const LeadVec& prev, const LeadVec& cur, double dtMs,
+    float maxSpeed = 25.f)
+{
+    if (!std::isfinite(dtMs) || dtMs < 1.0 || dtMs > 250.0) return {};
+    const float dt = static_cast<float>(dtMs / 1000.0);
+    if (!(dt > 0.f) || !std::isfinite(dt)) return {};
+    const float vx = (cur.x - prev.x) / dt;
+    const float vy = (cur.y - prev.y) / dt;
+    const float vz = (cur.z - prev.z) / dt;
+    if (!std::isfinite(vx) || !std::isfinite(vy) || !std::isfinite(vz)) return {};
+    if (!(maxSpeed > 0.f)) maxSpeed = 25.f;
+    const float speed = std::sqrt(vx * vx + vy * vy + vz * vz);
+    if (speed > maxSpeed) return {};
+    return { vx, vy, vz };
+}
+
+inline LeadVec aimLeadPoint(const LeadVec& point, const LeadVec& velocity, int leadMs)
+{
+    if (leadMs <= 0) return point;
+    if (leadMs > 200) leadMs = 200;
+    const float t = static_cast<float>(leadMs) / 1000.f;
+    return { point.x + velocity.x * t, point.y + velocity.y * t, point.z + velocity.z * t };
+}
+
 inline AimStep aimStepPixels(float errorX, float errorY, float smoothX, float smoothY,
     float maxStep, float deadzone)
 {

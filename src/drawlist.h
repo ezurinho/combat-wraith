@@ -79,6 +79,11 @@ struct Input {
     float mouseY = -1.f;
     bool clicked = false;
     bool down = false;
+    // 1.39.0: typed text for the profile name field. The overlay window never
+    // takes focus, so the keyboard is polled and the letters arrive here.
+    std::string typed;
+    bool backspace = false;
+    bool enter = false;
 };
 
 // A control with no area is not hot. A rect built from two corners in the wrong
