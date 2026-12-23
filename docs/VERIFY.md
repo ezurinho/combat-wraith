@@ -1,7 +1,19 @@
 # Check Combat Wraith
 
-The current version is `1.58.0`. These steps use a saved trace, so they need no
+The current version is `1.59.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Fov page 1.59.0
+
+1. Open the fov page (advanced mode, page 22). It holds three cards: `fov circle`, `aim line` and `markers`, with twelve rows in total.
+2. Move `fov offset x` and `fov offset y`. The fov ring moves from the screen centre and the aim pick uses the same centre. Set `fov height` to 130 %: the ring becomes a taller ellipse and the aim pick uses the same shape.
+3. Set `aim edge` to 40 %. The aim step fades near the ring and keeps full strength at the centre; 100 keeps full strength everywhere.
+4. Pick `line color` (`target`, `enemy`, `white` or `cyan`), set `line opacity` and turn on `line dot`. The aim line changes colour, fades and ends with a dot on the target point.
+5. Set `marker size`, `marker thickness` and `arrow scale`. Turn off `arrow filled`: the edge arrows draw as an outline only. Turn off `radar self`: the own facing mark on the radar hides.
+6. Open the view page (page 21) and set `menu opacity` to 80 %. The menu surfaces fade as one piece.
+7. Save and run `combat-wraith.exe --settings-check`: the file carries the thirteen keys and the check names no clamped value. A file with `"fov_offset_x": 999` clamps to 400, `"fov_offset_y": -999` to -300, `"fov_height": 200` to 150, `"aim_edge": 200` to 100, `"aim_line_color": 9` to 3, `"aim_line_opacity": 5` to 20, `"marker_size": 99` to 20, `"marker_thickness": 0` to 1, `"arrow_scale": 300` to 150 and `"menu_opacity": 10` to 60.
+8. Run `combat-wraith.exe --shot fov.png --page 22` and `--shot search.png --page 23 --query aim_edge`. The first shot shows the fov page; the second shows the aim edge row in the search results.
+9. `combat-wraith-tests` covers the fov height, fov norm distance, aim edge, aim line colour, marker size, marker thickness and arrow scale helpers, the aim pick with a moved centre and an ellipse ring, the sticky pick and the thirteen settings.
 
 ## View page 1.58.0
 

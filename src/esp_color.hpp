@@ -90,6 +90,28 @@ inline const char* fovColorName(int mode)
     }
 }
 
+// 1.59.0: aim line colour: 0 target (the old rule, the locked target colour),
+// 1 the enemy colour, 2 white, 3 cyan.
+inline Rgb aimLineColor(int mode, const Rgb& target, const Rgb& enemy)
+{
+    switch (mode) {
+    case 1: return enemy;
+    case 2: return { 235, 235, 235 };
+    case 3: return { 90, 215, 235 };
+    default: return target;
+    }
+}
+
+inline const char* aimLineColorName(int mode)
+{
+    switch (mode) {
+    case 1: return "enemy";
+    case 2: return "white";
+    case 3: return "cyan";
+    default: return "target";
+    }
+}
+
 // 1.50.0: team colour for team ESP boxes, offscreen arrows and radar mates.
 // 0 blue (the old rule), 1 green, 2 cyan, 3 yellow.
 inline Rgb teamColor(int mode)

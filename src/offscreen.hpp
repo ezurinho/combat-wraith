@@ -100,6 +100,14 @@ struct ArrowShape {
     float y[3]{};
 };
 
+// 1.59.0: offscreen arrow scale in percent (50..150, 100 old).
+inline float arrowScaleFactor(int pct)
+{
+    if (pct < 50) pct = 50;
+    if (pct > 150) pct = 150;
+    return static_cast<float>(pct) / 100.f;
+}
+
 // A small triangle whose tip points along (dirX, dirY) from (x, y). The base
 // sits behind the tip, so the arrow reads as "this way".
 inline ArrowShape arrowShape(float x, float y, float dirX, float dirY, float size = 9.f)

@@ -222,6 +222,26 @@ inline constexpr int watermarkScaleMin = 80;
 inline constexpr int watermarkScaleMax = 140;
 inline constexpr int triggerDistanceMin = 0;
 inline constexpr int triggerDistanceMax = 200;
+inline constexpr int fovOffsetXMin = -400;
+inline constexpr int fovOffsetXMax = 400;
+inline constexpr int fovOffsetYMin = -300;
+inline constexpr int fovOffsetYMax = 300;
+inline constexpr int fovHeightMin = 50;
+inline constexpr int fovHeightMax = 150;
+inline constexpr int aimEdgeMin = 0;
+inline constexpr int aimEdgeMax = 100;
+inline constexpr int aimLineColorMin = 0;
+inline constexpr int aimLineColorMax = 3;
+inline constexpr int aimLineOpacityMin = 20;
+inline constexpr int aimLineOpacityMax = 100;
+inline constexpr int markerSizeMin = 6;
+inline constexpr int markerSizeMax = 20;
+inline constexpr int markerThicknessMin = 1;
+inline constexpr int markerThicknessMax = 4;
+inline constexpr int arrowScaleMin = 50;
+inline constexpr int arrowScaleMax = 150;
+inline constexpr int menuOpacityMin = 60;
+inline constexpr int menuOpacityMax = 100;
 } // namespace limits
 
 namespace key {
@@ -651,6 +671,25 @@ struct Settings {
     std::atomic<bool> menuDim{ false };
     std::atomic<bool> aimFovScale{ false };
     std::atomic<int> triggerDistance{ 0 };
+    // 1.59.0: fov page. Fov offset moves the aim fov circle and the aim pick
+    // centre; fov height makes an ellipse; aim edge fades the aim near the
+    // ring; line colour, opacity and dot style the aim line; marker size and
+    // thickness style the target marker; arrow scale and filled style the
+    // offscreen arrows; radar self shows the own facing marker.
+    std::atomic<int> fovOffsetX{ 0 };
+    std::atomic<int> fovOffsetY{ 0 };
+    std::atomic<int> fovHeight{ 100 };
+    std::atomic<int> aimEdge{ 100 };
+    std::atomic<int> aimLineColor{ 0 };
+    std::atomic<int> aimLineOpacity{ 100 };
+    std::atomic<bool> aimLineDot{ false };
+    std::atomic<int> markerSize{ 12 };
+    std::atomic<int> markerThickness{ 2 };
+    std::atomic<int> arrowScale{ 100 };
+    std::atomic<bool> arrowFilled{ true };
+    std::atomic<bool> radarSelf{ true };
+    // 1.59.0: menu opacity fades the menu panel background.
+    std::atomic<int> menuOpacity{ 100 };
 };
 
 extern Settings gSet;

@@ -23,7 +23,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 23;
+constexpr int kPageCount = 24;
 
 bool simpleMode()
 {
@@ -135,9 +135,21 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
         kRowLine = draw::rgba(15, 23, 42, 16);
         kHighlight = draw::rgba(15, 23, 42, 10);
     }
+    // 1.59.0: menu opacity fades the menu surfaces as one piece.
+    const int pct = std::clamp(app::gSet.menuOpacity.load(), app::limits::menuOpacityMin,
+        app::limits::menuOpacityMax);
+    if (pct < 100) {
+        const float f = static_cast<float>(pct) / 100.f;
+        const auto fade = [f](draw::Color& col) {
+            col.a = static_cast<unsigned char>(static_cast<float>(col.a) * f);
+        };
+        fade(kWindow); fade(kRailBg); fade(kCard); fade(kSurface); fade(kHover);
+        fade(kBorder); fade(kBorderStrong); fade(kTrack); fade(kRowLine); fade(kHighlight);
+        fade(kHeaderBg); fade(kAccentLine); fade(kAccentSoft);
+    }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -148,7 +160,7 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "trigger burst, magnet, circle and aim marks", "flip or hold switches with a key",
     "watermark, radar spot and menu size", "capture, menu, crosshair and radar marks",
     "radar look, target look and event log", "tracking marks, readouts and extras",
-    "find any row by name" };
+    "fov centre, aim edge, line and marks", "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -427,6 +439,16 @@ void iconSearch(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.line(cx + r * 0.55f, cy + r * 0.55f, cx + size * 0.42f, cy + size * 0.42f, color, 1.6f);
 }
 
+// 1.59.0: a ring with a moved centre for the fov page.
+void iconFov(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float r = size * 0.42f;
+    c.circle(cx, cy, r, color, false);
+    c.circle(cx + r * 0.35f, cy - r * 0.2f, 1.6f, color);
+    c.line(cx - r * 0.55f, cy, cx - r * 0.2f, cy, color, 1.3f);
+    c.line(cx, cy - r * 0.55f, cx, cy - r * 0.2f, color, 1.3f);
+}
+
 // 1.48.0: a small status pill with a dot and two lines for the hud page.
 void iconHud(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
@@ -523,7 +545,9 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 19: iconOverlay(c, cx, cy, size, color); break;
     case 20: iconEye(c, cx, cy, size, color); break;
     case 21: iconHud(c, cx, cy, size, color); break;
-    case 22: iconSearch(c, cx, cy, size, color); break;
+    // 1.59.0: the fov page sits before search, so search moves to slot 23.
+    case 22: iconFov(c, cx, cy, size, color); break;
+    case 23: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -2335,7 +2359,11 @@ const SearchRow kSearchRows[] = {
     { "radar last seen", 21 }, { "death mark", 21 }, { "mark time", 21 },
     { "target speed", 21 }, { "hud fov", 21 }, { "hud offset x", 21 },
     { "hud offset y", 21 }, { "watermark scale", 21 }, { "menu dim", 21 },
-    { "aim fov scale", 21 }, { "trigger distance", 21 }
+    { "aim fov scale", 21 }, { "trigger distance", 21 }, { "menu opacity", 21 },
+    { "fov offset x", 22 }, { "fov offset y", 22 }, { "fov height", 22 },
+    { "aim edge", 22 }, { "line color", 22 }, { "line opacity", 22 },
+    { "line dot", 22 }, { "marker size", 22 }, { "marker thickness", 22 },
+    { "arrow scale", 22 }, { "arrow filled", 22 }, { "radar self", 22 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2403,7 +2431,14 @@ const SearchAlias kSearchAliases[] = {
     { "hud_fov", "hud fov" }, { "hud_offset_x", "hud offset x" },
     { "hud_offset_y", "hud offset y" }, { "watermark_scale", "watermark scale" },
     { "menu_dim", "menu dim" }, { "aim_fov_scale", "aim fov scale" },
-    { "trigger_distance", "trigger distance" }
+    { "trigger_distance", "trigger distance" },
+    { "menu_opacity", "menu opacity" },
+    { "fov_offset_x", "fov offset x" }, { "fov_offset_y", "fov offset y" },
+    { "fov_height", "fov height" }, { "aim_edge", "aim edge" },
+    { "aim_line_color", "line color" }, { "aim_line_opacity", "line opacity" },
+    { "aim_line_dot", "line dot" }, { "marker_size", "marker size" },
+    { "marker_thickness", "marker thickness" }, { "arrow_scale", "arrow scale" },
+    { "arrow_filled", "arrow filled" }, { "radar_self", "radar self" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2536,6 +2571,7 @@ void pageView(Canvas& c)
 {
     // 1.58.0: rows are 24 px, so the three cards end at 246, 402 and 558,
     // above the status toast.
+    // 1.59.0: the extras card gains menu opacity, so it ends at 582.
     Card tracking = card(c, 178.f, 122.f, 374.f, 3.f, "tracking", 2,
         "last seen, death mark, time", false, 24.f);
     bool lastSeen = app::gSet.radarLastSeen.load();
@@ -2569,7 +2605,9 @@ void pageView(Canvas& c)
         static_cast<float>(app::limits::hudOffsetYMax), " px", 0);
     app::gSet.hudOffsetY = static_cast<int>(std::lround(offsetY));
 
-    Card extras = card(c, 178.f, readouts.y + readouts.h + 8.f, 374.f, 4.f, "look extras", 4,
+    // 1.59.0: the look extras card gains menu opacity (five rows), so it
+    // ends at 582, above the status toast.
+    Card extras = card(c, 178.f, readouts.y + readouts.h + 8.f, 374.f, 5.f, "look extras", 4,
         "watermark, menu, aim, trigger", false, 24.f);
     float scale = static_cast<float>(app::gSet.watermarkScale.load());
     sliderRow(c, extras, 0.f, "watermark scale", scale,
@@ -2587,6 +2625,83 @@ void pageView(Canvas& c)
         static_cast<float>(app::limits::triggerDistanceMin),
         static_cast<float>(app::limits::triggerDistanceMax), " m", 0);
     app::gSet.triggerDistance = static_cast<int>(std::lround(triggerDistance));
+    float menuOpacity = static_cast<float>(app::gSet.menuOpacity.load());
+    sliderRow(c, extras, 4.f, "menu opacity", menuOpacity,
+        static_cast<float>(app::limits::menuOpacityMin),
+        static_cast<float>(app::limits::menuOpacityMax), " %", 0);
+    app::gSet.menuOpacity = static_cast<int>(std::lround(menuOpacity));
+}
+
+// 1.59.0: fov page. Three cards: the fov ring shape and aim edge, the aim
+// line look, and the target marks. Rows are 24 px, so the cards end at 270,
+// 402 and 582, above the status toast.
+void pageFov(Canvas& c)
+{
+    Card ring = card(c, 178.f, 122.f, 374.f, 4.f, "fov circle", 1,
+        "centre, shape and edge fade", false, 24.f);
+    float fovOffsetX = static_cast<float>(app::gSet.fovOffsetX.load());
+    sliderRow(c, ring, 0.f, "fov offset x", fovOffsetX,
+        static_cast<float>(app::limits::fovOffsetXMin),
+        static_cast<float>(app::limits::fovOffsetXMax), " px", 0);
+    app::gSet.fovOffsetX = static_cast<int>(std::lround(fovOffsetX));
+    float fovOffsetY = static_cast<float>(app::gSet.fovOffsetY.load());
+    sliderRow(c, ring, 1.f, "fov offset y", fovOffsetY,
+        static_cast<float>(app::limits::fovOffsetYMin),
+        static_cast<float>(app::limits::fovOffsetYMax), " px", 0);
+    app::gSet.fovOffsetY = static_cast<int>(std::lround(fovOffsetY));
+    float fovHeight = static_cast<float>(app::gSet.fovHeight.load());
+    sliderRow(c, ring, 2.f, "fov height", fovHeight,
+        static_cast<float>(app::limits::fovHeightMin),
+        static_cast<float>(app::limits::fovHeightMax), " %", 0);
+    app::gSet.fovHeight = static_cast<int>(std::lround(fovHeight));
+    float aimEdge = static_cast<float>(app::gSet.aimEdge.load());
+    sliderRow(c, ring, 3.f, "aim edge", aimEdge,
+        static_cast<float>(app::limits::aimEdgeMin),
+        static_cast<float>(app::limits::aimEdgeMax), " %", 0);
+    app::gSet.aimEdge = static_cast<int>(std::lround(aimEdge));
+
+    Card line = card(c, 178.f, ring.y + ring.h + 8.f, 374.f, 3.f, "aim line", 12,
+        "color, opacity and dot", false, 24.f);
+    static const char* const lineColors[] = { "target", "enemy", "white", "cyan" };
+    Card colorCard = line;
+    colorCard.rowY = line.rowY;
+    c.text(line.x + 13.f, colorCard.rowY + 8.f, 15.f, "line color", kText);
+    int lineColor = app::gSet.aimLineColor.load();
+    if (segment(c, colorCard, lineColors, 4, lineColor, 236.f,
+            line.x + 13.f + 112.f, 13.f, 26.f))
+        app::gSet.aimLineColor = lineColor;
+    float lineOpacity = static_cast<float>(app::gSet.aimLineOpacity.load());
+    sliderRow(c, line, 1.f, "line opacity", lineOpacity,
+        static_cast<float>(app::limits::aimLineOpacityMin),
+        static_cast<float>(app::limits::aimLineOpacityMax), " %", 0);
+    app::gSet.aimLineOpacity = static_cast<int>(std::lround(lineOpacity));
+    bool lineDot = app::gSet.aimLineDot.load();
+    toggleRow(c, line, 2.f, "line dot", lineDot);
+    app::gSet.aimLineDot = lineDot;
+
+    Card marks = card(c, 178.f, line.y + line.h + 8.f, 374.f, 5.f, "markers", 11,
+        "size, arrows and radar self", false, 24.f);
+    float markerSize = static_cast<float>(app::gSet.markerSize.load());
+    sliderRow(c, marks, 0.f, "marker size", markerSize,
+        static_cast<float>(app::limits::markerSizeMin),
+        static_cast<float>(app::limits::markerSizeMax), " px", 0);
+    app::gSet.markerSize = static_cast<int>(std::lround(markerSize));
+    float markerThickness = static_cast<float>(app::gSet.markerThickness.load());
+    sliderRow(c, marks, 1.f, "marker thickness", markerThickness,
+        static_cast<float>(app::limits::markerThicknessMin),
+        static_cast<float>(app::limits::markerThicknessMax), " px", 0);
+    app::gSet.markerThickness = static_cast<int>(std::lround(markerThickness));
+    float arrowScale = static_cast<float>(app::gSet.arrowScale.load());
+    sliderRow(c, marks, 2.f, "arrow scale", arrowScale,
+        static_cast<float>(app::limits::arrowScaleMin),
+        static_cast<float>(app::limits::arrowScaleMax), " %", 0);
+    app::gSet.arrowScale = static_cast<int>(std::lround(arrowScale));
+    bool arrowFilled = app::gSet.arrowFilled.load();
+    toggleRow(c, marks, 3.f, "arrow filled", arrowFilled);
+    app::gSet.arrowFilled = arrowFilled;
+    bool radarSelf = app::gSet.radarSelf.load();
+    toggleRow(c, marks, 4.f, "radar self", radarSelf);
+    app::gSet.radarSelf = radarSelf;
 }
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
@@ -3398,7 +3513,9 @@ draw::Rect layout::nav(int page)
     // between screen and search and the last slot still ends above the button.
     // 1.58.0: twenty-three pages fit at 20 px steps, so the view page sits
     // between look and search and the last slot still ends above the button.
-    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 20.f, 134.f, 20.f };
+    // 1.59.0: twenty-four pages fit at 19 px steps, so the fov page sits
+    // between view and search and the last slot still ends above the button.
+    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 19.f, 134.f, 19.f };
 }
 
 draw::Rect layout::quit()
@@ -3531,7 +3648,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.57.0: the look page sits between screen and search, so search is
     // page 21.
     // 1.58.0: the view page sits between look and search, so search is page 22.
-    if (state.page != 22) {
+    // 1.59.0: the fov page sits between view and search, so search is page 23.
+    if (state.page != 23) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -3568,7 +3686,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 19: pageScreen(c); break;
     case 20: pageLook(c); break;
     case 21: pageView(c); break;
-    case 22: pageSearch(c, host, state); break;
+    case 22: pageFov(c); break;
+    case 23: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.

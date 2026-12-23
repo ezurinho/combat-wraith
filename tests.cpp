@@ -4965,6 +4965,242 @@ void testRound158Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound159Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+
+    // Fov shape helpers: the height percent and the ellipse distance.
+    check(wraith::clampFovHeight(10) == 50, "fov height: a small value clamps to 50 %");
+    check(wraith::clampFovHeight(100) == 100, "fov height: 100 % stays 100 %");
+    check(wraith::clampFovHeight(200) == 150, "fov height: a big value clamps to 150 %");
+    check(approx(wraith::fovRadiusY(200.f, 100), 200.f), "fov height: 100 % keeps a round ring");
+    check(approx(wraith::fovRadiusY(200.f, 50), 100.f), "fov height: 50 % halves the height");
+    check(approx(wraith::fovRadiusY(200.f, 150), 300.f), "fov height: 150 % grows the height");
+    check(wraith::fovRadiusY(0.f, 100) == 0.f, "fov height: a zero fov gives a zero radius");
+    check(wraith::fovRadiusY(nan, 100) == 0.f, "fov height: a NaN fov gives a zero radius");
+    check(approx(wraith::fovNormDistance(100.f, 0.f, 100.f, 100.f), 1.f),
+        "fov norm: the ring edge is 1");
+    check(approx(wraith::fovNormDistance(0.f, 50.f, 100.f, 50.f), 1.f),
+        "fov norm: an ellipse edge is 1 too");
+    check(approx(wraith::fovNormDistance(0.f, 0.f, 100.f, 50.f), 0.f),
+        "fov norm: the centre is 0");
+    check(wraith::fovNormDistance(nan, 0.f, 100.f, 100.f) > 1.f,
+        "fov norm: a NaN point is far away");
+    check(wraith::fovNormDistance(0.f, 0.f, 0.f, 100.f) > 1.f,
+        "fov norm: a zero radius is far away");
+    check(wraith::aimEdgeFactor(0.f, 0) == 1.f, "aim edge: the centre keeps full strength");
+    check(wraith::aimEdgeFactor(1.f, 100) == 1.f,
+        "aim edge: 100 % keeps full strength at the ring");
+    check(approx(wraith::aimEdgeFactor(1.f, 50), 0.5f),
+        "aim edge: 50 % halves the step at the ring");
+    check(approx(wraith::aimEdgeFactor(1.f, 0), 0.f), "aim edge: 0 % stops the step at the ring");
+    check(approx(wraith::aimEdgeFactor(0.5f, 0), 0.75f),
+        "aim edge: the fade grows with the distance");
+    check(wraith::aimEdgeFactor(2.f, 50) == wraith::aimEdgeFactor(1.f, 50),
+        "aim edge: past the ring clamps");
+    check(wraith::aimEdgeFactor(nan, 50) == 1.f, "aim edge: a NaN distance keeps full strength");
+    check(wraith::aimEdgeFactor(1.f, -5) == 0.f, "aim edge: a negative value clamps to 0 %");
+    check(wraith::aimEdgeFactor(1.f, 200) == 1.f, "aim edge: a big value clamps to 100 %");
+
+    // Aim line colour.
+    const esp::Rgb targetRgb{ 250, 210, 90 };
+    const esp::Rgb enemyRgb{ 240, 80, 80 };
+    check(esp::aimLineColor(0, targetRgb, enemyRgb).r == 250,
+        "aim line color: 0 keeps the target colour");
+    check(esp::aimLineColor(1, targetRgb, enemyRgb).r == 240,
+        "aim line color: 1 uses the enemy colour");
+    check(esp::aimLineColor(2, targetRgb, enemyRgb).r == 235, "aim line color: 2 is white");
+    check(esp::aimLineColor(3, targetRgb, enemyRgb).b == 235, "aim line color: 3 is cyan");
+    check(esp::aimLineColor(9, targetRgb, enemyRgb).r == 250,
+        "aim line color: a bad value keeps the target colour");
+    check(std::strcmp(esp::aimLineColorName(0), "target") == 0,
+        "aim line color: name 0 is target");
+    check(std::strcmp(esp::aimLineColorName(1), "enemy") == 0,
+        "aim line color: name 1 is enemy");
+    check(std::strcmp(esp::aimLineColorName(2), "white") == 0,
+        "aim line color: name 2 is white");
+    check(std::strcmp(esp::aimLineColorName(3), "cyan") == 0,
+        "aim line color: name 3 is cyan");
+    check(std::strcmp(esp::aimLineColorName(7), "target") == 0,
+        "aim line color: a bad value names target");
+
+    // Marker size, thickness and arrow scale.
+    check(esp::markerRadius() == 12.f, "marker size: the default stays 12 px");
+    check(esp::markerRadius(6) == 6.f, "marker size: 6 px is the small ring");
+    check(esp::markerRadius(20) == 20.f, "marker size: 20 px is the big ring");
+    check(esp::markerRadius(1) == 6.f, "marker size: a small value clamps to 6 px");
+    check(esp::markerRadius(99) == 20.f, "marker size: a big value clamps to 20 px");
+    check(esp::markerLineWidth() == 2.f, "marker thickness: the default stays 2 px");
+    check(esp::markerLineWidth(1) == 1.f, "marker thickness: 1 px is the thin ring");
+    check(esp::markerLineWidth(4) == 4.f, "marker thickness: 4 px is the thick ring");
+    check(esp::markerLineWidth(0) == 1.f, "marker thickness: zero clamps to 1 px");
+    check(esp::markerLineWidth(9) == 4.f, "marker thickness: a big value clamps to 4 px");
+    check(wraith::arrowScaleFactor(100) == 1.f, "arrow scale: 100 % keeps the old size");
+    check(approx(wraith::arrowScaleFactor(50), 0.5f), "arrow scale: 50 % halves the arrow");
+    check(approx(wraith::arrowScaleFactor(150), 1.5f), "arrow scale: 150 % grows the arrow");
+    check(approx(wraith::arrowScaleFactor(10), 0.5f),
+        "arrow scale: a small value clamps to 50 %");
+    check(approx(wraith::arrowScaleFactor(300), 1.5f),
+        "arrow scale: a big value clamps to 150 %");
+
+    // Aim pick with a moved fov centre and an ellipse ring.
+    const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+    const std::vector<wraith::Player> players = {
+        makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+        makePlayer(2, 2, 80.f, 12.f, { 2.f, 0.f, 10.f }),
+    };
+    float sx = 0.f, sy = 0.f;
+    check(wraith::worldToScreen(cam, { 2.f, 0.f, 10.f }, sx, sy),
+        "fov pick: the test target projects");
+    const float offX = sx - 960.f;
+    const wraith::AimPick centred = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair);
+    check(centred.found && centred.root == 2, "fov pick: the target is inside the centred ring");
+    const wraith::AimPick moved = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, 0, false, offX, 0.f, 100);
+    check(moved.found && moved.root == 2, "fov pick: the moved centre keeps the target inside");
+    const wraith::AimPick away = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, 0, false, offX + 700.f, 0.f, 100);
+    check(!away.found, "fov pick: a moved centre drops a target outside the ring");
+    const wraith::AimPick nanOffset = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, 0, false, nan, nan, 100);
+    check(nanOffset.found && nanOffset.root == 2,
+        "fov pick: a NaN offset keeps the centred ring");
+
+    const std::vector<wraith::Player> low = {
+        makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+        makePlayer(3, 2, 80.f, 12.f, { 0.f, -5.f, 10.f }),
+    };
+    float lx = 0.f, ly = 0.f;
+    check(wraith::worldToScreen(cam, { 0.f, -5.f, 10.f }, lx, ly),
+        "fov pick: the low target projects");
+    const wraith::AimPick round = wraith::pickAimTarget(low, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, 0, false, 0.f, 0.f, 100);
+    check(round.found && round.root == 3, "fov pick: a round ring keeps the low target");
+    const wraith::AimPick flat = wraith::pickAimTarget(low, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, 0, false, 0.f, 0.f, 50);
+    check(!flat.found, "fov pick: a flat ring drops the low target");
+    const wraith::AimPick tall = wraith::pickAimTarget(low, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, 0, false, 0.f, 0.f, 150);
+    check(tall.found && tall.root == 3, "fov pick: a tall ring keeps the low target");
+
+    // Sticky pick passes the fov shape to its inner picks.
+    wraith::StickyTarget sticky{};
+    const wraith::AimPick stickyAway = wraith::pickAimTargetSticky(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, sticky, 1000.0, 0, 100, 100, false,
+        offX + 700.f, 0.f, 100);
+    check(!stickyAway.found, "fov pick: the sticky pick uses the moved centre");
+    wraith::StickyTarget sticky2{};
+    const wraith::AimPick stickyMoved = wraith::pickAimTargetSticky(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, sticky2, 1000.0, 0, 100, 100, false,
+        offX, 0.f, 100);
+    check(stickyMoved.found && stickyMoved.root == 2,
+        "fov pick: the sticky pick keeps a target in the moved ring");
+
+    // Config clamps, save, load and reset for the thirteen new keys.
+    std::string report;
+    const nlohmann::json lowDoc = { { "settings", {
+        { "fov_offset_x", -999 }, { "fov_offset_y", -999 }, { "fov_height", 10 },
+        { "aim_edge", -5 }, { "aim_line_color", -1 }, { "aim_line_opacity", 5 },
+        { "marker_size", 1 }, { "marker_thickness", 0 }, { "arrow_scale", 10 },
+        { "menu_opacity", 10 } } } };
+    app::loadSettings(lowDoc, &report);
+    check(app::gSet.fovOffsetX.load() == -400, "round 1.59 settings: fov_offset_x clamps to -400");
+    check(app::gSet.fovOffsetY.load() == -300, "round 1.59 settings: fov_offset_y clamps to -300");
+    check(app::gSet.fovHeight.load() == 50, "round 1.59 settings: fov_height clamps to 50");
+    check(app::gSet.aimEdge.load() == 0, "round 1.59 settings: aim_edge clamps to 0");
+    check(app::gSet.aimLineColor.load() == 0, "round 1.59 settings: aim_line_color clamps to 0");
+    check(app::gSet.aimLineOpacity.load() == 20,
+        "round 1.59 settings: aim_line_opacity clamps to 20");
+    check(app::gSet.markerSize.load() == 6, "round 1.59 settings: marker_size clamps to 6");
+    check(app::gSet.markerThickness.load() == 1,
+        "round 1.59 settings: marker_thickness clamps to 1");
+    check(app::gSet.arrowScale.load() == 50, "round 1.59 settings: arrow_scale clamps to 50");
+    check(app::gSet.menuOpacity.load() == 60, "round 1.59 settings: menu_opacity clamps to 60");
+    const nlohmann::json highDoc = { { "settings", {
+        { "fov_offset_x", 999 }, { "fov_offset_y", 999 }, { "fov_height", 200 },
+        { "aim_edge", 200 }, { "aim_line_color", 9 }, { "aim_line_opacity", 200 },
+        { "marker_size", 99 }, { "marker_thickness", 9 }, { "arrow_scale", 300 },
+        { "menu_opacity", 200 } } } };
+    app::loadSettings(highDoc, &report);
+    check(app::gSet.fovOffsetX.load() == 400, "round 1.59 settings: fov_offset_x clamps to 400");
+    check(app::gSet.fovOffsetY.load() == 300, "round 1.59 settings: fov_offset_y clamps to 300");
+    check(app::gSet.fovHeight.load() == 150, "round 1.59 settings: fov_height clamps to 150");
+    check(app::gSet.aimEdge.load() == 100, "round 1.59 settings: aim_edge clamps to 100");
+    check(app::gSet.aimLineColor.load() == 3, "round 1.59 settings: aim_line_color clamps to 3");
+    check(app::gSet.aimLineOpacity.load() == 100,
+        "round 1.59 settings: aim_line_opacity clamps to 100");
+    check(app::gSet.markerSize.load() == 20, "round 1.59 settings: marker_size clamps to 20");
+    check(app::gSet.markerThickness.load() == 4,
+        "round 1.59 settings: marker_thickness clamps to 4");
+    check(app::gSet.arrowScale.load() == 150, "round 1.59 settings: arrow_scale clamps to 150");
+    check(app::gSet.menuOpacity.load() == 100, "round 1.59 settings: menu_opacity clamps to 100");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-159";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(app::gSet.fovOffsetX.load() == 0 && app::gSet.fovOffsetY.load() == 0
+            && app::gSet.fovHeight.load() == 100 && app::gSet.aimEdge.load() == 100
+            && app::gSet.aimLineColor.load() == 0 && app::gSet.aimLineOpacity.load() == 100
+            && !app::gSet.aimLineDot.load() && app::gSet.markerSize.load() == 12
+            && app::gSet.markerThickness.load() == 2 && app::gSet.arrowScale.load() == 100
+            && app::gSet.arrowFilled.load() && app::gSet.radarSelf.load()
+            && app::gSet.menuOpacity.load() == 100,
+        "round 1.59 settings: the defaults are 0, 100 %, 12 px, 2 px and on");
+    app::gSet.fovOffsetX = 80;
+    app::gSet.fovOffsetY = -60;
+    app::gSet.fovHeight = 130;
+    app::gSet.aimEdge = 40;
+    app::gSet.aimLineColor = 2;
+    app::gSet.aimLineOpacity = 70;
+    app::gSet.aimLineDot = true;
+    app::gSet.markerSize = 16;
+    app::gSet.markerThickness = 3;
+    app::gSet.arrowScale = 120;
+    app::gSet.arrowFilled = false;
+    app::gSet.radarSelf = false;
+    app::gSet.menuOpacity = 85;
+    check(app::saveSettings(file), "round 1.59 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("fov_offset_x") && block["fov_offset_x"] == 80
+            && block.contains("fov_offset_y") && block["fov_offset_y"] == -60
+            && block.contains("fov_height") && block["fov_height"] == 130
+            && block.contains("aim_edge") && block["aim_edge"] == 40
+            && block.contains("aim_line_color") && block["aim_line_color"] == 2
+            && block.contains("aim_line_opacity") && block["aim_line_opacity"] == 70
+            && block.contains("aim_line_dot") && block["aim_line_dot"] == true
+            && block.contains("marker_size") && block["marker_size"] == 16
+            && block.contains("marker_thickness") && block["marker_thickness"] == 3
+            && block.contains("arrow_scale") && block["arrow_scale"] == 120
+            && block.contains("arrow_filled") && block["arrow_filled"] == false
+            && block.contains("radar_self") && block["radar_self"] == false
+            && block.contains("menu_opacity") && block["menu_opacity"] == 85,
+        "round 1.59 settings: the saved file carries the thirteen keys");
+    app::resetSettings();
+    check(app::gSet.fovOffsetX.load() == 0 && app::gSet.fovHeight.load() == 100
+            && app::gSet.aimEdge.load() == 100 && app::gSet.markerSize.load() == 12
+            && app::gSet.arrowFilled.load() && app::gSet.radarSelf.load()
+            && app::gSet.menuOpacity.load() == 100,
+        "reset: the fov page and look extras go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.fovOffsetX.load() == 80 && app::gSet.fovOffsetY.load() == -60
+            && app::gSet.fovHeight.load() == 130 && app::gSet.aimEdge.load() == 40
+            && app::gSet.aimLineColor.load() == 2 && app::gSet.aimLineOpacity.load() == 70
+            && app::gSet.aimLineDot.load() && app::gSet.markerSize.load() == 16
+            && app::gSet.markerThickness.load() == 3 && app::gSet.arrowScale.load() == 120
+            && !app::gSet.arrowFilled.load() && !app::gSet.radarSelf.load()
+            && app::gSet.menuOpacity.load() == 85,
+        "round 1.59 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -5080,6 +5316,8 @@ int main(int argc, char** argv)
     testRound157Settings();
     std::printf("[round 1.58 settings]\n");
     testRound158Settings();
+    std::printf("[round 1.59 settings]\n");
+    testRound159Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");
