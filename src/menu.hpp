@@ -100,6 +100,8 @@ struct State {
     // 1.43.0: the search field on the search page.
     bool searchEdit = false;
     std::string searchQuery;
+    // 1.44.0: the row picked with the up and down keys on the search page.
+    int searchPick = 0;
     // 1.43.0: the status toast hides after four seconds on a running clock.
     std::string lastStatus;
     float statusTime = 0.f;

@@ -1164,7 +1164,10 @@ void pageTuning(Canvas& c)
     // 1.41.0: the aim card gains aim distance (nine rows plus the note) and
     // the esp card loses health text (three rows), so both still end above
     // the status toast.
-    Card aim = card(c, 178.f, 122.f, 374.f, 9.f, "aim", 1, "fine tuning", true, 28.f);
+    // 1.44.0: the aim card gains aim stick (ten rows plus the note) and the
+    // esp card loses bar thickness (two rows), so both still end above the
+    // status toast.
+    Card aim = card(c, 178.f, 122.f, 374.f, 10.f, "aim", 1, "fine tuning", true, 28.f);
     c.text(aim.x + 13.f, aim.rowY + 8.f, 15.f, "aim point", kText);
     Card pointCard = aim;
     pointCard.rowY = aim.rowY;
@@ -1202,6 +1205,12 @@ void pageTuning(Canvas& c)
     sliderRow(c, aim, 8.f, "aim distance", aimDistance,
         static_cast<float>(app::limits::aimDistanceMin),
         static_cast<float>(app::limits::aimDistanceMax), " m", 0);
+    // 1.44.0: sticky FOV in percent. The locked target stays while it is
+    // inside the FOV times this share. 100 keeps the old FOV edge.
+    float stickPct = static_cast<float>(app::gSet.aimStickPct.load());
+    sliderRow(c, aim, 9.f, "aim stick", stickPct,
+        static_cast<float>(app::limits::aimStickMin),
+        static_cast<float>(app::limits::aimStickMax), " %", 0);
     app::gSet.aimStickyMs = static_cast<int>(std::lround(sticky));
     app::gSet.aimDelayMs = static_cast<int>(std::lround(delay));
     app::gSet.aimOffsetY = static_cast<int>(std::lround(offset));
@@ -1210,9 +1219,10 @@ void pageTuning(Canvas& c)
     app::gSet.aimDeadzone = deadzone;
     app::gSet.aimPrediction = static_cast<int>(std::lround(prediction));
     app::gSet.aimDistance = aimDistance;
+    app::gSet.aimStickPct = static_cast<int>(std::lround(stickPct));
     cardNote(c, aim, "0 m uses the max distance");
 
-    Card esp = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 3.f, "esp", 0, nullptr, false, 28.f);
+    Card esp = card(c, 178.f, aim.y + aim.h + 12.f, 374.f, 2.f, "esp", 0, nullptr, false, 28.f);
     c.text(esp.x + 13.f, esp.rowY + 8.f, 15.f, "snapline from", kText);
     Card originCard = esp;
     originCard.rowY = esp.rowY;
@@ -1227,12 +1237,6 @@ void pageTuning(Canvas& c)
     int side = app::gSet.healthSide.load();
     if (segment(c, sideCard, sides, 4, side, 236.f, esp.x + 13.f + 112.f, 13.f))
         app::gSet.healthSide = side;
-    // 1.39.0: the health bar width, 1..5 px.
-    float barThickness = static_cast<float>(app::gSet.healthThickness.load());
-    sliderRow(c, esp, 2.f, "bar thickness", barThickness,
-        static_cast<float>(app::limits::healthThicknessMin),
-        static_cast<float>(app::limits::healthThicknessMax), " px", 0);
-    app::gSet.healthThickness = static_cast<int>(std::lround(barThickness));
 }
 
 void pageRadar(Canvas& c)
@@ -1338,9 +1342,12 @@ void espPreview(Canvas& c, float top, float cx, float clock)
         const esp::BoxLines lines = esp::boxLines(app::gSet.boxStyle.load(), left, boxTop, w, h,
             app::gSet.cornerSize.load(), rounding);
         const float thick = esp::boxLineWidth(app::gSet.boxThickness.load(), false);
-        for (int i = 0; i < lines.count; ++i) {
-            const esp::Seg& s = lines.segs[i];
-            c.line(s.x1, s.y1, s.x2, s.y2, draw::rgba(0, 0, 0, 120), thick + 2.2f);
+        // 1.44.0: the preview follows the box outline switch.
+        if (app::gSet.boxOutline.load()) {
+            for (int i = 0; i < lines.count; ++i) {
+                const esp::Seg& s = lines.segs[i];
+                c.line(s.x1, s.y1, s.x2, s.y2, draw::rgba(0, 0, 0, 120), thick + 2.2f);
+            }
         }
         for (int i = 0; i < lines.count; ++i) {
             const esp::Seg& s = lines.segs[i];
@@ -1371,6 +1378,12 @@ void espPreview(Canvas& c, float top, float cx, float clock)
         std::snprintf(text, sizeof(text), "%.0f %s",
             esp::distanceValue(42.f, unit), esp::distanceUnitName(unit));
         const float y = bottom + esp::distanceTextOffset(side, thickness, barOn);
+        // 1.44.0: the preview follows the text outline switch.
+        if (app::gSet.textOutline.load()) {
+            const esp::TextOutline o = esp::textOutlineDirs();
+            for (int i = 0; i < 4; ++i)
+                c.text(left + o.dx[i], y + o.dy[i], textPx, text, draw::rgba(0, 0, 0, 190));
+        }
         c.text(left, y, textPx, text, color);
     }
     if (app::gSet.headDot.load()) {
@@ -1456,9 +1469,10 @@ void pageExtras(Canvas& c)
 {
     static const char* lineFrom[] = { "bottom", "crosshair", "top" };
     static const char* smoothModes[] = { "linear", "exp", "smooth", "ease" };
-    // The aim card holds six rows at 28 px and ends at 342; the trigger card
-    // holds three rows plus a note and ends at 506, above the status toast.
-    Card aim = card(c, 178.f, 122.f, 374.f, 6.f, "aim", 1, nullptr, false, 28.f);
+    // 1.44.0: the aim card holds seven rows at 28 px and ends at 370; the
+    // trigger card holds five rows plus a note and ends at 590, above the
+    // status toast.
+    Card aim = card(c, 178.f, 122.f, 374.f, 7.f, "aim", 1, nullptr, false, 28.f);
     bool aimLine = app::gSet.aimLine.load();
     bool targetMarker = app::gSet.targetMarker.load();
     toggleRow(c, aim, 0.f, "aim line", aimLine);
@@ -1486,12 +1500,18 @@ void pageExtras(Canvas& c)
     sliderRow(c, aim, 5.f, "aim jitter", jitter,
         static_cast<float>(app::limits::aimJitterMin),
         static_cast<float>(app::limits::aimJitterMax), " px", 0);
+    // 1.44.0: aim overshoot, 0..30 %. 0 keeps the old aim.
+    float overshoot = static_cast<float>(app::gSet.aimOvershoot.load());
+    sliderRow(c, aim, 6.f, "aim overshoot", overshoot,
+        static_cast<float>(app::limits::aimOvershootMin),
+        static_cast<float>(app::limits::aimOvershootMax), " %", 0);
     app::gSet.aimLine = aimLine;
     app::gSet.targetMarker = targetMarker;
     app::gSet.aimLineWidth = static_cast<int>(std::lround(lineWidth));
     app::gSet.aimJitter = static_cast<int>(std::lround(jitter));
+    app::gSet.aimOvershoot = static_cast<int>(std::lround(overshoot));
 
-    Card trigger = card(c, 178.f, aim.y + aim.h + 8.f, 374.f, 3.f, "trigger", 6, nullptr, true, 28.f);
+    Card trigger = card(c, 178.f, aim.y + aim.h + 8.f, 374.f, 5.f, "trigger", 6, nullptr, true, 28.f);
     bool triggerEntry = app::gSet.triggerEntry.load();
     toggleRow(c, trigger, 0.f, "trigger on entry", triggerEntry);
     // 1.43.0: react delay waits after a target enters the box; hold time
@@ -1504,10 +1524,21 @@ void pageExtras(Canvas& c)
     sliderRow(c, trigger, 2.f, "hold time", hold,
         static_cast<float>(app::limits::triggerHoldMin),
         static_cast<float>(app::limits::triggerHoldMax), " ms", 0);
+    // 1.44.0: shot cooldown spaces two shots; hit chance may skip a shot.
+    float cooldown = static_cast<float>(app::gSet.triggerCooldownMs.load());
+    sliderRow(c, trigger, 3.f, "shot cooldown", cooldown,
+        static_cast<float>(app::limits::triggerCooldownMin),
+        static_cast<float>(app::limits::triggerCooldownMax), " ms", 0);
+    float chance = static_cast<float>(app::gSet.triggerChance.load());
+    sliderRow(c, trigger, 4.f, "hit chance", chance,
+        static_cast<float>(app::limits::triggerChanceMin),
+        static_cast<float>(app::limits::triggerChanceMax), " %", 0);
     app::gSet.triggerEntry = triggerEntry;
     app::gSet.triggerReactMs = static_cast<int>(std::lround(react));
     app::gSet.triggerHoldMs = static_cast<int>(std::lround(hold));
-    cardNote(c, trigger, "react waits; hold keeps the mouse down");
+    app::gSet.triggerCooldownMs = static_cast<int>(std::lround(cooldown));
+    app::gSet.triggerChance = static_cast<int>(std::lround(chance));
+    cardNote(c, trigger, "cooldown spaces shots; chance may skip one");
 }
 
 // 1.43.0: box size, offset and rounding, health colour, text size and scale,
@@ -1515,9 +1546,10 @@ void pageExtras(Canvas& c)
 void pageOverlay(Canvas& c)
 {
     static const char* healthColors[] = { "auto", "green", "red", "white" };
-    // The box card holds five rows at 28 px and ends at 314; the text and fov
-    // card holds four rows plus a note and ends at 506, above the status toast.
-    Card box = card(c, 178.f, 122.f, 374.f, 5.f, "box and health", 13, nullptr, false, 28.f);
+    // 1.44.0: the box card holds seven rows at 28 px and ends at 370; the
+    // text and fov card holds five rows plus a note and ends at 590, above
+    // the status toast.
+    Card box = card(c, 178.f, 122.f, 374.f, 7.f, "box and health", 13, nullptr, false, 28.f);
     float boxHeight = static_cast<float>(app::gSet.boxHeight.load());
     sliderRow(c, box, 0.f, "box height", boxHeight,
         static_cast<float>(app::limits::boxHeightMin),
@@ -1535,19 +1567,30 @@ void pageOverlay(Canvas& c)
     sliderRow(c, box, 3.f, "box rounding", rounding,
         static_cast<float>(app::limits::boxRoundingMin),
         static_cast<float>(app::limits::boxRoundingMax), " px", 0);
+    // 1.44.0: the dark outline under the box lines can be turned off.
+    bool boxOutline = app::gSet.boxOutline.load();
+    toggleRow(c, box, 4.f, "box outline", boxOutline);
     Card colorCard = box;
-    colorCard.rowY = box.rowY + 4.f * box.rowH;
+    colorCard.rowY = box.rowY + 5.f * box.rowH;
     c.text(box.x + 13.f, colorCard.rowY + 8.f, 15.f, "health color", kText);
     int healthColor = app::gSet.healthColor.load();
     if (segment(c, colorCard, healthColors, 4, healthColor, 236.f,
             box.x + 13.f + 112.f, 13.f))
         app::gSet.healthColor = healthColor;
+    // 1.44.0: bar thickness moved here from the tuning page, next to the
+    // health colour.
+    float barThickness = static_cast<float>(app::gSet.healthThickness.load());
+    sliderRow(c, box, 6.f, "bar thickness", barThickness,
+        static_cast<float>(app::limits::healthThicknessMin),
+        static_cast<float>(app::limits::healthThicknessMax), " px", 0);
     app::gSet.boxHeight = static_cast<int>(std::lround(boxHeight));
     app::gSet.boxWidth = static_cast<int>(std::lround(boxWidth));
     app::gSet.boxOffsetY = static_cast<int>(std::lround(boxOffset));
     app::gSet.boxRounding = static_cast<int>(std::lround(rounding));
+    app::gSet.boxOutline = boxOutline;
+    app::gSet.healthThickness = static_cast<int>(std::lround(barThickness));
 
-    Card text = card(c, 178.f, box.y + box.h + 8.f, 374.f, 4.f, "text and fov", 4, nullptr, true, 28.f);
+    Card text = card(c, 178.f, box.y + box.h + 8.f, 374.f, 5.f, "text and fov", 4, nullptr, true, 28.f);
     float textSize = static_cast<float>(app::gSet.textSize.load());
     sliderRow(c, text, 0.f, "text size", textSize,
         static_cast<float>(app::limits::textSizeMin),
@@ -1555,14 +1598,18 @@ void pageOverlay(Canvas& c)
     // 1.43.0: text scale shrinks the text with distance.
     bool textScale = app::gSet.textScale.load();
     toggleRow(c, text, 1.f, "text scale", textScale);
+    // 1.44.0: four dark copies around the distance and health text.
+    bool textOutline = app::gSet.textOutline.load();
+    toggleRow(c, text, 2.f, "text outline", textOutline);
     float fovThickness = static_cast<float>(app::gSet.fovThickness.load());
-    sliderRow(c, text, 2.f, "fov thickness", fovThickness,
+    sliderRow(c, text, 3.f, "fov thickness", fovThickness,
         static_cast<float>(app::limits::fovThicknessMin),
         static_cast<float>(app::limits::fovThicknessMax), " px", 0);
     bool fovFill = app::gSet.fovFill.load();
-    toggleRow(c, text, 3.f, "fov fill", fovFill);
+    toggleRow(c, text, 4.f, "fov fill", fovFill);
     app::gSet.textSize = static_cast<int>(std::lround(textSize));
     app::gSet.textScale = textScale;
+    app::gSet.textOutline = textOutline;
     app::gSet.fovThickness = static_cast<int>(std::lround(fovThickness));
     app::gSet.fovFill = fovFill;
     cardNote(c, text, "text scale shrinks the text with distance");
@@ -1605,18 +1652,19 @@ const SearchRow kSearchRows[] = {
     { "outline px", 8 }, { "shadow", 8 }, { "opacity", 8 },
     { "aim point", 9 }, { "switch delay", 9 }, { "start delay", 9 }, { "aim offset", 9 },
     { "smooth variation", 9 }, { "max step", 9 }, { "deadzone", 9 }, { "prediction", 9 },
-    { "aim distance", 9 }, { "snapline from", 9 }, { "health side", 9 },
-    { "bar thickness", 9 },
+    { "aim distance", 9 }, { "aim stick", 9 }, { "snapline from", 9 }, { "health side", 9 },
     { "profile name", 10 }, { "save profile", 10 }, { "clear name", 10 },
     { "max targets", 11 }, { "hide dead", 11 }, { "fade with distance", 11 },
     { "distance unit", 11 }, { "corner size", 11 }, { "fill strength", 11 },
     { "snapline width", 11 }, { "enemy color", 11 },
     { "aim line", 12 }, { "line from", 12 }, { "line width", 12 },
     { "target marker", 12 }, { "smoothing", 12 }, { "aim jitter", 12 },
-    { "trigger on entry", 12 }, { "react delay", 12 }, { "hold time", 12 },
+    { "aim overshoot", 12 }, { "trigger on entry", 12 }, { "react delay", 12 },
+    { "hold time", 12 }, { "shot cooldown", 12 }, { "hit chance", 12 },
     { "box height", 13 }, { "box width", 13 }, { "box offset", 13 },
-    { "box rounding", 13 }, { "health color", 13 }, { "text size", 13 },
-    { "text scale", 13 }, { "fov thickness", 13 }, { "fov fill", 13 }
+    { "box rounding", 13 }, { "box outline", 13 }, { "health color", 13 },
+    { "bar thickness", 13 }, { "text size", 13 }, { "text scale", 13 },
+    { "text outline", 13 }, { "fov thickness", 13 }, { "fov fill", 13 }
 };
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
@@ -1634,6 +1682,7 @@ void pageSearch(Canvas& c, State& state)
     c.text(field.x + 10.f, field.y + 5.f, 15.f,
         empty ? "type a row name" : state.searchQuery.c_str(), empty ? kDim : kText);
     if (c.clicked(field)) state.searchEdit = true;
+    bool changed = false;
     if (state.searchEdit) {
         for (char ch : c.input().typed) {
             if (state.searchQuery.size() >= 24) break;
@@ -1642,23 +1691,36 @@ void pageSearch(Canvas& c, State& state)
             if (!letter && !digit && ch != ' ' && ch != '-') continue;
             state.searchQuery.push_back(ch >= 'A' && ch <= 'Z'
                 ? static_cast<char>(ch - 'A' + 'a') : ch);
+            changed = true;
         }
-        if (c.input().backspace && !state.searchQuery.empty()) state.searchQuery.pop_back();
+        if (c.input().backspace && !state.searchQuery.empty()) {
+            state.searchQuery.pop_back();
+            changed = true;
+        }
     }
+    if (changed) state.searchPick = 0;
     const std::vector<SearchHit> hits = searchRows(state.searchQuery);
     const int shown = static_cast<int>(hits.size() > 10 ? 10 : hits.size());
     Card list = card(c, 178.f, find.y + find.h + 8.f, 374.f,
         static_cast<float>(shown > 0 ? shown : 1), "results", -1, nullptr, true, 28.f);
     if (shown == 0) {
+        state.searchPick = 0;
         cardNote(c, list, empty ? "type a few letters to find a row" : "no row matches");
         return;
     }
+    // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
+    if (state.searchPick < 0) state.searchPick = 0;
+    if (state.searchPick >= shown) state.searchPick = shown - 1;
+    if (c.input().arrowDown) state.searchPick = (state.searchPick + 1) % shown;
+    if (c.input().arrowUp) state.searchPick = (state.searchPick + shown - 1) % shown;
     for (int i = 0; i < shown; ++i) {
         const SearchHit& hit = hits[static_cast<size_t>(i)];
         const float y = list.rowY + static_cast<float>(i) * 28.f;
         const draw::Rect rowHit{ list.x, y, list.w, 28.f };
-        if (c.hot(rowHit))
+        const bool picked = i == state.searchPick;
+        if (picked || c.hot(rowHit))
             c.rect(rowHit.x + 4.f, rowHit.y + 1.f, rowHit.w - 8.f, rowHit.h - 2.f, 6.f, kHover);
+        if (picked) c.rect(rowHit.x + 4.f, rowHit.y + 6.f, 2.f, 16.f, 1.f, kAccent);
         c.text(list.x + 13.f, y + 7.f, 15.f, hit.name.c_str(), kText);
         const char* pageName = kPages[hit.page];
         const float pw = textWidth(pageName, 13.f);
@@ -1671,10 +1733,11 @@ void pageSearch(Canvas& c, State& state)
             return;
         }
     }
-    if (state.searchEdit && c.input().enter) {
-        state.page = hits[0].page;
+    if (c.input().enter) {
+        const SearchHit& pick = hits[static_cast<size_t>(state.searchPick)];
+        state.page = pick.page;
         state.searchEdit = false;
-        state.status = std::string("opened ") + kPages[hits[0].page];
+        state.status = std::string("opened ") + kPages[pick.page];
         return;
     }
     if (hits.size() > 10) {
@@ -1682,7 +1745,7 @@ void pageSearch(Canvas& c, State& state)
         std::snprintf(note, sizeof(note), "showing 10 of %zu rows", hits.size());
         cardNote(c, list, note);
     } else {
-        cardNote(c, list, "click a row to open its page");
+        cardNote(c, list, "up/down picks a row; click or Enter opens it");
     }
 }
 
@@ -2331,7 +2394,11 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.39.0: leaving the profiles page drops the name field focus.
     if (state.page != 10) state.profileEdit = false;
     // 1.43.0: leaving the search page drops the search field focus.
-    if (state.page != 14) state.searchEdit = false;
+    // 1.44.0: the picked row starts at the top when the page opens again.
+    if (state.page != 14) {
+        state.searchEdit = false;
+        state.searchPick = 0;
+    }
 
     c.rect(166.f, 73.f, 3.f, 16.f, 1.5f, kAccent);
     c.text(178.f, 68.f, 24.f, kPages[state.page], kText, true);

@@ -265,6 +265,29 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
     }
 }
 
+// 1.44.0: ESP text with a dark edge. The default is one dark copy down and
+// right; text outline draws four dark copies around the line instead, so the
+// text stays readable on a bright background.
+void drawEspText(ImDrawList* draw, ImFont* font, float px, float x, float y, ImU32 color,
+    const char* text, bool outline)
+{
+    if (outline) {
+        const esp::TextOutline o = esp::textOutlineDirs();
+        for (int i = 0; i < 4; ++i) {
+            const ImVec2 at(x + o.dx[i], y + o.dy[i]);
+            if (font) draw->AddText(font, px, at, IM_COL32(0, 0, 0, 190), text);
+            else draw->AddText(at, IM_COL32(0, 0, 0, 190), text);
+        }
+    } else {
+        const ImVec2 at(x + 1.f, y + 1.f);
+        if (font) draw->AddText(font, px, at, IM_COL32(0, 0, 0, 170), text);
+        else draw->AddText(at, IM_COL32(0, 0, 0, 170), text);
+    }
+    const ImVec2 at(x, y);
+    if (font) draw->AddText(font, px, at, color, text);
+    else draw->AddText(at, color, text);
+}
+
 void drawEsp()
 {
     if (!gSet.esp.load() || !snapshotReady()) return;
@@ -382,16 +405,20 @@ void drawEsp()
             // 1.40.0: the corner brackets follow the corner size slider.
             const esp::BoxLines lines = esp::boxLines(style, left, boxTop, width, height,
                 gSet.cornerSize.load(), rounding);
-            for (int i = 0; i < lines.count; ++i) {
-                const esp::Seg& seg = lines.segs[i];
-                draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2),
-                    IM_COL32(0, 0, 0, 120), thick + 2.2f);
+            // 1.44.0: the dark outline under the box lines can be turned off.
+            const bool outline = gSet.boxOutline.load();
+            if (outline) {
+                for (int i = 0; i < lines.count; ++i) {
+                    const esp::Seg& seg = lines.segs[i];
+                    draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2),
+                        IM_COL32(0, 0, 0, 120), thick + 2.2f);
+                }
             }
             for (int i = 0; i < lines.count; ++i) {
                 const esp::Seg& seg = lines.segs[i];
                 draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2), drawColor, thick);
             }
-            if (style == 0) {
+            if (style == 0 && outline) {
                 // Dark corner ticks keep the full box readable against bright scenery.
                 const float tick = width * 0.28f;
                 const ImU32 edge = IM_COL32(0, 0, 0, 120);
@@ -432,14 +459,8 @@ void drawEsp()
                 gSet.healthThickness.load(), gSet.healthBar.load() && p.health >= 0.f,
                 static_cast<int>(std::lround(textPx)));
             const ImVec2 at(hx - width * 0.5f, hpY);
-            if (textFont) {
-                draw->AddText(textFont, textPx, ImVec2(at.x + 1.f, at.y + 1.f),
-                    IM_COL32(0, 0, 0, 170), hpText);
-                draw->AddText(textFont, textPx, at, healthColor(hp, gSet.healthColor.load()), hpText);
-            } else {
-                draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 170), hpText);
-                draw->AddText(at, healthColor(hp, gSet.healthColor.load()), hpText);
-            }
+            drawEspText(draw, textFont, textPx, at.x, at.y,
+                healthColor(hp, gSet.healthColor.load()), hpText, gSet.textOutline.load());
         }
 
         if (gSet.snaplines.load()) {
@@ -459,14 +480,8 @@ void drawEsp()
             const float distY = boxBottom + esp::distanceTextOffset(gSet.healthSide.load(),
                 gSet.healthThickness.load(), gSet.healthBar.load() && p.health >= 0.f);
             const ImVec2 at(hx - width * 0.5f, distY);
-            if (textFont) {
-                draw->AddText(textFont, textPx, ImVec2(at.x + 1.f, at.y + 1.f),
-                    IM_COL32(0, 0, 0, 160), text);
-                draw->AddText(textFont, textPx, at, drawColor, text);
-            } else {
-                draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 160), text);
-                draw->AddText(at, drawColor, text);
-            }
+            drawEspText(draw, textFont, textPx, at.x, at.y, drawColor, text,
+                gSet.textOutline.load());
         }
 
         // 1.36.0: a small dot on every enemy head.
@@ -565,10 +580,7 @@ void drawEsp()
             if (at.y < 4.f) at.y = 4.f;
             if (at.x + textW > display.x - 4.f) at.x = display.x - 4.f - textW;
             if (at.y + textH > display.y - 4.f) at.y = display.y - 4.f - textH;
-            draw->AddText(font, 13.f, ImVec2(at.x + 1.f, at.y + 1.f),
-                IM_COL32(0, 0, 0, 170), text);
-            if (font) draw->AddText(font, 13.f, at, color, text);
-            else draw->AddText(at, color, text);
+            drawEspText(draw, font, 13.f, at.x, at.y, color, text, gSet.textOutline.load());
         }
     }
 }
@@ -990,6 +1002,8 @@ void pollTypedText(draw::Input& input)
         else if (vk == VK_OEM_MINUS) input.typed.push_back('-');
         else if (vk == VK_BACK) input.backspace = true;
         else if (vk == VK_RETURN) input.enter = true;
+        else if (vk == VK_UP) input.arrowUp = true;
+        else if (vk == VK_DOWN) input.arrowDown = true;
     }
 }
 

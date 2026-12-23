@@ -162,9 +162,11 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const float range = wraith::aimRange(gSet.aimDistance.load(), gSet.maxDistance.load());
     // 1.35.0: aim point and sticky target. The sticky hold keeps the current
     // target for a moment before it switches to a better one.
+    // 1.44.0: the sticky FOV keeps the locked target past the FOV edge.
     const wraith::AimPick target = wraith::pickAimTargetSticky(players, cam, me,
         gSet.aimFov.load(), range, myTeam, gSet.aimPriority.load(),
-        gSet.aimPoint.load(), sticky, nowMs, gSet.aimStickyMs.load());
+        gSet.aimPoint.load(), sticky, nowMs, gSet.aimStickyMs.load(),
+        gSet.aimStickPct.load());
     if (!target.found) return;
     gAimTarget = target.root;
 
@@ -221,9 +223,14 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         gSet.aimMaxStep.load(), gSet.aimDeadzone.load(), gSet.aimSmoothMode.load());
     // 1.41.0: aim curve bends the step while the error is large.
     const wraith::AimVec curved = wraith::aimCurveStep(step.dx, step.dy, gSet.aimCurve.load());
+    // 1.44.0: overshoot. On a big snap the step can pass the target by a
+    // small share, so the next tick corrects back.
+    const float errorLen = std::sqrt(errorX * errorX + errorY * errorY);
+    const float over = wraith::aimOvershootFactor(gSet.aimOvershoot.load(), errorLen,
+        (nextAimRoll() + 1.f) * 0.5f);
 
-    const int dx = static_cast<int>(std::lround(curved.dx));
-    const int dy = static_cast<int>(std::lround(curved.dy));
+    const int dx = static_cast<int>(std::lround(curved.dx * over));
+    const int dy = static_cast<int>(std::lround(curved.dy * over));
     if (dx != 0 || dy != 0) moveMouse(dx, dy);
 }
 
@@ -286,8 +293,17 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     const bool fire = wraith::triggerEntry(ready, triggerWasReady, gSet.triggerEntry.load());
     triggerWasReady = ready;
     if (!fire) return;
+    // 1.44.0: shot cooldown. The trigger waits this long after the last shot
+    // before the next one, so two shots never land on the same tick.
+    if (!wraith::triggerCooldownReady(msSinceEpoch(now), msSinceEpoch(lastShot),
+            gSet.triggerCooldownMs.load()))
+        return;
     if (now - lastShot < std::chrono::milliseconds(wait)) return;
     if (gMouseHeld) return;
+    // 1.44.0: hit chance. A roll above the chance skips this shot and the
+    // next tick rolls again.
+    const float chanceRoll = (nextAimRoll() + 1.f) * 0.5f;
+    if (!wraith::triggerChanceRoll(gSet.triggerChance.load(), chanceRoll)) return;
     // 1.43.0: hold time. 0 keeps the old quick tap; above 0 the button stays
     // down until the release check at the top of a later tick.
     const int holdMs = wraith::triggerHoldMs(gSet.triggerHoldMs.load());

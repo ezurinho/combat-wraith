@@ -1,5 +1,6 @@
 #pragma once
 
+#include "aim_curve.hpp"
 #include "sdk.hpp"
 
 #include <cmath>
@@ -182,6 +183,8 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
 // 1.35.0: sticky target. While the locked target is still a valid pick and
 // the hold time has not passed, keep it instead of switching to a better one.
 // A target that dies, leaves the FOV or leaves the distance drops at once.
+// 1.44.0: stickPct widens the FOV for the held target only, so a locked
+// target can stay a little past the FOV edge. 100 keeps the old FOV edge.
 struct StickyTarget {
     uintptr_t root = 0;
     double sinceMs = 0.0;
@@ -189,10 +192,19 @@ struct StickyTarget {
 
 inline AimPick pickAimTargetSticky(const std::vector<Player>& players, const Camera& cam,
     uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam, int priority,
-    int aimPoint, StickyTarget& sticky, double nowMs, int delayMs)
+    int aimPoint, StickyTarget& sticky, double nowMs, int delayMs, int stickPct = 100)
 {
     const AimPick fresh = pickAimTarget(players, cam, me, maxScreenDistance, maxDistance,
         myTeam, priority, aimPoint);
+    const bool switching = sticky.root != 0 && fresh.found && sticky.root != fresh.root
+        && delayMs > 0 && nowMs - sticky.sinceMs < static_cast<double>(delayMs);
+    const bool holding = sticky.root != 0 && (!fresh.found || switching);
+    if (holding) {
+        const AimPick held = pickAimTarget(players, cam, me,
+            stickyFov(maxScreenDistance, stickPct), maxDistance, myTeam, priority, aimPoint,
+            sticky.root);
+        if (held.found) return held;
+    }
     if (!fresh.found) {
         sticky = StickyTarget{};
         return fresh;
@@ -201,12 +213,6 @@ inline AimPick pickAimTargetSticky(const std::vector<Player>& players, const Cam
         sticky.root = fresh.root;
         sticky.sinceMs = nowMs;
         return fresh;
-    }
-    if (sticky.root != 0 && sticky.root != fresh.root
-        && nowMs - sticky.sinceMs < static_cast<double>(delayMs)) {
-        const AimPick held = pickAimTarget(players, cam, me, maxScreenDistance, maxDistance,
-            myTeam, priority, aimPoint, sticky.root);
-        if (held.found) return held;
     }
     if (sticky.root != fresh.root) {
         sticky.root = fresh.root;
