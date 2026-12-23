@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.38.0 - 2026-12-22
+
+- **Box thickness**: a new `box thickness` slider on the visuals page (1..4 px, saved as `box_thickness`, default 2). 2 keeps the old look: 1.6 px on a normal box and 2.4 px on the locked target. Pure helper `esp::boxLineWidth` in `src/esp_shape.hpp`.
+- **Radar mates**: a new `radar mates` switch on the radar page `world` card (saved as `radar_mates`, default off). Teammates show on the radar as small green dots even when the team filter is on.
+- **Reset settings**: a new `reset settings` button on the info page. The first click arms it, the second click resets every setting to its default and saves; leaving the page disarms it. The simple / advanced view mode stays. `app::resetSettings` in `src/config.cpp`.
+- **Visuals page**: the `limits` card merges into the `elements` card, so `max distance` sits at the bottom of the same card and the card ends at 568, above the status toast.
+- **Auto-save on menu close**: closing the menu saves the settings, so a crash or a kill never loses the changes made in the menu.
+- **Tests**: `tests.cpp` adds the box width checks, the reset checks and the two new settings (clamp, save, load); `src/menu_test.cpp` adds the box thickness slider, the radar mates row and the two-click reset checks. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R86.md`.
+
 ## 1.37.0 - 2026-12-22
 
 - **Trigger toggle**: a new `trigger toggle` switch on the trigger card (saved as `trigger_toggle`, default off). The trigger key toggles the trigger on and off like aim toggle; the latch drops when the menu opens, panic is on or the triggerbot is off, and a held key is not a new press.

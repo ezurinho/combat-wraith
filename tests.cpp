@@ -1721,6 +1721,13 @@ void testTuning()
     check(wraith::triggerWaitMs(120, 100, nan) == 120, "trigger wait: a bad roll keeps the delay");
     check(wraith::triggerWaitMs(120, 100, 2.f) == 220, "trigger wait: a roll above 1 clamps to 1");
 
+    // 1.38.0: box line width.
+    check(approx(esp::boxLineWidth(2, false), 1.6f), "box width: 2 keeps the old normal line");
+    check(approx(esp::boxLineWidth(2, true), 2.4f), "box width: 2 keeps the old locked line");
+    check(approx(esp::boxLineWidth(4, false), 3.2f), "box width: 4 draws a thicker line");
+    check(approx(esp::boxLineWidth(0, false), 0.8f), "box width: a low value clamps to 1");
+    check(approx(esp::boxLineWidth(9, true), 4.8f), "box width: a high value clamps to 4");
+
     // 1.37.0: radar dots stay inside the round radar.
     check(wraith::radarInRange(0.f, 0.f, 100.f), "radar range: the centre is inside");
     check(wraith::radarInRange(100.f, 0.f, 100.f), "radar range: the edge is inside");
@@ -1773,12 +1780,13 @@ void testTuning()
     check(approx(fx, 1.f) && approx(fy, 0.f),
         "radar: north up turns the facing marker with the yaw");
 
-    // 1.37.0: the twelve tuning settings clamp, save and load.
+    // 1.38.0: the fourteen tuning settings clamp, save and load.
     const nlohmann::json limits = { { "settings", {
         { "aim_point", 9 }, { "aim_sticky_ms", 5000 }, { "aim_delay_ms", -10 },
         { "snapline_origin", 7 }, { "health_text", true }, { "fov_only_aim", true },
         { "radar_north", true }, { "aim_offset_y", 99 }, { "aim_smooth_var", -5 },
-        { "head_dot", true }, { "trigger_toggle", true }, { "trigger_jitter_ms", 900 } } } };
+        { "head_dot", true }, { "trigger_toggle", true }, { "trigger_jitter_ms", 900 },
+        { "box_thickness", 9 }, { "radar_mates", true } } } };
     std::string report;
     app::loadSettings(limits, &report);
     check(app::gSet.aimPoint.load() == 1, "tuning settings: aim_point clamps to body");
@@ -1792,12 +1800,15 @@ void testTuning()
     check(app::gSet.headDot.load(), "tuning settings: head_dot loads");
     check(app::gSet.triggerToggle.load(), "tuning settings: trigger_toggle loads");
     check(app::gSet.triggerJitterMs.load() == 200, "tuning settings: trigger_jitter_ms clamps to 200");
-    check(app::unknownSettingKeys(limits).empty(), "tuning settings: all twelve keys are known");
+    check(app::gSet.boxThickness.load() == 4, "tuning settings: box_thickness clamps to 4");
+    check(app::gSet.radarMates.load(), "tuning settings: radar_mates loads");
+    check(app::unknownSettingKeys(limits).empty(), "tuning settings: all fourteen keys are known");
     check(report.find("aim_sticky_ms") != std::string::npos
             && report.find("snapline_origin") != std::string::npos
             && report.find("aim_offset_y") != std::string::npos
             && report.find("aim_smooth_var") != std::string::npos
-            && report.find("trigger_jitter_ms") != std::string::npos,
+            && report.find("trigger_jitter_ms") != std::string::npos
+            && report.find("box_thickness") != std::string::npos,
         "tuning settings: the clamp report names the new keys");
 
     const fs::path dir = fs::temp_directory_path() / "combat-wraith-tuning-settings";
@@ -1816,6 +1827,8 @@ void testTuning()
     app::gSet.headDot = true;
     app::gSet.triggerToggle = true;
     app::gSet.triggerJitterMs = 80;
+    app::gSet.boxThickness = 3;
+    app::gSet.radarMates = true;
     const std::string file = (dir / "settings.json").string();
     check(app::saveSettings(file), "tuning settings: the file saves");
     nlohmann::json saved;
@@ -1827,14 +1840,16 @@ void testTuning()
             && block.contains("snapline_origin") && block["snapline_origin"] == 1
             && block.contains("aim_offset_y") && block["aim_offset_y"] == -12
             && block.contains("aim_smooth_var") && block["aim_smooth_var"] == 25
-            && block.contains("trigger_jitter_ms") && block["trigger_jitter_ms"] == 80,
-        "tuning settings: the saved file carries the seven numbers");
+            && block.contains("trigger_jitter_ms") && block["trigger_jitter_ms"] == 80
+            && block.contains("box_thickness") && block["box_thickness"] == 3,
+        "tuning settings: the saved file carries the eight numbers");
     check(block.is_object() && block.contains("health_text") && block["health_text"] == true
             && block.contains("fov_only_aim") && block["fov_only_aim"] == true
             && block.contains("radar_north") && block["radar_north"] == true
             && block.contains("head_dot") && block["head_dot"] == true
-            && block.contains("trigger_toggle") && block["trigger_toggle"] == true,
-        "tuning settings: the saved file carries the five switches");
+            && block.contains("trigger_toggle") && block["trigger_toggle"] == true
+            && block.contains("radar_mates") && block["radar_mates"] == true,
+        "tuning settings: the saved file carries the six switches");
     check(app::unknownSettingKeys(saved).empty(), "tuning settings: a fresh save has no unknown key");
     app::gSet.aimPoint = 0;
     app::gSet.aimStickyMs = 0;
@@ -1848,15 +1863,18 @@ void testTuning()
     app::gSet.headDot = false;
     app::gSet.triggerToggle = false;
     app::gSet.triggerJitterMs = 0;
+    app::gSet.boxThickness = 2;
+    app::gSet.radarMates = false;
     app::loadSettings(saved);
     check(app::gSet.aimPoint.load() == 1 && app::gSet.aimStickyMs.load() == 250
             && app::gSet.aimDelayMs.load() == 120 && app::gSet.snaplineOrigin.load() == 1
             && app::gSet.aimOffsetY.load() == -12 && app::gSet.aimSmoothVar.load() == 25
-            && app::gSet.triggerJitterMs.load() == 80,
-        "tuning settings: the seven numbers load back");
+            && app::gSet.triggerJitterMs.load() == 80 && app::gSet.boxThickness.load() == 3,
+        "tuning settings: the eight numbers load back");
     check(app::gSet.healthText.load() && app::gSet.fovOnlyAim.load() && app::gSet.radarNorth.load()
-            && app::gSet.headDot.load() && app::gSet.triggerToggle.load(),
-        "tuning settings: the five switches load back");
+            && app::gSet.headDot.load() && app::gSet.triggerToggle.load()
+            && app::gSet.radarMates.load(),
+        "tuning settings: the six switches load back");
     app::gSet.aimPoint = 0;
     app::gSet.aimStickyMs = 0;
     app::gSet.aimDelayMs = 0;
@@ -1869,6 +1887,34 @@ void testTuning()
     app::gSet.headDot = false;
     app::gSet.triggerToggle = false;
     app::gSet.triggerJitterMs = 0;
+    app::gSet.boxThickness = 2;
+    app::gSet.radarMates = false;
+
+    // 1.38.0: reset settings restores every default and keeps the view mode.
+    app::gSet.uiMode = 1;
+    app::gSet.aimbot = true;
+    app::gSet.aimFov = 300.f;
+    app::gSet.boxThickness = 4;
+    app::gSet.radarMates = true;
+    app::gSet.triggerToggle = true;
+    app::gSet.triggerJitterMs = 150;
+    app::gSet.crosshairColor = 5;
+    app::gSet.menuKey = 0x41;
+    app::gSet.accent = 3;
+    app::gSet.dark = false;
+    app::resetSettings();
+    check(!app::gSet.aimbot.load() && app::gSet.aimFov.load() == 140.f,
+        "reset: the aim settings go back to their defaults");
+    check(app::gSet.boxThickness.load() == 2 && !app::gSet.radarMates.load(),
+        "reset: box thickness and radar mates go back to their defaults");
+    check(!app::gSet.triggerToggle.load() && app::gSet.triggerJitterMs.load() == 0,
+        "reset: the trigger settings go back to their defaults");
+    check(app::gSet.crosshairColor.load() == 0 && app::gSet.menuKey.load() == app::key::insert,
+        "reset: the crosshair and key defaults come back");
+    check(app::gSet.dark.load() && app::gSet.accent.load() == 0,
+        "reset: the theme goes back to dark carbon");
+    check(app::gSet.uiMode.load() == 1, "reset: the simple / advanced view mode stays");
+    app::gSet.uiMode = 0;
     fs::remove_all(dir, ec);
 }
 

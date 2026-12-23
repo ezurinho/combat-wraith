@@ -844,7 +844,10 @@ void pageVisuals(Canvas& c, float clock)
             scale < 1.f ? "preview · scaled to fit" : "preview · 1:1", kDim);
         return;
     }
-    Card elements = card(c, 178.f, 122.f, 374.f, 9.f, "elements", 0, "per-player drawing");
+    // 1.38.0: the limits card merged into the elements card, so the box
+    // thickness slider fits next to the box style and the card ends at 568,
+    // above the status toast.
+    Card elements = card(c, 178.f, 122.f, 374.f, 11.f, "elements", 0, "per-player drawing", true);
     bool esp = app::gSet.esp.load();
     bool box = app::gSet.box.load();
     bool boxFilled = app::gSet.boxFilled.load();
@@ -863,12 +866,20 @@ void pageVisuals(Canvas& c, float clock)
     styleCard.rowY = elements.rowY + 2.f * 34.f;
     if (segment(c, styleCard, boxStyles, 2, style, 236.f, elements.x + 13.f + 112.f))
         app::gSet.boxStyle = style;
-    toggleRow(c, elements, 3.f, "box fill", boxFilled);
-    toggleRow(c, elements, 4.f, "health bars", health);
-    toggleRow(c, elements, 5.f, "distance", distance);
-    toggleRow(c, elements, 6.f, "snaplines", snaplines);
-    toggleRow(c, elements, 7.f, "team filter", team);
-    toggleRow(c, elements, 8.f, "offscreen arrows", offscreen);
+    // 1.38.0: box line width, 1..4 px.
+    float boxThickness = static_cast<float>(app::gSet.boxThickness.load());
+    sliderRow(c, elements, 3.f, "box thickness", boxThickness,
+        static_cast<float>(app::limits::boxThicknessMin),
+        static_cast<float>(app::limits::boxThicknessMax), " px", 0);
+    app::gSet.boxThickness = static_cast<int>(std::lround(boxThickness));
+    toggleRow(c, elements, 4.f, "box fill", boxFilled);
+    toggleRow(c, elements, 5.f, "health bars", health);
+    toggleRow(c, elements, 6.f, "distance", distance);
+    toggleRow(c, elements, 7.f, "snaplines", snaplines);
+    toggleRow(c, elements, 8.f, "team filter", team);
+    toggleRow(c, elements, 9.f, "offscreen arrows", offscreen);
+    float maxDistance = app::gSet.maxDistance.load();
+    sliderRow(c, elements, 10.f, "max distance", maxDistance, 0.f, 1000.f, " m", 0);
     app::gSet.esp = esp;
     app::gSet.box = box;
     app::gSet.boxFilled = boxFilled;
@@ -877,12 +888,8 @@ void pageVisuals(Canvas& c, float clock)
     app::gSet.snaplines = snaplines;
     app::gSet.teamCheck = team;
     app::gSet.offscreen = offscreen;
-
-    Card limits = card(c, 178.f, elements.y + elements.h + 12.f, 374.f, 1.f, "limits", 4, nullptr, true);
-    float maxDistance = app::gSet.maxDistance.load();
-    sliderRow(c, limits, 0.f, "max distance", maxDistance, 0.f, 1000.f, " m", 0);
     app::gSet.maxDistance = maxDistance;
-    cardNote(c, limits, "0 m draws every player the list holds");
+    cardNote(c, elements, "0 m draws every player the list holds");
 }
 
 void pageAim(Canvas& c, Host& host, State& state)
@@ -1070,18 +1077,22 @@ void pageRadar(Canvas& c)
     app::gSet.radarSize = size;
     app::gSet.radarRange = range;
 
-    Card extras = card(c, 178.f, radar.y + radar.h + 12.f, 374.f, 3.f, "world", 1, nullptr, true);
+    Card extras = card(c, 178.f, radar.y + radar.h + 12.f, 374.f, 4.f, "world", 1, nullptr, true);
     bool fov = app::gSet.fovCircle.load();
     bool fovOnly = app::gSet.fovOnlyAim.load();
     bool north = app::gSet.radarNorth.load();
+    bool mates = app::gSet.radarMates.load();
     toggleRow(c, extras, 0.f, "fov circle", fov);
     // 1.36.0: fov only aim and radar north up moved here from the tuning page,
     // so every world option sits together.
     toggleRow(c, extras, 1.f, "fov only aim", fovOnly);
     toggleRow(c, extras, 2.f, "radar north up", north);
+    // 1.38.0: teammates show on the radar as small green dots.
+    toggleRow(c, extras, 3.f, "radar mates", mates);
     app::gSet.fovCircle = fov;
     app::gSet.fovOnlyAim = fovOnly;
     app::gSet.radarNorth = north;
+    app::gSet.radarMates = mates;
     cardNote(c, extras, "fov ring sits at the screen centre, radar turns with your yaw");
 }
 
@@ -1196,7 +1207,7 @@ void pageConfig(Canvas& c, Host& host, State& state)
     cardNote(c, save, "export writes settings.export.json beside the exe");
 }
 
-void pageInfo(Canvas& c, Host& host)
+void pageInfo(Canvas& c, Host& host, State& state)
 {
     Card info = card(c, 178.f, 122.f, 374.f, 9.f, "process", 5);
     char buffer[96]{};
@@ -1222,6 +1233,20 @@ void pageInfo(Canvas& c, Host& host)
 
     if (ghostButton(c, info.x + 13.f, info.y + info.h + 10.f, 120.f, 30.f, "quit overlay"))
         host.quit();
+    // 1.38.0: reset every setting to its default. The first click arms the
+    // button, the second click resets, so one click never clears the config.
+    const draw::Rect reset = layout::reset();
+    const char* resetLabel = state.resetArmed ? "click again to reset" : "reset settings";
+    if (ghostButton(c, reset.x, reset.y, reset.w, reset.h, resetLabel)) {
+        if (state.resetArmed) {
+            state.status = host.resetSettings();
+            state.resetArmed = false;
+            applyPalette(app::gSet.dark.load(), app::gSet.accent.load(), host.animationTime());
+        } else {
+            state.resetArmed = true;
+            state.status = "click reset again to clear every setting";
+        }
+    }
 }
 
 void pageUpdate(Canvas& c, Host& host, State& state)
@@ -1509,6 +1534,11 @@ draw::Rect layout::quit()
     return draw::Rect{ 191.f, 122.f + 52.f + 9.f * 34.f + 10.f, 120.f, 30.f };
 }
 
+draw::Rect layout::reset()
+{
+    return draw::Rect{ 319.f, 122.f + 52.f + 9.f * 34.f + 10.f, 170.f, 30.f };
+}
+
 draw::Rect layout::pageStep(int delta)
 {
     return draw::Rect{ delta < 0 ? 12.f : 79.f, kHeight - 76.f, 67.f, 28.f };
@@ -1604,6 +1634,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     header(c, host, state);
     if (c.clicked(layout::close())) state.open = false;
     rail(c, host, state);
+    // 1.38.0: leaving the info page disarms the reset button.
+    if (state.page != 5) state.resetArmed = false;
 
     c.rect(166.f, 73.f, 3.f, 16.f, 1.5f, kAccent);
     c.text(178.f, 68.f, 24.f, kPages[state.page], kText, true);
@@ -1619,7 +1651,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 2: pageRadar(c); break;
     case 3: pagePatches(c, host, state); break;
     case 4: pageConfig(c, host, state); break;
-    case 5: pageInfo(c, host); break;
+    case 5: pageInfo(c, host, state); break;
     case 6: pageUpdate(c, host, state); break;
     case 7: pageBinds(c); break;
     case 8: pageCrosshair(c, clock); break;

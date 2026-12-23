@@ -80,6 +80,7 @@ nlohmann::json settingsMap()
         { "esp_enabled", gSet.esp.load() },
         { "box", gSet.box.load() },
         { "box_style", gSet.boxStyle.load() },
+        { "box_thickness", gSet.boxThickness.load() },
         { "box_filled", gSet.boxFilled.load() },
         { "health_bar", gSet.healthBar.load() },
         { "distance", gSet.distance.load() },
@@ -105,6 +106,7 @@ nlohmann::json settingsMap()
         { "health_text", gSet.healthText.load() },
         { "fov_only_aim", gSet.fovOnlyAim.load() },
         { "radar_north", gSet.radarNorth.load() },
+        { "radar_mates", gSet.radarMates.load() },
         { "max_distance", gSet.maxDistance.load() },
         { "triggerbot", gSet.triggerbot.load() },
         { "trigger_radius", gSet.triggerRadius.load() },
@@ -147,11 +149,11 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "aimbot_method", "aim_priority", "aim_toggle", "aim_fov",
         "aim_smooth", "aim_smooth_y", "aim_max_step", "aim_deadzone", "aim_point",
         "aim_sticky_ms", "aim_delay_ms", "snapline_origin", "health_text", "fov_only_aim",
-        "radar_north", "aim_offset_y", "aim_smooth_var", "head_dot", "max_distance",
+        "radar_north", "radar_mates", "aim_offset_y", "aim_smooth_var", "head_dot", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "fov_circle", "trigger_delay_ms",
         "trigger_toggle", "trigger_jitter_ms",
-        "hud", "dark", "accent", "box_style", "box_filled", "ui_mode",
+        "hud", "dark", "accent", "box_style", "box_thickness", "box_filled", "ui_mode",
         "crosshair", "crosshair_style", "crosshair_length", "crosshair_gap",
         "crosshair_thickness", "crosshair_dot", "crosshair_outline", "crosshair_breathe",
         "crosshair_edge", "crosshair_shadow", "crosshair_opacity", "crosshair_rgb_speed",
@@ -266,8 +268,11 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("health_text", "health_text", gSet.healthText);
     loadBool("fov_only_aim", "fov_only_aim", gSet.fovOnlyAim);
     loadBool("radar_north", "radar_north", gSet.radarNorth);
+    loadBool("radar_mates", "radar_mates", gSet.radarMates);
     loadInt("box_style", "box_style", gSet.boxStyle,
         limits::boxStyleMin, limits::boxStyleMax);
+    loadInt("box_thickness", "box_thickness", gSet.boxThickness,
+        limits::boxThicknessMin, limits::boxThicknessMax);
     loadBool("box_filled", "box_filled", gSet.boxFilled);
     loadFloat("max_distance", "max_distance", gSet.maxDistance,
         limits::maxDistanceMin, limits::maxDistanceMax);
@@ -497,6 +502,8 @@ void applyPreset(int preset)
     gSet.headDot = false;
     gSet.triggerToggle = false;
     gSet.triggerJitterMs = 0;
+    gSet.boxThickness = 2;
+    gSet.radarMates = false;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
@@ -564,6 +571,74 @@ std::string presetCustomReason()
     if (std::fabs(gSet.aimSmoothY.load() - gSet.aimSmooth.load()) > 0.01f)
         return "the vertical smoothing is off the preset";
     return {};
+}
+
+// 1.38.0: reset every setting to its default. The simple / advanced view mode
+// stays, so the menu does not jump away from the page the button sits on.
+void resetSettings()
+{
+    gSet.menuKey = key::insert;
+    gSet.aimKey = key::mouseRight;
+    gSet.triggerKey = key::mouse5;
+    gSet.overlayKey = key::f8;
+    gSet.panicKey = key::end;
+    gSet.esp = true;
+    gSet.box = true;
+    gSet.healthBar = true;
+    gSet.distance = true;
+    gSet.snaplines = false;
+    gSet.teamCheck = true;
+    gSet.aimbot = false;
+    gSet.triggerbot = false;
+    gSet.aimMethod = 0;
+    gSet.aimPriority = 0;
+    gSet.offscreen = false;
+    gSet.aimToggle = false;
+    gSet.aimFov = 140.f;
+    gSet.aimSmooth = 8.f;
+    gSet.aimSmoothY = 8.f;
+    gSet.aimMaxStep = 0.f;
+    gSet.aimDeadzone = 0.f;
+    gSet.aimPoint = 0;
+    gSet.aimStickyMs = 0;
+    gSet.aimDelayMs = 0;
+    gSet.snaplineOrigin = 0;
+    gSet.aimOffsetY = 0;
+    gSet.aimSmoothVar = 0;
+    gSet.headDot = false;
+    gSet.healthText = false;
+    gSet.fovOnlyAim = false;
+    gSet.radarNorth = false;
+    gSet.radarMates = false;
+    gSet.boxStyle = 0;
+    gSet.boxThickness = 2;
+    gSet.boxFilled = false;
+    gSet.maxDistance = 400.f;
+    gSet.triggerRadius = 3.f;
+    gSet.triggerDelay = 120;
+    gSet.triggerToggle = false;
+    gSet.triggerJitterMs = 0;
+    gSet.radar = true;
+    gSet.radarSize = 160.f;
+    gSet.radarRange = 120.f;
+    gSet.radarCone = true;
+    gSet.hud = true;
+    gSet.fovCircle = true;
+    gSet.dark = true;
+    gSet.accent = 0;
+    gSet.crosshair = true;
+    gSet.crosshairStyle = 0;
+    gSet.crosshairLength = 8.f;
+    gSet.crosshairGap = 4.f;
+    gSet.crosshairThickness = 2.f;
+    gSet.crosshairDot = true;
+    gSet.crosshairOutline = true;
+    gSet.crosshairBreathe = false;
+    gSet.crosshairEdge = 2;
+    gSet.crosshairShadow = false;
+    gSet.crosshairOpacity = 100.f;
+    gSet.crosshairRgbSpeed = 0;
+    gSet.crosshairColor = 0;
 }
 
 // ---- patches ---------------------------------------------------------------

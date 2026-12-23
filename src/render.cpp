@@ -323,7 +323,8 @@ void drawEsp()
 
         if (gSet.box.load()) {
             const float left = hx - width * 0.5f;
-            const float thick = locked ? 2.4f : 1.6f;
+            // 1.38.0: the box line width follows the box thickness slider.
+            const float thick = esp::boxLineWidth(gSet.boxThickness.load(), locked);
             if (gSet.boxFilled.load()) {
                 const ImU32 fill = (color & 0x00FFFFFFu) | (28u << 24);
                 draw->AddRectFilled(ImVec2(left, hy), ImVec2(left + width, hy + height), fill, 0.f);
@@ -578,18 +579,26 @@ void drawRadar()
     }
 
     const bool skipMates = gSet.teamCheck.load();
+    const bool showMates = gSet.radarMates.load();
     const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
     for (const auto& p : st.players) {
         if (p.root == st.me) continue;
-        if (skipMates && p.team != 0 && p.team == myTeam) continue;
+        const bool mate = skipMates && p.team != 0 && p.team == myTeam;
+        if (mate && !showMates) continue;
         const wraith::Vec3 delta = p.body - origin;
         const float lx = wraith::dot(delta, right);
         const float lz = wraith::dot(delta, forward);
         // 1.37.0: the dot stays inside the round radar.
         if (!wraith::radarInRange(lx, lz, range)) continue;
 
-        const bool locked = gAimTarget.load() != 0 && p.root == gAimTarget.load();
         const ImVec2 dot(center.x + lx * scale, center.y - lz * scale);
+        // 1.38.0: teammates show as small green dots when radar mates is on.
+        if (mate) {
+            draw->AddCircleFilled(dot, 4.2f, IM_COL32(11, 14, 20, 220), 16);
+            draw->AddCircleFilled(dot, 2.6f, IM_COL32(130, 220, 170, 220), 16);
+            continue;
+        }
+        const bool locked = gAimTarget.load() != 0 && p.root == gAimTarget.load();
         draw->AddCircleFilled(dot, locked ? 6.5f : 5.f, IM_COL32(11, 14, 20, 220), 16);
         draw->AddCircleFilled(dot, locked ? 4.5f : 3.2f,
             locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team), 16);
@@ -691,6 +700,11 @@ struct WinHost : menu::Host {
     void startKeyCapture(int slot) override { capture().slot = slot; }
     int preset() const override { return app::detectPreset(); }
     void applyPreset(int preset) override { app::applyPreset(preset); }
+    std::string resetSettings() override
+    {
+        app::resetSettings();
+        return app::saveSettings(configPath) ? "settings reset to defaults" : "reset done, save failed";
+    }
     bool angleWriteReady() const override { return game.offsets().hasWriteChains(); }
     float animationTime() const override { return theme::animationTime(); }
     std::string exportConfig() override

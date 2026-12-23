@@ -42,6 +42,15 @@ inline BoxLines boxLines(int style, float x, float y, float w, float h)
     return out;
 }
 
+// 1.38.0: box line width. The slider runs 1..4 and 2 keeps the old look:
+// 1.6 px on a normal box and 2.4 px on the locked target.
+inline float boxLineWidth(int thickness, bool locked)
+{
+    if (thickness < 1) thickness = 1;
+    if (thickness > 4) thickness = 4;
+    return static_cast<float>(thickness) * (locked ? 1.2f : 0.8f);
+}
+
 // 1.35.0: where a snapline starts on the screen. 0 bottom (the old rule),
 // 1 center, 2 top. The line ends at the target box.
 struct Point {
