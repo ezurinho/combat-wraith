@@ -73,4 +73,25 @@ inline float radarDotOuter(int size, bool locked)
     return radarDotRadius(size, locked) + (locked ? 2.0f : 1.8f);
 }
 
+// 1.40.0: radar corner. 0 bottom left (the old rule), 1 top left, 2 top
+// right, 3 bottom right. Returns the centre of the radar in screen pixels.
+struct RadarCenter {
+    float x = 0.f;
+    float y = 0.f;
+};
+
+inline RadarCenter radarCenter(int corner, float displayW, float displayH, float size,
+    float margin = 24.f)
+{
+    const float radius = size * 0.5f;
+    const float left = margin + radius;
+    const float right = displayW - margin - radius;
+    const float top = margin + radius;
+    const float bottom = displayH - margin - radius;
+    if (corner == 1) return { left, top };
+    if (corner == 2) return { right, top };
+    if (corner == 3) return { right, bottom };
+    return { left, bottom };
+}
+
 } // namespace wraith

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.40.0 - 2026-12-23
+
+- **Health bar on all four sides**: the tuning page esp card `health side` segment now has four cells (`left`, `right`, `top`, `bottom`, saved as `health_side` 0..3). Top and bottom bars fill from the left. Pure helper `esp::healthBarRect` in `src/esp_shape.hpp`.
+- **Box corner size**: a new `corner size` slider on the esp page (10..60 %, saved as `corner_size`, default 28 keeps the old 0.28 width and 0.18 height arms). `esp::boxLines` takes the corner percent.
+- **Box fill strength**: a new `fill strength` slider on the esp page (5..60 %, saved as `box_fill_alpha`, default 11 keeps the old 28/255 fill). Pure helper `esp::boxFillAlpha`.
+- **Max targets**: a new `max targets` slider on the esp page (0..32, saved as `max_targets`, default 0 draws every player). When above 0 the ESP sorts by distance and draws only the nearest few. Pure helper `esp::maxTargetsCount`.
+- **Hide dead targets**: a new `hide dead` switch on the esp page (saved as `hide_dead`, default off). A player with zero health is skipped; a negative health (unreadable) stays. Pure helper `esp::hideDeadPlayer`.
+- **Fade with distance**: a new `fade with distance` switch on the esp page (saved as `fade_distance`, default off). The box, fill, text and dots fade from full alpha at the player to 0.35 at max distance; a locked target stays solid. Pure helper `esp::fadeAlpha`.
+- **Distance unit**: a new `distance unit` segment on the esp page (`m` / `ft`, saved as `distance_unit`, default 0). The ESP distance text and the offscreen arrows follow it. Pure helpers `esp::distanceValue` and `esp::distanceUnitName`.
+- **Snapline width**: a new `snapline width` slider on the esp page (1..4 px, saved as `snapline_width`, default 1 keeps the old 1.2 px line). Pure helper `esp::snaplineWidth`.
+- **Radar corner**: a new `corner` segment on the radar page world card (`left`, `right`, `top`, `bottom`, saved as `radar_corner` 0..3, default 0 is the old bottom left). Pure helper `wraith::radarCenter` in `src/radar.hpp`.
+- **Radar background**: a new `radar background` switch on the radar page world card (saved as `radar_bg`, default on). When off the dark fill and the inner grid or rings are skipped. The radar card uses 28 px rows and the world card holds eight rows, ending at 594 above the status toast.
+- **ESP page**: a new `esp` page (advanced mode, page 11) holds the `targets` card (`max targets`, `hide dead`, `fade with distance`, `distance unit`) and the `box and lines` card (`corner size`, `fill strength`, `snapline width`). `--page` accepts 0..11.
+- **Tests**: `tests.cpp` adds the corner size, fill strength, health rect, max targets, hide dead, fade, distance unit, snapline width and radar corner checks and the nine settings (clamp, save, load, reset); `src/menu_test.cpp` updates the radar and tuning rows and adds the esp page checks; `src/flags_test.cpp` checks page 11 and rejects page 12. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R88.md`.
+
 ## 1.39.0 - 2026-12-23
 
 - **Aim prediction**: a new `prediction` slider on the tuning page aim card (0..200 ms, saved as `aim_prediction`, default 0). The aim leads a moving target by its speed times this time. Pure helpers `wraith::aimVelocity` and `wraith::aimLeadPoint` in `src/aim_curve.hpp`; a gap outside 1..250 ms or a speed above 25 m/s gives no lead.

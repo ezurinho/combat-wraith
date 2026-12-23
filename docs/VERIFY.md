@@ -377,3 +377,15 @@ The movement sum counts a step only when both frames hold the same number of pla
 5. Run `combat-wraith.exe --settings-check`: the file carries `aim_prediction`, `health_side`, `health_thickness`, `head_dot_size`, `radar_square` and `radar_dot_size`, and the check names no clamped value.
 6. Open the profiles page (page 10). Click the name field, type `main`, click `save profile`: the status reads `saved profile main` and the list shows `main` with `load` and `delete`. Click `load`: the status reads `loaded profile main`. Click `delete`: the row goes away. Profiles live in `settings.json` under `profiles`, so a normal save keeps them.
 7. `combat-wraith.exe --shot tuning.png --page 9` renders the tuning page; `--page 0` renders the visuals page; `--page 2` renders the radar page; `--page 10` renders the profiles page.
+
+## Box corners, fill strength, target limits and radar corner (1.40.0)
+
+1. Open the menu in advanced mode and pick `esp` in the rail (page 11). The `targets` card shows `max targets` (0..32), `hide dead`, `fade with distance` and `distance unit` (`m` / `ft`); the `box and lines` card shows `corner size` (10..60 %), `fill strength` (5..60 %) and `snapline width` (1..4 px).
+2. Set `max targets` to 3: only the three nearest enemies get a box. Set it back to 0: every enemy gets a box again.
+3. Turn on `hide dead`: a downed player with zero health is skipped. Turn on `fade with distance`: far players fade to 0.35 alpha at max distance while a locked target stays solid.
+4. Pick `ft` in `distance unit`: the distance text and the offscreen arrows show feet. Pick `m`: meters come back.
+5. Set `corner size` to 60: the corner brackets get long; 28 keeps the old corners. Set `fill strength` to 40: the box fill gets stronger; 11 keeps the old fill. Set `snapline width` to 4: the snaplines get thick; 1 keeps the old line.
+6. Open the tuning page (page 9): the `esp` card `health side` segment now has four cells (`left`, `right`, `top`, `bottom`). Pick `top` or `bottom`: the health bar sits above or below the box and fills from the left.
+7. Open the radar page (page 2): the `world` card shows `corner` (`left`, `right`, `top`, `bottom`) and `radar background`. Pick `top` and `right`: the radar moves to the top right corner. Turn `radar background` off: the dark fill and the inner grid or rings go away.
+8. Run `combat-wraith.exe --settings-check`: the file carries `corner_size`, `box_fill_alpha`, `max_targets`, `hide_dead`, `fade_distance`, `distance_unit`, `snapline_width`, `radar_corner` and `radar_bg`, and the check names no clamped value.
+9. `combat-wraith.exe --shot esp.png --page 11` renders the esp page; `--page 2` renders the radar page; `--page 9` renders the tuning page.

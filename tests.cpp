@@ -1791,6 +1791,94 @@ void testTuning()
     check(!wraith::radarInRangeShape(nan, 0.f, 100.f, true),
         "radar shape: a bad value is outside");
 
+    // 1.40.0: box corner size. 28 keeps the old 28% width and 18% height arms.
+    const esp::BoxLines oldCorners = esp::boxLines(1, 10.f, 20.f, 100.f, 200.f);
+    check(oldCorners.count == 8 && approx(oldCorners.segs[0].x2, 38.f)
+            && approx(oldCorners.segs[1].y2, 55.84f),
+        "corner size: the default keeps the old corner arms");
+    const esp::BoxLines bigCorners = esp::boxLines(1, 0.f, 0.f, 100.f, 200.f, 60);
+    check(approx(bigCorners.segs[0].x2, 60.f) && approx(bigCorners.segs[1].y2, 76.8f),
+        "corner size: 60 draws long corner arms");
+    const esp::BoxLines smallCorners = esp::boxLines(1, 0.f, 0.f, 100.f, 200.f, 2);
+    check(approx(smallCorners.segs[0].x2, 10.f) && approx(smallCorners.segs[1].y2, 12.8f),
+        "corner size: a low value clamps to 10");
+    const esp::BoxLines hugeCorners = esp::boxLines(1, 0.f, 0.f, 100.f, 200.f, 99);
+    check(approx(hugeCorners.segs[0].x2, 60.f), "corner size: a high value clamps to 60");
+
+    // 1.40.0: box fill strength. 11 keeps the old 28/255 fill.
+    check(esp::boxFillAlpha(11) == 28, "fill strength: 11 keeps the old fill");
+    check(esp::boxFillAlpha(5) == 13, "fill strength: 5 gives a light fill");
+    check(esp::boxFillAlpha(60) == 153, "fill strength: 60 gives a strong fill");
+    check(esp::boxFillAlpha(0) == 13, "fill strength: a low value clamps to 5");
+    check(esp::boxFillAlpha(99) == 153, "fill strength: a high value clamps to 60");
+
+    // 1.40.0: health bar on all four sides.
+    const esp::Rect barLeft = esp::healthBarRect(100.f, 50.f, 40.f, 80.f, 0, 3);
+    check(approx(barLeft.x, 92.f) && approx(barLeft.y, 50.f) && approx(barLeft.w, 3.f)
+            && approx(barLeft.h, 80.f),
+        "health rect: left keeps the old bar");
+    const esp::Rect barRight = esp::healthBarRect(100.f, 50.f, 40.f, 80.f, 1, 3);
+    check(approx(barRight.x, 145.f) && approx(barRight.y, 50.f) && approx(barRight.w, 3.f)
+            && approx(barRight.h, 80.f),
+        "health rect: right sits past the box");
+    const esp::Rect barTop = esp::healthBarRect(100.f, 50.f, 40.f, 80.f, 2, 3);
+    check(approx(barTop.x, 100.f) && approx(barTop.y, 42.f) && approx(barTop.w, 40.f)
+            && approx(barTop.h, 3.f),
+        "health rect: top sits above the box");
+    const esp::Rect barBottom = esp::healthBarRect(100.f, 50.f, 40.f, 80.f, 3, 3);
+    check(approx(barBottom.x, 100.f) && approx(barBottom.y, 135.f) && approx(barBottom.w, 40.f)
+            && approx(barBottom.h, 3.f),
+        "health rect: bottom sits below the box");
+    const esp::Rect barBad = esp::healthBarRect(100.f, 50.f, 40.f, 80.f, 9, 3);
+    check(approx(barBad.x, 92.f), "health rect: a bad side falls back to left");
+
+    // 1.40.0: max targets and hide dead.
+    check(esp::maxTargetsCount(0, 10) == 10, "max targets: 0 draws every player");
+    check(esp::maxTargetsCount(-3, 10) == 10, "max targets: a negative value draws every player");
+    check(esp::maxTargetsCount(5, 10) == 5, "max targets: 5 of 10 draws five");
+    check(esp::maxTargetsCount(20, 10) == 10, "max targets: a cap above the list draws all");
+    check(esp::maxTargetsCount(99, 50) == 32, "max targets: the cap clamps to 32");
+    check(esp::maxTargetsCount(5, -1) == 0, "max targets: a bad list size gives zero");
+    check(esp::hideDeadPlayer(0.f, true), "hide dead: zero health hides the player");
+    check(!esp::hideDeadPlayer(0.f, false), "hide dead: the switch off keeps the player");
+    check(!esp::hideDeadPlayer(50.f, true), "hide dead: a live player stays");
+    check(!esp::hideDeadPlayer(-1.f, true), "hide dead: an unreadable health stays");
+
+    // 1.40.0: fade with distance.
+    check(approx(esp::fadeAlpha(0.f, 400.f), 1.f), "fade: a player at the camera is solid");
+    check(approx(esp::fadeAlpha(200.f, 400.f), 0.675f), "fade: half distance is half faded");
+    check(approx(esp::fadeAlpha(400.f, 400.f), 0.35f), "fade: max distance is the faintest");
+    check(approx(esp::fadeAlpha(900.f, 400.f), 0.35f), "fade: past max distance stays faint");
+    check(approx(esp::fadeAlpha(200.f, 0.f), 1.f), "fade: max distance 0 keeps full alpha");
+    check(approx(esp::fadeAlpha(nan, 400.f), 1.f), "fade: a bad distance keeps full alpha");
+
+    // 1.40.0: distance unit.
+    check(approx(esp::distanceValue(10.f, 0), 10.f), "distance unit: 0 keeps meters");
+    check(approx(esp::distanceValue(10.f, 1), 32.8084f), "distance unit: 1 shows feet");
+    check(std::isnan(esp::distanceValue(nan, 1)), "distance unit: a bad value stays bad");
+    check(std::string(esp::distanceUnitName(0)) == "m", "distance unit: 0 is m");
+    check(std::string(esp::distanceUnitName(1)) == "ft", "distance unit: 1 is ft");
+    check(std::string(esp::distanceUnitName(7)) == "m", "distance unit: a bad value is m");
+
+    // 1.40.0: snapline width.
+    check(approx(esp::snaplineWidth(1), 1.2f), "snapline width: 1 keeps the old line");
+    check(approx(esp::snaplineWidth(4), 4.8f), "snapline width: 4 draws a thick line");
+    check(approx(esp::snaplineWidth(0), 1.2f), "snapline width: a low value clamps to 1");
+    check(approx(esp::snaplineWidth(9), 4.8f), "snapline width: a high value clamps to 4");
+
+    // 1.40.0: radar corner.
+    const wraith::RadarCenter c0 = wraith::radarCenter(0, 1920.f, 1080.f, 160.f);
+    check(approx(c0.x, 104.f) && approx(c0.y, 976.f), "radar corner: 0 is bottom left");
+    const wraith::RadarCenter c1 = wraith::radarCenter(1, 1920.f, 1080.f, 160.f);
+    check(approx(c1.x, 104.f) && approx(c1.y, 104.f), "radar corner: 1 is top left");
+    const wraith::RadarCenter c2 = wraith::radarCenter(2, 1920.f, 1080.f, 160.f);
+    check(approx(c2.x, 1816.f) && approx(c2.y, 104.f), "radar corner: 2 is top right");
+    const wraith::RadarCenter c3 = wraith::radarCenter(3, 1920.f, 1080.f, 160.f);
+    check(approx(c3.x, 1816.f) && approx(c3.y, 976.f), "radar corner: 3 is bottom right");
+    const wraith::RadarCenter cBad = wraith::radarCenter(9, 1920.f, 1080.f, 160.f);
+    check(approx(cBad.x, 104.f) && approx(cBad.y, 976.f),
+        "radar corner: a bad value falls back to bottom left");
+
     // 1.36.0: aim offset and smooth variation.
     check(approx(wraith::aimOffsetError(10.f, 0), 10.f), "aim offset: 0 keeps the error");
     check(approx(wraith::aimOffsetError(10.f, 20), 30.f), "aim offset: positive aims lower");
@@ -1979,7 +2067,7 @@ void testTuning()
     std::string newReport;
     app::loadSettings(newLimits, &newReport);
     check(app::gSet.aimPrediction.load() == 200, "prediction settings: aim_prediction clamps to 200");
-    check(app::gSet.healthSide.load() == 1, "prediction settings: health_side clamps to 1");
+    check(app::gSet.healthSide.load() == 3, "prediction settings: health_side clamps to 3");
     check(app::gSet.radarSquare.load(), "prediction settings: radar_square loads");
     check(app::gSet.healthThickness.load() == 5, "prediction settings: health_thickness clamps to 5");
     check(app::gSet.headDotSize.load() == 2, "prediction settings: head_dot_size clamps to 2");
@@ -2027,6 +2115,81 @@ void testTuning()
             && app::gSet.headDotSize.load() == 4 && app::gSet.radarDotSize.load() == 3,
         "reset: prediction, health side, radar square and the three sizes go back to defaults");
     app::gSet.uiMode = 0;
+    fs::remove_all(dir, ec);
+}
+
+// 1.40.0: the nine new esp and radar settings clamp, save, load and reset.
+void testEspSettings()
+{
+    namespace fs = std::filesystem;
+    const nlohmann::json limits = { { "settings", {
+        { "corner_size", 99 }, { "box_fill_alpha", 1 }, { "max_targets", 99 },
+        { "hide_dead", true }, { "fade_distance", true }, { "distance_unit", 9 },
+        { "snapline_width", 0 }, { "radar_corner", 9 }, { "radar_bg", false } } } };
+    std::string report;
+    app::loadSettings(limits, &report);
+    check(app::gSet.cornerSize.load() == 60, "esp settings: corner_size clamps to 60");
+    check(app::gSet.boxFillAlpha.load() == 5, "esp settings: box_fill_alpha clamps to 5");
+    check(app::gSet.maxTargets.load() == 32, "esp settings: max_targets clamps to 32");
+    check(app::gSet.hideDead.load() && app::gSet.fadeDistance.load(),
+        "esp settings: hide_dead and fade_distance load");
+    check(app::gSet.distanceUnit.load() == 1, "esp settings: distance_unit clamps to 1");
+    check(app::gSet.snaplineWidth.load() == 1, "esp settings: snapline_width clamps to 1");
+    check(app::gSet.radarCorner.load() == 3, "esp settings: radar_corner clamps to 3");
+    check(!app::gSet.radarBg.load(), "esp settings: radar_bg loads");
+    check(app::unknownSettingKeys(limits).empty(), "esp settings: all nine keys are known");
+    check(report.find("corner_size") != std::string::npos
+            && report.find("box_fill_alpha") != std::string::npos
+            && report.find("max_targets") != std::string::npos
+            && report.find("distance_unit") != std::string::npos
+            && report.find("snapline_width") != std::string::npos
+            && report.find("radar_corner") != std::string::npos,
+        "esp settings: the clamp report names the new keys");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-esp-settings";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.cornerSize = 45;
+    app::gSet.boxFillAlpha = 30;
+    app::gSet.maxTargets = 6;
+    app::gSet.hideDead = true;
+    app::gSet.fadeDistance = true;
+    app::gSet.distanceUnit = 1;
+    app::gSet.snaplineWidth = 3;
+    app::gSet.radarCorner = 2;
+    app::gSet.radarBg = false;
+    check(app::saveSettings(file), "esp settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("corner_size") && block["corner_size"] == 45
+            && block.contains("box_fill_alpha") && block["box_fill_alpha"] == 30
+            && block.contains("max_targets") && block["max_targets"] == 6
+            && block.contains("hide_dead") && block["hide_dead"] == true
+            && block.contains("fade_distance") && block["fade_distance"] == true
+            && block.contains("distance_unit") && block["distance_unit"] == 1
+            && block.contains("snapline_width") && block["snapline_width"] == 3
+            && block.contains("radar_corner") && block["radar_corner"] == 2
+            && block.contains("radar_bg") && block["radar_bg"] == false,
+        "esp settings: the saved file carries the nine keys");
+    app::resetSettings();
+    check(app::gSet.cornerSize.load() == 28 && app::gSet.boxFillAlpha.load() == 11
+            && app::gSet.maxTargets.load() == 0 && !app::gSet.hideDead.load()
+            && !app::gSet.fadeDistance.load() && app::gSet.distanceUnit.load() == 0
+            && app::gSet.snaplineWidth.load() == 1 && app::gSet.radarCorner.load() == 0
+            && app::gSet.radarBg.load(),
+        "reset: the esp and radar settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.cornerSize.load() == 45 && app::gSet.boxFillAlpha.load() == 30
+            && app::gSet.maxTargets.load() == 6 && app::gSet.hideDead.load()
+            && app::gSet.fadeDistance.load() && app::gSet.distanceUnit.load() == 1
+            && app::gSet.snaplineWidth.load() == 3 && app::gSet.radarCorner.load() == 2
+            && !app::gSet.radarBg.load(),
+        "esp settings: the nine keys load back");
+    app::resetSettings();
     fs::remove_all(dir, ec);
 }
 
@@ -2150,6 +2313,8 @@ int main(int argc, char** argv)
     testTuning();
     std::printf("[profiles]\n");
     testProfiles();
+    std::printf("[esp settings]\n");
+    testEspSettings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

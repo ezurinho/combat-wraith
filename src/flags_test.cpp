@@ -65,8 +65,10 @@ int main()
         "the tuning page is a valid shot page");
     check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "10" }),
         "the profiles page is a valid shot page");
-    check(!parse({ "combat-wraith", "--shot", "menu.png", "--page", "11" }),
-        "a page past the profiles page is rejected");
+    check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "11" }),
+        "the esp page is a valid shot page");
+    check(!parse({ "combat-wraith", "--shot", "menu.png", "--page", "12" }),
+        "a page past the esp page is rejected");
     check(parse({ "combat-wraith", "--shot", "menu.png", "--shot-size", "1920x1080" }),
         "--shot-size accepts a width x height pair");
     check(parse({ "combat-wraith", "--shot", "menu.png", "--shot-size", "390X844" }),

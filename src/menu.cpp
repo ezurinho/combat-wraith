@@ -20,7 +20,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 11;
+constexpr int kPageCount = 12;
 
 bool simpleMode()
 {
@@ -134,12 +134,12 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap without the camera", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
     "the dot in the middle of your screen", "fine tuning for aim, esp and radar",
-    "save and load named settings" };
+    "save and load named settings", "targets, box and distance options" };
 
 float textWidth(const char* text, float size)
 {
@@ -356,6 +356,24 @@ void iconKeyboard(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.line(cx - w * 0.24f, cy + h * 0.18f, cx + w * 0.24f, cy + h * 0.18f, color, 1.3f);
 }
 
+// 1.40.0: a small esp box with four corner ticks and a head dot.
+void iconTarget(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float u = size / 16.f;
+    const float x0 = cx - 4.6f * u, x1 = cx + 4.6f * u;
+    const float y0 = cy - 5.6f * u, y1 = cy + 5.6f * u;
+    const float t = 3.2f * u;
+    c.line(x0, y0, x0 + t, y0, color, 1.4f);
+    c.line(x0, y0, x0, y0 + t, color, 1.4f);
+    c.line(x1, y0, x1 - t, y0, color, 1.4f);
+    c.line(x1, y0, x1, y0 + t, color, 1.4f);
+    c.line(x0, y1, x0 + t, y1, color, 1.4f);
+    c.line(x0, y1, x0, y1 - t, color, 1.4f);
+    c.line(x1, y1, x1 - t, y1, color, 1.4f);
+    c.line(x1, y1, x1, y1 - t, color, 1.4f);
+    c.circle(cx, cy, 1.5f * u, color);
+}
+
 void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color)
 {
     switch (kind) {
@@ -370,6 +388,7 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 8: iconReticle(c, cx, cy, size, color); break;
     case 9: iconTune(c, cx, cy, size, color); break;
     case 10: iconFolder(c, cx, cy, size, color); break;
+    case 11: iconTarget(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -499,7 +518,7 @@ void sliderRow(Canvas& c, const Card& card, float row, const char* label, float&
 }
 
 bool segment(Canvas& c, Card& card, const char* const* items, int count, int& current, float width,
-    float x = -1.f)
+    float x = -1.f, float fontSize = 15.f)
 {
     const float y = card.rowY;
     const float h = 28.f;
@@ -513,7 +532,7 @@ bool segment(Canvas& c, Card& card, const char* const* items, int count, int& cu
         const bool selected = current == i;
         if (selected)
             c.rect(hit.x + 2.f, hit.y + 2.f, hit.w - 4.f, hit.h - 4.f, 5.f, kAccent);
-        c.centered(hit.x, hit.y, hit.w, hit.h, 15.f, items[i],
+        c.centered(hit.x, hit.y, hit.w, hit.h, fontSize, items[i],
             selected ? kOnAccent : (c.hot(hit) ? kText : kMuted));
     }
     card.rowY += 34.f;
@@ -1036,7 +1055,8 @@ void pageTuning(Canvas& c)
 {
     static const char* points[] = { "head", "body" };
     static const char* origins[] = { "bottom", "center", "top" };
-    static const char* sides[] = { "left", "right" };
+    // 1.40.0: the health bar can sit on all four sides of the box.
+    static const char* sides[] = { "left", "right", "top", "bottom" };
     // 1.39.0: rows are 28 px high, so the aim card holds eight rows and the
     // esp card four rows, both above the status toast.
     Card aim = card(c, 178.f, 122.f, 374.f, 8.f, "aim", 1, "fine tuning", false, 28.f);
@@ -1090,11 +1110,12 @@ void pageTuning(Canvas& c)
     bool healthText = app::gSet.healthText.load();
     toggleRow(c, esp, 1.f, "health text", healthText);
     // 1.39.0: the health bar sits on the left or the right of the box.
+    // 1.40.0: the bar can also sit above or below the box.
     Card sideCard = esp;
     sideCard.rowY = esp.rowY + 2.f * esp.rowH;
     c.text(esp.x + 13.f, sideCard.rowY + 8.f, 15.f, "health side", kText);
     int side = app::gSet.healthSide.load();
-    if (segment(c, sideCard, sides, 2, side, 236.f, esp.x + 13.f + 112.f))
+    if (segment(c, sideCard, sides, 4, side, 236.f, esp.x + 13.f + 112.f, 13.f))
         app::gSet.healthSide = side;
     // 1.39.0: the health bar width, 1..5 px.
     float barThickness = static_cast<float>(app::gSet.healthThickness.load());
@@ -1107,7 +1128,10 @@ void pageTuning(Canvas& c)
 
 void pageRadar(Canvas& c)
 {
-    Card radar = card(c, 178.f, 122.f, 374.f, 4.f, "radar", 2, "no camera needed");
+    static const char* corners[] = { "left", "right", "top", "bottom" };
+    // 1.40.0: rows are 28 px high, so the radar card holds four rows and the
+    // world card eight rows plus the note, both above the status toast.
+    Card radar = card(c, 178.f, 122.f, 374.f, 4.f, "radar", 2, "no camera needed", false, 28.f);
     bool on = app::gSet.radar.load();
     bool cone = app::gSet.radarCone.load();
     float size = app::gSet.radarSize.load();
@@ -1123,12 +1147,15 @@ void pageRadar(Canvas& c)
 
     // 1.39.0: rows are 28 px high, so the world card holds six rows and the
     // note, above the status toast.
-    Card extras = card(c, 178.f, radar.y + radar.h + 12.f, 374.f, 6.f, "world", 1, nullptr, true, 28.f);
+    // 1.40.0: the radar corner and the radar background rows moved in, so the
+    // world card holds eight rows.
+    Card extras = card(c, 178.f, radar.y + radar.h + 12.f, 374.f, 8.f, "world", 1, nullptr, true, 28.f);
     bool fov = app::gSet.fovCircle.load();
     bool fovOnly = app::gSet.fovOnlyAim.load();
     bool north = app::gSet.radarNorth.load();
     bool mates = app::gSet.radarMates.load();
     bool square = app::gSet.radarSquare.load();
+    bool radarBg = app::gSet.radarBg.load();
     toggleRow(c, extras, 0.f, "fov circle", fov);
     // 1.36.0: fov only aim and radar north up moved here from the tuning page,
     // so every world option sits together.
@@ -1143,13 +1170,67 @@ void pageRadar(Canvas& c)
     sliderRow(c, extras, 5.f, "dot size", dotSize,
         static_cast<float>(app::limits::radarDotSizeMin),
         static_cast<float>(app::limits::radarDotSizeMax), " px", 0);
+    // 1.40.0: the radar sits in any of the four screen corners.
+    Card cornerCard = extras;
+    cornerCard.rowY = extras.rowY + 6.f * extras.rowH;
+    c.text(extras.x + 13.f, cornerCard.rowY + 8.f, 15.f, "corner", kText);
+    int corner = app::gSet.radarCorner.load();
+    if (segment(c, cornerCard, corners, 4, corner, 236.f, extras.x + 13.f + 112.f, 13.f))
+        app::gSet.radarCorner = corner;
+    // 1.40.0: the dark radar background can be turned off.
+    toggleRow(c, extras, 7.f, "radar background", radarBg);
     app::gSet.fovCircle = fov;
     app::gSet.fovOnlyAim = fovOnly;
     app::gSet.radarNorth = north;
     app::gSet.radarMates = mates;
     app::gSet.radarSquare = square;
     app::gSet.radarDotSize = static_cast<int>(std::lround(dotSize));
+    app::gSet.radarBg = radarBg;
     cardNote(c, extras, "fov ring sits at the screen centre, radar turns with your yaw");
+}
+
+// 1.40.0: targets, box and distance options that do not fit on the visuals
+// page. Advanced mode only.
+void pageEsp(Canvas& c)
+{
+    static const char* units[] = { "m", "ft" };
+    Card targets = card(c, 178.f, 122.f, 374.f, 4.f, "targets", 0, "who is drawn", false, 28.f);
+    float maxTargets = static_cast<float>(app::gSet.maxTargets.load());
+    sliderRow(c, targets, 0.f, "max targets", maxTargets,
+        static_cast<float>(app::limits::maxTargetsMin),
+        static_cast<float>(app::limits::maxTargetsMax), "", 0);
+    bool hideDead = app::gSet.hideDead.load();
+    bool fadeDistance = app::gSet.fadeDistance.load();
+    toggleRow(c, targets, 1.f, "hide dead", hideDead);
+    toggleRow(c, targets, 2.f, "fade with distance", fadeDistance);
+    Card unitCard = targets;
+    unitCard.rowY = targets.rowY + 3.f * targets.rowH;
+    c.text(targets.x + 13.f, unitCard.rowY + 8.f, 15.f, "distance unit", kText);
+    int unit = app::gSet.distanceUnit.load();
+    if (segment(c, unitCard, units, 2, unit, 236.f, targets.x + 13.f + 112.f))
+        app::gSet.distanceUnit = unit;
+    app::gSet.maxTargets = static_cast<int>(std::lround(maxTargets));
+    app::gSet.hideDead = hideDead;
+    app::gSet.fadeDistance = fadeDistance;
+    cardNote(c, targets, "0 targets draws every player the list holds");
+
+    Card box = card(c, 178.f, targets.y + targets.h + 12.f, 374.f, 3.f, "box and lines", 4,
+        nullptr, false, 28.f);
+    float corner = static_cast<float>(app::gSet.cornerSize.load());
+    sliderRow(c, box, 0.f, "corner size", corner,
+        static_cast<float>(app::limits::cornerSizeMin),
+        static_cast<float>(app::limits::cornerSizeMax), " %", 0);
+    float fill = static_cast<float>(app::gSet.boxFillAlpha.load());
+    sliderRow(c, box, 1.f, "fill strength", fill,
+        static_cast<float>(app::limits::boxFillAlphaMin),
+        static_cast<float>(app::limits::boxFillAlphaMax), " %", 0);
+    float snapWidth = static_cast<float>(app::gSet.snaplineWidth.load());
+    sliderRow(c, box, 2.f, "snapline width", snapWidth,
+        static_cast<float>(app::limits::snaplineWidthMin),
+        static_cast<float>(app::limits::snaplineWidthMax), " px", 0);
+    app::gSet.cornerSize = static_cast<int>(std::lround(corner));
+    app::gSet.boxFillAlpha = static_cast<int>(std::lround(fill));
+    app::gSet.snaplineWidth = static_cast<int>(std::lround(snapWidth));
 }
 
 void pagePatches(Canvas& c, Host& host, State& state)
@@ -1789,6 +1870,7 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 8: pageCrosshair(c, clock); break;
     case 9: pageTuning(c); break;
     case 10: pageProfiles(c, host, state); break;
+    case 11: pageEsp(c); break;
     default: pageBinds(c); break;
     }
     if (state.pageFade < 1.f) {

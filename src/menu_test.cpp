@@ -161,10 +161,14 @@ int main()
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 10, "the next arrow moves from tuning to profiles");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 11, "the next arrow moves from profiles to esp");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 10, "the previous arrow wraps to profiles");
+        check(state.page == 11, "the previous arrow wraps to esp");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 10, "the previous arrow moves from esp to profiles");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 9, "the previous arrow moves from profiles to tuning");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -223,8 +227,9 @@ int main()
         check(menu::pageVisible(0) && menu::pageVisible(1) && menu::pageVisible(4),
             "simple mode lists visuals, aimbot and config");
         check(!menu::pageVisible(2) && !menu::pageVisible(3) && !menu::pageVisible(5)
-                && !menu::pageVisible(6) && !menu::pageVisible(7),
-            "simple mode hides radar, patches, info, update and binds");
+                && !menu::pageVisible(6) && !menu::pageVisible(7) && !menu::pageVisible(8)
+                && !menu::pageVisible(9) && !menu::pageVisible(10) && !menu::pageVisible(11),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles and esp");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -304,7 +309,8 @@ int main()
         check(app::gSet.uiMode.load() == 1, "the advanced cell turns advanced mode on");
         check(host.saves == savesBefore + 1, "the mode switch saves at once");
         check(sw.page == 4, "a visible page stays open after the switch");
-        check(menu::pageVisible(6) && menu::pageVisible(7), "advanced mode lists every page");
+        check(menu::pageVisible(6) && menu::pageVisible(7) && menu::pageVisible(11),
+            "advanced mode lists every page");
         menu::State back;
         list.clear();
         menu::build(host, back, clickAt(menu::layout::modeCell(0)), list);
@@ -710,45 +716,65 @@ int main()
         // 1.36.0: the world card on the radar page holds fov circle, fov only
         // aim and radar north up.
         // 1.39.0: the world card uses 28 px rows and gains radar square.
+        // 1.40.0: the radar card uses 28 px rows too, and the world card gains
+        // the radar corner segment and the radar background switch.
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawFov = false, sawOnly = false, sawNorth = false, sawMates = false;
-        bool sawSquare = false;
+        bool sawSquare = false, sawCorner = false, sawBg = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "fov circle") sawFov = true;
             if (t.text == "fov only aim") sawOnly = true;
             if (t.text == "radar north up") sawNorth = true;
             if (t.text == "radar mates") sawMates = true;
             if (t.text == "radar square") sawSquare = true;
+            if (t.text == "corner") sawCorner = true;
+            if (t.text == "radar background") sawBg = true;
         }
-        check(sawFov && sawOnly && sawNorth && sawMates && sawSquare,
-            "radar: the world card lists the five world rows");
+        check(sawFov && sawOnly && sawNorth && sawMates && sawSquare && sawCorner && sawBg,
+            "radar: the world card lists the seven world rows");
         float worldBottom = 0.f;
         for (const draw::Rect& r : list.rects)
-            if (r.x == 178.f && r.w == 374.f && r.y == 322.f) worldBottom = r.y + r.h;
+            if (r.x == 178.f && r.w == 374.f && r.y == 298.f) worldBottom = r.y + r.h;
         check(worldBottom > 0.f && worldBottom <= 596.f,
             "radar: the world card ends above the status toast");
         app::gSet.fovOnlyAim = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 389.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 365.f, 374.f, 28.f }), list);
         check(app::gSet.fovOnlyAim.load(), "radar: the fov only aim row flips the switch");
         app::gSet.radarNorth = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 417.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 393.f, 374.f, 28.f }), list);
         check(app::gSet.radarNorth.load(), "radar: the radar north up row flips the switch");
         app::gSet.radarMates = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 445.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 421.f, 374.f, 28.f }), list);
         check(app::gSet.radarMates.load(), "radar: the radar mates row flips the switch");
         app::gSet.radarSquare = false;
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 473.f, 374.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 449.f, 374.f, 28.f }), list);
         check(app::gSet.radarSquare.load(), "radar: the radar square row flips the switch");
-        // 1.39.0: row 5 is the dot size slider, track y 512..518. Half is 5 px.
+        // 1.39.0: row 5 is the dot size slider, track y 488..494. Half is 5 px.
         app::gSet.radarDotSize = 3;
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 515.f, 4.f, 4.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 491.f, 4.f, 4.f }), list);
         check(app::gSet.radarDotSize.load() == 5, "radar: the dot size slider sets 5 px");
+        // 1.40.0: row 6 is the corner segment, four cells of 59 px.
+        app::gSet.radarCorner = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 362.f, 505.f, 59.f, 28.f }), list);
+        check(app::gSet.radarCorner.load() == 1, "radar: the right cell sets corner 1");
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 505.f, 59.f, 28.f }), list);
+        check(app::gSet.radarCorner.load() == 2, "radar: the top cell sets corner 2");
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 505.f, 59.f, 28.f }), list);
+        check(app::gSet.radarCorner.load() == 3, "radar: the bottom cell sets corner 3");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 505.f, 59.f, 28.f }), list);
+        check(app::gSet.radarCorner.load() == 0, "radar: the left cell sets corner 0");
+        // 1.40.0: row 7 is the radar background switch.
+        app::gSet.radarBg = true;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 533.f, 374.f, 28.f }), list);
+        check(!app::gSet.radarBg.load(), "radar: the radar background row flips the switch");
         app::gSet.fovOnlyAim = false;
         app::gSet.radarNorth = false;
         app::gSet.radarMates = false;
         app::gSet.radarSquare = false;
         app::gSet.radarDotSize = 3;
+        app::gSet.radarCorner = 0;
+        app::gSet.radarBg = true;
     }
 
     {
@@ -1706,9 +1732,14 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 178.f, 477.f, 374.f, 28.f }), list);
         check(app::gSet.healthText.load(), "tuning: the health text row flips the switch");
         app::gSet.healthSide = 0;
-        menu::build(host, state, clickAt(draw::Rect{ 470.f, 505.f, 60.f, 28.f }), list);
+        // 1.40.0: the health side segment has four cells of 59 px.
+        menu::build(host, state, clickAt(draw::Rect{ 362.f, 505.f, 59.f, 28.f }), list);
         check(app::gSet.healthSide.load() == 1, "tuning: the right cell sets health side 1");
-        menu::build(host, state, clickAt(draw::Rect{ 310.f, 505.f, 60.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 505.f, 59.f, 28.f }), list);
+        check(app::gSet.healthSide.load() == 2, "tuning: the top cell sets health side 2");
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 505.f, 59.f, 28.f }), list);
+        check(app::gSet.healthSide.load() == 3, "tuning: the bottom cell sets health side 3");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 505.f, 59.f, 28.f }), list);
         check(app::gSet.healthSide.load() == 0, "tuning: the left cell sets health side 0");
         // Row 3 track: x 303..467, y 544..550. Three quarters is 4 px.
         app::gSet.healthThickness = 3;
@@ -1863,6 +1894,97 @@ int main()
         const draw::Rect last = menu::layout::nav(10);
         const draw::Rect pager = menu::layout::pager();
         check(last.y + last.h <= pager.y, "the eleventh rail slot stays above the page pager");
+    }
+
+    // 1.40.0: the esp page holds the target rows and the box rows.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(11), "esp: advanced mode lists the esp page");
+        menu::State state;
+        state.page = 11;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawHint = false, sawTargets = false, sawBox = false;
+        bool sawMax = false, sawDead = false, sawFade = false, sawUnit = false;
+        bool sawCorner = false, sawFill = false, sawSnap = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "esp") sawTitle = true;
+            if (t.text == "targets, box and distance options") sawHint = true;
+            if (t.text == "targets") sawTargets = true;
+            if (t.text == "box and lines") sawBox = true;
+            if (t.text == "max targets") sawMax = true;
+            if (t.text == "hide dead") sawDead = true;
+            if (t.text == "fade with distance") sawFade = true;
+            if (t.text == "distance unit") sawUnit = true;
+            if (t.text == "corner size") sawCorner = true;
+            if (t.text == "fill strength") sawFill = true;
+            if (t.text == "snapline width") sawSnap = true;
+        }
+        check(sawTitle && sawHint, "esp: the page paints its title and hint");
+        check(sawTargets && sawBox, "esp: the page paints the targets and box cards");
+        check(sawMax && sawDead && sawFade && sawUnit,
+            "esp: the targets card lists the four target rows");
+        check(sawCorner && sawFill && sawSnap,
+            "esp: the box card lists the three box rows");
+        float boxBottom = 0.f;
+        for (const draw::Rect& r : list.rects)
+            if (r.x == 178.f && r.w == 374.f && r.y == 298.f) boxBottom = r.y + r.h;
+        check(boxBottom > 0.f && boxBottom <= 596.f,
+            "esp: the box card ends above the status toast");
+
+        // Row 0 is the max targets slider, track y 172..178. Half is 16.
+        app::gSet.maxTargets = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 175.f, 4.f, 4.f }), list);
+        check(app::gSet.maxTargets.load() > 14 && app::gSet.maxTargets.load() < 18,
+            "esp: the max targets slider sets a cap");
+        app::gSet.hideDead = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 189.f, 374.f, 28.f }), list);
+        check(app::gSet.hideDead.load(), "esp: the hide dead row flips the switch");
+        app::gSet.fadeDistance = false;
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 217.f, 374.f, 28.f }), list);
+        check(app::gSet.fadeDistance.load(), "esp: the fade with distance row flips the switch");
+        // Row 3 is the distance unit segment, two cells of 118 px.
+        app::gSet.distanceUnit = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 245.f, 118.f, 28.f }), list);
+        check(app::gSet.distanceUnit.load() == 1, "esp: the ft cell sets distance unit 1");
+        menu::build(host, state, clickAt(draw::Rect{ 303.f, 245.f, 118.f, 28.f }), list);
+        check(app::gSet.distanceUnit.load() == 0, "esp: the m cell sets distance unit 0");
+
+        // Box card row 0 is the corner size slider, track y 348..354.
+        app::gSet.cornerSize = 28;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 351.f, 4.f, 4.f }), list);
+        check(app::gSet.cornerSize.load() > 32 && app::gSet.cornerSize.load() < 38,
+            "esp: the corner size slider sets a percent");
+        // Row 1 is the fill strength slider, track y 376..382.
+        app::gSet.boxFillAlpha = 11;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 379.f, 4.f, 4.f }), list);
+        check(app::gSet.boxFillAlpha.load() > 30 && app::gSet.boxFillAlpha.load() < 36,
+            "esp: the fill strength slider sets a percent");
+        // Row 2 is the snapline width slider, track y 404..410. Half is 2.5.
+        app::gSet.snaplineWidth = 1;
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 407.f, 4.f, 4.f }), list);
+        check(app::gSet.snaplineWidth.load() == 2 || app::gSet.snaplineWidth.load() == 3,
+            "esp: the snapline width slider sets a width");
+        app::gSet.maxTargets = 0;
+        app::gSet.hideDead = false;
+        app::gSet.fadeDistance = false;
+        app::gSet.distanceUnit = 0;
+        app::gSet.cornerSize = 28;
+        app::gSet.boxFillAlpha = 11;
+        app::gSet.snaplineWidth = 1;
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(11), "esp: simple mode hides the esp page");
+        menu::State fallback;
+        fallback.page = 11;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "esp: simple mode falls back to visuals from esp");
+        app::gSet.uiMode = 1;
+
+        const draw::Rect last = menu::layout::nav(11);
+        const draw::Rect pager = menu::layout::pager();
+        check(last.y + last.h <= pager.y, "the twelfth rail slot stays above the page pager");
     }
 
     if (failures) {
