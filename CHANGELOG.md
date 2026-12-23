@@ -7,7 +7,8 @@
 - **Head dot**: a new `head dot` switch on the tuning page (saved as `head_dot`, default off). It draws a small dot on every enemy head; a locked target keeps its gold ring.
 - **Health text fix**: the health number now draws even when the health bar is off.
 - **Radar page**: `fov only aim` and `radar north up` move from the tuning page to the `world` card on the radar page, next to `fov circle`, so every world option sits together.
-- **Tests**: `tests.cpp` adds the aim offset and smooth variation checks and the three new settings (clamp, save, load); `src/menu_test.cpp` updates the tuning page rows and moves the world row checks to the radar page. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R84.md`.
+- **Update helper fix**: the apply helper's log write now retries when the log file is busy, the rollback retries the old exe restore and the staging cleanup, and a failed log or start step can no longer stop the rollback. The update test reads the helper log with full sharing, so polling it never blocks the helper. This fixes the flaky `combat-wraith-update-test` failure that stopped the 1.36.0 release run.
+- **Tests**: `tests.cpp` adds the aim offset and smooth variation checks and the three new settings (clamp, save, load); `src/menu_test.cpp` updates the tuning page rows and moves the world row checks to the radar page; `src/update_test.cpp` adds the helper retry checks and reads the log with full sharing. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R84.md`.
 
 ## 1.35.0 - 2026-12-22
 

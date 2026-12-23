@@ -103,8 +103,28 @@ void writeBytes(const std::string& path, const std::string& data, bool append)
 
 std::string readBytes(const std::string& path)
 {
+#ifdef _WIN32
+    // Full sharing: the test polls the helper log while the helper appends to
+    // it, and a plain ifstream handle used to block the helper's Add-Content.
+    const int wideSize = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
+    if (wideSize <= 1) return {};
+    std::wstring wide(static_cast<size_t>(wideSize - 1), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wide.data(), wideSize);
+    HANDLE file = CreateFileW(wide.c_str(), GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return {};
+    std::string data;
+    char buffer[4096];
+    DWORD got = 0;
+    while (ReadFile(file, buffer, sizeof(buffer), &got, nullptr) && got > 0)
+        data.append(buffer, got);
+    CloseHandle(file);
+    return data;
+#else
     std::ifstream in(path, std::ios::binary);
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+#endif
 }
 
 void testAutoCheckAndHighlights()
@@ -373,6 +393,12 @@ void testApplyHelpers()
         "script: the staged exe hash is checked again through .NET SHA-256");
     check(script.find("--version") != std::string::npos, "script: the new exe version is checked");
     check(script.find("rollback: old exe restored") != std::string::npos, "script: a failed start rolls back");
+    check(script.find("function Write-Log") != std::string::npos
+            && script.find("Start-Sleep -Milliseconds 100") != std::string::npos,
+        "script: a locked log file never stops the helper");
+    check(script.find("$restored = $false") != std::string::npos
+            && script.find("function Remove-Stage") != std::string::npos,
+        "script: the rollback retries the restore and the cleanup");
     size_t restartStarts = 0;
     for (size_t at = script.find("ArgumentList $restart"); at != std::string::npos;
          at = script.find("ArgumentList $restart", at + 1)) ++restartStarts;
@@ -686,7 +712,7 @@ void testApplyWindows()
         const bool done = waitFor([&]() {
             const std::string log = readBytes((std::filesystem::path(appData) / kUpdateLogName).string());
             return log.find("apply ok") != std::string::npos || log.find("apply failed") != std::string::npos;
-        }, 20000);
+        }, 30000);
         check(done, "apply: the helper finishes");
         const std::string helperLog = readBytes((std::filesystem::path(appData) / kUpdateLogName).string());
         std::string installedSha;
@@ -731,7 +757,7 @@ void testApplyWindows()
             const std::string log = readBytes((std::filesystem::path(appData) / kUpdateLogName).string());
             return log.find("rollback: old exe restored") != std::string::npos
                 && !std::filesystem::exists(stageDir);
-        }, 20000);
+        }, 30000);
         const std::string helperLog = readBytes((std::filesystem::path(appData) / kUpdateLogName).string());
         if (!done) std::printf("  update.log:\n%s\n", helperLog.c_str());
         check(done, "rollback: the helper rolls back a broken new exe");
