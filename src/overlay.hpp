@@ -88,7 +88,10 @@ public:
 
         // Keeps the overlay out of screenshots, recordings and stream captures.
         // --capturable turns it off so the overlay can be diagnosed on screen.
-        if (!capturable && !SetWindowDisplayAffinity(hwnd_, WDA_EXCLUDEFROMCAPTURE))
+        capturable_ = capturable;
+        captureSafe_ = !capturable;
+        if (!capturable && !SetWindowDisplayAffinity(hwnd_,
+                static_cast<DWORD>(displayAffinityValue(true))))
             SetWindowDisplayAffinity(hwnd_, WDA_MONITOR);
 
         imguiReady_ = true;
@@ -144,7 +147,10 @@ public:
         ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
         UpdateWindow(hwnd_);
         visible_ = true;
-        if (!capturable) SetWindowDisplayAffinity(hwnd_, WDA_EXCLUDEFROMCAPTURE);
+        capturable_ = capturable;
+        captureSafe_ = !capturable;
+        if (!capturable) SetWindowDisplayAffinity(hwnd_,
+            static_cast<DWORD>(displayAffinityValue(true)));
 
         imguiReady_ = true;
         width_ = 720;
@@ -281,6 +287,20 @@ public:
     }
 
     bool visible() const { return visible_; }
+
+    // 1.54.0: stream proof switch. It changes the window capture affinity
+    // while the overlay runs; --capturable keeps the CLI answer and skips it.
+    void setCaptureSafe(bool on)
+    {
+        if (!hwnd_ || capturable_ || captureSafe_ == on) return;
+        captureSafe_ = on;
+        const DWORD affinity = static_cast<DWORD>(displayAffinityValue(on));
+        if (affinity == 0) SetWindowDisplayAffinity(hwnd_, WDA_NONE);
+        else if (!SetWindowDisplayAffinity(hwnd_, affinity))
+            SetWindowDisplayAffinity(hwnd_, WDA_MONITOR);
+    }
+
+    bool captureSafe() const { return captureSafe_; }
 
 private:
     struct EnumCtx {
@@ -470,6 +490,8 @@ private:
     bool visible_ = false;
     bool imguiReady_ = false;
     bool solid_ = false;
+    bool capturable_ = false;
+    bool captureSafe_ = false;
     bool layerReported_ = false;
     ULONGLONG lastFrameTick_ = 0;
 };

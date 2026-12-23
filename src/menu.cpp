@@ -23,7 +23,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 20;
+constexpr int kPageCount = 21;
 
 bool simpleMode()
 {
@@ -137,7 +137,7 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -146,7 +146,8 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "aim line, marker, jitter and trigger timing", "box, text, health and fov ring",
     "flick, lock, tremor, trigger, recoil, fov, radar", "the status line over the game",
     "trigger burst, magnet, circle and aim marks", "flip or hold switches with a key",
-    "watermark, radar spot and menu size", "find any row by name" };
+    "watermark, radar spot and menu size", "capture, menu, crosshair and radar marks",
+    "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -776,9 +777,9 @@ void rail(Canvas& c, Host& host, State& state)
         } else if (c.hot(hit)) {
             c.rect(hit.x, hit.y, hit.w, hit.h, 7.f, kHover);
         }
-        icon(c, page, hit.x + 19.f, hit.y + 11.5f, 15.f,
+        icon(c, page, hit.x + 19.f, hit.y + 11.f, 15.f,
             selected ? kAccent : (c.hot(hit) ? kText : kMuted));
-        c.text(hit.x + 35.f, hit.y + 4.f, 15.f, kPages[page],
+        c.text(hit.x + 35.f, hit.y + 3.5f, 15.f, kPages[page],
             selected ? kText : (c.hot(hit) ? kText : kMuted));
     }
 
@@ -1499,6 +1500,24 @@ void espPreview(Canvas& c, float top, float cx, float clock)
             c.rect(bar.x, bar.y + bar.h * (1.f - hp / 100.f), bar.w, bar.h * (hp / 100.f),
                 1.f, hpColor);
     }
+    // 1.54.0: the preview follows the health text row and its style.
+    const auto previewText = [&c](float x, float y, float px, const char* text,
+                               draw::Color tint) {
+        // 1.44.0: the preview follows the text outline switch.
+        if (app::gSet.textOutline.load()) {
+            const esp::TextOutline o = esp::textOutlineDirs();
+            for (int i = 0; i < 4; ++i)
+                c.text(x + o.dx[i], y + o.dy[i], px, text, draw::rgba(0, 0, 0, 190));
+        }
+        c.text(x, y, px, text, tint);
+    };
+    if (app::gSet.healthText.load()) {
+        const std::string hpText = esp::healthLabel(hp, app::gSet.healthStyle.load());
+        const float hpY = boxTop + esp::healthTextOffset(side, thickness, barOn,
+            static_cast<int>(std::lround(textPx)));
+        const esp::Rgb hpRgb = esp::healthColor(hp, app::gSet.healthColor.load());
+        previewText(left, hpY, textPx, hpText.c_str(), draw::rgba(hpRgb.r, hpRgb.g, hpRgb.b, 240));
+    }
     if (app::gSet.snaplines.load()) {
         const int origin = app::gSet.snaplineOrigin.load();
         const esp::Point from = esp::snaplineStart(origin, cx, boxTop + h * 0.5f, bottom + 21.f);
@@ -1512,14 +1531,8 @@ void espPreview(Canvas& c, float top, float cx, float clock)
         std::snprintf(text, sizeof(text), "%.0f %s",
             esp::distanceValue(42.f, unit), esp::distanceUnitName(unit));
         const float y = esp::distanceTextY(boxTop, bottom, app::gSet.distanceSide.load(), side,
-            thickness, barOn, static_cast<int>(std::lround(textPx)), false);
-        // 1.44.0: the preview follows the text outline switch.
-        if (app::gSet.textOutline.load()) {
-            const esp::TextOutline o = esp::textOutlineDirs();
-            for (int i = 0; i < 4; ++i)
-                c.text(left + o.dx[i], y + o.dy[i], textPx, text, draw::rgba(0, 0, 0, 190));
-        }
-        c.text(left, y, textPx, text, color);
+            thickness, barOn, static_cast<int>(std::lround(textPx)), app::gSet.healthText.load());
+        previewText(left, y, textPx, text, color);
     }
     if (app::gSet.headDot.load()) {
         const float r = esp::headDotRadius(app::gSet.headDotSize.load());
@@ -2245,7 +2258,7 @@ const SearchRow kSearchRows[] = {
     { "installed", 6 }, { "latest", 6 }, { "status", 6 }, { "release page", 6 },
     { "check now", 6 }, { "open release page", 6 }, { "install now and restart", 6 },
     { "menu", 7 }, { "aim", 7 }, { "trigger", 7 }, { "overlay toggle", 7 },
-    { "panic hide", 7 }, { "block", 7 }, { "key list", 7 }, { "play or pause", 7 }, { "step one frame", 7 },
+    { "panic hide", 7 }, { "block", 7 }, { "profile", 7 }, { "key list", 7 }, { "play or pause", 7 }, { "step one frame", 7 },
     { "first or last frame", 7 }, { "event filter", 7 }, { "map cells", 7 },
     { "damage heatmap", 7 },
     { "crosshair", 8 }, { "style", 8 }, { "color", 8 }, { "length", 8 }, { "gap", 8 },
@@ -2284,7 +2297,9 @@ const SearchRow kSearchRows[] = {
     { "watermark", 18 }, { "watermark fps", 18 }, { "watermark clock", 18 },
     { "watermark spot", 18 }, { "radar offset x", 18 }, { "radar offset y", 18 },
     { "radar crosshair", 18 }, { "radar heading", 18 }, { "arrow radius", 18 },
-    { "menu scale", 18 }, { "overlay fps", 18 }
+    { "menu scale", 18 }, { "overlay fps", 18 },
+    { "stream proof", 19 }, { "hold menu key", 19 }, { "hide crosshair", 19 },
+    { "radar health", 19 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2335,13 +2350,48 @@ const SearchAlias kSearchAliases[] = {
     { "radar_cross", "radar crosshair" },
     { "health_style", "health text" }, { "distance_side", "distance" },
     { "radar_heading", "radar heading" }, { "key_list", "key list" },
-    { "profile_key", "profile key" }
+    { "profile_key", "profile key" },
+    { "stream_proof", "stream proof" }, { "menu_hold", "hold menu key" },
+    { "crosshair_aim_hide", "hide crosshair" }, { "radar_health", "radar health" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
 bool isPinned(const std::vector<std::string>& pinned, const std::string& name)
 {
     return std::find(pinned.begin(), pinned.end(), name) != pinned.end();
+}
+
+// 1.54.0: screen page. Stream proof, hold menu key, hide crosshair while
+// aiming and the radar health ring. Advanced mode only.
+void pageScreen(Canvas& c)
+{
+    Card capture = card(c, 178.f, 122.f, 374.f, 1.f, "capture", 4,
+        "hide from screen capture", true, 27.f);
+    bool streamProof = app::gSet.streamProof.load();
+    toggleRow(c, capture, 0.f, "stream proof", streamProof);
+    app::gSet.streamProof = streamProof;
+    cardNote(c, capture, "off lets obs and discord see the overlay");
+
+    Card menuCard = card(c, 178.f, capture.y + capture.h + 8.f, 374.f, 1.f, "menu", 17,
+        nullptr, true, 27.f);
+    bool menuHold = app::gSet.menuHold.load();
+    toggleRow(c, menuCard, 0.f, "hold menu key", menuHold);
+    app::gSet.menuHold = menuHold;
+    cardNote(c, menuCard, "menu shows while the key is held");
+
+    Card view = card(c, 178.f, menuCard.y + menuCard.h + 8.f, 374.f, 1.f, "aim view", 1,
+        nullptr, true, 27.f);
+    bool aimHide = app::gSet.crosshairAimHide.load();
+    toggleRow(c, view, 0.f, "hide crosshair", aimHide);
+    app::gSet.crosshairAimHide = aimHide;
+    cardNote(c, view, "crosshair hides while aiming");
+
+    Card marks = card(c, 178.f, view.y + view.h + 8.f, 374.f, 1.f, "radar marks", 2,
+        nullptr, true, 27.f);
+    bool radarHealth = app::gSet.radarHealth.load();
+    toggleRow(c, marks, 0.f, "radar health", radarHealth);
+    app::gSet.radarHealth = radarHealth;
+    cardNote(c, marks, "health ring on enemy radar dots");
 }
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
@@ -2984,7 +3034,9 @@ void pageBinds(Canvas& c)
     // replay card still ends above the status toast.
     // 1.53.0: the overlay card gains the key list switch, so the panel that
     // lists every key in use turns on from the page that lists the keys.
-    Card overlay = card(c, 178.f, 122.f, 374.f, 7.f, "overlay", 4, "saved in settings.json",
+    // 1.54.0: the profile key joins the list, and the replay note moves into
+    // the title hint, so both cards still end above the status toast.
+    Card overlay = card(c, 178.f, 122.f, 374.f, 8.f, "overlay", 4, "saved in settings.json",
         false, 27.f);
     valueRow(c, overlay, 0.f, "menu", keys::label(app::gSet.menuKey.load()), kAccent, 27.f);
     valueRow(c, overlay, 1.f, "aim", keys::label(app::gSet.aimKey.load()), kAccent, 27.f);
@@ -2992,21 +3044,21 @@ void pageBinds(Canvas& c)
     valueRow(c, overlay, 3.f, "overlay toggle", keys::label(app::gSet.overlayKey.load()), kAccent, 27.f);
     valueRow(c, overlay, 4.f, "panic hide", keys::label(app::gSet.panicKey.load()), kAccent, 27.f);
     valueRow(c, overlay, 5.f, "block", keys::label(app::gSet.blockKey.load()), kAccent, 27.f);
+    valueRow(c, overlay, 6.f, "profile", keys::label(app::gSet.profileKey.load()), kAccent, 27.f);
     bool keyList = app::gSet.keyList.load();
-    toggleRow(c, overlay, 6.f, "key list", keyList);
+    toggleRow(c, overlay, 7.f, "key list", keyList);
     app::gSet.keyList = keyList;
 
-    // 1.53.0: the replay card uses 25 px rows so both cards end above the
-    // status toast.
+    // 1.54.0: the replay card uses 24 px rows and no note, so both cards end
+    // above the status toast.
     Card replay = card(c, 178.f, overlay.y + overlay.h + 8.f, 374.f, 6.f, "replay", 7,
-        "in the replay page", true, 25.f);
-    valueRow(c, replay, 0.f, "play or pause", "Space", kText, 25.f);
-    valueRow(c, replay, 1.f, "step one frame", "Left / Right", kText, 25.f);
-    valueRow(c, replay, 2.f, "first or last frame", "Home / End", kText, 25.f);
-    valueRow(c, replay, 3.f, "event filter", "E", kText, 25.f);
-    valueRow(c, replay, 4.f, "map cells", "M", kText, 25.f);
-    valueRow(c, replay, 5.f, "damage heatmap", "H", kText, 25.f);
-    cardNote(c, replay, "press ? in the replay for the full key list");
+        "press ? in the replay for the full key list", false, 24.f);
+    valueRow(c, replay, 0.f, "play or pause", "Space", kText, 24.f);
+    valueRow(c, replay, 1.f, "step one frame", "Left / Right", kText, 24.f);
+    valueRow(c, replay, 2.f, "first or last frame", "Home / End", kText, 24.f);
+    valueRow(c, replay, 3.f, "event filter", "E", kText, 24.f);
+    valueRow(c, replay, 4.f, "map cells", "M", kText, 24.f);
+    valueRow(c, replay, 5.f, "damage heatmap", "H", kText, 24.f);
 }
 
 } // namespace
@@ -3090,7 +3142,9 @@ draw::Rect layout::nav(int page)
     // before the search page and the last slot still ends above the button.
     // 1.52.0: twenty pages fit at 23 px steps, so the layout page sits
     // between hotkeys and search and the last slot still ends above the button.
-    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 23.f, 134.f, 23.f };
+    // 1.54.0: twenty-one pages fit at 22 px steps, so the screen page sits
+    // between layout and search and the last slot still ends above the button.
+    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 22.f, 134.f, 22.f };
 }
 
 draw::Rect layout::quit()
@@ -3215,7 +3269,9 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.50.0: the hotkeys page sits before the search page, so search is page 18.
     // 1.52.0: the layout page sits between hotkeys and search, so search is
     // page 19.
-    if (state.page != 19) {
+    // 1.54.0: the screen page sits between layout and search, so search is
+    // page 20.
+    if (state.page != 20) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -3249,7 +3305,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 16: pageMisc(c); break;
     case 17: pageHotkeys(c, host, state); break;
     case 18: pageLayout(c); break;
-    case 19: pageSearch(c, host, state); break;
+    case 19: pageScreen(c); break;
+    case 20: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.

@@ -222,23 +222,27 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
     // 1.53.0: key list lines. Every bound key shows, so no one has to
     // remember a key.
     std::vector<std::string> keyLines;
+    std::vector<bool> keyActive;
     if (gSet.keyList.load()) {
+        const int aimVk = gSet.aimKey.load();
+        const int triggerVk = gSet.triggerKey.load();
+        const int blockVk = gSet.blockKey.load();
         const keys::KeyEntry entries[] = {
-            { "menu", gSet.menuKey.load() },
-            { "aim", gSet.aimKey.load() },
-            { "trigger", gSet.triggerKey.load() },
-            { "overlay", gSet.overlayKey.load() },
-            { "panic", gSet.panicKey.load() },
-            { "block", gSet.blockKey.load() },
-            { "esp", gSet.espKey.load() },
-            { "aimbot", gSet.aimbotKey.load() },
-            { "triggerbot", gSet.triggerbotKey.load() },
-            { "radar", gSet.radarKey.load() },
-            { "crosshair", gSet.crosshairKey.load() },
-            { "profile", gSet.profileKey.load() },
+            { "menu", gSet.menuKey.load(), gMenuOpen.load() },
+            { "aim", aimVk, gAimActive.load() || (aimVk > 0 && keyDown(aimVk)) },
+            { "trigger", triggerVk, triggerVk > 0 && keyDown(triggerVk) },
+            { "overlay", gSet.overlayKey.load(), false },
+            { "panic", gSet.panicKey.load(), gPanic.load() },
+            { "block", blockVk, blockVk > 0 && keyDown(blockVk) },
+            { "esp", gSet.espKey.load(), gSet.esp.load() },
+            { "aimbot", gSet.aimbotKey.load(), gSet.aimbot.load() },
+            { "triggerbot", gSet.triggerbotKey.load(), gSet.triggerbot.load() },
+            { "radar", gSet.radarKey.load(), gSet.radar.load() },
+            { "crosshair", gSet.crosshairKey.load(), gSet.crosshair.load() },
+            { "profile", gSet.profileKey.load(), false },
         };
         keyLines = keys::listLines(entries,
-            static_cast<int>(sizeof(entries) / sizeof(entries[0])));
+            static_cast<int>(sizeof(entries) / sizeof(entries[0])), &keyActive);
     }
     if (!hudOn && keyLines.empty()) return;
 
@@ -439,10 +443,12 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
         draw->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(148, 163, 184, 70), 8.f, 0, 1.f);
         for (size_t i = 0; i < keyLines.size(); ++i) {
             const ImVec2 at(x + padX, y + padY + lineH * static_cast<float>(i));
-            if (font)
-                draw->AddText(font, px, at, IM_COL32(170, 184, 204, 235), keyLines[i].c_str());
-            else
-                draw->AddText(at, IM_COL32(170, 184, 204, 235), keyLines[i].c_str());
+            // 1.54.0: a row lights up while its feature or key is on.
+            const bool lit = i < keyActive.size() && keyActive[i];
+            const ImU32 rowColor = lit ? IM_COL32(80, 230, 205, 245)
+                                       : IM_COL32(170, 184, 204, 235);
+            if (font) draw->AddText(font, px, at, rowColor, keyLines[i].c_str());
+            else draw->AddText(at, rowColor, keyLines[i].c_str());
         }
     }
 }
@@ -913,6 +919,10 @@ void drawEsp()
 void drawCrosshair()
 {
     if (!gSet.crosshair.load()) return;
+    // 1.54.0: hide the custom crosshair while the aim key is held.
+    if (xhair::hiddenWhileAiming(gSet.crosshairAimHide.load(),
+            app::keyDown(gSet.aimKey.load())))
+        return;
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     if (display.x <= 1.f || display.y <= 1.f) return;
 
@@ -1172,6 +1182,18 @@ void drawRadar()
         draw->AddCircleFilled(dot, wraith::radarDotRadius(dotSize, locked),
             locked ? IM_COL32(255, 205, 70, 255)
                    : enemyColor(gSet.espColor.load(), p.team, static_cast<float>(clipClock())), 16);
+        // 1.54.0: health ring around the dot. The arc length follows the
+        // enemy health, so a hurt enemy is easy to read on the radar.
+        if (gSet.radarHealth.load()) {
+            const float frac = wraith::radarHealthFrac(p.health);
+            const float ringR = wraith::radarDotOuter(dotSize, locked) + 2.6f;
+            draw->AddCircle(dot, ringR, IM_COL32(11, 14, 20, 210), 20, 2.8f);
+            if (frac > 0.f) {
+                const float a0 = -1.5707963f;
+                draw->PathArcTo(dot, ringR, a0, a0 + 6.2831853f * frac, 18);
+                draw->PathStroke(healthColor(p.health, gSet.healthColor.load()), 0, 1.8f);
+            }
+        }
         // 1.53.0: heading arrow beyond the dot. A small move keeps the last
         // arrow, so a standing enemy still shows where it walked.
         float headX = 0.f, headY = 0.f;

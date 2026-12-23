@@ -315,8 +315,10 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         app::highlightTick();
 
         const bool menuDown = app::keyDown(app::gSet.menuKey.load());
-        if (menuDown && !menuWasDown) {
-            menuOpen = !menuOpen;
+        const bool nextMenu = wraith::menuNext(app::gSet.menuHold.load(), menuDown,
+            menuWasDown, menuOpen);
+        if (nextMenu != menuOpen) {
+            menuOpen = nextMenu;
             overlay.setInteractive(menuOpen);
         }
         menuWasDown = menuDown;
@@ -338,6 +340,8 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         }
         panicWasDown = panicDown;
         app::gPanic = wraith::panic::blocksInput(panic);
+        // 1.54.0: stream proof follows its switch while the overlay runs.
+        overlay.setCaptureSafe(app::gSet.streamProof.load());
 
         // 1.50.0: feature keys flip their switch on press. A key capture or
         // panic hide skips them, so a bind never flips a switch by accident.

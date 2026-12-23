@@ -572,6 +572,15 @@ struct Settings {
     std::atomic<bool> keyList{ false };
     // 1.53.0: profile key (0 = none). A press loads the next saved profile.
     std::atomic<int> profileKey{ 0 };
+    // 1.54.0: stream proof hides the overlay from screen capture. Off lets
+    // capture tools such as OBS and Discord see the overlay.
+    std::atomic<bool> streamProof{ true };
+    // 1.54.0: hold menu key keeps the menu open only while the key is down.
+    std::atomic<bool> menuHold{ false };
+    // 1.54.0: hide the custom crosshair while the aim key is held.
+    std::atomic<bool> crosshairAimHide{ false };
+    // 1.54.0: health ring around each enemy radar dot.
+    std::atomic<bool> radarHealth{ false };
 };
 
 extern Settings gSet;

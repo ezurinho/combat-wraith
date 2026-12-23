@@ -156,4 +156,26 @@ inline int overlayFrameMs(int fps)
     return fps < 45 ? 33 : 16;
 }
 
+// 1.54.0: capture affinity for the overlay window. 0x11 is
+// WDA_EXCLUDEFROMCAPTURE, which hides the window from OBS, Discord and
+// screenshots; 0 is WDA_NONE, which lets capture tools see it again.
+inline unsigned long displayAffinityValue(bool streamProof)
+{
+    return streamProof ? 0x11ul : 0ul;
+}
+
+// 1.54.0: next menu state for the menu key. Toggle flips on a press edge;
+// hold opens on a press edge and closes when the key goes up. A menu closed
+// by escape or panic stays closed while the key is still held.
+inline bool menuNext(bool hold, bool down, bool wasDown, bool current)
+{
+    if (hold) {
+        if (down && !wasDown) return true;
+        if (!down) return false;
+        return current;
+    }
+    if (down && !wasDown) return !current;
+    return current;
+}
+
 } // namespace wraith

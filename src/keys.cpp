@@ -50,9 +50,11 @@ int captureAction(int vk)
     return vk;
 }
 
-std::vector<std::string> listLines(const KeyEntry* entries, int count)
+std::vector<std::string> listLines(const KeyEntry* entries, int count,
+    std::vector<bool>* activeOut)
 {
     std::vector<std::string> out;
+    if (activeOut) activeOut->clear();
     if (!entries || count <= 0) return out;
     for (int i = 0; i < count; ++i) {
         const KeyEntry& entry = entries[i];
@@ -61,6 +63,7 @@ std::vector<std::string> listLines(const KeyEntry* entries, int count)
         line += "  ";
         line += label(entry.vk);
         out.push_back(line);
+        if (activeOut) activeOut->push_back(entry.active);
     }
     return out;
 }

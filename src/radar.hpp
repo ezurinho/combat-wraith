@@ -150,4 +150,13 @@ inline int radarTrailAlpha(double ageMs, double lifeMs = radarTrailLifeMs)
     return static_cast<int>(std::lround(160.f * t));
 }
 
+// 1.54.0: radar health ring fraction, 0..1. Health is clamped to 0..100 and
+// a bad value reads empty.
+inline float radarHealthFrac(float health)
+{
+    if (!std::isfinite(health) || health <= 0.f) return 0.f;
+    if (health >= 100.f) return 1.f;
+    return health / 100.f;
+}
+
 } // namespace wraith
