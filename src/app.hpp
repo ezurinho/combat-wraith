@@ -145,6 +145,8 @@ void triggerStep(wraith::Camera cam, uintptr_t me,
 
 // Menu page the overlay opens on. The shot mode sets it before rendering.
 extern int gMenuPage;
+// 1.43.0: search text the shot mode types into the search page once.
+extern std::string gMenuQuery;
 
 // The patch line names the real table size: a custom offsets.json can hold
 // three or six patches, and the old text always said "/4".

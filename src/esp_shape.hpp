@@ -16,14 +16,46 @@ struct Seg {
 };
 
 struct BoxLines {
-    Seg segs[8]{};
+    Seg segs[20]{};
     int count = 0;
 };
+
+// 1.43.0: corner rounding in pixels, 0..12. The radius never passes half of
+// the shorter side, so a small box keeps a clean shape.
+inline float boxRadius(float w, float h, int roundingPx)
+{
+    if (roundingPx <= 0) return 0.f;
+    if (roundingPx > 12) roundingPx = 12;
+    const float half = (w < h ? w : h) * 0.5f;
+    if (!(half > 0.f)) return 0.f;
+    const float r = static_cast<float>(roundingPx);
+    return r < half ? r : half;
+}
+
+// 1.43.0: three segments along a quarter circle, so a rounded corner reads
+// as a curve without a real arc primitive.
+inline void arcSegs(BoxLines& out, float cx, float cy, float r, float a0, float a1)
+{
+    const float step = (a1 - a0) / 3.f;
+    float px = cx + r * std::cos(a0);
+    float py = cy + r * std::sin(a0);
+    for (int i = 1; i <= 3; ++i) {
+        const float a = a0 + step * static_cast<float>(i);
+        const float nx = cx + r * std::cos(a);
+        const float ny = cy + r * std::sin(a);
+        out.segs[out.count++] = { px, py, nx, ny };
+        px = nx;
+        py = ny;
+    }
+}
 
 // 1.40.0: corner size in percent of the box, 10..60. 28 keeps the old look:
 // the horizontal arm is 28% of the width and the vertical arm is 18% of the
 // height.
-inline BoxLines boxLines(int style, float x, float y, float w, float h, int cornerPct = 28)
+// 1.43.0: roundingPx rounds the four corners of the full box. 0 keeps the
+// square box, and the corner brackets ignore it.
+inline BoxLines boxLines(int style, float x, float y, float w, float h, int cornerPct = 28,
+    int roundingPx = 0)
 {
     BoxLines out;
     const float right = x + w;
@@ -44,10 +76,23 @@ inline BoxLines boxLines(int style, float x, float y, float w, float h, int corn
         out.segs[out.count++] = { right, bottom - ty, right, bottom };
         return out;
     }
-    out.segs[out.count++] = { x, y, right, y };
-    out.segs[out.count++] = { right, y, right, bottom };
-    out.segs[out.count++] = { right, bottom, x, bottom };
-    out.segs[out.count++] = { x, bottom, x, y };
+    const float r = boxRadius(w, h, roundingPx);
+    if (r < 0.5f) {
+        out.segs[out.count++] = { x, y, right, y };
+        out.segs[out.count++] = { right, y, right, bottom };
+        out.segs[out.count++] = { right, bottom, x, bottom };
+        out.segs[out.count++] = { x, bottom, x, y };
+        return out;
+    }
+    const float pi = 3.14159265f;
+    out.segs[out.count++] = { x + r, y, right - r, y };
+    arcSegs(out, right - r, y + r, r, -pi * 0.5f, 0.f);
+    out.segs[out.count++] = { right, y + r, right, bottom - r };
+    arcSegs(out, right - r, bottom - r, r, 0.f, pi * 0.5f);
+    out.segs[out.count++] = { right - r, bottom, x + r, bottom };
+    arcSegs(out, x + r, bottom - r, r, pi * 0.5f, pi);
+    out.segs[out.count++] = { x, bottom - r, x, y + r };
+    arcSegs(out, x + r, y + r, r, pi, pi * 1.5f);
     return out;
 }
 
@@ -225,6 +270,16 @@ inline float textSize(int px)
     if (px < 10) px = 10;
     if (px > 24) px = 24;
     return static_cast<float>(px);
+}
+
+// 1.43.0: text scale with distance. On shrinks the text to 60% at max
+// distance; off or a max distance of 0 keeps the base size.
+inline float scaledTextSize(float basePx, float distance, float maxDistance, bool on)
+{
+    if (!on) return basePx;
+    if (!(maxDistance > 0.f) || !std::isfinite(distance) || distance <= 0.f) return basePx;
+    const float t = distance >= maxDistance ? 1.f : distance / maxDistance;
+    return basePx * (1.f - 0.4f * t);
 }
 
 // 1.42.0: FOV ring line width, 1..4. 1 keeps the old 1.6 px ring.

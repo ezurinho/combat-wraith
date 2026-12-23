@@ -37,6 +37,8 @@ struct Flags {
     std::string replaySummaryPath;
     std::string outPath;
     std::string shotPath;
+    // 1.43.0: --query text typed into the search page for a shot.
+    std::string query;
     std::string settingsFile;
 };
 

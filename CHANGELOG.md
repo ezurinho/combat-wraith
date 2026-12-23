@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.43.0 - 2026-12-23
+
+- **Trigger react delay**: a new `react delay` slider on the extras page trigger card (0..500 ms, saved as `trigger_react_ms`, default 0 fires at once). The trigger waits this long after a target enters the box before the first shot. Pure helper `wraith::triggerReactReady` in `src/aim_curve.hpp`.
+- **Trigger hold time**: a new `hold time` slider on the extras page trigger card (0..200 ms, saved as `trigger_hold_ms`, default 0 keeps the old quick tap). The mouse button stays down for this time across ticks, so the aim never waits on a sleep; the button is released when the trigger turns off and when the loop stops. Pure helpers `wraith::triggerHoldMs` and `wraith::triggerReleaseDue`.
+- **Aim jitter**: a new `aim jitter` slider on the extras page aim card (0..10 px, saved as `aim_jitter`, default 0 keeps the old aim). Each tick adds a small random offset to the aim error on both axes. Pure helper `wraith::aimJitterPx`.
+- **Box rounding**: a new `box rounding` slider on the overlay page (0..12 px, saved as `box_rounding`, default 0 keeps square corners). The full box draws four edges and four three-segment arcs, and the fill follows the same radius; the corner brackets ignore it. Pure helpers `esp::boxRadius` and `esp::boxLines` in `src/esp_shape.hpp`.
+- **Text scale**: a new `text scale` switch on the overlay page (saved as `text_scale`, default off). The distance and health text shrink to 60% at max distance. Pure helper `esp::scaledTextSize`.
+- **Health colour**: a new `health color` segment on the overlay page (`auto`, `green`, `red`, `white`, saved as `health_color` 0..3, default 0 keeps the old green to red rule). Pure helpers `esp::healthColor` and `esp::healthColorName` in `src/esp_color.hpp`.
+- **Overlay page**: a new `overlay` page (advanced mode, page 13) holds the `box and health` card (`box height`, `box width`, `box offset`, `box rounding`, `health color`) and the `text and fov` card (`text size`, `text scale`, `fov thickness`, `fov fill`). The extras page keeps the aim and trigger rows.
+- **Search page**: a new `search` page (advanced mode, page 14) has a text field and a list of matching rows. Typing letters filters every row by name or page name; a click or Enter opens the row's page. The rail fits fifteen slots at 31 px steps. `--page` accepts 0..14 and `--query <text>` types a search query for a shot.
+- **Toast fix**: the status toast hides after four seconds on a running clock, so it never sits over the bottom rows forever.
+- **Tests**: `tests.cpp` adds the react, hold, jitter, rounding, text scale and health colour checks and the six settings (clamp, save, load, reset); `src/menu_test.cpp` updates the extras page, adds the overlay page, the search page, the search index coverage check, the fifteenth rail slot and the toast hide checks; `src/flags_test.cpp` checks pages 13 and 14, rejects page 15 and checks `--query`. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R91.md`.
+
 ## 1.42.0 - 2026-12-23
 
 - **Aim line**: a new `aim line` switch on the extras page (saved as `aim_line`, default off) draws a gold line to the locked aim point. `line from` picks `bottom`, `crosshair` or `top` (`aim_line_from` 0..2, default 1) and `line width` sets 1..4 px (`aim_line_width`, default 1 keeps the old 1.2 px line).

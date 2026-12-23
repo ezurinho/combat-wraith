@@ -97,7 +97,24 @@ struct State {
     // 1.39.0: the profile name field on the profiles page.
     bool profileEdit = false;
     std::string profileName;
+    // 1.43.0: the search field on the search page.
+    bool searchEdit = false;
+    std::string searchQuery;
+    // 1.43.0: the status toast hides after four seconds on a running clock.
+    std::string lastStatus;
+    float statusTime = 0.f;
 };
+
+// 1.43.0: one row the search page can find. `page` is the menu page that
+// holds the row.
+struct SearchHit {
+    std::string name;
+    int page = 0;
+};
+
+// 1.43.0: every row whose name or page name holds `query`, name matches
+// first. An empty query lists every row in page order.
+std::vector<SearchHit> searchRows(const std::string& query);
 
 constexpr float kWidth = 572.f;
 constexpr float kHeight = 664.f;

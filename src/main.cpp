@@ -561,10 +561,12 @@ int main(int argc, char** argv)
 
     // --shot renders the menu with no game attached: it needs the config for the
     // patch table but never opens a process or the overlay.
-    if (flags.shot)
+    if (flags.shot) {
+        app::gMenuQuery = flags.query;
         return app::renderShot(flags.shotPath, flags.page,
             flags.shotWidth > 0 ? flags.shotWidth : 720,
             flags.shotHeight > 0 ? flags.shotHeight : 680) ? 0 : 1;
+    }
 
     // --replay-summary reads the same file and prints one line, so a trace can
     // be checked before a page is written.

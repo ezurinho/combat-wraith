@@ -35,19 +35,38 @@ void moveMouse(int dx, int dy)
     SendInput(1, &input, sizeof(INPUT));
 }
 
-void click()
+void mouseDown()
 {
     INPUT down{};
     down.type = INPUT_MOUSE;
     down.mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
     SendInput(1, &down, sizeof(INPUT));
+}
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(8));
-
+void mouseUp()
+{
     INPUT up{};
     up.type = INPUT_MOUSE;
     up.mi.dwFlags = MOUSEEVENTF_LEFTUP;
     SendInput(1, &up, sizeof(INPUT));
+}
+
+// 1.43.0: the held mouse button and the time it goes up. The trigger hold
+// time keeps the button down across ticks, so the aim never waits on a sleep.
+bool gMouseHeld = false;
+std::chrono::steady_clock::time_point gMouseReleaseAt{};
+
+double msSinceEpoch(std::chrono::steady_clock::time_point at)
+{
+    return std::chrono::duration<double, std::milli>(at.time_since_epoch()).count();
+}
+
+void releaseMouseIfDue(std::chrono::steady_clock::time_point now)
+{
+    if (!gMouseHeld) return;
+    if (!wraith::triggerReleaseDue(msSinceEpoch(now), msSinceEpoch(gMouseReleaseAt))) return;
+    mouseUp();
+    gMouseHeld = false;
 }
 
 float wrapDegrees(float value)
@@ -185,13 +204,18 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const float smoothX = wraith::aimSmoothWithVariation(gSet.aimSmooth.load(), smoothVar, nextAimRoll());
     const float smoothY = wraith::aimSmoothWithVariation(gSet.aimSmoothY.load(), smoothVar, nextAimRoll());
 
+    // 1.43.0: aim jitter adds a small random offset to both axes, so the
+    // path is not a perfect line. 0 keeps the old error.
+    const int jitterPx = gSet.aimJitter.load();
     const float errorX = std::tan(wrapDegrees(desiredYaw - cam.yaw) * 3.14159265f / 180.f)
-        / tanHalfX * (static_cast<float>(cam.width) * 0.5f);
+        / tanHalfX * (static_cast<float>(cam.width) * 0.5f)
+        + wraith::aimJitterPx(jitterPx, nextAimRoll());
     // 1.36.0: the aim offset shifts the vertical error: positive aims lower.
     const float errorY = wraith::aimOffsetError(
         std::tan(wrapDegrees(desiredPitch - cam.pitch) * 3.14159265f / 180.f)
             / tanHalfY * (static_cast<float>(cam.height) * 0.5f),
-        gSet.aimOffsetY.load());
+        gSet.aimOffsetY.load())
+        + wraith::aimJitterPx(jitterPx, nextAimRoll());
     // 1.42.0: the smoothing curve picks how much of the error one tick moves.
     const wraith::AimStep step = wraith::aimStepPixels(errorX, errorY, smoothX, smoothY,
         gSet.aimMaxStep.load(), gSet.aimDeadzone.load(), gSet.aimSmoothMode.load());
@@ -207,7 +231,13 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
 {
     static bool triggerLatched = false;
     static bool triggerKeyWasDown = false;
-    static bool triggerWasInside = false;
+    static bool triggerWasReady = false;
+    static bool triggerInside = false;
+    static std::chrono::steady_clock::time_point insideSince{};
+    const auto now = std::chrono::steady_clock::now();
+    // 1.43.0: the hold time keeps the button down across ticks. Release it
+    // here first, so a trigger that turns off never leaves the button down.
+    releaseMouseIfDue(now);
     const bool triggerKeyDown = keyDown(gSet.triggerKey.load());
     // 1.37.0: the menu, panic hide and the triggerbot switch all drop the
     // toggle latch, so closing the menu never resumes a trigger the user did
@@ -215,7 +245,8 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     if (gMenuOpen.load() || gPanic.load() || !gSet.triggerbot.load()) {
         triggerLatched = false;
         triggerKeyWasDown = triggerKeyDown;
-        triggerWasInside = false;
+        triggerWasReady = false;
+        triggerInside = false;
         return;
     }
     // 1.42.0: trigger mode: 0 hold (or toggle per triggerToggle), 1 toggle,
@@ -224,7 +255,8 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
         triggerKeyDown, triggerLatched, triggerKeyWasDown);
     triggerKeyWasDown = triggerKeyDown;
     if (!active) {
-        triggerWasInside = false;
+        triggerWasReady = false;
+        triggerInside = false;
         return;
     }
 
@@ -243,13 +275,31 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     const float range = wraith::aimRange(gSet.aimDistance.load(), gSet.maxDistance.load());
     const bool inside = wraith::pickAimTarget(players, cam, me, gSet.triggerRadius.load(),
         range, myTeam, wraith::aimCrosshair, gSet.aimPoint.load()).found;
+    // 1.43.0: react delay. The trigger waits after a target enters the box
+    // before the first shot. 0 fires at once, like before.
+    if (inside && !triggerInside) insideSince = now;
+    triggerInside = inside;
+    const double insideMs = inside
+        ? std::chrono::duration<double, std::milli>(now - insideSince).count() : 0.0;
+    const bool ready = inside && wraith::triggerReactReady(insideMs, gSet.triggerReactMs.load());
     // 1.42.0: on box entry fires only on the tick a target enters the box.
-    const bool fire = wraith::triggerEntry(inside, triggerWasInside, gSet.triggerEntry.load());
-    triggerWasInside = inside;
+    const bool fire = wraith::triggerEntry(ready, triggerWasReady, gSet.triggerEntry.load());
+    triggerWasReady = ready;
     if (!fire) return;
-    if (std::chrono::steady_clock::now() - lastShot < std::chrono::milliseconds(wait)) return;
-    click();
-    lastShot = std::chrono::steady_clock::now();
+    if (now - lastShot < std::chrono::milliseconds(wait)) return;
+    if (gMouseHeld) return;
+    // 1.43.0: hold time. 0 keeps the old quick tap; above 0 the button stays
+    // down until the release check at the top of a later tick.
+    const int holdMs = wraith::triggerHoldMs(gSet.triggerHoldMs.load());
+    mouseDown();
+    if (holdMs <= 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(8));
+        mouseUp();
+    } else {
+        gMouseHeld = true;
+        gMouseReleaseAt = now + std::chrono::milliseconds(holdMs);
+    }
+    lastShot = now;
 }
 
 void cheatLoop(wraith::Game& game)
@@ -280,6 +330,11 @@ void cheatLoop(wraith::Game& game)
         }
 
         std::this_thread::sleep_until(next);
+    }
+    // 1.43.0: never leave the mouse button down when the loop stops.
+    if (gMouseHeld) {
+        mouseUp();
+        gMouseHeld = false;
     }
 }
 

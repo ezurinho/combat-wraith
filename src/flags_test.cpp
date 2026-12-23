@@ -69,8 +69,18 @@ int main()
         "the esp page is a valid shot page");
     check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "12" }),
         "the extras page is a valid shot page");
-    check(!parse({ "combat-wraith", "--shot", "menu.png", "--page", "13" }),
-        "a page past the extras page is rejected");
+    check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "13" }),
+        "the overlay page is a valid shot page");
+    check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "14" }),
+        "the search page is a valid shot page");
+    check(!parse({ "combat-wraith", "--shot", "menu.png", "--page", "15" }),
+        "a page past the search page is rejected");
+    check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "14", "--query", "fov" }),
+        "--query with --shot is accepted");
+    check(!parse({ "combat-wraith", "--query", "fov" }),
+        "--query without --shot is rejected");
+    check(!parse({ "combat-wraith", "--shot", "menu.png", "--query" }),
+        "--query without a text is rejected");
     check(parse({ "combat-wraith", "--shot", "menu.png", "--shot-size", "1920x1080" }),
         "--shot-size accepts a width x height pair");
     check(parse({ "combat-wraith", "--shot", "menu.png", "--shot-size", "390X844" }),
