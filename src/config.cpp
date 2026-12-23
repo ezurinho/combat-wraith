@@ -205,6 +205,17 @@ nlohmann::json settingsMap()
         { "radar_rings", gSet.radarRings.load() },
         { "radar_sweep", gSet.radarSweep.load() },
         { "target_hud", gSet.targetHud.load() },
+        { "radar_auto", gSet.radarAuto.load() },
+        { "radar_range_label", gSet.radarRangeLabel.load() },
+        { "radar_north_mark", gSet.radarNorthMark.load() },
+        { "radar_dot_scale", gSet.radarDotScale.load() },
+        { "target_color", gSet.targetColor.load() },
+        { "target_hud_bar", gSet.targetHudBar.load() },
+        { "target_hud_locked", gSet.targetHudLocked.load() },
+        { "event_log", gSet.eventLog.load() },
+        { "event_log_corner", gSet.eventLogCorner.load() },
+        { "event_log_seconds", gSet.eventLogSeconds.load() },
+        { "event_log_opacity", gSet.eventLogOpacity.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -281,7 +292,9 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "menu_scale", "overlay_fps", "health_style", "distance_side", "radar_heading",
         "key_list", "profile_key", "stream_proof", "menu_hold", "crosshair_aim_hide",
         "radar_health", "radar_icon", "compass", "radar_rings", "radar_sweep",
-        "target_hud",
+        "target_hud", "radar_auto", "radar_range_label", "radar_north_mark",
+        "radar_dot_scale", "target_color", "target_hud_bar", "target_hud_locked",
+        "event_log", "event_log_corner", "event_log_seconds", "event_log_opacity",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -542,6 +555,21 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("radar_rings", "radar_rings", gSet.radarRings);
     loadBool("radar_sweep", "radar_sweep", gSet.radarSweep);
     loadBool("target_hud", "target_hud", gSet.targetHud);
+    loadBool("radar_auto", "radar_auto", gSet.radarAuto);
+    loadBool("radar_range_label", "radar_range_label", gSet.radarRangeLabel);
+    loadBool("radar_north_mark", "radar_north_mark", gSet.radarNorthMark);
+    loadBool("radar_dot_scale", "radar_dot_scale", gSet.radarDotScale);
+    loadInt("target_color", "target_color", gSet.targetColor,
+        limits::targetColorMin, limits::targetColorMax);
+    loadBool("target_hud_bar", "target_hud_bar", gSet.targetHudBar);
+    loadBool("target_hud_locked", "target_hud_locked", gSet.targetHudLocked);
+    loadBool("event_log", "event_log", gSet.eventLog);
+    loadInt("event_log_corner", "event_log_corner", gSet.eventLogCorner,
+        limits::eventLogCornerMin, limits::eventLogCornerMax);
+    loadInt("event_log_seconds", "event_log_seconds", gSet.eventLogSeconds,
+        limits::eventLogSecondsMin, limits::eventLogSecondsMax);
+    loadInt("event_log_opacity", "event_log_opacity", gSet.eventLogOpacity,
+        limits::eventLogOpacityMin, limits::eventLogOpacityMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1197,6 +1225,18 @@ void resetSettings()
     gSet.radarRings = false;
     gSet.radarSweep = false;
     gSet.targetHud = false;
+    // 1.57.0: radar look, target look and event log start at defaults.
+    gSet.radarAuto = false;
+    gSet.radarRangeLabel = false;
+    gSet.radarNorthMark = false;
+    gSet.radarDotScale = false;
+    gSet.targetColor = 0;
+    gSet.targetHudBar = false;
+    gSet.targetHudLocked = false;
+    gSet.eventLog = false;
+    gSet.eventLogCorner = 0;
+    gSet.eventLogSeconds = 6;
+    gSet.eventLogOpacity = 100;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

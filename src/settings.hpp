@@ -204,6 +204,14 @@ inline constexpr int profileKeyMin = 0;
 inline constexpr int profileKeyMax = 255;
 inline constexpr int radarIconMin = 0;
 inline constexpr int radarIconMax = 2;
+inline constexpr int targetColorMin = 0;
+inline constexpr int targetColorMax = 3;
+inline constexpr int eventLogCornerMin = 0;
+inline constexpr int eventLogCornerMax = 3;
+inline constexpr int eventLogSecondsMin = 2;
+inline constexpr int eventLogSecondsMax = 30;
+inline constexpr int eventLogOpacityMin = 10;
+inline constexpr int eventLogOpacityMax = 100;
 } // namespace limits
 
 namespace key {
@@ -593,6 +601,25 @@ struct Settings {
     std::atomic<bool> radarSweep{ false };
     // 1.56.0: small target pill near the crosshair with distance and health.
     std::atomic<bool> targetHud{ false };
+    // 1.57.0: radar look. Auto range follows the farthest shown enemy, the
+    // range label shows the current range, the north mark shows north on the
+    // rim and dot scale shrinks dots with distance.
+    std::atomic<bool> radarAuto{ false };
+    std::atomic<bool> radarRangeLabel{ false };
+    std::atomic<bool> radarNorthMark{ false };
+    std::atomic<bool> radarDotScale{ false };
+    // 1.57.0: target look. Locked target colour 0 gold, 1 white, 2 red,
+    // 3 cyan; a health bar in the target pill; the pill shows only a locked
+    // aim target.
+    std::atomic<int> targetColor{ 0 };
+    std::atomic<bool> targetHudBar{ false };
+    std::atomic<bool> targetHudLocked{ false };
+    // 1.57.0: event log. A short feed of recent events in a screen corner.
+    // Corner 0 top left, 1 top right, 2 bottom left, 3 bottom right.
+    std::atomic<bool> eventLog{ false };
+    std::atomic<int> eventLogCorner{ 0 };
+    std::atomic<int> eventLogSeconds{ 6 };
+    std::atomic<int> eventLogOpacity{ 100 };
 };
 
 extern Settings gSet;

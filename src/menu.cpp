@@ -23,7 +23,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 21;
+constexpr int kPageCount = 22;
 
 bool simpleMode()
 {
@@ -137,7 +137,7 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -147,7 +147,7 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "flick, lock, tremor, trigger, recoil, fov, radar", "the status line over the game",
     "trigger burst, magnet, circle and aim marks", "flip or hold switches with a key",
     "watermark, radar spot and menu size", "capture, menu, crosshair and radar marks",
-    "find any row by name" };
+    "radar look, target look and event log", "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -2312,7 +2312,11 @@ const SearchRow kSearchRows[] = {
     { "menu scale", 18 }, { "overlay fps", 18 },
     { "stream proof", 19 }, { "hold menu key", 19 }, { "hide crosshair", 19 },
     { "radar health", 19 }, { "radar icon", 19 }, { "radar rings", 19 },
-    { "radar sweep", 19 }
+    { "radar sweep", 19 },
+    { "radar auto", 20 }, { "radar range label", 20 }, { "radar north mark", 20 },
+    { "radar dot scale", 20 }, { "target color", 20 }, { "target hud bar", 20 },
+    { "target hud locked", 20 }, { "event log", 20 }, { "log corner", 20 },
+    { "log side", 20 }, { "log time", 20 }, { "log opacity", 20 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2368,7 +2372,13 @@ const SearchAlias kSearchAliases[] = {
     { "crosshair_aim_hide", "hide crosshair" }, { "radar_health", "radar health" },
     { "radar_icon", "radar icon" }, { "compass", "compass" },
     { "radar_rings", "radar rings" }, { "radar_sweep", "radar sweep" },
-    { "target_hud", "target hud" }
+    { "target_hud", "target hud" },
+    { "radar_auto", "radar auto" }, { "radar_range_label", "radar range label" },
+    { "radar_north_mark", "radar north mark" }, { "radar_dot_scale", "radar dot scale" },
+    { "target_color", "target color" }, { "target_hud_bar", "target hud bar" },
+    { "target_hud_locked", "target hud locked" }, { "event_log", "event log" },
+    { "event_log_corner", "log corner" }, { "event_log_seconds", "log time" },
+    { "event_log_opacity", "log opacity" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -2424,6 +2434,75 @@ void pageScreen(Canvas& c)
     bool radarSweep = app::gSet.radarSweep.load();
     toggleRow(c, marks, 3.f, "radar sweep", radarSweep);
     app::gSet.radarSweep = radarSweep;
+}
+
+// 1.57.0: look page. Radar look, target look and the event log. Advanced
+// mode only.
+void pageLook(Canvas& c)
+{
+    static const char* targetColors[] = { "gold", "white", "red", "cyan" };
+    static const char* corners[] = { "top", "bottom" };
+    static const char* sides[] = { "left", "right" };
+    // 1.57.0: rows are 24 px, so the three cards end at 270, 402 and 582,
+    // above the status toast.
+    Card radar = card(c, 178.f, 122.f, 374.f, 4.f, "radar look", 2,
+        "auto, label, north, scale", false, 24.f);
+    bool radarAuto = app::gSet.radarAuto.load();
+    toggleRow(c, radar, 0.f, "radar auto", radarAuto);
+    app::gSet.radarAuto = radarAuto;
+    bool rangeLabel = app::gSet.radarRangeLabel.load();
+    toggleRow(c, radar, 1.f, "radar range label", rangeLabel);
+    app::gSet.radarRangeLabel = rangeLabel;
+    bool northMark = app::gSet.radarNorthMark.load();
+    toggleRow(c, radar, 2.f, "radar north mark", northMark);
+    app::gSet.radarNorthMark = northMark;
+    bool dotScale = app::gSet.radarDotScale.load();
+    toggleRow(c, radar, 3.f, "radar dot scale", dotScale);
+    app::gSet.radarDotScale = dotScale;
+
+    Card target = card(c, 178.f, radar.y + radar.h + 8.f, 374.f, 3.f, "target look", 1,
+        "color, bar, locked only", false, 24.f);
+    Card colorCard = target;
+    c.text(target.x + 13.f, colorCard.rowY + 8.f, 15.f, "target color", kText);
+    int targetColor = std::clamp(app::gSet.targetColor.load(), app::limits::targetColorMin,
+        app::limits::targetColorMax);
+    if (segment(c, colorCard, targetColors, 4, targetColor, 236.f,
+            target.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.targetColor = targetColor;
+    bool hudBar = app::gSet.targetHudBar.load();
+    toggleRow(c, target, 1.f, "target hud bar", hudBar);
+    app::gSet.targetHudBar = hudBar;
+    bool hudLocked = app::gSet.targetHudLocked.load();
+    toggleRow(c, target, 2.f, "target hud locked", hudLocked);
+    app::gSet.targetHudLocked = hudLocked;
+
+    Card log = card(c, 178.f, target.y + target.h + 8.f, 374.f, 5.f, "event log", 15,
+        "keys, profile and aim lock", false, 24.f);
+    bool logOn = app::gSet.eventLog.load();
+    toggleRow(c, log, 0.f, "event log", logOn);
+    app::gSet.eventLog = logOn;
+    Card cornerCard = log;
+    cornerCard.rowY = log.rowY + 1.f * log.rowH;
+    c.text(log.x + 13.f, cornerCard.rowY + 8.f, 15.f, "log corner", kText);
+    int corner = app::gSet.eventLogCorner.load() >= 2 ? 1 : 0;
+    if (segment(c, cornerCard, corners, 2, corner, 236.f, log.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.eventLogCorner = (app::gSet.eventLogCorner.load() % 2) + corner * 2;
+    Card sideCard = log;
+    sideCard.rowY = log.rowY + 2.f * log.rowH;
+    c.text(log.x + 13.f, sideCard.rowY + 8.f, 15.f, "log side", kText);
+    int side = app::gSet.eventLogCorner.load() % 2;
+    if (segment(c, sideCard, sides, 2, side, 236.f, log.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.eventLogCorner = (app::gSet.eventLogCorner.load() / 2) * 2 + side;
+    float seconds = static_cast<float>(app::gSet.eventLogSeconds.load());
+    sliderRow(c, log, 3.f, "log time", seconds,
+        static_cast<float>(app::limits::eventLogSecondsMin),
+        static_cast<float>(app::limits::eventLogSecondsMax), " s", 0);
+    app::gSet.eventLogSeconds = static_cast<int>(std::lround(seconds));
+    float opacity = static_cast<float>(app::gSet.eventLogOpacity.load());
+    sliderRow(c, log, 4.f, "log opacity", opacity,
+        static_cast<float>(app::limits::eventLogOpacityMin),
+        static_cast<float>(app::limits::eventLogOpacityMax), " %", 0);
+    app::gSet.eventLogOpacity = static_cast<int>(std::lround(opacity));
 }
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
@@ -3231,7 +3310,9 @@ draw::Rect layout::nav(int page)
     // between hotkeys and search and the last slot still ends above the button.
     // 1.54.0: twenty-one pages fit at 22 px steps, so the screen page sits
     // between layout and search and the last slot still ends above the button.
-    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 22.f, 134.f, 22.f };
+    // 1.57.0: twenty-two pages fit at 21 px steps, so the look page sits
+    // between screen and search and the last slot still ends above the button.
+    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 21.f, 134.f, 21.f };
 }
 
 draw::Rect layout::quit()
@@ -3361,7 +3442,9 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // page 19.
     // 1.54.0: the screen page sits between layout and search, so search is
     // page 20.
-    if (state.page != 20) {
+    // 1.57.0: the look page sits between screen and search, so search is
+    // page 21.
+    if (state.page != 21) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -3396,7 +3479,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 17: pageHotkeys(c, host, state); break;
     case 18: pageLayout(c); break;
     case 19: pageScreen(c); break;
-    case 20: pageSearch(c, host, state); break;
+    case 20: pageLook(c); break;
+    case 21: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.

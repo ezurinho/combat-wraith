@@ -195,6 +195,9 @@ void drawWatermark();
 void drawCompass();
 // 1.56.0: small target pill near the crosshair with distance and health.
 void drawTargetHud();
+// 1.57.0: short feed of recent events in a screen corner.
+void drawEventLog();
+void pushEventLog(const std::string& text);
 // 1.53.0: short line near the bottom of the overlay, e.g. "profile main".
 void pushOverlayToast(const std::string& text);
 

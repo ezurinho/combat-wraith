@@ -1,5 +1,6 @@
 #include "aim_curve.hpp"
 #include "app.hpp"
+#include "eventlog.hpp"
 #include "flags.hpp"
 #include "offsets_default_embedded.hpp"
 #include "overlay.hpp"
@@ -287,6 +288,8 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
     // 1.53.0: profile key. A press loads the next saved profile.
     bool profileWasDown = false;
     std::string profileCycle;
+    // 1.57.0: last aim target root, so a new lock adds one event log line.
+    uintptr_t lastAimTarget = 0;
     HWND lastForeground = GetForegroundWindow();
     overlay.setInteractive(menuOpen);
 
@@ -324,7 +327,10 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         menuWasDown = menuDown;
 
         const bool overlayDown = app::keyDown(app::gSet.overlayKey.load());
-        if (overlayDown && !overlayWasDown) overlayHidden = !overlayHidden;
+        if (overlayDown && !overlayWasDown) {
+            overlayHidden = !overlayHidden;
+            app::pushEventLog(overlayHidden ? "overlay hidden" : "overlay shown");
+        }
         overlayWasDown = overlayDown;
 
         const bool panicDown = app::keyDown(app::gSet.panicKey.load());
@@ -333,9 +339,11 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
                 menuOpen = false;
                 overlay.setInteractive(false);
                 overlay.setVisible(false);
+                app::pushEventLog("panic on");
             } else {
                 overlayHidden = panic.overlayHiddenBefore;
                 overlay.setVisible(true);
+                app::pushEventLog("panic off");
             }
         }
         panicWasDown = panicDown;
@@ -349,17 +357,23 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         {
             const bool keysBlocked = app::keyCaptureActive() || app::gPanic.load();
             const bool hold = app::gSet.featureKeysHold.load();
-            const auto flipKey = [&](int vk, std::atomic<bool>& flag, bool& wasDown) {
+            const auto flipKey = [&](int vk, std::atomic<bool>& flag, bool& wasDown,
+                                  const char* name) {
                 const bool down = vk > 0 && app::keyDown(vk);
+                const bool before = flag.load();
                 if (!keysBlocked && vk > 0)
-                    flag = wraith::featureKeyNext(hold, down, wasDown, flag.load());
+                    flag = wraith::featureKeyNext(hold, down, wasDown, before);
                 wasDown = down;
+                if (flag.load() != before)
+                    app::pushEventLog(wraith::eventLogToggle(name, flag.load()));
             };
-            flipKey(app::gSet.espKey.load(), app::gSet.esp, espKeyWasDown);
-            flipKey(app::gSet.aimbotKey.load(), app::gSet.aimbot, aimbotKeyWasDown);
-            flipKey(app::gSet.triggerbotKey.load(), app::gSet.triggerbot, triggerbotKeyWasDown);
-            flipKey(app::gSet.radarKey.load(), app::gSet.radar, radarKeyWasDown);
-            flipKey(app::gSet.crosshairKey.load(), app::gSet.crosshair, crosshairKeyWasDown);
+            flipKey(app::gSet.espKey.load(), app::gSet.esp, espKeyWasDown, "esp");
+            flipKey(app::gSet.aimbotKey.load(), app::gSet.aimbot, aimbotKeyWasDown, "aimbot");
+            flipKey(app::gSet.triggerbotKey.load(), app::gSet.triggerbot, triggerbotKeyWasDown,
+                "triggerbot");
+            flipKey(app::gSet.radarKey.load(), app::gSet.radar, radarKeyWasDown, "radar");
+            flipKey(app::gSet.crosshairKey.load(), app::gSet.crosshair, crosshairKeyWasDown,
+                "crosshair");
         }
 
         // 1.53.0: profile key. A press loads the next saved profile and shows
@@ -379,6 +393,7 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
                     if (!next.empty() && app::loadProfile(settingsPath, next)) {
                         profileCycle = next;
                         app::pushOverlayToast("profile " + next);
+                        app::pushEventLog("profile " + next);
                     } else {
                         app::pushOverlayToast("profile load failed");
                     }
@@ -409,6 +424,26 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         for (const auto& patch : app::gPatches) if (patch.state == 1) ++patchesApplied;
 
         const bool drawHidden = wraith::panic::hidesDraw(panic, overlayHidden);
+        // 1.57.0: a new aim lock adds one event log line with its distance.
+        {
+            const uintptr_t aimTarget = app::gAimTarget.load();
+            if (aimTarget != lastAimTarget) {
+                if (aimTarget != 0) {
+                    float distance = -1.f;
+                    {
+                        std::lock_guard<std::mutex> lock(app::gSnapshot.mtx);
+                        for (const auto& p : app::gSnapshot.state.players) {
+                            if (p.root != aimTarget) continue;
+                            distance = p.distance;
+                            break;
+                        }
+                    }
+                    const std::string line = wraith::eventLogAimLock(distance);
+                    if (!line.empty()) app::pushEventLog(line);
+                }
+                lastAimTarget = aimTarget;
+            }
+        }
         if (!idle && !drawHidden) {
             app::drawHud(playerCount, rootCount, cameraValid || app::gCameraMatrix.load(),
                 patchesApplied, app::gPatches.size());
@@ -420,6 +455,7 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         if (!drawHidden) app::drawWatermark();
         if (!drawHidden) app::drawCompass();
         if (!drawHidden) app::drawTargetHud();
+        if (!drawHidden) app::drawEventLog();
         if (!drawHidden) app::drawCrosshair();
         if (testTarget && !drawHidden) drawTestTargets();
         app::drawMenu(process, game, settingsPath, menuOpen, quit);
