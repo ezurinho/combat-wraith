@@ -315,4 +315,16 @@ inline BoxLines markerTicks(float cx, float cy, float r)
     return out;
 }
 
+// 1.44.0: four dark copies around a text line, one pixel up, down, left and
+// right, so the text stays readable on a bright background.
+struct TextOutline {
+    float dx[4] = { 0.f, 0.f, -1.f, 1.f };
+    float dy[4] = { -1.f, 1.f, 0.f, 0.f };
+};
+
+inline TextOutline textOutlineDirs()
+{
+    return {};
+}
+
 } // namespace esp

@@ -253,4 +253,52 @@ inline float aimJitterPx(int jitterPx, float roll)
     return static_cast<float>(jitterPx) * roll;
 }
 
+// 1.44.0: trigger shot cooldown. The trigger waits `cooldownMs` after the last
+// shot before the next one. 0 or less fires at once, the value clamps to
+// 0..1000 ms, and a bad clock never fires.
+inline bool triggerCooldownReady(double nowMs, double lastShotMs, int cooldownMs)
+{
+    if (cooldownMs <= 0) return true;
+    if (cooldownMs > 1000) cooldownMs = 1000;
+    if (!std::isfinite(nowMs) || !std::isfinite(lastShotMs)) return false;
+    return nowMs - lastShotMs >= static_cast<double>(cooldownMs);
+}
+
+// 1.44.0: trigger hit chance. `roll01` is a random value from 0 to 1. 100
+// always fires, 0 never fires, and a bad roll fires so a bad random value
+// never stops the trigger.
+inline bool triggerChanceRoll(int chancePct, float roll01)
+{
+    if (chancePct >= 100) return true;
+    if (chancePct <= 0) return false;
+    if (!std::isfinite(roll01)) return true;
+    if (roll01 < 0.f) roll01 = 0.f;
+    if (roll01 > 1.f) roll01 = 1.f;
+    return roll01 * 100.f < static_cast<float>(chancePct);
+}
+
+// 1.44.0: aim overshoot. On a big snap (error of 120 px or more) there is a
+// 15% chance the step passes the target by `overshootPct` percent, so the
+// next tick corrects back. 0 keeps the step, and the value clamps to 0..30.
+inline float aimOvershootFactor(int overshootPct, float errorPx, float roll01)
+{
+    if (overshootPct <= 0) return 1.f;
+    if (overshootPct > 30) overshootPct = 30;
+    if (!std::isfinite(errorPx) || errorPx < 120.f) return 1.f;
+    if (!std::isfinite(roll01)) return 1.f;
+    if (roll01 < 0.f || roll01 >= 0.15f) return 1.f;
+    return 1.f + static_cast<float>(overshootPct) / 100.f;
+}
+
+// 1.44.0: sticky FOV. The locked target stays while it is inside the FOV
+// times `stickPct` percent. 100 keeps the old FOV edge, 0 drops the target at
+// once, and the value clamps to 0..300.
+inline float stickyFov(float fovPx, int stickPct)
+{
+    if (!std::isfinite(fovPx) || fovPx <= 0.f) return fovPx;
+    if (stickPct < 0) stickPct = 0;
+    if (stickPct > 300) stickPct = 300;
+    return fovPx * static_cast<float>(stickPct) / 100.f;
+}
+
 } // namespace wraith

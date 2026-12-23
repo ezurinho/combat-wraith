@@ -84,6 +84,9 @@ struct Input {
     std::string typed;
     bool backspace = false;
     bool enter = false;
+    // 1.44.0: arrow keys pick a row in the search results.
+    bool arrowUp = false;
+    bool arrowDown = false;
 };
 
 // A control with no area is not hot. A rect built from two corners in the wrong

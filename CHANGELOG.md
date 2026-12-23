@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.44.0 - 2026-12-23
+
+- **Trigger shot cooldown**: a new `shot cooldown` slider on the extras page trigger card (0..1000 ms, saved as `trigger_cooldown_ms`, default 0 keeps the old timing). The trigger waits this long after the last shot before the next one. Pure helper `wraith::triggerCooldownReady` in `src/aim_curve.hpp`.
+- **Trigger hit chance**: a new `hit chance` slider on the extras page trigger card (0..100 %, saved as `trigger_chance`, default 100 always fires). Each ready shot rolls against the chance; a roll above it skips the shot and the next tick rolls again. Pure helper `wraith::triggerChanceRoll`.
+- **Aim overshoot**: a new `aim overshoot` slider on the extras page aim card (0..30 %, saved as `aim_overshoot`, default 0 keeps the old aim). On a big snap (120 px or more) there is a 15% chance the step passes the target by this share, so the next tick corrects back. Pure helper `wraith::aimOvershootFactor`.
+- **Aim stickiness**: a new `aim stick` slider on the tuning page aim card (0..300 %, saved as `aim_stick_pct`, default 100 keeps the old FOV edge). The locked target stays while it is inside the FOV times this share, so the aim does not flick between two enemies at the edge. Pure helper `wraith::stickyFov`; `pickAimTargetSticky` takes the stick percent.
+- **Box outline**: a new `box outline` switch on the overlay page box card (saved as `box_outline`, default on). Off draws the box lines alone, without the dark outline and the corner ticks. The ESP preview follows it.
+- **Text outline**: a new `text outline` switch on the overlay page text and fov card (saved as `text_outline`, default off). On draws four dark copies around the distance, health and offscreen text instead of the one-pixel shadow. The ESP preview follows it.
+- **Layout**: the overlay page box card gains `box outline` and `bar thickness` (moved from the tuning page) and the text and fov card gains `text outline`; the tuning page aim card gains `aim stick` and the esp card keeps `snapline from` and `health side`. Every card still ends above the status toast.
+- **Search keys**: the search page picks a row with the up and down keys and Enter opens the picked row; the picked row shows an accent bar.
+- **Tests**: `tests.cpp` adds the cooldown, chance, overshoot, sticky FOV and text outline checks and the six settings (clamp, save, load, reset); `src/menu_test.cpp` updates the extras, overlay, tuning and search pages and adds the arrow key picking checks. `tests/fixtures/menu-720x680.png` and the menu renders in `docs/renders/` are regenerated. Research in `docs/RESEARCH-R92.md`.
+
 ## 1.43.0 - 2026-12-23
 
 - **Trigger react delay**: a new `react delay` slider on the extras page trigger card (0..500 ms, saved as `trigger_react_ms`, default 0 fires at once). The trigger waits this long after a target enters the box before the first shot. Pure helper `wraith::triggerReactReady` in `src/aim_curve.hpp`.

@@ -80,6 +80,14 @@ inline constexpr int boxRoundingMin = 0;
 inline constexpr int boxRoundingMax = 12;
 inline constexpr int healthColorMin = 0;
 inline constexpr int healthColorMax = 3;
+inline constexpr int triggerCooldownMin = 0;
+inline constexpr int triggerCooldownMax = 1000;
+inline constexpr int triggerChanceMin = 0;
+inline constexpr int triggerChanceMax = 100;
+inline constexpr int aimOvershootMin = 0;
+inline constexpr int aimOvershootMax = 30;
+inline constexpr int aimStickMin = 0;
+inline constexpr int aimStickMax = 300;
 inline constexpr int healthSideMin = 0;
 inline constexpr int healthSideMax = 3;
 inline constexpr int healthThicknessMin = 1;
@@ -261,6 +269,22 @@ struct Settings {
     // 1.43.0: health bar colour: 0 auto (the old rule), 1 green, 2 red,
     // 3 white.
     std::atomic<int> healthColor{ 0 };
+    // 1.44.0: trigger shot cooldown in ms (0..1000). The trigger waits this
+    // long after a shot before the next one. 0 keeps the old timing.
+    std::atomic<int> triggerCooldownMs{ 0 };
+    // 1.44.0: trigger hit chance in percent (0..100). Each ready shot rolls
+    // against this chance; 100 always fires and 0 never fires.
+    std::atomic<int> triggerChance{ 100 };
+    // 1.44.0: aim overshoot in percent (0..30). On a big snap the step can
+    // pass the target by this share and correct back. 0 keeps the old aim.
+    std::atomic<int> aimOvershoot{ 0 };
+    // 1.44.0: sticky FOV in percent (0..300). The locked target stays while
+    // it is inside the FOV times this share. 100 keeps the old FOV edge.
+    std::atomic<int> aimStickPct{ 100 };
+    // 1.44.0: dark outline under the box lines. Off draws the lines alone.
+    std::atomic<bool> boxOutline{ true };
+    // 1.44.0: four dark copies around the distance and health text.
+    std::atomic<bool> textOutline{ false };
     // 1.39.0: health bar side: 0 left (the old rule), 1 right.
     // 1.40.0: 2 top, 3 bottom.
     std::atomic<int> healthSide{ 0 };

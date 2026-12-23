@@ -1,6 +1,6 @@
 # Check Combat Wraith
 
-The current version is `1.43.0`. These steps use a saved trace, so they need no
+The current version is `1.44.0`. These steps use a saved trace, so they need no
 game and no account.
 
 ## Fixes 1.32.0
@@ -428,3 +428,15 @@ The movement sum counts a step only when both frames hold the same number of pla
 8. Click `save settings` on the config page: the status toast shows and hides after four seconds, so it never sits over the bottom rows forever.
 9. Run `combat-wraith.exe --settings-check`: the file carries `trigger_react_ms`, `trigger_hold_ms`, `aim_jitter`, `box_rounding`, `text_scale` and `health_color`, and the check names no clamped value.
 10. `combat-wraith.exe --shot overlay.png --page 13` renders the overlay page; `--shot search.png --page 14 --query fov` renders the search page with results; `--page 12` renders the extras page.
+
+## Trigger cooldown and hit chance, aim overshoot and stickiness, box outline and text outline (1.44.0)
+
+1. Open the menu in advanced mode and pick `extras` in the rail (page 12). The `aim` card shows `aim line`, `line from` (`bottom`, `crosshair`, `top`), `line width` (1..4 px), `target marker`, `smoothing` (`linear`, `exp`, `smooth`, `ease`), `aim jitter` (0..10 px) and `aim overshoot` (0..30 %); the `trigger` card shows `trigger on entry`, `react delay` (0..500 ms), `hold time` (0..200 ms), `shot cooldown` (0..1000 ms) and `hit chance` (0..100 %).
+2. Set `shot cooldown` to 300: the trigger waits about 300 ms after a shot before the next one. Set `hit chance` to 50: about half of the ready shots fire and the rest skip to the next tick. Set `hit chance` back to 100: every ready shot fires.
+3. Set `aim overshoot` to 20: on a big snap the crosshair can pass the target by about 20 % and correct back on the next tick. Set it back to 0: the old aim comes back.
+4. Pick `tuning` in the rail (page 9). The `aim` card shows `aim stick` (0..300 %) as its last row and the `esp` card shows `snapline from` and `health side`. Set `aim stick` to 150: the locked target stays while it is inside 1.5 times the FOV, so the aim does not flick at the edge. Set it back to 100: the target drops at the FOV edge.
+5. Pick `overlay` in the rail (page 13). The `box and health` card shows `box height`, `box width`, `box offset`, `box rounding`, `box outline`, `health color` and `bar thickness`; the `text and fov` card shows `text size`, `text scale`, `text outline`, `fov thickness` and `fov fill`.
+6. Turn `box outline` off: the box lines draw alone, without the dark outline and the corner ticks. Turn `text outline` on: the distance, health and offscreen text get four dark copies around the letters. The ESP preview on the esp page follows both switches.
+7. Pick `search` in the rail (page 14). Type `fov`: the first row is picked with an accent bar. Press Down twice and Enter: the menu opens the picked row's page. Type `aim stick`: the row opens the tuning page.
+8. Run `combat-wraith.exe --settings-check`: the file carries `trigger_cooldown_ms`, `trigger_chance`, `aim_overshoot`, `aim_stick_pct`, `box_outline` and `text_outline`, and the check names no clamped value.
+9. `combat-wraith.exe --shot extras.png --page 12` renders the extras page; `--shot overlay.png --page 13` renders the overlay page; `--shot tuning.png --page 9` renders the tuning page; `--shot search.png --page 14 --query fov` renders the search page with results.

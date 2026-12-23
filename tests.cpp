@@ -2664,6 +2664,169 @@ void testRound143Settings()
     fs::remove_all(dir, ec);
 }
 
+// 1.44.0: trigger shot cooldown and hit chance, aim overshoot and stickiness,
+// box outline and text outline.
+void testRound144Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    // Pure helpers.
+    check(wraith::triggerCooldownReady(1000.0, 1000.0, 0),
+        "cooldown: no cooldown fires at once");
+    check(!wraith::triggerCooldownReady(1000.0, 1000.0, 250),
+        "cooldown: a shot right after the last one waits");
+    check(!wraith::triggerCooldownReady(1249.9, 1000.0, 250),
+        "cooldown: a shot before the cooldown waits");
+    check(wraith::triggerCooldownReady(1250.0, 1000.0, 250),
+        "cooldown: a shot after the cooldown fires");
+    check(wraith::triggerCooldownReady(5000.0, 1000.0, 9999),
+        "cooldown: the cooldown clamps to 1000 ms");
+    check(!wraith::triggerCooldownReady(1500.0, 1000.0, 9999),
+        "cooldown: a cooldown above 1000 waits 1000 ms");
+    check(!wraith::triggerCooldownReady(std::numeric_limits<double>::quiet_NaN(), 1000.0, 250),
+        "cooldown: a NaN clock never fires");
+    check(wraith::triggerChanceRoll(100, 0.99f) && wraith::triggerChanceRoll(100, 1.f),
+        "chance: 100 always fires");
+    check(!wraith::triggerChanceRoll(0, 0.f) && !wraith::triggerChanceRoll(0, 0.99f),
+        "chance: 0 never fires");
+    check(wraith::triggerChanceRoll(50, 0.49f) && !wraith::triggerChanceRoll(50, 0.5f)
+            && !wraith::triggerChanceRoll(50, 0.51f),
+        "chance: 50 fires below half and skips at or above half");
+    check(wraith::triggerChanceRoll(50, nan) && wraith::triggerChanceRoll(50, -1.f)
+            && !wraith::triggerChanceRoll(50, 2.f),
+        "chance: a bad roll fires and the roll clamps to 0..1");
+    check(wraith::aimOvershootFactor(0, 300.f, 0.05f) == 1.f,
+        "overshoot: 0 keeps the step");
+    check(approx(wraith::aimOvershootFactor(20, 300.f, 0.05f), 1.2f),
+        "overshoot: a big snap can pass the target by the share");
+    check(wraith::aimOvershootFactor(20, 300.f, 0.2f) == 1.f,
+        "overshoot: a roll above the chance keeps the step");
+    check(wraith::aimOvershootFactor(20, 100.f, 0.05f) == 1.f,
+        "overshoot: a small error never overshoots");
+    check(approx(wraith::aimOvershootFactor(20, 120.f, 0.05f), 1.2f),
+        "overshoot: a 120 px error counts as a big snap");
+    check(approx(wraith::aimOvershootFactor(99, 300.f, 0.05f), 1.3f),
+        "overshoot: the share clamps to 30 %");
+    check(wraith::aimOvershootFactor(20, 300.f, nan) == 1.f
+            && wraith::aimOvershootFactor(20, 300.f, -0.1f) == 1.f
+            && wraith::aimOvershootFactor(20, 300.f, 0.15f) == 1.f,
+        "overshoot: a bad roll or the edge roll keeps the step");
+    check(wraith::stickyFov(100.f, 100) == 100.f && wraith::stickyFov(100.f, 150) == 150.f
+            && wraith::stickyFov(100.f, 0) == 0.f && wraith::stickyFov(100.f, 999) == 300.f
+            && wraith::stickyFov(100.f, -5) == 0.f && wraith::stickyFov(0.f, 200) == 0.f
+            && std::isnan(wraith::stickyFov(nan, 150)),
+        "sticky fov: the share clamps to 0..300 % and 100 keeps the fov");
+    const esp::TextOutline outline = esp::textOutlineDirs();
+    check(outline.dx[0] == 0.f && outline.dy[0] == -1.f
+            && outline.dx[1] == 0.f && outline.dy[1] == 1.f
+            && outline.dx[2] == -1.f && outline.dy[2] == 0.f
+            && outline.dx[3] == 1.f && outline.dy[3] == 0.f,
+        "text outline: four dark copies sit up, down, left and right");
+
+    // Sticky FOV: the locked target stays past the FOV edge when stick is on.
+    {
+        const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+        const std::vector<wraith::Player> players = {
+            makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+            makePlayer(2, 2, 100.f, 10.f, { 12.f, 0.f, 10.f }),
+            makePlayer(3, 2, 100.f, 10.f, { 6.f, 0.f, 10.f }),
+        };
+        wraith::StickyTarget sticky{};
+        sticky.root = 2;
+        sticky.sinceMs = 0.0;
+        const wraith::AimPick held = wraith::pickAimTargetSticky(players, cam, 1, 600.f, 0.f, 1,
+            wraith::aimCrosshair, wraith::aimHead, sticky, 100.0, 500, 200);
+        check(held.found && held.root == 2,
+            "sticky fov: 200 % keeps the locked target past the fov edge");
+        wraith::StickyTarget plain{};
+        plain.root = 2;
+        plain.sinceMs = 0.0;
+        const wraith::AimPick dropped = wraith::pickAimTargetSticky(players, cam, 1, 600.f, 0.f, 1,
+            wraith::aimCrosshair, wraith::aimHead, plain, 100.0, 500, 100);
+        check(dropped.found && dropped.root == 3,
+            "sticky fov: 100 % drops the target at the fov edge");
+        const std::vector<wraith::Player> farPlayers = {
+            makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+            makePlayer(2, 2, 100.f, 10.f, { 12.f, 0.f, 10.f }),
+            makePlayer(3, 2, 10.f, 10.f, { 20.f, 0.f, 10.f }),
+        };
+        wraith::StickyTarget keep{};
+        keep.root = 2;
+        keep.sinceMs = 0.0;
+        const wraith::AimPick stayed = wraith::pickAimTargetSticky(farPlayers, cam, 1, 600.f, 0.f, 1,
+            wraith::aimCrosshair, wraith::aimHead, keep, 100.0, 500, 200);
+        check(stayed.found && stayed.root == 2,
+            "sticky fov: the held target stays when no fresh target is inside the fov");
+        wraith::StickyTarget gone{};
+        gone.root = 2;
+        gone.sinceMs = 0.0;
+        const wraith::AimPick lost = wraith::pickAimTargetSticky(farPlayers, cam, 1, 600.f, 0.f, 1,
+            wraith::aimCrosshair, wraith::aimHead, gone, 100.0, 500, 100);
+        check(!lost.found && gone.root == 0,
+            "sticky fov: 100 % clears the held target when it leaves the fov");
+    }
+
+    // Settings: clamp, save, reset and load back.
+    const nlohmann::json limits = { { "settings", {
+        { "trigger_cooldown_ms", 9999 }, { "trigger_chance", 999 }, { "aim_overshoot", 99 },
+        { "aim_stick_pct", 999 }, { "box_outline", false }, { "text_outline", true } } } };
+    std::string report;
+    app::loadSettings(limits, &report);
+    check(app::gSet.triggerCooldownMs.load() == 1000,
+        "round 1.44 settings: trigger_cooldown_ms clamps to 1000");
+    check(app::gSet.triggerChance.load() == 100,
+        "round 1.44 settings: trigger_chance clamps to 100");
+    check(app::gSet.aimOvershoot.load() == 30,
+        "round 1.44 settings: aim_overshoot clamps to 30");
+    check(app::gSet.aimStickPct.load() == 300,
+        "round 1.44 settings: aim_stick_pct clamps to 300");
+    check(!app::gSet.boxOutline.load(), "round 1.44 settings: box_outline loads");
+    check(app::gSet.textOutline.load(), "round 1.44 settings: text_outline loads");
+    check(app::unknownSettingKeys(limits).empty(), "round 1.44 settings: all keys are known");
+    check(report.find("trigger_cooldown_ms") != std::string::npos
+            && report.find("trigger_chance") != std::string::npos
+            && report.find("aim_overshoot") != std::string::npos
+            && report.find("aim_stick_pct") != std::string::npos,
+        "round 1.44 settings: the clamp report names the new keys");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-144";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    app::gSet.triggerCooldownMs = 250;
+    app::gSet.triggerChance = 60;
+    app::gSet.aimOvershoot = 12;
+    app::gSet.aimStickPct = 180;
+    app::gSet.boxOutline = false;
+    app::gSet.textOutline = true;
+    check(app::saveSettings(file), "round 1.44 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.is_object() && block.contains("trigger_cooldown_ms")
+            && block["trigger_cooldown_ms"] == 250
+            && block.contains("trigger_chance") && block["trigger_chance"] == 60
+            && block.contains("aim_overshoot") && block["aim_overshoot"] == 12
+            && block.contains("aim_stick_pct") && block["aim_stick_pct"] == 180
+            && block.contains("box_outline") && block["box_outline"] == false
+            && block.contains("text_outline") && block["text_outline"] == true,
+        "round 1.44 settings: the saved file carries the six keys");
+    app::resetSettings();
+    check(app::gSet.triggerCooldownMs.load() == 0 && app::gSet.triggerChance.load() == 100
+            && app::gSet.aimOvershoot.load() == 0 && app::gSet.aimStickPct.load() == 100
+            && app::gSet.boxOutline.load() && !app::gSet.textOutline.load(),
+        "reset: the round 1.44 settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.triggerCooldownMs.load() == 250 && app::gSet.triggerChance.load() == 60
+            && app::gSet.aimOvershoot.load() == 12 && app::gSet.aimStickPct.load() == 180
+            && !app::gSet.boxOutline.load() && app::gSet.textOutline.load(),
+        "round 1.44 settings: the six keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 // 1.39.0: named profiles stored in settings.json under "profiles".
 void testProfiles()
 {
@@ -2792,6 +2955,8 @@ int main(int argc, char** argv)
     testExtrasSettings();
     std::printf("[round 1.43 settings]\n");
     testRound143Settings();
+    std::printf("[round 1.44 settings]\n");
+    testRound144Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

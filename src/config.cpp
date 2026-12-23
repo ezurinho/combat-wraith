@@ -133,6 +133,12 @@ nlohmann::json settingsMap()
         { "box_rounding", gSet.boxRounding.load() },
         { "text_scale", gSet.textScale.load() },
         { "health_color", gSet.healthColor.load() },
+        { "trigger_cooldown_ms", gSet.triggerCooldownMs.load() },
+        { "trigger_chance", gSet.triggerChance.load() },
+        { "aim_overshoot", gSet.aimOvershoot.load() },
+        { "aim_stick_pct", gSet.aimStickPct.load() },
+        { "box_outline", gSet.boxOutline.load() },
+        { "text_outline", gSet.textOutline.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -193,7 +199,8 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "trigger_mode", "trigger_entry", "box_height", "box_width", "box_offset_y",
         "text_size", "fov_thickness", "fov_fill",
         "trigger_react_ms", "trigger_hold_ms", "aim_jitter", "box_rounding", "text_scale",
-        "health_color",
+        "health_color", "trigger_cooldown_ms", "trigger_chance", "aim_overshoot",
+        "aim_stick_pct", "box_outline", "text_outline",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -349,6 +356,16 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("text_scale", "text_scale", gSet.textScale);
     loadInt("health_color", "health_color", gSet.healthColor,
         limits::healthColorMin, limits::healthColorMax);
+    loadInt("trigger_cooldown_ms", "trigger_cooldown_ms", gSet.triggerCooldownMs,
+        limits::triggerCooldownMin, limits::triggerCooldownMax);
+    loadInt("trigger_chance", "trigger_chance", gSet.triggerChance,
+        limits::triggerChanceMin, limits::triggerChanceMax);
+    loadInt("aim_overshoot", "aim_overshoot", gSet.aimOvershoot,
+        limits::aimOvershootMin, limits::aimOvershootMax);
+    loadInt("aim_stick_pct", "aim_stick_pct", gSet.aimStickPct,
+        limits::aimStickMin, limits::aimStickMax);
+    loadBool("box_outline", "box_outline", gSet.boxOutline);
+    loadBool("text_outline", "text_outline", gSet.textOutline);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -654,6 +671,13 @@ void applyPreset(int preset)
     gSet.boxRounding = 0;
     gSet.textScale = false;
     gSet.healthColor = 0;
+    // 1.44.0: the new trigger, aim and overlay rows also start at defaults.
+    gSet.triggerCooldownMs = 0;
+    gSet.triggerChance = 100;
+    gSet.aimOvershoot = 0;
+    gSet.aimStickPct = 100;
+    gSet.boxOutline = true;
+    gSet.textOutline = false;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.
@@ -801,6 +825,12 @@ void resetSettings()
     gSet.boxRounding = 0;
     gSet.textScale = false;
     gSet.healthColor = 0;
+    gSet.triggerCooldownMs = 0;
+    gSet.triggerChance = 100;
+    gSet.aimOvershoot = 0;
+    gSet.aimStickPct = 100;
+    gSet.boxOutline = true;
+    gSet.textOutline = false;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;
