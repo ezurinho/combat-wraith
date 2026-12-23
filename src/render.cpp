@@ -3,6 +3,7 @@
 #include "drawlist.h"
 #include "esp_color.hpp"
 #include "esp_shape.hpp"
+#include "eventlog.hpp"
 #include "highlight.hpp"
 #include "hud.hpp"
 #include "keys.hpp"
@@ -58,6 +59,15 @@ bool gClipSampled = false;
 double gClipLastSample = 0.0;
 std::string gClipToast;
 double gClipToastAt = -100.0;
+
+// 1.57.0: event log lines. The feed keeps the last six events and draws the
+// live ones in the chosen corner.
+struct EventLogLine {
+    std::string text;
+    double at = 0.0;
+};
+std::deque<EventLogLine> gEventLog;
+constexpr size_t kEventLogMax = 6;
 
 double clipClock()
 {
@@ -117,6 +127,13 @@ ImU32 healthColor(float hp, int mode = 0)
 {
     const esp::Rgb rgb = esp::healthColor(hp, mode);
     return IM_COL32(rgb.r, rgb.g, rgb.b, 240);
+}
+
+// 1.57.0: locked target highlight colour. Gold is the old rule.
+ImU32 lockedColor(int alpha = 255)
+{
+    const esp::Rgb rgb = esp::targetColor(gSet.targetColor.load());
+    return IM_COL32(rgb.r, rgb.g, rgb.b, alpha);
 }
 
 const char* keyName(int vk)
@@ -462,6 +479,68 @@ void pushOverlayToast(const std::string& text)
     gClipToastAt = clipClock();
 }
 
+// 1.57.0: add one line to the event log feed. The feed keeps the last six
+// lines, so an old event never pushes the newest one out.
+void pushEventLog(const std::string& text)
+{
+    if (text.empty()) return;
+    gEventLog.push_back(EventLogLine{ text, clipClock() });
+    while (gEventLog.size() > kEventLogMax) gEventLog.pop_front();
+}
+
+// 1.57.0: event log feed in a screen corner. The newest line sits on top,
+// each line stays solid until its last second and then fades out.
+void drawEventLog()
+{
+    if (!gSet.eventLog.load()) return;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (display.x <= 1.f || display.y <= 1.f) return;
+    const double now = clipClock();
+    const double life = static_cast<double>(std::clamp(gSet.eventLogSeconds.load(),
+        app::limits::eventLogSecondsMin, app::limits::eventLogSecondsMax));
+    const int opacity = std::clamp(gSet.eventLogOpacity.load(),
+        app::limits::eventLogOpacityMin, app::limits::eventLogOpacityMax);
+    std::vector<const EventLogLine*> live;
+    for (auto it = gEventLog.rbegin(); it != gEventLog.rend(); ++it) {
+        if (wraith::eventLogAlpha(now - it->at, life) <= 0) continue;
+        live.push_back(&(*it));
+        if (live.size() >= kEventLogMax) break;
+    }
+    if (live.empty()) return;
+    ImFont* font = theme::fontSmall;
+    const float px = 13.f;
+    const float lineH = 22.f;
+    const float gap = 4.f;
+    float width = 0.f;
+    for (const EventLogLine* line : live) {
+        const float tw = font ? font->CalcTextSizeA(px, 100000.f, 0.f, line->text.c_str()).x
+                              : ImGui::CalcTextSize(line->text.c_str()).x;
+        if (tw > width) width = tw;
+    }
+    const float pillW = width + 22.f;
+    const float blockH = static_cast<float>(live.size()) * lineH
+        + static_cast<float>(live.size() - 1) * gap;
+    const wraith::LogPoint at = wraith::eventLogOrigin(gSet.eventLogCorner.load(), display.x,
+        display.y, pillW, blockH, 16.f);
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    for (size_t i = 0; i < live.size(); ++i) {
+        const EventLogLine* line = live[i];
+        const int alpha = wraith::eventLogAlpha(now - line->at, life) * opacity / 100;
+        if (alpha <= 0) continue;
+        const float y = at.y + static_cast<float>(i) * (lineH + gap);
+        draw->AddRectFilled(ImVec2(at.x, y), ImVec2(at.x + pillW, y + lineH),
+            IM_COL32(11, 14, 20, 190 * alpha / 255), 6.f);
+        draw->AddRect(ImVec2(at.x, y), ImVec2(at.x + pillW, y + lineH),
+            IM_COL32(148, 163, 184, 70 * alpha / 255), 6.f, 0, 1.f);
+        draw->AddRectFilled(ImVec2(at.x + 1.f, y + 5.f), ImVec2(at.x + 4.f, y + lineH - 5.f),
+            IM_COL32(46, 230, 200, 220 * alpha / 255), 1.5f);
+        const ImU32 textColor = IM_COL32(220, 240, 238, alpha);
+        if (font) draw->AddText(font, px, ImVec2(at.x + 12.f, y + 4.f), textColor,
+            line->text.c_str());
+        else draw->AddText(ImVec2(at.x + 12.f, y + 4.f), textColor, line->text.c_str());
+    }
+}
+
 // 1.52.0: watermark line, a small brand pill at the top or bottom centre.
 // The name and version always show; fps and local time follow their switches.
 void drawWatermark()
@@ -571,7 +650,7 @@ void drawCompass()
         if (px < 0.f) continue;
         const bool locked = gAimTarget.load() != 0 && p.root == gAimTarget.load();
         const ImU32 color = mate ? IM_COL32(120, 190, 255, 235)
-            : (locked ? IM_COL32(255, 205, 70, 255)
+            : (locked ? lockedColor()
                       : enemyColor(gSet.espColor.load(), p.team, clock));
         const float mx = x + px;
         const float my = y + height - 5.f;
@@ -752,7 +831,7 @@ void drawEsp()
         // 1.50.0: the team colour setting picks blue, green, cyan or yellow.
         const bool mate = skipMates && p.team != 0 && p.team == myTeam;
         const esp::Rgb mateRgb = esp::teamColor(gSet.teamColor.load());
-        const ImU32 color = locked ? IM_COL32(255, 205, 70, 255)
+        const ImU32 color = locked ? lockedColor()
             : (mate ? IM_COL32(mateRgb.r, mateRgb.g, mateRgb.b, 235)
                     : enemyColor(gSet.espColor.load(), p.team, clock));
         const float fade = (locked || fadeOn <= 0.f) ? 1.f
@@ -902,19 +981,19 @@ void drawEsp()
 
         if (locked) {
             if (p.hasHead)
-                draw->AddCircle(ImVec2(hx, hy), 4.f, IM_COL32(255, 205, 70, 220), 12, 1.6f);
+                draw->AddCircle(ImVec2(hx, hy), 4.f, lockedColor(220), 12, 1.6f);
             // 1.42.0: target marker ring and four ticks on the locked aim point.
             if (gSet.targetMarker.load()) {
                 const bool headAim = gSet.aimPoint.load() == 0 && p.hasHead;
                 const float mx = headAim ? hx : bx;
                 const float my = headAim ? hy : by;
                 const float mr = esp::markerRadius();
-                draw->AddCircle(ImVec2(mx, my), mr, IM_COL32(255, 205, 70, 235), 24, 2.f);
+                draw->AddCircle(ImVec2(mx, my), mr, lockedColor(235), 24, 2.f);
                 const esp::BoxLines ticks = esp::markerTicks(mx, my, mr);
                 for (int i = 0; i < ticks.count; ++i) {
                     const esp::Seg& seg = ticks.segs[i];
                     draw->AddLine(ImVec2(seg.x1, seg.y1), ImVec2(seg.x2, seg.y2),
-                        IM_COL32(255, 205, 70, 235), 2.f);
+                        lockedColor(235), 2.f);
                 }
             }
         }
@@ -930,7 +1009,7 @@ void drawEsp()
             float tx = 0.f, ty = 0.f;
             if (!wraith::worldToScreen(cam, point, tx, ty)) break;
             const esp::Point from = esp::snaplineStart(gSet.aimLineFrom.load(), cx, cy, display.y);
-            draw->AddLine(ImVec2(from.x, from.y), ImVec2(tx, ty), IM_COL32(255, 205, 70, 235),
+            draw->AddLine(ImVec2(from.x, from.y), ImVec2(tx, ty), lockedColor(235),
                 esp::snaplineWidth(gSet.aimLineWidth.load()));
             break;
         }
@@ -969,7 +1048,7 @@ void drawEsp()
         ImFont* font = theme::fontSmall;
         const esp::Rgb mateRgb = esp::teamColor(gSet.teamColor.load());
         for (const Marker& item : markers) {
-            const ImU32 color = item.locked ? IM_COL32(255, 205, 70, 255)
+            const ImU32 color = item.locked ? lockedColor()
                 : (item.mate ? IM_COL32(mateRgb.r, mateRgb.g, mateRgb.b, 235)
                              : enemyColor(gSet.espColor.load(), item.team, clock));
             const ImU32 edge = IM_COL32(0, 0, 0, 190);
@@ -1095,7 +1174,27 @@ void drawRadar()
     const float perpY = faceX;
 
     const float size = gSet.radarSize.load();
-    const float range = gSet.radarRange.load() <= 0.f ? 100.f : gSet.radarRange.load();
+    float range = gSet.radarRange.load() <= 0.f ? 100.f : gSet.radarRange.load();
+    const bool skipMates = gSet.teamCheck.load();
+    const bool showMates = gSet.radarMates.load();
+    const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
+    // 1.57.0: radar auto range. The range follows the farthest shown dot, so
+    // far enemies stay on the radar and a close fight zooms in.
+    if (gSet.radarAuto.load()) {
+        float farthest = 0.f;
+        for (const auto& p : st.players) {
+            if (p.root == st.me) continue;
+            const bool mate = skipMates && p.team != 0 && p.team == myTeam;
+            if (mate && !showMates) continue;
+            const wraith::Vec3 delta = p.body - origin;
+            const float lx = wraith::dot(delta, right);
+            const float lz = wraith::dot(delta, forward);
+            const float d = std::sqrt(lx * lx + lz * lz);
+            if (std::isfinite(d) && d > farthest) farthest = d;
+        }
+        range = wraith::radarAutoRange(farthest, app::limits::radarRangeMin,
+            app::limits::radarRangeMax);
+    }
     const float radius = size * 0.5f;
     const float scale = radius / range;
 
@@ -1169,6 +1268,43 @@ void drawRadar()
             else draw->AddText(ImVec2(lx, ly), IM_COL32(148, 163, 184, 220), label.c_str());
         }
     }
+    // 1.57.0: radar range label at the bottom centre inside the radar.
+    if (gSet.radarRangeLabel.load()) {
+        const std::string label = wraith::radarRangeLabel(range);
+        if (!label.empty()) {
+            ImFont* font = theme::fontSmall;
+            const float labelPx = 11.f;
+            const ImVec2 ts = font ? font->CalcTextSizeA(labelPx, 100000.f, 0.f, label.c_str())
+                                   : ImGui::CalcTextSize(label.c_str());
+            const float lx = center.x - ts.x * 0.5f;
+            const float ly = center.y + radius - ts.y - 8.f;
+            draw->AddRectFilled(ImVec2(lx - 3.f, ly - 1.f),
+                ImVec2(lx + ts.x + 3.f, ly + ts.y + 1.f), IM_COL32(11, 14, 20, 170), 3.f);
+            if (font) draw->AddText(font, labelPx, ImVec2(lx, ly),
+                IM_COL32(148, 163, 184, 220), label.c_str());
+            else draw->AddText(ImVec2(lx, ly), IM_COL32(148, 163, 184, 220), label.c_str());
+        }
+    }
+    // 1.57.0: radar north mark. A small N on the rim shows where north is;
+    // in rotate mode it turns with the yaw.
+    if (gSet.radarNorthMark.load()) {
+        float nx = 0.f, ny = -1.f;
+        wraith::radarNorthDir(northUp, st.camera.yaw, nx, ny);
+        const float rim = radius - 10.f;
+        if (rim > 0.f) {
+            const ImVec2 at(center.x + nx * rim, center.y + ny * rim);
+            ImFont* font = theme::fontSmall;
+            const float labelPx = 11.f;
+            const char* label = "N";
+            const ImVec2 ts = font ? font->CalcTextSizeA(labelPx, 100000.f, 0.f, label)
+                                   : ImGui::CalcTextSize(label);
+            draw->AddCircleFilled(at, 8.f, IM_COL32(11, 14, 20, 200), 16);
+            if (font) draw->AddText(font, labelPx, ImVec2(at.x - ts.x * 0.5f, at.y - ts.y * 0.5f),
+                IM_COL32(148, 163, 184, 235), label);
+            else draw->AddText(ImVec2(at.x - ts.x * 0.5f, at.y - ts.y * 0.5f),
+                IM_COL32(148, 163, 184, 235), label);
+        }
+    }
     // 1.52.0: radar crosshair lines and a small centre dot.
     if (gSet.radarCross.load()) {
         const ImU32 crossColor = IM_COL32(148, 163, 184, 80);
@@ -1214,9 +1350,6 @@ void drawRadar()
         }
     }
 
-    const bool skipMates = gSet.teamCheck.load();
-    const bool showMates = gSet.radarMates.load();
-    const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
     // 1.47.0: radar trail. Each enemy leaves a short line of fading dots
     // behind it, so the radar shows where a player came from.
     struct TrailPoint {
@@ -1278,6 +1411,10 @@ void drawRadar()
             continue;
         }
         const bool locked = gAimTarget.load() != 0 && p.root == gAimTarget.load();
+        // 1.57.0: radar dot scale. A near dot keeps full size and a far dot
+        // shrinks, so distance reads at a glance.
+        const float dotMul = gSet.radarDotScale.load()
+            ? wraith::radarDotScale(std::sqrt(lx * lx + lz * lz), range) : 1.f;
         // 1.47.0: trail dots fade out behind the enemy dot.
         if (trailOn) {
             auto& list = trails[p.root];
@@ -1288,7 +1425,7 @@ void drawRadar()
                     && (trailNow - list.front().at) * 1000.0 > wraith::radarTrailLifeMs)
                     list.pop_front();
             }
-            const ImU32 base = locked ? IM_COL32(255, 205, 70, 255)
+            const ImU32 base = locked ? lockedColor()
                 : enemyColor(gSet.espColor.load(), p.team, static_cast<float>(trailNow));
             for (const TrailPoint& tp : list) {
                 const int alpha = wraith::radarTrailAlpha((trailNow - tp.at) * 1000.0);
@@ -1341,12 +1478,12 @@ void drawRadar()
         // 1.55.0: the icon style picks a dot, an arrow or a ring.
         const int dotSize = gSet.radarDotSize.load();
         const int iconKind = wraith::radarIconKind(gSet.radarIcon.load());
-        const ImU32 dotColor = locked ? IM_COL32(255, 205, 70, 255)
+        const ImU32 dotColor = locked ? lockedColor()
             : enemyColor(gSet.espColor.load(), p.team, static_cast<float>(clipClock()));
         if (iconKind == 1) {
             float dirX = 0.f, dirY = -1.f;
             wraith::radarIconDir(haveHeading, headX, headY, dirX, dirY);
-            const float len = wraith::radarDotRadius(dotSize, locked) + 2.4f;
+            const float len = (wraith::radarDotRadius(dotSize, locked) + 2.4f) * dotMul;
             const wraith::ArrowShape outer = wraith::arrowShape(dot.x, dot.y, dirX, dirY, len + 1.8f);
             draw->AddTriangleFilled(ImVec2(outer.x[0], outer.y[0]), ImVec2(outer.x[1], outer.y[1]),
                 ImVec2(outer.x[2], outer.y[2]), IM_COL32(11, 14, 20, 220));
@@ -1354,19 +1491,19 @@ void drawRadar()
             draw->AddTriangleFilled(ImVec2(inner.x[0], inner.y[0]), ImVec2(inner.x[1], inner.y[1]),
                 ImVec2(inner.x[2], inner.y[2]), dotColor);
         } else if (iconKind == 2) {
-            const float r = wraith::radarDotRadius(dotSize, locked);
+            const float r = wraith::radarDotRadius(dotSize, locked) * dotMul;
             draw->AddCircleFilled(dot, r + 1.8f, IM_COL32(11, 14, 20, 220), 16);
             draw->AddCircle(dot, r, dotColor, 16, 2.2f);
         } else {
-            draw->AddCircleFilled(dot, wraith::radarDotOuter(dotSize, locked),
+            draw->AddCircleFilled(dot, wraith::radarDotOuter(dotSize, locked) * dotMul,
                 IM_COL32(11, 14, 20, 220), 16);
-            draw->AddCircleFilled(dot, wraith::radarDotRadius(dotSize, locked), dotColor, 16);
+            draw->AddCircleFilled(dot, wraith::radarDotRadius(dotSize, locked) * dotMul, dotColor, 16);
         }
         // 1.54.0: health ring around the dot. The arc length follows the
         // enemy health, so a hurt enemy is easy to read on the radar.
         if (gSet.radarHealth.load()) {
             const float frac = wraith::radarHealthFrac(p.health);
-            const float ringR = wraith::radarDotOuter(dotSize, locked) + 2.6f;
+            const float ringR = wraith::radarDotOuter(dotSize, locked) * dotMul + 2.6f;
             draw->AddCircle(dot, ringR, IM_COL32(11, 14, 20, 210), 20, 2.8f);
             if (frac > 0.f) {
                 const float a0 = -1.5707963f;
@@ -1377,10 +1514,10 @@ void drawRadar()
         // 1.53.0: heading arrow beyond the dot. The arrow icon already points
         // along the heading, so the extra arrow is skipped for that style.
         if (haveHeading && iconKind != 1) {
-            const float dr = wraith::radarDotRadius(dotSize, locked);
+            const float dr = wraith::radarDotRadius(dotSize, locked) * dotMul;
             const float ax = dot.x + headX * (dr + 4.5f);
             const float ay = dot.y + headY * (dr + 4.5f);
-            const ImU32 arrowColor = locked ? IM_COL32(255, 205, 70, 255)
+            const ImU32 arrowColor = locked ? lockedColor()
                 : enemyColor(gSet.espColor.load(), p.team, static_cast<float>(headingNow));
             const wraith::ArrowShape outer = wraith::arrowShape(ax, ay, headX, headY, 4.8f);
             draw->AddTriangleFilled(ImVec2(outer.x[0], outer.y[0]), ImVec2(outer.x[1], outer.y[1]),
@@ -1431,14 +1568,20 @@ void drawTargetHud()
     if (!target.found)
         target = wraith::closestTarget(st.players, st.me, teamCheck, myTeam,
             gSet.maxDistance.load());
+    // 1.57.0: the pill can show only the locked aim target.
+    const bool lockedTarget = locked != 0 && target.found && target.root == locked;
+    if (gSet.targetHudLocked.load() && !lockedTarget) return;
     const std::string line = wraith::targetHudText(target);
     if (line.empty()) return;
     ImFont* font = theme::fontSmall;
     const float px = 13.f;
     const ImVec2 size = font ? font->CalcTextSizeA(px, 100000.f, 0.f, line.c_str())
                              : ImGui::CalcTextSize(line.c_str());
+    // 1.57.0: a small health bar sits under the line when health is known.
+    const bool barOn = gSet.targetHudBar.load() && std::isfinite(target.health)
+        && target.health >= 0.f;
     const float w = size.x + 16.f;
-    const float h = 22.f;
+    const float h = barOn ? 30.f : 22.f;
     const float cx = display.x * 0.5f;
     const float cy = display.y * 0.5f;
     float x = cx + 26.f;
@@ -1450,10 +1593,22 @@ void drawTargetHud()
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     draw->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(11, 14, 20, 190), 6.f);
     draw->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(148, 163, 184, 70), 6.f, 0, 1.f);
-    const ImU32 color = enemyColor(gSet.espColor.load(), target.team,
-        static_cast<float>(clipClock()));
+    const ImU32 color = lockedTarget ? lockedColor()
+        : enemyColor(gSet.espColor.load(), target.team, static_cast<float>(clipClock()));
     if (font) draw->AddText(font, px, ImVec2(x + 8.f, y + 4.f), color, line.c_str());
     else draw->AddText(ImVec2(x + 8.f, y + 4.f), color, line.c_str());
+    if (barOn) {
+        const float frac = wraith::targetHudHealthFrac(target.health);
+        const float bx = x + 8.f;
+        const float by = y + 22.f;
+        const float bw = w - 16.f;
+        const float bh = 4.f;
+        draw->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh),
+            IM_COL32(148, 163, 184, 70), 2.f);
+        if (frac > 0.f)
+            draw->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw * frac, by + bh),
+                healthColor(target.health, gSet.healthColor.load()), 2.f);
+    }
 }
 
 // The live adapter for menu::Host. The menu itself never sees these types.
@@ -1660,7 +1815,9 @@ struct WinHost : menu::Host {
     }
     std::string loadProfile(const std::string& name) override
     {
-        return app::loadProfile(configPath, name) ? "loaded profile " + name : "load failed";
+        if (!app::loadProfile(configPath, name)) return "load failed";
+        app::pushEventLog("profile " + name);
+        return "loaded profile " + name;
     }
     std::string deleteProfile(const std::string& name) override
     {

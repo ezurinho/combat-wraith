@@ -214,4 +214,53 @@ inline float radarSweepAngle(double seconds, double periodSec = 4.0)
     return static_cast<float>(turn * 6.2831853);
 }
 
+// 1.57.0: radar auto range. The range follows the farthest shown enemy with
+// a 10% margin, rounded up to the next 10 m and clamped to the slider range.
+// No enemy keeps the smallest range.
+inline float radarAutoRange(float farthest, float minRange = 20.f, float maxRange = 400.f)
+{
+    if (!std::isfinite(minRange) || !(minRange > 0.f)) minRange = 20.f;
+    if (!std::isfinite(maxRange) || maxRange < minRange) maxRange = minRange;
+    if (!std::isfinite(farthest) || !(farthest > 0.f)) return minRange;
+    float want = std::ceil(farthest * 1.1f / 10.f) * 10.f;
+    if (want < minRange) want = minRange;
+    if (want > maxRange) want = maxRange;
+    return want;
+}
+
+// 1.57.0: radar range label, e.g. "120 m". A bad range has no label.
+inline std::string radarRangeLabel(float range)
+{
+    if (!std::isfinite(range) || !(range > 0.f)) return {};
+    char text[32]{};
+    std::snprintf(text, sizeof(text), "%.0f m", range);
+    return text;
+}
+
+// 1.57.0: north direction on the radar in screen units (x right, y down).
+// North-up mode keeps north at the top; rotate mode turns it with the yaw.
+inline void radarNorthDir(bool northUp, float yawDeg, float& x, float& y)
+{
+    if (northUp) {
+        x = 0.f;
+        y = -1.f;
+        return;
+    }
+    const float rad = yawDeg * 3.14159265f / 180.f;
+    x = -std::sin(rad);
+    y = -std::cos(rad);
+}
+
+// 1.57.0: radar dot scale by distance. A dot at the centre keeps full size
+// and a dot at the radar edge shrinks to 55%. A bad value keeps full size.
+inline float radarDotScale(float distance, float range)
+{
+    if (!std::isfinite(distance) || !std::isfinite(range) || !(range > 0.f) || distance <= 0.f)
+        return 1.f;
+    float t = distance / range;
+    if (t < 0.f) t = 0.f;
+    if (t > 1.f) t = 1.f;
+    return 1.f - 0.45f * t;
+}
+
 } // namespace wraith

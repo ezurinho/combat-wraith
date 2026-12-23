@@ -68,6 +68,14 @@ inline std::string targetHudText(const ClosestTarget& target)
     return text;
 }
 
+// 1.57.0: target HUD health bar fraction, 0..1. Unknown or bad health reads 0.
+inline float targetHudHealthFrac(float health)
+{
+    if (!std::isfinite(health) || health <= 0.f) return 0.f;
+    if (health >= 100.f) return 1.f;
+    return health / 100.f;
+}
+
 // ---- aim target pick -------------------------------------------------------
 
 // 1.30.0: the aim target can favor the player closest to the crosshair (the

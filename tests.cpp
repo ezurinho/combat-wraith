@@ -7,6 +7,7 @@
 #include "compass.hpp"
 #include "esp_color.hpp"
 #include "esp_shape.hpp"
+#include "eventlog.hpp"
 #include "fileio.hpp"
 #include "fixture.hpp"
 #include "hud.hpp"
@@ -4534,6 +4535,204 @@ void testRound156Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound157Settings()
+{
+    namespace fs = std::filesystem;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+
+    // Radar auto range: 10% margin, rounded up to 10 m, clamped to the slider.
+    check(approx(wraith::radarAutoRange(0.f), 20.f), "radar auto: no enemy keeps the smallest range");
+    check(approx(wraith::radarAutoRange(5.f), 20.f), "radar auto: a close enemy keeps the smallest range");
+    check(approx(wraith::radarAutoRange(18.f), 20.f), "radar auto: 18 m fits in 20 m");
+    check(approx(wraith::radarAutoRange(37.f), 50.f), "radar auto: 37 m rounds up to 50 m");
+    check(approx(wraith::radarAutoRange(100.f), 110.f), "radar auto: 100 m adds the 10% margin");
+    check(approx(wraith::radarAutoRange(380.f), 400.f), "radar auto: a far enemy clamps to 400 m");
+    check(approx(wraith::radarAutoRange(1000.f), 400.f), "radar auto: a huge distance clamps to 400 m");
+    check(approx(wraith::radarAutoRange(nan), 20.f), "radar auto: a NaN distance keeps the smallest range");
+    check(approx(wraith::radarAutoRange(-5.f), 20.f), "radar auto: a negative distance keeps the smallest range");
+    check(approx(wraith::radarAutoRange(37.f, 30.f, 60.f), 50.f), "radar auto: a custom range holds 50 m");
+    check(approx(wraith::radarAutoRange(100.f, 30.f, 60.f), 60.f), "radar auto: a custom range clamps to 60 m");
+    check(approx(wraith::radarAutoRange(37.f, 0.f, 0.f), 20.f), "radar auto: a bad range falls back to 20 m");
+
+    // Radar range label.
+    check(wraith::radarRangeLabel(120.f) == "120 m", "radar range label: 120 m reads 120 m");
+    check(wraith::radarRangeLabel(20.f) == "20 m", "radar range label: 20 m reads 20 m");
+    check(wraith::radarRangeLabel(0.f).empty(), "radar range label: a zero range has no label");
+    check(wraith::radarRangeLabel(-5.f).empty(), "radar range label: a negative range has no label");
+    check(wraith::radarRangeLabel(nan).empty(), "radar range label: a NaN range has no label");
+
+    // Radar north mark: north up keeps north at the top, rotate turns it.
+    float nx = 0.f, ny = 0.f;
+    wraith::radarNorthDir(true, 0.f, nx, ny);
+    check(approx(nx, 0.f) && approx(ny, -1.f), "radar north: north up keeps north at the top");
+    wraith::radarNorthDir(false, 0.f, nx, ny);
+    check(approx(nx, 0.f) && approx(ny, -1.f), "radar north: yaw 0 puts north at the top");
+    wraith::radarNorthDir(false, 90.f, nx, ny);
+    check(approx(nx, -1.f) && approx(ny, 0.f), "radar north: yaw 90 puts north on the left");
+    wraith::radarNorthDir(false, 180.f, nx, ny);
+    check(approx(nx, 0.f) && approx(ny, 1.f), "radar north: yaw 180 puts north at the bottom");
+
+    // Radar dot scale: full size near, 55% at the edge.
+    check(approx(wraith::radarDotScale(0.f, 120.f), 1.f), "radar dot scale: a zero distance keeps full size");
+    check(approx(wraith::radarDotScale(60.f, 120.f), 0.775f), "radar dot scale: half range is 77.5%");
+    check(approx(wraith::radarDotScale(120.f, 120.f), 0.55f), "radar dot scale: the edge is 55%");
+    check(approx(wraith::radarDotScale(200.f, 120.f), 0.55f), "radar dot scale: past the edge stays 55%");
+    check(approx(wraith::radarDotScale(nan, 120.f), 1.f), "radar dot scale: a NaN distance keeps full size");
+    check(approx(wraith::radarDotScale(60.f, 0.f), 1.f), "radar dot scale: a zero range keeps full size");
+    check(approx(wraith::radarDotScale(-5.f, 120.f), 1.f), "radar dot scale: a negative distance keeps full size");
+
+    // Target color: gold is the old rule, then white, red and cyan.
+    const esp::Rgb gold = esp::targetColor(0);
+    check(gold.r == 255 && gold.g == 205 && gold.b == 70, "target color: 0 is gold");
+    const esp::Rgb white = esp::targetColor(1);
+    check(white.r == 240 && white.g == 242 && white.b == 247, "target color: 1 is white");
+    const esp::Rgb red = esp::targetColor(2);
+    check(red.r == 255 && red.g == 90 && red.b == 90, "target color: 2 is red");
+    const esp::Rgb cyan = esp::targetColor(3);
+    check(cyan.r == 90 && cyan.g == 215 && cyan.b == 235, "target color: 3 is cyan");
+    const esp::Rgb fallback = esp::targetColor(9);
+    check(fallback.r == 255 && fallback.g == 205 && fallback.b == 70, "target color: a bad value is gold");
+    check(std::string(esp::targetColorName(0)) == "gold"
+            && std::string(esp::targetColorName(1)) == "white"
+            && std::string(esp::targetColorName(2)) == "red"
+            && std::string(esp::targetColorName(3)) == "cyan",
+        "target color: the names match the four cells");
+
+    // Target HUD health bar fraction.
+    check(approx(wraith::targetHudHealthFrac(0.f), 0.f), "target hud bar: zero health is empty");
+    check(approx(wraith::targetHudHealthFrac(50.f), 0.5f), "target hud bar: half health is half");
+    check(approx(wraith::targetHudHealthFrac(100.f), 1.f), "target hud bar: full health is full");
+    check(approx(wraith::targetHudHealthFrac(150.f), 1.f), "target hud bar: health above 100 is full");
+    check(approx(wraith::targetHudHealthFrac(-1.f), 0.f), "target hud bar: unknown health is empty");
+    check(approx(wraith::targetHudHealthFrac(nan), 0.f), "target hud bar: a NaN health is empty");
+
+    // Event log fade: solid until the last second, then fades out.
+    check(wraith::eventLogAlpha(0.0, 6.0) == 255, "event log: a fresh line is solid");
+    check(wraith::eventLogAlpha(4.9, 6.0) == 255, "event log: a line stays solid until the last second");
+    check(wraith::eventLogAlpha(5.5, 6.0) == 128, "event log: the last second fades to half");
+    check(wraith::eventLogAlpha(6.0, 6.0) == 0, "event log: a line ends at its life");
+    check(wraith::eventLogAlpha(7.0, 6.0) == 0, "event log: an old line is gone");
+    check(wraith::eventLogAlpha(-1.0, 6.0) == 255, "event log: a negative age reads solid");
+    check(wraith::eventLogAlpha(0.0, 0.0) == 0, "event log: a zero life reads gone");
+    check(wraith::eventLogAlpha(std::numeric_limits<double>::quiet_NaN(), 6.0) == 0,
+        "event log: a NaN age reads gone");
+    check(wraith::eventLogAlpha(0.25, 0.5) == 128, "event log: a short life fades over its whole length");
+
+    // Event log corner origin.
+    const wraith::LogPoint tl = wraith::eventLogOrigin(0, 1920.f, 1080.f, 200.f, 100.f);
+    check(approx(tl.x, 16.f) && approx(tl.y, 16.f), "event log: corner 0 is top left");
+    const wraith::LogPoint tr = wraith::eventLogOrigin(1, 1920.f, 1080.f, 200.f, 100.f);
+    check(approx(tr.x, 1704.f) && approx(tr.y, 16.f), "event log: corner 1 is top right");
+    const wraith::LogPoint bl = wraith::eventLogOrigin(2, 1920.f, 1080.f, 200.f, 100.f);
+    check(approx(bl.x, 16.f) && approx(bl.y, 964.f), "event log: corner 2 is bottom left");
+    const wraith::LogPoint br = wraith::eventLogOrigin(3, 1920.f, 1080.f, 200.f, 100.f);
+    check(approx(br.x, 1704.f) && approx(br.y, 964.f), "event log: corner 3 is bottom right");
+    const wraith::LogPoint bad = wraith::eventLogOrigin(0, nan, nan, 200.f, 100.f);
+    check(approx(bad.x, 16.f) && approx(bad.y, 16.f), "event log: a NaN display keeps the margin");
+    const wraith::LogPoint small = wraith::eventLogOrigin(3, 100.f, 100.f, 200.f, 100.f);
+    check(approx(small.x, 0.f) && approx(small.y, 0.f), "event log: a small display clamps to zero");
+
+    // Event log line text.
+    check(wraith::eventLogToggle("esp", true) == "esp on", "event log: a switch on reads on");
+    check(wraith::eventLogToggle("radar", false) == "radar off", "event log: a switch off reads off");
+    check(wraith::eventLogToggle(nullptr, true).empty(), "event log: a null name gives no line");
+    check(wraith::eventLogToggle("", true).empty(), "event log: an empty name gives no line");
+    check(wraith::eventLogAimLock(12.4f) == "aim lock 12 m", "event log: an aim lock names the distance");
+    check(wraith::eventLogAimLock(0.f) == "aim lock 0 m", "event log: a zero distance still reads");
+    check(wraith::eventLogAimLock(-1.f).empty(), "event log: a negative distance gives no line");
+    check(wraith::eventLogAimLock(nan).empty(), "event log: a NaN distance gives no line");
+
+    // Settings: load, save, reset, clamp and unknown keys for the new entries.
+    const nlohmann::json doc = { { "settings", {
+        { "radar_auto", true }, { "radar_range_label", true }, { "radar_north_mark", true },
+        { "radar_dot_scale", true }, { "target_color", 2 }, { "target_hud_bar", true },
+        { "target_hud_locked", true }, { "event_log", true }, { "event_log_corner", 3 },
+        { "event_log_seconds", 12 }, { "event_log_opacity", 80 } } } };
+    std::string report;
+    app::loadSettings(doc, &report);
+    check(app::gSet.radarAuto.load(), "round 1.57 settings: radar_auto loads");
+    check(app::gSet.radarRangeLabel.load(), "round 1.57 settings: radar_range_label loads");
+    check(app::gSet.radarNorthMark.load(), "round 1.57 settings: radar_north_mark loads");
+    check(app::gSet.radarDotScale.load(), "round 1.57 settings: radar_dot_scale loads");
+    check(app::gSet.targetColor.load() == 2, "round 1.57 settings: target_color loads");
+    check(app::gSet.targetHudBar.load(), "round 1.57 settings: target_hud_bar loads");
+    check(app::gSet.targetHudLocked.load(), "round 1.57 settings: target_hud_locked loads");
+    check(app::gSet.eventLog.load(), "round 1.57 settings: event_log loads");
+    check(app::gSet.eventLogCorner.load() == 3, "round 1.57 settings: event_log_corner loads");
+    check(app::gSet.eventLogSeconds.load() == 12, "round 1.57 settings: event_log_seconds loads");
+    check(app::gSet.eventLogOpacity.load() == 80, "round 1.57 settings: event_log_opacity loads");
+    check(app::unknownSettingKeys(doc).empty(), "round 1.57 settings: the keys are known");
+
+    const nlohmann::json clamped = { { "settings", {
+        { "target_color", 9 }, { "event_log_corner", 9 }, { "event_log_seconds", 1 },
+        { "event_log_opacity", 5 } } } };
+    app::loadSettings(clamped, &report);
+    check(app::gSet.targetColor.load() == 3, "round 1.57 settings: target_color clamps to 3");
+    check(app::gSet.eventLogCorner.load() == 3, "round 1.57 settings: event_log_corner clamps to 3");
+    check(app::gSet.eventLogSeconds.load() == 2, "round 1.57 settings: event_log_seconds clamps to 2");
+    check(app::gSet.eventLogOpacity.load() == 10, "round 1.57 settings: event_log_opacity clamps to 10");
+    const nlohmann::json high = { { "settings", {
+        { "event_log_seconds", 99 }, { "event_log_opacity", 200 } } } };
+    app::loadSettings(high, &report);
+    check(app::gSet.eventLogSeconds.load() == 30, "round 1.57 settings: event_log_seconds clamps to 30");
+    check(app::gSet.eventLogOpacity.load() == 100, "round 1.57 settings: event_log_opacity clamps to 100");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-157";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(!app::gSet.radarAuto.load() && !app::gSet.radarRangeLabel.load()
+            && !app::gSet.radarNorthMark.load() && !app::gSet.radarDotScale.load()
+            && app::gSet.targetColor.load() == 0 && !app::gSet.targetHudBar.load()
+            && !app::gSet.targetHudLocked.load() && !app::gSet.eventLog.load()
+            && app::gSet.eventLogCorner.load() == 0 && app::gSet.eventLogSeconds.load() == 6
+            && app::gSet.eventLogOpacity.load() == 100,
+        "round 1.57 settings: the defaults are off, gold, top left, 6 s and 100%");
+    app::gSet.radarAuto = true;
+    app::gSet.radarRangeLabel = true;
+    app::gSet.radarNorthMark = true;
+    app::gSet.radarDotScale = true;
+    app::gSet.targetColor = 3;
+    app::gSet.targetHudBar = true;
+    app::gSet.targetHudLocked = true;
+    app::gSet.eventLog = true;
+    app::gSet.eventLogCorner = 2;
+    app::gSet.eventLogSeconds = 20;
+    app::gSet.eventLogOpacity = 60;
+    check(app::saveSettings(file), "round 1.57 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("radar_auto") && block["radar_auto"] == true
+            && block.contains("radar_range_label") && block["radar_range_label"] == true
+            && block.contains("radar_north_mark") && block["radar_north_mark"] == true
+            && block.contains("radar_dot_scale") && block["radar_dot_scale"] == true
+            && block.contains("target_color") && block["target_color"] == 3
+            && block.contains("target_hud_bar") && block["target_hud_bar"] == true
+            && block.contains("target_hud_locked") && block["target_hud_locked"] == true
+            && block.contains("event_log") && block["event_log"] == true
+            && block.contains("event_log_corner") && block["event_log_corner"] == 2
+            && block.contains("event_log_seconds") && block["event_log_seconds"] == 20
+            && block.contains("event_log_opacity") && block["event_log_opacity"] == 60,
+        "round 1.57 settings: the saved file carries the eleven keys");
+    app::resetSettings();
+    check(!app::gSet.radarAuto.load() && app::gSet.targetColor.load() == 0
+            && !app::gSet.eventLog.load() && app::gSet.eventLogSeconds.load() == 6,
+        "reset: radar look, target look and event log go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.radarAuto.load() && app::gSet.radarRangeLabel.load()
+            && app::gSet.radarNorthMark.load() && app::gSet.radarDotScale.load()
+            && app::gSet.targetColor.load() == 3 && app::gSet.targetHudBar.load()
+            && app::gSet.targetHudLocked.load() && app::gSet.eventLog.load()
+            && app::gSet.eventLogCorner.load() == 2 && app::gSet.eventLogSeconds.load() == 20
+            && app::gSet.eventLogOpacity.load() == 60,
+        "round 1.57 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -4645,6 +4844,8 @@ int main(int argc, char** argv)
     testRound155Settings();
     std::printf("[round 1.56 settings]\n");
     testRound156Settings();
+    std::printf("[round 1.57 settings]\n");
+    testRound157Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

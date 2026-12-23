@@ -112,4 +112,27 @@ inline const char* teamColorName(int mode)
     }
 }
 
+// 1.57.0: locked target highlight colour: 0 gold (the old rule), 1 white,
+// 2 red, 3 cyan. The ESP box, the radar dot, the aim line, the target marker
+// and the target pill follow it.
+inline Rgb targetColor(int mode)
+{
+    switch (mode) {
+    case 1: return { 240, 242, 247 };
+    case 2: return { 255, 90, 90 };
+    case 3: return { 90, 215, 235 };
+    default: return { 255, 205, 70 };
+    }
+}
+
+inline const char* targetColorName(int mode)
+{
+    switch (mode) {
+    case 1: return "white";
+    case 2: return "red";
+    case 3: return "cyan";
+    default: return "gold";
+    }
+}
+
 } // namespace esp
