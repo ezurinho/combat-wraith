@@ -16,6 +16,7 @@ std::atomic<bool> gStop{ false };
 std::atomic<int> gScreenWidth{ 0 };
 std::atomic<int> gScreenHeight{ 0 };
 std::atomic<uintptr_t> gAimTarget{ 0 };
+std::atomic<bool> gAimActive{ false };
 std::atomic<bool> gCameraMatrix{ false };
 std::atomic<bool> gMenuOpen{ false };
 std::atomic<bool> gPanic{ false };
@@ -94,6 +95,13 @@ nlohmann::json settingsMap()
         { "aim_smooth_y", gSet.aimSmoothY.load() },
         { "aim_max_step", gSet.aimMaxStep.load() },
         { "aim_deadzone", gSet.aimDeadzone.load() },
+        { "aim_point", gSet.aimPoint.load() },
+        { "aim_sticky_ms", gSet.aimStickyMs.load() },
+        { "aim_delay_ms", gSet.aimDelayMs.load() },
+        { "snapline_origin", gSet.snaplineOrigin.load() },
+        { "health_text", gSet.healthText.load() },
+        { "fov_only_aim", gSet.fovOnlyAim.load() },
+        { "radar_north", gSet.radarNorth.load() },
         { "max_distance", gSet.maxDistance.load() },
         { "triggerbot", gSet.triggerbot.load() },
         { "trigger_radius", gSet.triggerRadius.load() },
@@ -132,7 +140,9 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "menu_key", "aim_key", "trigger_key", "overlay_key", "panic_key", "esp_enabled", "box",
         "health_bar", "distance", "snaplines", "team_check", "offscreen", "aimbot",
         "aimbot_method", "aim_priority", "aim_toggle", "aim_fov",
-        "aim_smooth", "aim_smooth_y", "aim_max_step", "aim_deadzone", "max_distance",
+        "aim_smooth", "aim_smooth_y", "aim_max_step", "aim_deadzone", "aim_point",
+        "aim_sticky_ms", "aim_delay_ms", "snapline_origin", "health_text", "fov_only_aim",
+        "radar_north", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "fov_circle", "trigger_delay_ms",
         "hud", "dark", "accent", "box_style", "box_filled", "ui_mode",
@@ -234,6 +244,17 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
         limits::aimMaxStepMin, limits::aimMaxStepMax);
     loadFloat("aim_deadzone", "aim_deadzone", gSet.aimDeadzone,
         limits::aimDeadzoneMin, limits::aimDeadzoneMax);
+    loadInt("aim_point", "aim_point", gSet.aimPoint,
+        limits::aimPointMin, limits::aimPointMax);
+    loadInt("aim_sticky_ms", "aim_sticky_ms", gSet.aimStickyMs,
+        limits::aimStickyMin, limits::aimStickyMax);
+    loadInt("aim_delay_ms", "aim_delay_ms", gSet.aimDelayMs,
+        limits::aimDelayMin, limits::aimDelayMax);
+    loadInt("snapline_origin", "snapline_origin", gSet.snaplineOrigin,
+        limits::snaplineOriginMin, limits::snaplineOriginMax);
+    loadBool("health_text", "health_text", gSet.healthText);
+    loadBool("fov_only_aim", "fov_only_aim", gSet.fovOnlyAim);
+    loadBool("radar_north", "radar_north", gSet.radarNorth);
     loadInt("box_style", "box_style", gSet.boxStyle,
         limits::boxStyleMin, limits::boxStyleMax);
     loadBool("box_filled", "box_filled", gSet.boxFilled);
@@ -449,6 +470,14 @@ void applyPreset(int preset)
 
     // Both axes share the preset's smoothing; the menu lets them diverge later.
     gSet.aimSmoothY = gSet.aimSmooth.load();
+    // 1.35.0: the tuning rows start at their defaults on every preset.
+    gSet.aimPoint = 0;
+    gSet.aimStickyMs = 0;
+    gSet.aimDelayMs = 0;
+    gSet.snaplineOrigin = 0;
+    gSet.healthText = false;
+    gSet.fovOnlyAim = false;
+    gSet.radarNorth = false;
 
     // A preset is just a batch of ordinary settings, so saving here is enough for
     // the next launch to come back on the same profile.

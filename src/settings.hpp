@@ -28,6 +28,14 @@ inline constexpr float aimMaxStepMin = 0.f;
 inline constexpr float aimMaxStepMax = 200.f;
 inline constexpr float aimDeadzoneMin = 0.f;
 inline constexpr float aimDeadzoneMax = 20.f;
+inline constexpr int aimPointMin = 0;
+inline constexpr int aimPointMax = 1;
+inline constexpr int aimStickyMin = 0;
+inline constexpr int aimStickyMax = 1000;
+inline constexpr int aimDelayMin = 0;
+inline constexpr int aimDelayMax = 500;
+inline constexpr int snaplineOriginMin = 0;
+inline constexpr int snaplineOriginMax = 2;
 inline constexpr float maxDistanceMin = 0.f;
 inline constexpr float maxDistanceMax = 1000.f;
 inline constexpr float triggerRadiusMin = 1.f;
@@ -107,6 +115,22 @@ struct Settings {
     // centre (0 = off).
     std::atomic<float> aimMaxStep{ 0.f };
     std::atomic<float> aimDeadzone{ 0.f };
+    // 1.35.0: aim point: 0 head (head when known, else body), 1 body.
+    std::atomic<int> aimPoint{ 0 };
+    // 1.35.0: sticky target. Hold the current target for this many ms before
+    // switching to a better one. 0 switches at once.
+    std::atomic<int> aimStickyMs{ 0 };
+    // 1.35.0: start delay. Wait this many ms after the aim key goes down
+    // before the aim moves. 0 moves at once.
+    std::atomic<int> aimDelayMs{ 0 };
+    // 1.35.0: snapline origin: 0 bottom, 1 center, 2 top.
+    std::atomic<int> snaplineOrigin{ 0 };
+    // 1.35.0: draw the health number above the box.
+    std::atomic<bool> healthText{ false };
+    // 1.35.0: draw the FOV circle only while the aim key is active.
+    std::atomic<bool> fovOnlyAim{ false };
+    // 1.35.0: radar north up (fixed world axes) instead of rotating with yaw.
+    std::atomic<bool> radarNorth{ false };
     std::atomic<int> boxStyle{ 0 }; // 0 full box, 1 corner brackets
     std::atomic<bool> boxFilled{ false };
     std::atomic<float> maxDistance{ 400.f };

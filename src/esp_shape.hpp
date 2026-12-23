@@ -42,4 +42,18 @@ inline BoxLines boxLines(int style, float x, float y, float w, float h)
     return out;
 }
 
+// 1.35.0: where a snapline starts on the screen. 0 bottom (the old rule),
+// 1 center, 2 top. The line ends at the target box.
+struct Point {
+    float x = 0.f;
+    float y = 0.f;
+};
+
+inline Point snaplineStart(int origin, float cx, float cy, float height)
+{
+    if (origin == 1) return { cx, cy };
+    if (origin == 2) return { cx, 0.f };
+    return { cx, height };
+}
+
 } // namespace esp

@@ -81,6 +81,24 @@ inline const char* aimPriorityName(int priority)
     }
 }
 
+// 1.35.0: aim point. Head is the default (head when known, else body); body
+// aims at the body point when it is known, else the head.
+enum AimPoint {
+    aimHead = 0,
+    aimBody = 1,
+    aimPointCount = 2,
+};
+
+inline int clampAimPoint(int point)
+{
+    return point == aimBody ? aimBody : aimHead;
+}
+
+inline const char* aimPointName(int point)
+{
+    return clampAimPoint(point) == aimBody ? "body" : "head";
+}
+
 struct AimPick {
     bool found = false;
     uintptr_t root = 0;
@@ -97,11 +115,15 @@ struct AimPick {
 // When health is readable (any player above zero) a downed player with zero
 // health is skipped, so the aim does not lock onto a body on the floor. A
 // player with no readable distance sorts last under the nearest rule.
+// 1.35.0: aimPoint picks the head or the body point, and onlyRoot limits the
+// pick to one player (the sticky target).
 inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& cam,
-    uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam, int priority)
+    uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam, int priority,
+    int aimPoint = aimHead, uintptr_t onlyRoot = 0)
 {
     AimPick best{};
     const int mode = clampAimPriority(priority);
+    const int pointMode = clampAimPoint(aimPoint);
     const float cx = static_cast<float>(cam.width) * 0.5f;
     const float cy = static_cast<float>(cam.height) * 0.5f;
     const float kFar = 1e9f;
@@ -116,12 +138,14 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
 
     for (const Player& p : players) {
         if (p.root == me) continue;
+        if (onlyRoot != 0 && p.root != onlyRoot) continue;
         if (!p.hasHead && !p.hasBody) continue;
         if (healthKnown && p.health <= 0.f) continue;
         if (myTeam != 0 && p.team != 0 && p.team == myTeam) continue;
         if (maxDistance > 0.f && p.distance > maxDistance) continue;
 
-        const Vec3 point = p.hasHead ? p.head : p.body;
+        const Vec3 point = (pointMode == aimBody && p.hasBody) ? p.body
+            : (p.hasHead ? p.head : p.body);
         float sx = 0.f, sy = 0.f;
         if (!worldToScreen(cam, point, sx, sy)) continue;
         const float dx = sx - cx;
@@ -153,6 +177,42 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
         bestDist = dist;
     }
     return best;
+}
+
+// 1.35.0: sticky target. While the locked target is still a valid pick and
+// the hold time has not passed, keep it instead of switching to a better one.
+// A target that dies, leaves the FOV or leaves the distance drops at once.
+struct StickyTarget {
+    uintptr_t root = 0;
+    double sinceMs = 0.0;
+};
+
+inline AimPick pickAimTargetSticky(const std::vector<Player>& players, const Camera& cam,
+    uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam, int priority,
+    int aimPoint, StickyTarget& sticky, double nowMs, int delayMs)
+{
+    const AimPick fresh = pickAimTarget(players, cam, me, maxScreenDistance, maxDistance,
+        myTeam, priority, aimPoint);
+    if (!fresh.found) {
+        sticky = StickyTarget{};
+        return fresh;
+    }
+    if (delayMs <= 0) {
+        sticky.root = fresh.root;
+        sticky.sinceMs = nowMs;
+        return fresh;
+    }
+    if (sticky.root != 0 && sticky.root != fresh.root
+        && nowMs - sticky.sinceMs < static_cast<double>(delayMs)) {
+        const AimPick held = pickAimTarget(players, cam, me, maxScreenDistance, maxDistance,
+            myTeam, priority, aimPoint, sticky.root);
+        if (held.found) return held;
+    }
+    if (sticky.root != fresh.root) {
+        sticky.root = fresh.root;
+        sticky.sinceMs = nowMs;
+    }
+    return fresh;
 }
 
 } // namespace wraith

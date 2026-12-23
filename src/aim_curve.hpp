@@ -21,6 +21,15 @@ struct AimStep {
     float dy = 0.f;
 };
 
+// 1.35.0: start delay. The aim waits `delayMs` after the key goes down before
+// it moves. 0 or less moves at once, and a bad elapsed time never moves.
+inline bool aimDelayReady(double elapsedMs, int delayMs)
+{
+    if (!(elapsedMs >= 0.0)) return false;
+    if (delayMs <= 0) return true;
+    return elapsedMs >= static_cast<double>(delayMs);
+}
+
 inline AimStep aimStepPixels(float errorX, float errorY, float smoothX, float smoothY,
     float maxStep, float deadzone)
 {

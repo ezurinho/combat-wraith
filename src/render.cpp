@@ -5,6 +5,7 @@
 #include "menu.hpp"
 #include "menu_imgui.hpp"
 #include "offscreen.hpp"
+#include "radar.hpp"
 #include "targetinfo.hpp"
 #include "theme.hpp"
 #include "widgets.hpp"
@@ -281,7 +282,9 @@ void drawEsp()
     const bool skipMates = gSet.teamCheck.load();
     const int myTeam = skipMates ? wraith::teamOf(st.players, st.me) : 0;
 
-    if (gSet.aimbot.load() && gSet.fovCircle.load()) {
+    // 1.35.0: fov only aim hides the ring until the aim key is active.
+    if (gSet.aimbot.load() && gSet.fovCircle.load()
+        && (!gSet.fovOnlyAim.load() || gAimActive.load())) {
         const float fov = gSet.aimFov.load();
         const ImVec2 center(cx, cy);
         const int segments = 36;
@@ -353,10 +356,20 @@ void drawEsp()
                 IM_COL32(0, 0, 0, 150), 1.5f);
             draw->AddRectFilled(ImVec2(barX, hy + height * (1.f - hp / 100.f)),
                 ImVec2(barX + 3.f, hy + height), healthColor(hp), 1.f);
+            // 1.35.0: the health number sits above the box when health text is on.
+            if (gSet.healthText.load()) {
+                char hpText[16]{};
+                std::snprintf(hpText, sizeof(hpText), "%.0f", hp);
+                const ImVec2 at(hx - width * 0.5f, hy - 14.f);
+                draw->AddText(ImVec2(at.x + 1.f, at.y + 1.f), IM_COL32(0, 0, 0, 170), hpText);
+                draw->AddText(at, healthColor(hp), hpText);
+            }
         }
 
         if (gSet.snaplines.load()) {
-            draw->AddLine(ImVec2(cx, display.y), ImVec2(hx, hy + height), color, 1.2f);
+            // 1.35.0: the line starts at the bottom, the centre or the top.
+            const esp::Point from = esp::snaplineStart(gSet.snaplineOrigin.load(), cx, cy, display.y);
+            draw->AddLine(ImVec2(from.x, from.y), ImVec2(hx, hy + height), color, 1.2f);
         }
 
         if (gSet.distance.load()) {
@@ -509,9 +522,15 @@ void drawRadar()
     if (!haveOrigin && st.camera.valid) { origin = st.camera.origin; haveOrigin = true; }
     if (!haveOrigin) return;
 
-    const float rad = st.camera.yaw * 3.14159265f / 180.f;
-    const wraith::Vec3 forward{ std::sin(rad), 0.f, std::cos(rad) };
-    const wraith::Vec3 right{ std::cos(rad), 0.f, -std::sin(rad) };
+    // 1.35.0: north up keeps the world axes fixed; the default rotates with yaw.
+    const bool northUp = gSet.radarNorth.load();
+    const wraith::RadarAxes axes = wraith::radarAxes(northUp, st.camera.yaw);
+    const wraith::Vec3 forward = axes.forward;
+    const wraith::Vec3 right = axes.right;
+    float faceX = 0.f, faceY = -1.f;
+    wraith::radarFacing(northUp, st.camera.yaw, faceX, faceY);
+    const float perpX = -faceY;
+    const float perpY = faceX;
 
     const float size = gSet.radarSize.load();
     const float range = gSet.radarRange.load() <= 0.f ? 100.f : gSet.radarRange.load();
@@ -540,10 +559,11 @@ void drawRadar()
         if (halfAngle > 1.5f) halfAngle = 1.5f;
         if (halfAngle < 0.1f) halfAngle = 0.1f;
 
-        const ImVec2 left(center.x - std::sin(halfAngle) * radius,
-            center.y - std::cos(halfAngle) * radius);
-        const ImVec2 rightEdge(center.x + std::sin(halfAngle) * radius,
-            center.y - std::cos(halfAngle) * radius);
+        const float c = std::cos(halfAngle), s = std::sin(halfAngle);
+        const ImVec2 left(center.x + (faceX * c - perpX * s) * radius,
+            center.y + (faceY * c - perpY * s) * radius);
+        const ImVec2 rightEdge(center.x + (faceX * c + perpX * s) * radius,
+            center.y + (faceY * c + perpY * s) * radius);
         draw->AddTriangleFilled(center, left, rightEdge, IM_COL32(120, 190, 255, 26));
         draw->AddLine(center, left, IM_COL32(120, 190, 255, 90), 1.f);
         draw->AddLine(center, rightEdge, IM_COL32(120, 190, 255, 90), 1.f);
@@ -566,13 +586,17 @@ void drawRadar()
             locked ? IM_COL32(255, 205, 70, 255) : teamColor(p.team), 16);
     }
 
-    // Own facing marker, always straight up because the radar is rotated by yaw.
-    draw->AddTriangleFilled(ImVec2(center.x, center.y - 9.f),
-        ImVec2(center.x - 6.5f, center.y + 6.f),
-        ImVec2(center.x + 6.5f, center.y + 6.f), IM_COL32(11, 14, 20, 220));
-    draw->AddTriangleFilled(ImVec2(center.x, center.y - 6.5f),
-        ImVec2(center.x - 4.5f, center.y + 4.5f),
-        ImVec2(center.x + 4.5f, center.y + 4.5f), IM_COL32(240, 242, 247, 235));
+    // Own facing marker: up in rotate mode, turned with the yaw in north-up mode.
+    draw->AddTriangleFilled(
+        ImVec2(center.x + faceX * 9.f, center.y + faceY * 9.f),
+        ImVec2(center.x - faceX * 6.f - perpX * 6.5f, center.y - faceY * 6.f - perpY * 6.5f),
+        ImVec2(center.x - faceX * 6.f + perpX * 6.5f, center.y - faceY * 6.f + perpY * 6.5f),
+        IM_COL32(11, 14, 20, 220));
+    draw->AddTriangleFilled(
+        ImVec2(center.x + faceX * 6.5f, center.y + faceY * 6.5f),
+        ImVec2(center.x - faceX * 4.5f - perpX * 4.5f, center.y - faceY * 4.5f - perpY * 4.5f),
+        ImVec2(center.x - faceX * 4.5f + perpX * 4.5f, center.y - faceY * 4.5f + perpY * 4.5f),
+        IM_COL32(240, 242, 247, 235));
 }
 
 // The live adapter for menu::Host. The menu itself never sees these types.
