@@ -171,7 +171,10 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const int aimKey2 = gSet.aimKey2.load();
     const bool aimKeyDown = keyDown(gSet.aimKey.load())
         || (aimKey2 > 0 && keyDown(aimKey2));
-    const bool triggerKeyDown = keyDown(gSet.triggerKey.load());
+    // 1.66.0: trigger key 2 works like the trigger key.
+    const int triggerKey2 = gSet.triggerKey2.load();
+    const bool triggerKeyDown = keyDown(gSet.triggerKey.load())
+        || (triggerKey2 > 0 && keyDown(triggerKey2));
     // The menu, panic hide and the aimbot switch all drop the toggle latch,
     // so closing the menu never resumes an aim the user did not ask for. The
     // key state keeps tracking, so a held key does not count as a new press.
@@ -558,7 +561,10 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     // 1.43.0: the hold time keeps the button down across ticks. Release it
     // here first, so a trigger that turns off never leaves the button down.
     releaseMouseIfDue(now);
-    const bool triggerKeyDown = keyDown(gSet.triggerKey.load());
+    // 1.66.0: trigger key 2 works like the trigger key.
+    const int triggerKey2 = gSet.triggerKey2.load();
+    const bool triggerKeyDown = keyDown(gSet.triggerKey.load())
+        || (triggerKey2 > 0 && keyDown(triggerKey2));
     // 1.37.0: the menu, panic hide and the triggerbot switch all drop the
     // toggle latch, so closing the menu never resumes a trigger the user did
     // not ask for. The key state keeps tracking, so a held key is not a press.
@@ -717,19 +723,57 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
 void recoilStep()
 {
     static double lastMs = 0.0;
+    // 1.66.0: pulled pixels and the return remainder, so the mouse comes back
+    // up by the pulled amount after the button goes up.
+    static float pulledPx = 0.f;
+    static float returnAcc = 0.f;
     const auto now = std::chrono::steady_clock::now();
     const double nowMs = msSinceEpoch(now);
     const double dtMs = lastMs > 0.0 ? nowMs - lastMs : 8.0;
     lastMs = nowMs;
     const int pull = gSet.recoilPull.load();
-    if (pull <= 0 || gMenuOpen.load() || gPanic.load()) return;
+    const int back = gSet.recoilReturn.load();
+    if (gMenuOpen.load() || gPanic.load()) {
+        pulledPx = 0.f;
+        returnAcc = 0.f;
+        return;
+    }
+    if (pull <= 0 && back <= 0) {
+        pulledPx = 0.f;
+        returnAcc = 0.f;
+        return;
+    }
     // 1.47.0: recoil pull. The left button is down while the trigger fires or
     // while the player shoots by hand, so one check covers both.
-    if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0) return;
-    const float roll = (nextAimRoll() + 1.f) * 0.5f;
-    const float dy = wraith::recoilStep(pull, roll, static_cast<float>(dtMs));
-    const int move = static_cast<int>(std::lround(dy));
-    if (move != 0) moveMouse(0, move);
+    if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0) {
+        if (pull <= 0) return;
+        const float roll = (nextAimRoll() + 1.f) * 0.5f;
+        const float dy = wraith::recoilStep(pull, roll, static_cast<float>(dtMs));
+        const int move = static_cast<int>(std::lround(dy));
+        if (move != 0) {
+            moveMouse(0, move);
+            pulledPx += static_cast<float>(move);
+        }
+        return;
+    }
+    // 1.66.0: recoil return. After the button goes up the mouse moves back up
+    // by the pulled amount over about 250 ms, so the crosshair comes home.
+    if (back <= 0 || pulledPx <= 0.f) {
+        pulledPx = 0.f;
+        returnAcc = 0.f;
+        return;
+    }
+    returnAcc += wraith::recoilReturnStep(pulledPx, back, static_cast<float>(dtMs));
+    const int move = static_cast<int>(std::lround(returnAcc));
+    if (move != 0) {
+        moveMouse(0, move);
+        returnAcc -= static_cast<float>(move);
+        pulledPx += static_cast<float>(move);
+        if (pulledPx < 0.5f) {
+            pulledPx = 0.f;
+            returnAcc = 0.f;
+        }
+    }
 }
 
 void cheatLoop(wraith::Game& game)

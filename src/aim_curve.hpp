@@ -13,6 +13,7 @@
 // Pure math: no Windows type, no ImGui, no game. tests.cpp covers every rule.
 
 #include <cmath>
+#include <vector>
 
 namespace wraith {
 
@@ -565,6 +566,23 @@ inline float recoilStep(int pullPct, float roll01, float dtMs = 8.f)
     return static_cast<float>(pullPct) / 100.f * 2.f * (dtMs / 8.f) * jitter;
 }
 
+// 1.66.0: recoil return. After the left button goes up the mouse moves
+// back up by the pulled amount, fast at first and slow at the end; most of
+// it is back in about 250 ms. `pulledPx` is the pixels pulled down so far;
+// the step is negative (up) and never passes zero. 0 or less return percent
+// gives no step.
+inline float recoilReturnStep(float pulledPx, int returnPct, float dtMs = 8.f)
+{
+    if (!std::isfinite(pulledPx) || pulledPx <= 0.f) return 0.f;
+    if (returnPct <= 0) return 0.f;
+    if (returnPct > 100) returnPct = 100;
+    if (!std::isfinite(dtMs) || dtMs <= 0.f) dtMs = 8.f;
+    if (dtMs > 40.f) dtMs = 40.f;
+    float share = static_cast<float>(returnPct) / 100.f * (dtMs / 100.f);
+    if (share > 1.f) share = 1.f;
+    return -pulledPx * share;
+}
+
 // 1.49.0: trigger block key. While the block key is held the trigger holds
 // its fire. 0 or less means no block key, so the trigger is never blocked.
 inline bool triggerBlocked(int blockKey, bool blockDown)
@@ -841,6 +859,57 @@ inline AimStep aimSpeedCap(float dx, float dy, int maxSpeedPx, double dtMs)
         const float scale = maxLen / len;
         out.dx = dx * scale;
         out.dy = dy * scale;
+    }
+    return out;
+}
+
+// 1.66.0: aim path preview. Simulates the aim step from a start error to
+// the target with the current settings and returns the path points relative
+// to the target (0, 0). The first point is the start error and the last
+// point is where the aim stops. Pure math so the menu preview and tests
+// share it.
+struct AimPathPoint {
+    float x = 0.f;
+    float y = 0.f;
+};
+
+inline std::vector<AimPathPoint> aimPathPreview(float errorX, float errorY,
+    float smoothX, float smoothY, int mode, int ease, int curvePct,
+    int strengthPct, int verticalPct, float maxStep, bool spring, int settleMs,
+    int dampingPct, int speedPx = 0, int steps = 48)
+{
+    std::vector<AimPathPoint> out;
+    if (!std::isfinite(errorX) || !std::isfinite(errorY)) return out;
+    if (!std::isfinite(maxStep)) maxStep = 0.f;
+    if (steps < 1) steps = 1;
+    if (steps > 200) steps = 200;
+    float ex = errorX;
+    float ey = errorY;
+    out.push_back({ ex, ey });
+    float velX = 0.f;
+    float velY = 0.f;
+    const float strength = aimStrengthFactor(strengthPct);
+    const float vertical = aimVerticalFactor(verticalPct);
+    const float dtMs = 8.f;
+    for (int i = 0; i < steps; ++i) {
+        if (std::sqrt(ex * ex + ey * ey) < 0.5f) break;
+        float dx = 0.f;
+        float dy = 0.f;
+        if (spring) {
+            const AimVec s = aimSpringStep(ex * strength, ey * strength * vertical,
+                velX, velY, dtMs, settleMs, dampingPct, maxStep, 0.f);
+            dx = s.dx;
+            dy = s.dy;
+        } else {
+            const AimStep s = aimStepPixels(ex, ey, smoothX, smoothY, maxStep, 0.f, mode, ease);
+            dx = s.dx * strength;
+            dy = s.dy * strength * vertical;
+        }
+        const AimVec curved = aimCurveStep(dx, dy, curvePct);
+        const AimStep capped = aimSpeedCap(curved.dx, curved.dy, speedPx, dtMs);
+        ex -= capped.dx;
+        ey -= capped.dy;
+        out.push_back({ ex, ey });
     }
     return out;
 }

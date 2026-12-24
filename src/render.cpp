@@ -235,6 +235,7 @@ void pollKeyCapture()
                 else if (state.slot == 11) gSet.profileKey = key;
                 else if (state.slot == 12) gSet.precisionKey = key;
                 else if (state.slot == 13) gSet.aimKey2 = key;
+                else if (state.slot == 14) gSet.triggerKey2 = key;
             }
             state.slot = -1;
         }
@@ -2160,6 +2161,17 @@ void drawActiveList()
         { "offscreen arrows", gSet.offscreen.load() },
         { "team esp", gSet.teamEsp.load() },
         { "radar mates", gSet.radarMates.load() },
+        { "aim once", gSet.aimOnce.load() },
+        { "lock one", gSet.lockOne.load() },
+        { "mouse blend", gSet.mouseBlend.load() },
+        { "loss grace", gSet.lossGrace.load() > 0 },
+        { "max speed", gSet.aimSpeed.load() > 0 },
+        { "aim time", gSet.aimTime.load() > 0 },
+        { "combined aim", gSet.aimPriority.load() == 3 },
+        { "aim spring", gSet.aimSpring.load() },
+        { "aim curve", gSet.aimCurve.load() > 0 },
+        { "recoil pull", gSet.recoilPull.load() > 0 },
+        { "recoil return", gSet.recoilReturn.load() > 0 },
     };
     const std::vector<std::string> lines = wraith::activeListLines(
         items, sizeof(items) / sizeof(items[0]));
@@ -2177,8 +2189,25 @@ void drawActiveList()
     }
     const float w = maxW + padX * 2.f;
     const float h = lineH * static_cast<float>(lines.size()) + padY * 2.f - 2.f;
-    const wraith::LogPoint at = wraith::eventLogOrigin(
-        wraith::clampActiveCorner(gSet.activeCorner.load()), display.x, display.y, w, h, 16.f);
+    // 1.66.0: when the event log sits in the same corner, the list moves
+    // below it (top corners) or above it (bottom corners), so the two panels
+    // never overlap.
+    float logH = 0.f;
+    if (gSet.eventLog.load()) {
+        const double now = clipClock();
+        const double life = static_cast<double>(std::clamp(gSet.eventLogSeconds.load(),
+            app::limits::eventLogSecondsMin, app::limits::eventLogSecondsMax));
+        size_t live = 0;
+        for (auto it = gEventLog.rbegin(); it != gEventLog.rend(); ++it) {
+            if (wraith::eventLogAlpha(now - it->at, life) <= 0) continue;
+            ++live;
+            if (live >= kEventLogMax) break;
+        }
+        if (live > 0) logH = static_cast<float>(live) * 22.f + static_cast<float>(live - 1) * 4.f;
+    }
+    const wraith::LogPoint at = wraith::activeListOrigin(
+        wraith::clampActiveCorner(gSet.activeCorner.load()), display.x, display.y, w, h, 16.f,
+        gSet.eventLog.load(), gSet.eventLogCorner.load(), logH);
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     draw->AddRectFilled(ImVec2(at.x, at.y), ImVec2(at.x + w, at.y + h),
         IM_COL32(11, 14, 20, 200), 8.f);

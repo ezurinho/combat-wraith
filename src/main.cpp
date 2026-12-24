@@ -552,11 +552,12 @@ int main(int argc, char** argv)
             std::printf("[settings] %d value(s) ignored for the wrong type:\n%s",
                 fields, ignored.c_str());
         }
-        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X · overlay 0x%02X · panic 0x%02X · block 0x%02X · esp 0x%02X · aimbot 0x%02X · triggerbot 0x%02X · radar 0x%02X · crosshair 0x%02X · profile 0x%02X\n",
+        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X · overlay 0x%02X · panic 0x%02X · block 0x%02X · esp 0x%02X · aimbot 0x%02X · triggerbot 0x%02X · radar 0x%02X · crosshair 0x%02X · profile 0x%02X · trigger2 0x%02X\n",
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load(),
             app::gSet.overlayKey.load(), app::gSet.panicKey.load(), app::gSet.blockKey.load(),
             app::gSet.espKey.load(), app::gSet.aimbotKey.load(), app::gSet.triggerbotKey.load(),
-            app::gSet.radarKey.load(), app::gSet.crosshairKey.load(), app::gSet.profileKey.load());
+            app::gSet.radarKey.load(), app::gSet.crosshairKey.load(), app::gSet.profileKey.load(),
+            app::gSet.triggerKey2.load());
         const std::string why = app::presetCustomReason();
         std::printf("[settings] preset: %s%s\n", app::presetName(app::detectPreset()),
             why.empty() ? "" : (" (" + why + ")").c_str());
@@ -572,7 +573,7 @@ int main(int argc, char** argv)
             app::gSet.espKey.load(), app::gSet.aimbotKey.load(), app::gSet.triggerbotKey.load(),
             app::gSet.radarKey.load(), app::gSet.crosshairKey.load(),
             app::gSet.profileKey.load(), app::gSet.aimKey2.load(),
-            app::gSet.precisionKey.load());
+            app::gSet.precisionKey.load(), app::gSet.triggerKey2.load());
         if (!conflicts.empty()) {
             std::printf("[settings] keys that do two things:\n%s", conflicts.c_str());
             return 6;
