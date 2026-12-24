@@ -20,6 +20,8 @@ std::atomic<bool> gAimActive{ false };
 std::atomic<int> gAimBone{ 0 };
 std::atomic<int> gAimBonePrev{ -1 };
 std::atomic<int> gAimBoneBlend{ 100 };
+std::atomic<long long> gRawMouseDx{ 0 };
+std::atomic<long long> gRawMouseDy{ 0 };
 std::atomic<bool> gCameraMatrix{ false };
 std::atomic<bool> gMenuOpen{ false };
 std::atomic<bool> gPanic{ false };
@@ -287,6 +289,15 @@ nlohmann::json settingsMap()
         { "precision_fov", gSet.precisionFov.load() },
         { "close_lock", gSet.closeLock.load() },
         { "aim_key2", gSet.aimKey2.load() },
+        { "aim_once", gSet.aimOnce.load() },
+        { "lock_one", gSet.lockOne.load() },
+        { "mouse_blend", gSet.mouseBlend.load() },
+        { "loss_grace", gSet.lossGrace.load() },
+        { "aim_speed", gSet.aimSpeed.load() },
+        { "aim_time", gSet.aimTime.load() },
+        { "hide_unfocused", gSet.hideUnfocused.load() },
+        { "active_list", gSet.activeList.load() },
+        { "active_corner", gSet.activeCorner.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -383,6 +394,8 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "dynamic_range", "dynamic_max", "deadzone_ring", "bone_cycle",
         "aim_ease", "bone_blend", "precision_key", "precision_fov", "close_lock",
         "aim_key2",
+        "aim_once", "lock_one", "mouse_blend", "loss_grace", "aim_speed", "aim_time",
+        "hide_unfocused", "active_list", "active_corner",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -780,6 +793,20 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadInt("close_lock", "close_lock", gSet.closeLock,
         limits::closeLockMin, limits::closeLockMax);
     loadInt("aim_key2", "aim_key2", gSet.aimKey2, limits::blockKeyMin, limits::blockKeyMax);
+    // 1.65.0: lock page.
+    loadBool("aim_once", "aim_once", gSet.aimOnce);
+    loadBool("lock_one", "lock_one", gSet.lockOne);
+    loadBool("mouse_blend", "mouse_blend", gSet.mouseBlend);
+    loadInt("loss_grace", "loss_grace", gSet.lossGrace,
+        limits::lossGraceMin, limits::lossGraceMax);
+    loadInt("aim_speed", "aim_speed", gSet.aimSpeed,
+        limits::aimSpeedMin, limits::aimSpeedMax);
+    loadInt("aim_time", "aim_time", gSet.aimTime,
+        limits::aimTimeMin, limits::aimTimeMax);
+    loadBool("hide_unfocused", "hide_unfocused", gSet.hideUnfocused);
+    loadBool("active_list", "active_list", gSet.activeList);
+    loadInt("active_corner", "active_corner", gSet.activeCorner,
+        limits::activeCornerMin, limits::activeCornerMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1523,6 +1550,16 @@ void resetSettings()
     gSet.precisionFov = 120;
     gSet.closeLock = 0;
     gSet.aimKey2 = 0;
+    // 1.65.0: lock page starts at defaults.
+    gSet.aimOnce = false;
+    gSet.lockOne = false;
+    gSet.mouseBlend = false;
+    gSet.lossGrace = 0;
+    gSet.aimSpeed = 0;
+    gSet.aimTime = 0;
+    gSet.hideUnfocused = false;
+    gSet.activeList = false;
+    gSet.activeCorner = 0;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

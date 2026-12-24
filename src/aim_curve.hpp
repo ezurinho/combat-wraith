@@ -788,6 +788,99 @@ inline float boneBlendT(double sinceMs, int blendMs)
     return t;
 }
 
+// 1.65.0: aim once. The aim pulls to the target once per key press and stops
+// after it reaches the target, until the key goes up and down again.
+inline bool aimOnceReached(float errorLen, float deadzone)
+{
+    if (!std::isfinite(errorLen)) return false;
+    float reach = std::isfinite(deadzone) && deadzone > 0.f ? deadzone : 0.f;
+    if (reach < 1.5f) reach = 1.5f;
+    return errorLen <= reach;
+}
+
+inline bool aimOnceBlocks(bool aimOnce, bool done)
+{
+    return aimOnce && done;
+}
+
+// 1.65.0: loss grace. After the locked target drops, the aim may recover the
+// same target for graceMs. 0 turns the grace off.
+inline int clampLossGrace(int ms)
+{
+    if (ms < 0) return 0;
+    if (ms > 1000) return 1000;
+    return ms;
+}
+
+inline bool lossGraceActive(int graceMs, double nowMs, double lostAtMs)
+{
+    if (clampLossGrace(graceMs) <= 0) return false;
+    if (!std::isfinite(nowMs) || !std::isfinite(lostAtMs) || lostAtMs <= 0.0) return false;
+    if (nowMs < lostAtMs) return false;
+    return nowMs - lostAtMs <= static_cast<double>(clampLossGrace(graceMs));
+}
+
+// 1.65.0: max speed. A hard cap on the aim step in pixels per second, so a
+// big error can never move the mouse faster than a hand could. 0 is off.
+inline int clampAimSpeed(int pxPerSec)
+{
+    if (pxPerSec < 0) return 0;
+    if (pxPerSec > 2000) return 2000;
+    return pxPerSec;
+}
+
+inline AimStep aimSpeedCap(float dx, float dy, int maxSpeedPx, double dtMs)
+{
+    AimStep out{ dx, dy };
+    if (!std::isfinite(dx) || !std::isfinite(dy)) return AimStep{};
+    const int cap = clampAimSpeed(maxSpeedPx);
+    if (cap <= 0 || !std::isfinite(dtMs) || dtMs <= 0.0) return out;
+    const float maxLen = static_cast<float>(cap) * static_cast<float>(dtMs) / 1000.f;
+    const float len = std::sqrt(dx * dx + dy * dy);
+    if (len > maxLen && len > 0.f) {
+        const float scale = maxLen / len;
+        out.dx = dx * scale;
+        out.dy = dy * scale;
+    }
+    return out;
+}
+
+// 1.65.0: aim time. The aim corrects for limitMs after the key goes down.
+// 0 keeps the aim on for the whole press.
+inline int clampAimTime(int ms)
+{
+    if (ms < 0) return 0;
+    if (ms > 2000) return 2000;
+    return ms;
+}
+
+inline bool aimTimeReady(double elapsedMs, int limitMs)
+{
+    const int limit = clampAimTime(limitMs);
+    if (limit <= 0) return true;
+    if (!std::isfinite(elapsedMs)) return true;
+    return elapsedMs <= static_cast<double>(limit);
+}
+
+// 1.65.0: mouse blend. The aim only corrects while the hand moves the mouse.
+// The window keeps a short pause from stopping the aim mid move.
+inline bool mouseBlendReady(bool blend, double nowMs, double lastMoveMs, int windowMs = 150)
+{
+    if (!blend) return true;
+    if (!std::isfinite(nowMs) || !std::isfinite(lastMoveMs) || lastMoveMs <= 0.0) return false;
+    if (nowMs < lastMoveMs) return false;
+    return nowMs - lastMoveMs <= static_cast<double>(windowMs);
+}
+
+// 1.65.0: active list corner, 0 top left, 1 top right, 2 bottom left,
+// 3 bottom right.
+inline int clampActiveCorner(int corner)
+{
+    if (corner < 0) return 0;
+    if (corner > 3) return 3;
+    return corner;
+}
+
 // 1.50.0: feature key edge. True on the tick a key goes down.
 inline bool togglePressed(bool wasDown, bool down)
 {

@@ -23,7 +23,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 29;
+constexpr int kPageCount = 30;
 
 bool simpleMode()
 {
@@ -149,7 +149,7 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "feel", "colors", "filters", "human", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "feel", "colors", "filters", "human", "lock", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -163,7 +163,8 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "fov centre, aim edge, line and marks", "esp trail, move arrow and radar color",
     "aim pull, spring and trigger target", "per-element colors and rgb speed",
     "target filters, dynamic fov and aim marks",
-    "aim ease, precision fov and second aim key", "find any row by name" };
+    "aim ease, precision fov and second aim key",
+    "aim once, lock one, mouse blend and overlay", "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -510,6 +511,18 @@ void iconHuman(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.line(cx + 3.f * u, cy + 2.f * u, cx + 5.f * u, cy + 5.f * u, color, 1.4f);
 }
 
+// 1.65.0: a small padlock for the lock page.
+void iconLock(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float u = size / 16.f;
+    c.rect(cx - 4.5f * u, cy - 0.5f * u, 9.f * u, 6.5f * u, 1.6f * u,
+        draw::rgba(0, 0, 0, 0), color, 1.4f);
+    c.line(cx - 2.6f * u, cy - 0.5f * u, cx - 2.6f * u, cy - 3.2f * u, color, 1.4f);
+    c.line(cx - 2.6f * u, cy - 3.2f * u, cx + 2.6f * u, cy - 3.2f * u, color, 1.4f);
+    c.line(cx + 2.6f * u, cy - 3.2f * u, cx + 2.6f * u, cy - 0.5f * u, color, 1.4f);
+    c.circle(cx, cy + 2.6f * u, 1.1f * u, color);
+}
+
 // 1.48.0: a small status pill with a dot and two lines for the hud page.
 void iconHud(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
@@ -614,10 +627,12 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 24: iconFeel(c, cx, cy, size, color); break;
     // 1.63.0: the filters page sits before search, so search moves to slot 27.
     // 1.64.0: the human page sits before search, so search moves to slot 28.
+    // 1.65.0: the lock page sits before search, so search moves to slot 29.
     case 25: iconColors(c, cx, cy, size, color); break;
     case 26: iconFilters(c, cx, cy, size, color); break;
     case 27: iconHuman(c, cx, cy, size, color); break;
-    case 28: iconSearch(c, cx, cy, size, color); break;
+    case 28: iconLock(c, cx, cy, size, color); break;
+    case 29: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -1234,7 +1249,7 @@ void setTriggerMode(int mode)
 
 void pageAim(Canvas& c, Host& host, State& state)
 {
-    static const char* priorities[] = { "crosshair", "nearest", "health" };
+    static const char* priorities[] = { "crosshair", "nearest", "health", "combined" };
     static const char* activations[] = { "hold", "toggle", "either", "always" };
     if (simpleMode()) {
         // Simple: aim on/off, fov, smoothing, the activation mode and the
@@ -1262,7 +1277,7 @@ void pageAim(Canvas& c, Host& host, State& state)
         Card priorityCard = aim;
         priorityCard.rowY = aim.rowY + 4.f * aim.rowH;
         int priority = app::gSet.aimPriority.load();
-        if (segment(c, priorityCard, priorities, 3, priority, 348.f))
+        if (segment(c, priorityCard, priorities, 4, priority, 348.f))
             app::gSet.aimPriority = priority;
         return;
     }
@@ -1324,7 +1339,7 @@ void pageAim(Canvas& c, Host& host, State& state)
     Card priorityCard = aim;
     priorityCard.rowY = aim.rowY + 7.f * aim.rowH;
     int priority = app::gSet.aimPriority.load();
-    if (segment(c, priorityCard, priorities, 3, priority, 348.f))
+    if (segment(c, priorityCard, priorities, 4, priority, 348.f))
         app::gSet.aimPriority = priority;
     // 1.41.0: aim curve, 0..100 %. 0 moves in a straight line.
     float curve = static_cast<float>(app::gSet.aimCurve.load());
@@ -2457,7 +2472,11 @@ const SearchRow kSearchRows[] = {
     { "filter health", 26 }, { "dynamic fov", 26 }, { "dynamic range", 26 },
     { "dynamic max", 26 }, { "deadzone ring", 26 }, { "bone cycle", 26 },
     { "ease curve", 27 }, { "bone blend", 27 }, { "precision key", 27 },
-    { "precision fov", 27 }, { "close lock", 27 }, { "aim key 2", 27 }
+    { "precision fov", 27 }, { "close lock", 27 }, { "aim key 2", 27 },
+    { "aim once", 28 }, { "lock one", 28 }, { "mouse blend", 28 },
+    { "loss grace", 28 }, { "max speed", 28 }, { "aim time", 28 },
+    { "hide unfocused", 28 }, { "active list", 28 }, { "list corner", 28 },
+    { "list side", 28 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2555,7 +2574,12 @@ const SearchAlias kSearchAliases[] = {
     { "bone_cycle", "bone cycle" },
     { "aim_ease", "ease curve" }, { "bone_blend", "bone blend" },
     { "precision_key", "precision key" }, { "precision_fov", "precision fov" },
-    { "close_lock", "close lock" }, { "aim_key2", "aim key 2" }
+    { "close_lock", "close lock" }, { "aim_key2", "aim key 2" },
+    { "aim_once", "aim once" }, { "lock_one", "lock one" },
+    { "mouse_blend", "mouse blend" }, { "loss_grace", "loss grace" },
+    { "aim_speed", "max speed" }, { "aim_time", "aim time" },
+    { "hide_unfocused", "hide unfocused" }, { "active_list", "active list" },
+    { "active_corner", "list corner" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -3120,6 +3144,66 @@ void pageHuman(Canvas& c, Host& host, State& state)
     keyChip(c, keysCard, 0.f, "aim key 2", keys::label(app::gSet.aimKey2.load()),
         host.captureSlot() == 13, pressed, 24.f);
     if (pressed) { host.startKeyCapture(13); state.status = "press a key for the second aim key"; }
+}
+
+// 1.65.0: lock page. Aim once, lock one, mouse blend, loss grace, max speed,
+// aim time, hide unfocused and the active list. Advanced mode only.
+void pageLock(Canvas& c)
+{
+    static const char* corners[] = { "top", "bottom" };
+    static const char* sides[] = { "left", "right" };
+    // 1.65.0: rows are 24 px, so the three cards end at 270, 378 and 534,
+    // above the status toast.
+    Card hold = card(c, 178.f, 122.f, 374.f, 4.f, "hold", 1,
+        "one pull, one target, one hand", false, 24.f);
+    bool aimOnce = app::gSet.aimOnce.load();
+    toggleRow(c, hold, 0.f, "aim once", aimOnce);
+    app::gSet.aimOnce = aimOnce;
+    bool lockOne = app::gSet.lockOne.load();
+    toggleRow(c, hold, 1.f, "lock one", lockOne);
+    app::gSet.lockOne = lockOne;
+    bool mouseBlend = app::gSet.mouseBlend.load();
+    toggleRow(c, hold, 2.f, "mouse blend", mouseBlend);
+    app::gSet.mouseBlend = mouseBlend;
+    float lossGrace = static_cast<float>(app::gSet.lossGrace.load());
+    sliderRow(c, hold, 3.f, "loss grace", lossGrace,
+        static_cast<float>(app::limits::lossGraceMin),
+        static_cast<float>(app::limits::lossGraceMax), " ms", 0);
+    app::gSet.lossGrace = static_cast<int>(std::lround(lossGrace));
+
+    Card limit = card(c, 178.f, hold.y + hold.h + 8.f, 374.f, 2.f, "limit", 9,
+        "cap the step and the press", false, 24.f);
+    float aimSpeed = static_cast<float>(app::gSet.aimSpeed.load());
+    sliderRow(c, limit, 0.f, "max speed", aimSpeed,
+        static_cast<float>(app::limits::aimSpeedMin),
+        static_cast<float>(app::limits::aimSpeedMax), " px/s", 0);
+    app::gSet.aimSpeed = static_cast<int>(std::lround(aimSpeed));
+    float aimTime = static_cast<float>(app::gSet.aimTime.load());
+    sliderRow(c, limit, 1.f, "aim time", aimTime,
+        static_cast<float>(app::limits::aimTimeMin),
+        static_cast<float>(app::limits::aimTimeMax), " ms", 0);
+    app::gSet.aimTime = static_cast<int>(std::lround(aimTime));
+
+    Card overlay = card(c, 178.f, limit.y + limit.h + 8.f, 374.f, 4.f, "overlay", 13,
+        "hide and list", false, 24.f);
+    bool hideUnfocused = app::gSet.hideUnfocused.load();
+    toggleRow(c, overlay, 0.f, "hide unfocused", hideUnfocused);
+    app::gSet.hideUnfocused = hideUnfocused;
+    bool activeList = app::gSet.activeList.load();
+    toggleRow(c, overlay, 1.f, "active list", activeList);
+    app::gSet.activeList = activeList;
+    Card cornerCard = overlay;
+    cornerCard.rowY = overlay.rowY + 2.f * overlay.rowH;
+    c.text(overlay.x + 13.f, cornerCard.rowY + 8.f, 15.f, "list corner", kText);
+    int corner = app::gSet.activeCorner.load() >= 2 ? 1 : 0;
+    if (segment(c, cornerCard, corners, 2, corner, 236.f, overlay.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.activeCorner = (app::gSet.activeCorner.load() % 2) + corner * 2;
+    Card sideCard = overlay;
+    sideCard.rowY = overlay.rowY + 3.f * overlay.rowH;
+    c.text(overlay.x + 13.f, sideCard.rowY + 8.f, 15.f, "list side", kText);
+    int side = app::gSet.activeCorner.load() % 2;
+    if (segment(c, sideCard, sides, 2, side, 236.f, overlay.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.activeCorner = (app::gSet.activeCorner.load() / 2) * 2 + side;
 }
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
@@ -3943,7 +4027,9 @@ draw::Rect layout::nav(int page)
     // between colors and search and the last slot still ends above the button.
     // 1.64.0: twenty-nine pages fit at 16 px steps, so the human page sits
     // between filters and search and the last slot still ends above the button.
-    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 16.f, 134.f, 16.f };
+    // 1.65.0: thirty pages fit at 15 px steps, so the lock page sits between
+    // human and search and the last slot still ends above the button.
+    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 15.f, 134.f, 15.f };
 }
 
 draw::Rect layout::quit()
@@ -4082,7 +4168,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.62.0: the colors page sits between feel and search, so search is page 26.
     // 1.63.0: the filters page sits between colors and search, so search is page 27.
     // 1.64.0: the human page sits between filters and search, so search is page 28.
-    if (state.page != 28) {
+    // 1.65.0: the lock page sits between human and search, so search is page 29.
+    if (state.page != 29) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -4125,7 +4212,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 25: pageColors(c); break;
     case 26: pageFilters(c); break;
     case 27: pageHuman(c, host, state); break;
-    case 28: pageSearch(c, host, state); break;
+    case 28: pageLock(c); break;
+    case 29: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.

@@ -6,6 +6,7 @@
 #include "imgui.h"
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
+#include "app.hpp"
 #include "hud.hpp"
 #include "theme.hpp"
 
@@ -69,6 +70,18 @@ public:
         if (!hwnd_) {
             std::printf("[overlay] CreateWindowEx failed %lu\n", GetLastError());
             return false;
+        }
+
+        // 1.65.0: raw mouse input for mouse blend. RIDEV_INPUTSINK delivers
+        // the mouse to this window even while the game has the focus.
+        {
+            RAWINPUTDEVICE rid{};
+            rid.usUsagePage = 0x01;
+            rid.usUsage = 0x02;
+            rid.dwFlags = RIDEV_INPUTSINK;
+            rid.hwndTarget = hwnd_;
+            if (!RegisterRawInputDevices(&rid, 1, sizeof(rid)))
+                std::printf("[overlay] RegisterRawInputDevices failed %lu\n", GetLastError());
         }
 
         if (!createDevice()) return false;
@@ -462,6 +475,20 @@ private:
 
     static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     {
+        // 1.65.0: raw mouse movement for mouse blend. The counters only grow;
+        // the aim loop subtracts the steps it sent.
+        if (msg == WM_INPUT) {
+            RAWINPUT raw{};
+            UINT size = sizeof(raw);
+            if (GetRawInputData(reinterpret_cast<HRAWINPUT>(lp), RID_INPUT, &raw, &size,
+                    sizeof(RAWINPUTHEADER)) != static_cast<UINT>(-1)
+                && raw.header.dwType == RIM_TYPEMOUSE
+                && (raw.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) == 0) {
+                app::gRawMouseDx.fetch_add(raw.data.mouse.lLastX);
+                app::gRawMouseDy.fetch_add(raw.data.mouse.lLastY);
+            }
+            return 0;
+        }
         if (ImGui::GetCurrentContext() != nullptr) {
             if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) return 1;
         }

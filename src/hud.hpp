@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace wraith {
 
@@ -207,6 +208,33 @@ inline bool menuNext(bool hold, bool down, bool wasDown, bool current)
     }
     if (down && !wasDown) return !current;
     return current;
+}
+
+// 1.65.0: active list. One item per feature switch, in a fixed order. The
+// panel shows the enabled ones and caps the list with a "+N more" line.
+struct ActiveItem {
+    const char* name;
+    bool on;
+};
+
+inline std::vector<std::string> activeListLines(const ActiveItem* items, size_t count,
+    size_t maxLines = 14)
+{
+    std::vector<std::string> out;
+    if (!items || count == 0) return out;
+    size_t on = 0;
+    for (size_t i = 0; i < count; ++i)
+        if (items[i].on && items[i].name && *items[i].name) ++on;
+    if (on == 0) return out;
+    if (maxLines < 1) maxLines = 1;
+    size_t shown = 0;
+    for (size_t i = 0; i < count && shown < maxLines; ++i) {
+        if (!items[i].on || !items[i].name || !*items[i].name) continue;
+        out.push_back(items[i].name);
+        ++shown;
+    }
+    if (on > shown) out.push_back("+" + std::to_string(on - shown) + " more");
+    return out;
 }
 
 } // namespace wraith

@@ -25,6 +25,11 @@ State readState(wraith::Game& game)
 
 namespace {
 
+// 1.65.0: mouse blend. The aim loop subtracts the steps it sent from the raw
+// mouse counters, so only the hand movement is left.
+long long gSentMouseX = 0;
+long long gSentMouseY = 0;
+
 void moveMouse(int dx, int dy)
 {
     INPUT input{};
@@ -33,6 +38,8 @@ void moveMouse(int dx, int dy)
     input.mi.dy = dy;
     input.mi.dwFlags = MOUSEEVENTF_MOVE;
     SendInput(1, &input, sizeof(INPUT));
+    gSentMouseX += dx;
+    gSentMouseY += dy;
 }
 
 void mouseDown()
@@ -116,6 +123,16 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     static uintptr_t boneRoot = 0;
     static double boneChangedMs = 0.0;
     static wraith::Vec3 boneFrom{};
+    // 1.65.0: lock page state. aim once stops after one pull; lock one keeps
+    // the first target of the press; loss grace keeps the last target for a
+    // moment after it drops; mouse blend watches the hand movement.
+    static bool aimOnceDone = false;
+    static uintptr_t lockRoot = 0;
+    static uintptr_t lostRoot = 0;
+    static double lostAtMs = 0.0;
+    static long long lastUserX = 0;
+    static long long lastUserY = 0;
+    static double lastUserMoveMs = 0.0;
     // 1.39.0: aim prediction. Keep the last body point and time of every
     // player, so the aim can lead a moving target. The table updates on every
     // tick, even while the menu is open, so the first aim tick has a speed.
@@ -173,6 +190,10 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         boneRoot = 0;
         gAimBonePrev = -1;
         gAimBoneBlend = 100;
+        aimOnceDone = false;
+        lockRoot = 0;
+        lostRoot = 0;
+        lostAtMs = 0.0;
         return;
     }
     // 1.41.0: activation mode. 0 aim key (hold or toggle), 1 either key,
@@ -204,6 +225,10 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         boneRoot = 0;
         gAimBonePrev = -1;
         gAimBoneBlend = 100;
+        aimOnceDone = false;
+        lockRoot = 0;
+        lostRoot = 0;
+        lostAtMs = 0.0;
         return;
     }
     if (active) aimHolding = false;
@@ -215,13 +240,30 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         springVelX = 0.f;
         springVelY = 0.f;
         lastTickMs = nowMs;
+        aimOnceDone = false;
+        lockRoot = 0;
+        lostRoot = 0;
+        lostAtMs = 0.0;
         // 1.48.0: start delay variance. Each start rolls its own extra wait.
         aimWaitMs = wraith::aimDelayWaitMs(gSet.aimDelayMs.load(), gSet.aimDelayVar.load(),
             (nextAimRoll() + 1.f) * 0.5f);
     }
+    // 1.65.0: mouse blend. Compare the raw mouse counters with the steps the
+    // aim sent, so only the hand movement is left. Any change counts as a
+    // move and keeps the aim awake for the blend window.
+    {
+        const long long userX = gRawMouseDx.load() - gSentMouseX;
+        const long long userY = gRawMouseDy.load() - gSentMouseY;
+        if (userX != lastUserX || userY != lastUserY) lastUserMoveMs = nowMs;
+        lastUserX = userX;
+        lastUserY = userY;
+    }
     // 1.35.0: start delay. The aim waits a moment after the key goes down.
     const double elapsedMs = std::chrono::duration<double, std::milli>(now - aimStart).count();
     if (!wraith::aimDelayReady(elapsedMs, aimWaitMs)) return;
+    // 1.65.0: aim time. The aim corrects for this long after the key goes
+    // down, then stops until the next press. 0 keeps the whole press.
+    if (!wraith::aimTimeReady(elapsedMs, gSet.aimTime.load())) return;
 
     cam.width = gScreenWidth.load();
     cam.height = gScreenHeight.load();
@@ -254,14 +296,28 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         precisionHeld, gSet.precisionFov.load());
     // 1.59.0: the fov centre can move and the fov can be an ellipse; the aim
     // pick uses the same centre and shape the ring draws.
+    // 1.65.0: lock one keeps the first target of the press; loss grace keeps
+    // the last target for a moment after it drops and blocks other targets.
+    const int graceMs = gSet.lossGrace.load();
+    uintptr_t onlyRoot = 0;
+    if (gSet.lockOne.load() && lockRoot != 0) {
+        onlyRoot = lockRoot;
+    } else if (lostRoot != 0) {
+        if (wraith::lossGraceActive(graceMs, nowMs, lostAtMs)) onlyRoot = lostRoot;
+        else { lostRoot = 0; lostAtMs = 0.0; }
+    }
     const wraith::AimPick target = wraith::pickAimTargetSticky(players, cam, me,
         wraith::aimFovFor(gSet.aim360.load(), aimFov), range, myTeam,
         gSet.aimPriority.load(),
         aimBone, sticky, nowMs, gSet.aimStickyMs.load(),
         gSet.aimStickPct.load(), gSet.aimLockPct.load(), gSet.aimClosest.load(),
         static_cast<float>(gSet.fovOffsetX.load()), static_cast<float>(gSet.fovOffsetY.load()),
-        gSet.fovHeight.load(), filter, static_cast<float>(gSet.closeLock.load()));
+        gSet.fovHeight.load(), filter, static_cast<float>(gSet.closeLock.load()), onlyRoot);
     if (!target.found) {
+        if (lastTarget != 0 && lostRoot == 0 && graceMs > 0) {
+            lostRoot = lastTarget;
+            lostAtMs = nowMs;
+        }
         lastTarget = 0;
         lastBone = -1;
         blendFromBone = -1;
@@ -270,6 +326,8 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         gAimBoneBlend = 100;
         return;
     }
+    if (lostRoot != 0) { lostRoot = 0; lostAtMs = 0.0; }
+    if (gSet.lockOne.load() && lockRoot == 0) lockRoot = target.root;
     gAimTarget = target.root;
     // 1.45.0: a new target lock can roll a fast flick for this tick.
     // 1.46.0: a switch from one target to another can pause the aim first.
@@ -395,6 +453,18 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         gSet.aimOffsetY.load())
         + wraith::aimJitterPx(jitterPx, nextAimRoll())
         + wraith::aimTremorPx(tremorPx, nowMs, 1.5707963f);
+    // 1.65.0: aim once. After the aim reaches the target it stops until the
+    // key goes up and down again.
+    const float errorLen = std::sqrt(errorX * errorX + errorY * errorY);
+    if (wraith::aimOnceBlocks(gSet.aimOnce.load(), aimOnceDone)) return;
+    if (gSet.aimOnce.load()
+        && wraith::aimOnceReached(errorLen, static_cast<float>(gSet.aimDeadzone.load()))) {
+        aimOnceDone = true;
+        return;
+    }
+    // 1.65.0: mouse blend. The aim only corrects while the hand moves the
+    // mouse, so a still hand leaves the crosshair alone.
+    if (!wraith::mouseBlendReady(gSet.mouseBlend.load(), nowMs, lastUserMoveMs)) return;
     // 1.42.0: the smoothing curve picks how much of the error one tick moves.
     // 1.61.0: aim spring moves the aim with a damped spring instead; the
     // speed carries across ticks and starts from rest on a new lock or a
@@ -431,7 +501,6 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     const wraith::AimVec curved = wraith::aimCurveStep(step.dx, step.dy, gSet.aimCurve.load());
     // 1.44.0: overshoot. On a big snap the step can pass the target by a
     // small share, so the next tick corrects back.
-    const float errorLen = std::sqrt(errorX * errorX + errorY * errorY);
     const float over = wraith::aimOvershootFactor(gSet.aimOvershoot.load(), errorLen,
         (nextAimRoll() + 1.f) * 0.5f);
 
@@ -460,8 +529,13 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     // to the hand. The spring path already got the scaled error.
     const float dxScale = springScaled ? 1.f : strength;
     const float dyScale = springScaled ? 1.f : strength * vertical;
-    const int dx = static_cast<int>(std::lround(axisStep.dx * edgeFactor * dxScale));
-    const int dy = static_cast<int>(std::lround(axisStep.dy * edgeFactor * dyScale));
+    // 1.65.0: max speed. A hard cap on the step in pixels per second, so a
+    // big error can never move the mouse faster than a hand could.
+    const wraith::AimStep capped = wraith::aimSpeedCap(
+        axisStep.dx * edgeFactor * dxScale, axisStep.dy * edgeFactor * dyScale,
+        gSet.aimSpeed.load(), tickDtMs);
+    const int dx = static_cast<int>(std::lround(capped.dx));
+    const int dy = static_cast<int>(std::lround(capped.dy));
     if (dx != 0 || dy != 0) moveMouse(dx, dy);
 }
 

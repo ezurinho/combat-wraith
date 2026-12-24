@@ -2116,6 +2116,82 @@ void drawTriggerMark()
     }
 }
 
+// 1.65.0: active list. A small panel in the chosen corner names every
+// feature that is on, so the screen tells what the overlay is doing.
+void drawActiveList()
+{
+    if (!gSet.activeList.load()) return;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (display.x <= 1.f || display.y <= 1.f) return;
+    const wraith::ActiveItem items[] = {
+        { "aimbot", gSet.aimbot.load() },
+        { "triggerbot", gSet.triggerbot.load() },
+        { "esp", gSet.esp.load() },
+        { "radar", gSet.radar.load() },
+        { "crosshair", gSet.crosshair.load() },
+        { "hud", gSet.hud.load() },
+        { "fov circle", gSet.fovCircle.load() },
+        { "esp trail", gSet.espTrail.load() },
+        { "watermark", gSet.watermark.load() },
+        { "compass", gSet.compass.load() },
+        { "event log", gSet.eventLog.load() },
+        { "key list", gSet.keyList.load() },
+        { "target hud", gSet.targetHud.load() },
+        { "aim line", gSet.aimLine.load() },
+        { "target marker", gSet.targetMarker.load() },
+        { "trigger mark", gSet.triggerMark.load() },
+        { "prediction dot", gSet.predictionDot.load() },
+        { "deadzone ring", gSet.deadzoneRing.load() },
+        { "trigger circle", gSet.triggerCircle.load() },
+        { "radar rings", gSet.radarRings.load() },
+        { "radar sweep", gSet.radarSweep.load() },
+        { "radar health", gSet.radarHealth.load() },
+        { "radar trail", gSet.radarTrail.load() },
+        { "radar heading", gSet.radarHeading.load() },
+        { "radar last seen", gSet.radarLastSeen.load() },
+        { "death mark", gSet.deathMark.load() },
+        { "move arrow", gSet.moveArrow.load() },
+        { "head dot", gSet.headDot.load() },
+        { "head ring", gSet.headRing.load() },
+        { "snaplines", gSet.snaplines.load() },
+        { "boxes", gSet.box.load() },
+        { "health bars", gSet.healthBar.load() },
+        { "distance", gSet.distance.load() },
+        { "offscreen arrows", gSet.offscreen.load() },
+        { "team esp", gSet.teamEsp.load() },
+        { "radar mates", gSet.radarMates.load() },
+    };
+    const std::vector<std::string> lines = wraith::activeListLines(
+        items, sizeof(items) / sizeof(items[0]));
+    if (lines.empty()) return;
+    ImFont* font = theme::fontSmall;
+    const float px = 13.f;
+    const float lineH = 16.f;
+    const float padX = 12.f;
+    const float padY = 8.f;
+    float maxW = 0.f;
+    for (const std::string& line : lines) {
+        const ImVec2 size = font ? font->CalcTextSizeA(px, 100000.f, 0.f, line.c_str())
+                                 : ImGui::CalcTextSize(line.c_str());
+        if (size.x > maxW) maxW = size.x;
+    }
+    const float w = maxW + padX * 2.f;
+    const float h = lineH * static_cast<float>(lines.size()) + padY * 2.f - 2.f;
+    const wraith::LogPoint at = wraith::eventLogOrigin(
+        wraith::clampActiveCorner(gSet.activeCorner.load()), display.x, display.y, w, h, 16.f);
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    draw->AddRectFilled(ImVec2(at.x, at.y), ImVec2(at.x + w, at.y + h),
+        IM_COL32(11, 14, 20, 200), 8.f);
+    draw->AddRect(ImVec2(at.x, at.y), ImVec2(at.x + w, at.y + h),
+        IM_COL32(148, 163, 184, 70), 8.f, 0, 1.f);
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const ImVec2 pos(at.x + padX, at.y + padY + lineH * static_cast<float>(i));
+        const ImU32 rowColor = IM_COL32(170, 184, 204, 235);
+        if (font) draw->AddText(font, px, pos, rowColor, lines[i].c_str());
+        else draw->AddText(pos, rowColor, lines[i].c_str());
+    }
+}
+
 // The live adapter for menu::Host. The menu itself never sees these types.
 namespace {
 

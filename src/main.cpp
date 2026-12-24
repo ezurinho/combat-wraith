@@ -302,13 +302,16 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         // window comes back to the foreground. A different window taking the
         // focus is not a reason to ask GitHub.
         const HWND foreground = GetForegroundWindow();
+        DWORD foregroundPid = 0;
+        if (foreground) GetWindowThreadProcessId(foreground, &foregroundPid);
         bool overlayFocused = false;
         if (foreground != lastForeground) {
-            DWORD foregroundPid = 0;
-            GetWindowThreadProcessId(foreground, &foregroundPid);
             overlayFocused = foregroundPid == GetCurrentProcessId();
             lastForeground = foreground;
         }
+        // 1.65.0: hide unfocused. The overlay hides while the game window is
+        // not in front, so an alt-tab never leaves the boxes over other apps.
+        const bool gameFocused = process.pid() != 0 && foregroundPid == process.pid();
         wraith::update::autoTick(WRAITH_VERSION, overlayFocused);
 
         // F9 saves a highlight clip of the last 30 seconds of match state.
@@ -423,7 +426,9 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         }
         for (const auto& patch : app::gPatches) if (patch.state == 1) ++patchesApplied;
 
-        const bool drawHidden = wraith::panic::hidesDraw(panic, overlayHidden);
+        const bool hideUnfocused = app::gSet.hideUnfocused.load() && !preview && !testTarget
+            && process.pid() != 0 && !gameFocused;
+        const bool drawHidden = wraith::panic::hidesDraw(panic, overlayHidden) || hideUnfocused;
         // 1.57.0: a new aim lock adds one event log line with its distance.
         {
             const uintptr_t aimTarget = app::gAimTarget.load();
@@ -457,9 +462,10 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         if (!drawHidden) app::drawTargetHud();
         if (!drawHidden) app::drawTriggerMark();
         if (!drawHidden) app::drawEventLog();
+        if (!drawHidden) app::drawActiveList();
         if (!drawHidden) app::drawCrosshair();
         if (testTarget && !drawHidden) drawTestTargets();
-        app::drawMenu(process, game, settingsPath, menuOpen, quit);
+        if (!hideUnfocused) app::drawMenu(process, game, settingsPath, menuOpen, quit);
         // 1.38.0: closing the menu saves the settings, so a crash or a kill
         // never loses the changes made in the menu.
         if (menuWasOpen && !menuOpen) app::saveSettings(settingsPath);
