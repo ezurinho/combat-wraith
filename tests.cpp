@@ -6009,6 +6009,167 @@ void testRound163Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound164Settings()
+{
+    namespace fs = std::filesystem;
+
+    // Ease curve: off, in, out and in-out reshape the step share.
+    check(approx(wraith::easeFactor(0, 0.5f), 0.5f), "ease curve: off keeps the share");
+    check(approx(wraith::easeFactor(1, 0.5f), 0.25f), "ease curve: in is slow at the start");
+    check(approx(wraith::easeFactor(2, 0.5f), 0.75f), "ease curve: out is fast at the start");
+    check(approx(wraith::easeFactor(3, 0.25f), 0.125f), "ease curve: in-out is slow at the start");
+    check(approx(wraith::easeFactor(3, 0.75f), 0.875f), "ease curve: in-out is slow at the end");
+    check(approx(wraith::easeFactor(9, 0.5f), 0.5f), "ease curve: a bad value keeps the share");
+    check(approx(wraith::easeFactor(1, -1.f), 0.f), "ease curve: a small share clamps to 0");
+    check(approx(wraith::easeFactor(1, 2.f), 1.f), "ease curve: a big share clamps to 1");
+    check(approx(wraith::easeFactor(0, 1.f), 1.f), "ease curve: a full share stays 1");
+
+    // The smooth step uses the ease curve and still clamps to max step.
+    check(approx(wraith::aimStepPixels(100.f, 0.f, 2.f, 2.f, 0.f, 0.f, 0, 0).dx, 50.f),
+        "aim step ease: off keeps the linear step");
+    check(approx(wraith::aimStepPixels(100.f, 0.f, 2.f, 2.f, 0.f, 0.f, 0, 1).dx, 25.f),
+        "aim step ease: in takes a smaller first step");
+    check(approx(wraith::aimStepPixels(100.f, 0.f, 2.f, 2.f, 0.f, 0.f, 0, 2).dx, 75.f),
+        "aim step ease: out takes a bigger first step");
+    check(approx(wraith::aimStepPixels(100.f, 0.f, 2.f, 2.f, 0.f, 0.f, 0, 3).dx, 50.f),
+        "aim step ease: in-out keeps the middle share");
+    check(approx(wraith::aimStepPixels(100.f, 0.f, 1.f, 1.f, 10.f, 0.f, 0, 1).dx, 10.f),
+        "aim step ease: max step still clamps the step");
+
+    // Precision fov: the key shrinks the fov and never grows it.
+    check(wraith::clampPrecisionFov(5) == 10, "precision fov: a small value clamps to 10 px");
+    check(wraith::clampPrecisionFov(120) == 120, "precision fov: 120 stays 120 px");
+    check(wraith::clampPrecisionFov(999) == 600, "precision fov: a big value clamps to 600 px");
+    check(approx(wraith::precisionAimFov(120.f, false, 80), 120.f),
+        "precision fov: the key up keeps the fov");
+    check(approx(wraith::precisionAimFov(120.f, true, 80), 80.f),
+        "precision fov: the key down shrinks the fov");
+    check(approx(wraith::precisionAimFov(60.f, true, 80), 60.f),
+        "precision fov: the key never grows the fov");
+    check(approx(wraith::precisionAimFov(120.f, true, 5), 10.f),
+        "precision fov: a bad precision value clamps to 10 px");
+
+    // Effective fov: scale, dynamic growth and precision shrink in one place.
+    check(approx(wraith::effectiveAimFov(120.f, 60.f, false, false, 0.f, 40, 150, false, 80), 120.f),
+        "effective fov: plain keeps the base fov");
+    check(approx(wraith::effectiveAimFov(120.f, 60.f, false, true, 20.f, 40, 200, false, 80), 180.f),
+        "effective fov: dynamic growth at half range");
+    check(approx(wraith::effectiveAimFov(120.f, 60.f, false, true, 20.f, 40, 200, true, 80), 80.f),
+        "effective fov: the precision key wins over the growth");
+    const float scaled = 120.f * std::tan(45.f * 3.14159265f / 180.f)
+        / std::tan(30.f * 3.14159265f / 180.f);
+    check(approx(wraith::effectiveAimFov(120.f, 90.f, true, false, 0.f, 40, 150, false, 80), scaled),
+        "effective fov: the camera scale follows the camera fov");
+
+    // Bone blend: 0 jumps at once, a time blends from 0 to 1.
+    check(approx(wraith::boneBlendT(0.0, 0), 1.f), "bone blend: 0 ms jumps at once");
+    check(approx(wraith::boneBlendT(0.0, 200), 0.f), "bone blend: a change starts at 0");
+    check(approx(wraith::boneBlendT(100.0, 200), 0.5f), "bone blend: half the time is half way");
+    check(approx(wraith::boneBlendT(300.0, 200), 1.f), "bone blend: past the time is done");
+    check(approx(wraith::boneBlendT(-50.0, 200), 0.f), "bone blend: a bad time clamps to 0");
+    check(approx(wraith::boneBlendT(std::nan(""), 200), 1.f), "bone blend: a NaN time counts as done");
+
+    // Close lock: an enemy inside the distance is picked outside the fov.
+    const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+    const std::vector<wraith::Player> players = {
+        makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+        makePlayer(2, 2, 100.f, 30.f, { 2.f, 0.f, 10.f }),
+        makePlayer(3, 2, 100.f, 10.f, { 60.f, 0.f, 10.f }),
+    };
+    const wraith::AimPick plain = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimNearest);
+    check(plain.found && plain.root == 2, "close lock: off keeps the fov rule");
+    const wraith::AimPick locked = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimNearest, wraith::aimHead, 0, false, 0.f, 0.f, 100,
+        wraith::TargetFilter{}, 15.f);
+    check(locked.found && locked.root == 3, "close lock: a close enemy outside the fov is picked");
+    const wraith::AimPick farLock = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimNearest, wraith::aimHead, 0, false, 0.f, 0.f, 100,
+        wraith::TargetFilter{}, 5.f);
+    check(farLock.found && farLock.root == 2, "close lock: a short distance keeps the fov rule");
+    wraith::StickyTarget sticky{};
+    const wraith::AimPick stickyLock = wraith::pickAimTargetSticky(players, cam, 1, 600.f, 0.f,
+        1, wraith::aimNearest, wraith::aimHead, sticky, 1000.0, 300, 100, 100, false,
+        0.f, 0.f, 100, wraith::TargetFilter{}, 15.f);
+    check(stickyLock.found && stickyLock.root == 3, "close lock: the sticky pick uses the close lock");
+
+    // Config clamps, save, load and reset for the six new keys.
+    std::string report;
+    const nlohmann::json lowDoc = { { "settings", {
+        { "aim_ease", -1 }, { "bone_blend", -5 }, { "precision_key", -1 },
+        { "precision_fov", 1 }, { "close_lock", -1 }, { "aim_key2", -1 } } } };
+    app::loadSettings(lowDoc, &report);
+    check(app::gSet.aimEase.load() == 0, "round 1.64 settings: aim_ease clamps to 0");
+    check(app::gSet.boneBlend.load() == 0, "round 1.64 settings: bone_blend clamps to 0");
+    check(app::gSet.precisionKey.load() == 0, "round 1.64 settings: precision_key clamps to 0");
+    check(app::gSet.precisionFov.load() == 10, "round 1.64 settings: precision_fov clamps to 10");
+    check(app::gSet.closeLock.load() == 0, "round 1.64 settings: close_lock clamps to 0");
+    check(app::gSet.aimKey2.load() == 0, "round 1.64 settings: aim_key2 clamps to 0");
+    const nlohmann::json highDoc = { { "settings", {
+        { "aim_ease", 9 }, { "bone_blend", 999 }, { "precision_key", 999 },
+        { "precision_fov", 999 }, { "close_lock", 999 }, { "aim_key2", 999 } } } };
+    app::loadSettings(highDoc, &report);
+    check(app::gSet.aimEase.load() == 3, "round 1.64 settings: aim_ease clamps to 3");
+    check(app::gSet.boneBlend.load() == 300, "round 1.64 settings: bone_blend clamps to 300");
+    check(app::gSet.precisionKey.load() == 255, "round 1.64 settings: precision_key clamps to 255");
+    check(app::gSet.precisionFov.load() == 600, "round 1.64 settings: precision_fov clamps to 600");
+    check(app::gSet.closeLock.load() == 50, "round 1.64 settings: close_lock clamps to 50");
+    check(app::gSet.aimKey2.load() == 255, "round 1.64 settings: aim_key2 clamps to 255");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-164";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(app::gSet.aimEase.load() == 0 && app::gSet.boneBlend.load() == 0
+            && app::gSet.precisionKey.load() == 0 && app::gSet.precisionFov.load() == 120
+            && app::gSet.closeLock.load() == 0 && app::gSet.aimKey2.load() == 0,
+        "round 1.64 settings: the defaults are 0, 0, 0, 120, 0 and 0");
+    app::gSet.aimEase = 2;
+    app::gSet.boneBlend = 150;
+    app::gSet.precisionKey = 5;
+    app::gSet.precisionFov = 80;
+    app::gSet.closeLock = 12;
+    app::gSet.aimKey2 = 160;
+    check(app::saveSettings(file), "round 1.64 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("aim_ease") && block["aim_ease"] == 2
+            && block.contains("bone_blend") && block["bone_blend"] == 150
+            && block.contains("precision_key") && block["precision_key"] == 5
+            && block.contains("precision_fov") && block["precision_fov"] == 80
+            && block.contains("close_lock") && block["close_lock"] == 12
+            && block.contains("aim_key2") && block["aim_key2"] == 160,
+        "round 1.64 settings: the saved file carries the six keys");
+    app::resetSettings();
+    check(app::gSet.aimEase.load() == 0 && app::gSet.boneBlend.load() == 0
+            && app::gSet.precisionKey.load() == 0 && app::gSet.precisionFov.load() == 120
+            && app::gSet.closeLock.load() == 0 && app::gSet.aimKey2.load() == 0,
+        "reset: the human page goes back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.aimEase.load() == 2 && app::gSet.boneBlend.load() == 150
+            && app::gSet.precisionKey.load() == 5 && app::gSet.precisionFov.load() == 80
+            && app::gSet.closeLock.load() == 12 && app::gSet.aimKey2.load() == 160,
+        "round 1.64 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+
+    // Key report: the second aim key and the precision key join the check.
+    const std::string aim2 = app::keyConflictReport(app::key::insert, app::key::mouseRight,
+        app::key::mouse5, 0, 0, 0, 0, 0, 0, 0, 0, 0, app::key::mouseRight, 0);
+    check(aim2.find("aim_key and aim_key2") != std::string::npos,
+        "key report: aim key 2 on the aim key is named");
+    const std::string prec = app::keyConflictReport(app::key::insert, app::key::mouseRight,
+        app::key::mouse5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, app::key::mouseRight);
+    check(prec.find("aim_key and precision_key") != std::string::npos,
+        "key report: the precision key on the aim key is named");
+    const std::string clean = app::keyConflictReport(app::key::insert, app::key::mouseRight,
+        app::key::mouse5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    check(clean.empty(), "key report: different keys report no pair");
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -6134,6 +6295,8 @@ int main(int argc, char** argv)
     testRound162Settings();
     std::printf("[round 1.63 settings]\n");
     testRound163Settings();
+    std::printf("[round 1.64 settings]\n");
+    testRound164Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

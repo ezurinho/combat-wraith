@@ -134,9 +134,27 @@ ImU32 tintColor(int setting, const esp::Rgb& base)
 
 // 1.63.0: the aim bone the aim loop is using. With a bone cycle on, the
 // marker, the aim line, the prediction dot and the trigger follow gAimBone.
+// 1.64.0: gAimBone always holds the bone the aim uses, so the marks follow
+// the random bone too, and the bone blend moves them between bones.
 int currentAimBone()
 {
-    return gSet.boneCycle.load() > 0 ? gAimBone.load() : gSet.aimPoint.load();
+    return gAimBone.load();
+}
+
+wraith::Vec3 aimBonePointBlended(const wraith::Vec3& head, const wraith::Vec3& body)
+{
+    const int bone = currentAimBone();
+    wraith::Vec3 point = wraith::aimBonePoint(head, body, bone);
+    const int prev = gAimBonePrev.load();
+    const int blend = gAimBoneBlend.load();
+    if (prev >= 0 && prev != bone && blend < 100) {
+        const wraith::Vec3 from = wraith::aimBonePoint(head, body, prev);
+        const float t = static_cast<float>(blend) / 100.f;
+        point.x = from.x + (point.x - from.x) * t;
+        point.y = from.y + (point.y - from.y) * t;
+        point.z = from.z + (point.z - from.z) * t;
+    }
+    return point;
 }
 
 // Green at full health, amber near half, red when nearly dead.
@@ -215,6 +233,8 @@ void pollKeyCapture()
                 else if (state.slot == 9) gSet.radarKey = key;
                 else if (state.slot == 10) gSet.crosshairKey = key;
                 else if (state.slot == 11) gSet.profileKey = key;
+                else if (state.slot == 12) gSet.precisionKey = key;
+                else if (state.slot == 13) gSet.aimKey2 = key;
             }
             state.slot = -1;
         }
@@ -889,17 +909,18 @@ void drawEsp()
         // 1.58.0: aim fov scale keeps the same angle when the camera fov
         // changes, so the ring and the aim pick stay in step.
         // 1.59.0: the ring centre can move and the ring can be an ellipse.
-        const float baseFov = gSet.aimFov.load();
-        float fov = gSet.aimFovScale.load()
-            ? wraith::scaledAimFov(baseFov, cam.fovY) : baseFov;
         // 1.63.0: the ring follows the dynamic fov, so what you see is what
         // the aim pick uses.
-        if (gSet.dynamicFov.load()) {
-            const float nearest = wraith::nearestEnemyDistance(st.players, st.me, myTeam,
-                gSet.focusDowned.load());
-            fov = wraith::dynamicAimFov(fov, true, nearest, gSet.dynamicRange.load(),
-                gSet.dynamicMax.load());
-        }
+        // 1.64.0: the ring follows the precision fov too.
+        const int precisionKey = gSet.precisionKey.load();
+        const bool precisionHeld = precisionKey > 0 && keyDown(precisionKey);
+        const float nearest = gSet.dynamicFov.load()
+            ? wraith::nearestEnemyDistance(st.players, st.me, myTeam,
+                gSet.focusDowned.load()) : 0.f;
+        const float fov = wraith::effectiveAimFov(gSet.aimFov.load(), cam.fovY,
+            gSet.aimFovScale.load(), gSet.dynamicFov.load(), nearest,
+            gSet.dynamicRange.load(), gSet.dynamicMax.load(), precisionHeld,
+            gSet.precisionFov.load());
         const float offX = static_cast<float>(gSet.fovOffsetX.load());
         const float offY = static_cast<float>(gSet.fovOffsetY.load());
         const ImVec2 center(cx + offX, cy + offY);
@@ -1191,8 +1212,7 @@ void drawEsp()
             if (it != predSpeeds.end()) {
                 const wraith::Vec3 aimHead = p.hasHead ? p.head : p.body;
                 const wraith::Vec3 aimBody = p.hasBody ? p.body : p.head;
-                const wraith::Vec3 base = wraith::aimBonePoint(aimHead, aimBody,
-                    currentAimBone());
+                const wraith::Vec3 base = aimBonePointBlended(aimHead, aimBody);
                 const wraith::LeadVec lead = wraith::aimLeadPoint(
                     { base.x, base.y, base.z },
                     { it->second.x, it->second.y, it->second.z }, leadMs);
@@ -1213,8 +1233,7 @@ void drawEsp()
             if (gSet.targetMarker.load()) {
                 const wraith::Vec3 aimHead = p.hasHead ? p.head : p.body;
                 const wraith::Vec3 aimBody = p.hasBody ? p.body : p.head;
-                const wraith::Vec3 aimAt = wraith::aimBonePoint(aimHead, aimBody,
-                    currentAimBone());
+                const wraith::Vec3 aimAt = aimBonePointBlended(aimHead, aimBody);
                 float mx = hx, my = hy;
                 wraith::worldToScreen(cam, aimAt, mx, my);
                 // 1.59.0: the marker size and line width follow the sliders.
@@ -1301,8 +1320,7 @@ void drawEsp()
             // waist and legs match the aim pick.
             const wraith::Vec3 aimHead = p.hasHead ? p.head : p.body;
             const wraith::Vec3 aimBody = p.hasBody ? p.body : p.head;
-            const wraith::Vec3 point = wraith::aimBonePoint(aimHead, aimBody,
-                currentAimBone());
+            const wraith::Vec3 point = aimBonePointBlended(aimHead, aimBody);
             float tx = 0.f, ty = 0.f;
             if (!wraith::worldToScreen(cam, point, tx, ty)) break;
             const esp::Point from = esp::snaplineStart(gSet.aimLineFrom.load(), cx, cy, display.y);

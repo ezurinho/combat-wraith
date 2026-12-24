@@ -1,7 +1,19 @@
 # Check Combat Wraith
 
-The current version is `1.63.0`. These steps use a saved trace, so they need no
+The current version is `1.64.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Human page 1.64.0
+
+1. Open the human page (advanced mode, page 27). It holds three cards: `ease`, `precision` and `keys`, with six rows in total.
+2. Pick `ease curve` `out`: the first aim step is bigger and the last steps are smaller, like a human flick. `in` starts slow and finishes fast; `in-out` is slow at both ends; `off` keeps the smoothing mode.
+3. Set `bone blend` to 150 ms with `bone cycle` on (filters page): the aim point glides from the old bone to the new one over 150 ms, and the target marker, the aim line and the prediction dot follow it. 0 jumps at once.
+4. Click `precision key` and press a key (for example MOUSE4). Set `precision fov` to 80 px. While the key is held the FOV ring shrinks to 80 px and the aim pick uses the same fov; releasing the key brings the old fov back.
+5. Set `close lock` to 12 m: an enemy closer than 12 m is picked even when it sits outside the FOV circle. 0 keeps the FOV rule.
+6. Click `aim key 2` and press a second key (for example LSHIFT). Holding either aim key aims, and in toggle mode either key flips the latch.
+7. Save and run `combat-wraith.exe --settings-check`: the file carries the six keys and the check names no clamped value. A file with `"aim_ease": 9` clamps to 3, `"precision_fov": 999` to 600 and `"close_lock": 999` to 50. Two keys on one action are named in the key report.
+8. Run `combat-wraith.exe --shot human.png --page 27` and `--shot search.png --page 28 --query aim_ease`. The first shot shows the human page; the second shows the ease curve row in the search results.
+9. `combat-wraith-tests` covers the ease curve, precision fov, effective fov, bone blend, close lock, six settings and key report helpers.
 
 ## Filters page 1.63.0
 

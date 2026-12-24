@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.64.0 - 2026-12-24
+
+- **Human page**: a new `human` page (advanced mode, page 27) sits between filters and search and holds three cards at 24 px rows: `ease`, `precision` and `keys`.
+- **Ease**: the `ease` card holds `ease curve` (`off`, `in`, `out`, `in-out`, `aim_ease` 0..3, default 0: reshapes the aim step share; `in` is slow at the start and fast at the end, `out` is fast at the start and slow at the end, `in-out` is slow at both ends, `off` keeps the smoothing mode) and `bone blend` (0..300 ms, `bone_blend`, default 0: when the bone cycle changes bone the aim point moves from the old bone point to the new one over this time; 0 jumps at once).
+- **Precision**: the `precision` card holds `precision key` (key chip, `precision_key` 0..255, default 0 = none: while the key is held the aim fov shrinks to the precision fov), `precision fov` (10..600 px, `precision_fov`, default 120: the fov while the key is held, it never grows the fov) and `close lock` (0..50 m, `close_lock`, default 0: enemies closer than this are picked even outside the fov circle; 0 keeps the fov rule).
+- **Keys**: the `keys` card holds `aim key 2` (key chip, `aim_key2` 0..255, default 0 = none: a second aim key that works like the aim key, in hold and toggle modes).
+- **Fixes**: the FOV ring follows the precision fov, so what you see is what the aim pick uses; the target marker, the aim line and the prediction dot follow the bone blend; the marks and the trigger follow the random bone too, because `gAimBone` now always holds the bone the aim uses; the second aim key and the precision key join the key check and `--settings-check`.
+- **Layout**: the `human` page uses 24 px rows, so the three cards end at 222, 354 and 438, all above the status toast. The rail fits twenty-nine slots at 16 px steps and `--page` accepts 0..28; search is page 28.
+- **Search**: the index adds the six human rows and the aliases `aim_ease`, `bone_blend`, `precision_key`, `precision_fov`, `close_lock` and `aim_key2`.
+- **Tests**: `tests.cpp` adds `testRound164Settings` with the ease curve, precision fov, effective fov, bone blend, close lock, six settings and key report cases; `menu-test` covers the human page, the new search rows and aliases, the page step and the rail slot; `flags-test` accepts page 27 and 28 and rejects 29.
+
 ## 1.63.0 - 2026-12-23
 
 - **Filters page**: a new `filters` page (advanced mode, page 26) sits between colors and search and holds three cards at 24 px rows: `target`, `dynamic fov` and `aim marks`.

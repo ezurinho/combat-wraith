@@ -302,7 +302,7 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
     uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam, int priority,
     int aimPoint = aimHead, uintptr_t onlyRoot = 0, bool closestBone = false,
     float fovOffsetX = 0.f, float fovOffsetY = 0.f, int fovHeightPct = 100,
-    const TargetFilter& filter = TargetFilter{})
+    const TargetFilter& filter = TargetFilter{}, float closeLock = 0.f)
 {
     AimPick best{};
     const int mode = clampAimPriority(priority);
@@ -367,7 +367,11 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
         const float dx = sx - cx;
         const float dy = sy - cy;
         const float screen = std::sqrt(dx * dx + dy * dy);
-        if (fovNormDistance(dx, dy, fovRx, fovRy) > 1.f) continue;
+        // 1.64.0: close lock. An enemy closer than closeLock meters is picked
+        // even outside the fov circle; 0 keeps the fov rule.
+        const bool close = std::isfinite(closeLock) && closeLock > 0.f
+            && p.distance > 0.f && p.distance <= closeLock;
+        if (!close && fovNormDistance(dx, dy, fovRx, fovRy) > 1.f) continue;
 
         const float dist = p.distance > 0.f ? p.distance : kFar;
         bool better = !best.found;
@@ -519,18 +523,19 @@ inline AimPick pickAimTargetSticky(const std::vector<Player>& players, const Cam
     uintptr_t me, float maxScreenDistance, float maxDistance, int myTeam, int priority,
     int aimPoint, StickyTarget& sticky, double nowMs, int delayMs, int stickPct = 100,
     int lockPct = 100, bool closestBone = false, float fovOffsetX = 0.f,
-    float fovOffsetY = 0.f, int fovHeightPct = 100, const TargetFilter& filter = TargetFilter{})
+    float fovOffsetY = 0.f, int fovHeightPct = 100, const TargetFilter& filter = TargetFilter{},
+    float closeLock = 0.f)
 {
     const AimPick fresh = pickAimTarget(players, cam, me, maxScreenDistance, maxDistance,
         myTeam, priority, aimPoint, 0, closestBone, fovOffsetX, fovOffsetY, fovHeightPct,
-        filter);
+        filter, closeLock);
     // 1.47.0: lock strictness. While a target is locked, another target must
     // be closer by this share to take the lock.
     if (sticky.root != 0 && fresh.found && sticky.root != fresh.root
         && clampLockPct(lockPct) > 100) {
         const AimPick held = pickAimTarget(players, cam, me,
             stickyFov(maxScreenDistance, stickPct), maxDistance, myTeam, priority, aimPoint,
-            sticky.root, closestBone, fovOffsetX, fovOffsetY, fovHeightPct, filter);
+            sticky.root, closestBone, fovOffsetX, fovOffsetY, fovHeightPct, filter, closeLock);
         if (held.found && lockKeepsHeld(priority, held, fresh, lockPct)) return held;
     }
     const bool switching = sticky.root != 0 && fresh.found && sticky.root != fresh.root
@@ -539,7 +544,7 @@ inline AimPick pickAimTargetSticky(const std::vector<Player>& players, const Cam
     if (holding) {
         const AimPick held = pickAimTarget(players, cam, me,
             stickyFov(maxScreenDistance, stickPct), maxDistance, myTeam, priority, aimPoint,
-            sticky.root, closestBone, fovOffsetX, fovOffsetY, fovHeightPct, filter);
+            sticky.root, closestBone, fovOffsetX, fovOffsetY, fovHeightPct, filter, closeLock);
         if (held.found) return held;
     }
     if (!fresh.found) {

@@ -270,17 +270,22 @@ int main()
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 25, "the next arrow moves from feel to colors");
         // 1.63.0: the filters page sits between colors and search.
+        // 1.64.0: the human page sits between filters and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 26, "the next arrow moves from colors to filters");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 27, "the next arrow moves from filters to search");
+        check(state.page == 27, "the next arrow moves from filters to human");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 28, "the next arrow moves from human to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 27, "the previous arrow wraps to search");
+        check(state.page == 28, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 26, "the previous arrow moves from search to filters");
+        check(state.page == 27, "the previous arrow moves from search to human");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 26, "the previous arrow moves from human to filters");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 25, "the previous arrow moves from filters to colors");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -379,8 +384,8 @@ int main()
                 && !menu::pageVisible(21) && !menu::pageVisible(22)
                 && !menu::pageVisible(23) && !menu::pageVisible(24)
                 && !menu::pageVisible(25) && !menu::pageVisible(26)
-                && !menu::pageVisible(27),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail, feel, colors, filters and search");
+                && !menu::pageVisible(27) && !menu::pageVisible(28),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail, feel, colors, filters, human and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -4547,6 +4552,89 @@ int main()
         app::gSet.boneCycle = 0;
     }
 
+    // 1.64.0: the human page holds the aim ease, the bone blend, the
+    // precision key and fov, close lock and the second aim key.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(27), "human: advanced mode lists the human page");
+        menu::State state;
+        state.page = 27;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawEase = false, sawPrecision = false, sawKeys = false;
+        bool sawEaseCurve = false, sawBlend = false, sawPrecKey = false;
+        bool sawPrecFov = false, sawClose = false, sawAim2 = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "human") sawTitle = true;
+            if (t.text == "ease") sawEase = true;
+            if (t.text == "precision") sawPrecision = true;
+            if (t.text == "keys") sawKeys = true;
+            if (t.text == "ease curve") sawEaseCurve = true;
+            if (t.text == "bone blend") sawBlend = true;
+            if (t.text == "precision key") sawPrecKey = true;
+            if (t.text == "precision fov") sawPrecFov = true;
+            if (t.text == "close lock") sawClose = true;
+            if (t.text == "aim key 2") sawAim2 = true;
+        }
+        check(sawTitle && sawEase && sawPrecision && sawKeys,
+            "human: the page paints its title and three cards");
+        check(sawEaseCurve && sawBlend && sawPrecKey && sawPrecFov && sawClose && sawAim2,
+            "human: the cards list all six rows");
+        float bottom = 0.f;
+        int cards = 0;
+        for (const draw::Rect& r : list.rects) {
+            if (r.x != 178.f || r.w != 374.f || r.y < 122.f) continue;
+            ++cards;
+            if (r.y + r.h > bottom) bottom = r.y + r.h;
+        }
+        check(cards == 3, "human: three cards are drawn");
+        check(bottom > 0.f && bottom <= 596.f,
+            "human: the last card ends above the status toast");
+
+        // Cards start at 122, 230 and 362; rows are 24 px: ease rows at 161
+        // and 185; precision rows at 269, 293 and 317; keys row at 401.
+        app::gSet.aimEase = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 390.f, 173.f, 4.f, 4.f }), list);
+        check(app::gSet.aimEase.load() == 1, "human: the ease curve segment picks in");
+        menu::build(host, state, clickAt(draw::Rect{ 450.f, 173.f, 4.f, 4.f }), list);
+        check(app::gSet.aimEase.load() == 2, "human: the ease curve segment picks out");
+        menu::build(host, state, clickAt(draw::Rect{ 510.f, 173.f, 4.f, 4.f }), list);
+        check(app::gSet.aimEase.load() == 3, "human: the ease curve segment picks in-out");
+        app::gSet.boneBlend = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 197.f, 4.f, 4.f }), list);
+        check(app::gSet.boneBlend.load() > 0 && app::gSet.boneBlend.load() <= 300,
+            "human: the bone blend slider raises the blend");
+        host.startedCapture = -1;
+        menu::build(host, state, clickAt(draw::Rect{ 470.f, 281.f, 4.f, 4.f }), list);
+        check(host.startedCapture == 12, "human: the precision key chip starts the capture slot");
+        app::gSet.precisionFov = 120;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 305.f, 4.f, 4.f }), list);
+        check(app::gSet.precisionFov.load() != 120, "human: the precision fov slider moves");
+        app::gSet.closeLock = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 329.f, 4.f, 4.f }), list);
+        check(app::gSet.closeLock.load() > 0 && app::gSet.closeLock.load() <= 50,
+            "human: the close lock slider raises the close lock");
+        host.startedCapture = -1;
+        menu::build(host, state, clickAt(draw::Rect{ 470.f, 413.f, 4.f, 4.f }), list);
+        check(host.startedCapture == 13, "human: the aim key 2 chip starts the capture slot");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(27), "human: simple mode hides the human page");
+        menu::State fallback;
+        fallback.page = 27;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "human: simple mode falls back to visuals from human");
+        app::gSet.uiMode = 1;
+
+        app::gSet.aimEase = 0;
+        app::gSet.boneBlend = 0;
+        app::gSet.precisionKey = 0;
+        app::gSet.precisionFov = 120;
+        app::gSet.closeLock = 0;
+        app::gSet.aimKey2 = 0;
+    }
+
     // 1.52.0: the menu scale zooms the panel and a small window still wins.
     {
         const menu::Fit normal = menu::fitFor(1920.f, 1080.f, 10.f, 100.f);
@@ -4569,7 +4657,7 @@ int main()
     // 1.43.0: the search page finds any row by name and jumps to its page.
     {
         app::gSet.uiMode = 1;
-        check(menu::pageVisible(27), "search: advanced mode lists the search page");
+        check(menu::pageVisible(28), "search: advanced mode lists the search page");
         const std::vector<menu::SearchHit> all = menu::searchRows("");
         check(all.size() >= 120, "search: an empty query lists every row");
         const std::vector<menu::SearchHit> line = menu::searchRows("aim line");
@@ -5142,6 +5230,27 @@ int main()
         check(!boneCycleRows.empty() && boneCycleRows[0].name == "bone cycle"
                 && boneCycleRows[0].page == 26,
             "search: bone_cycle finds the bone cycle row");
+        // 1.64.0: the human page rows and their settings keys.
+        const std::vector<menu::SearchHit> easeRows = menu::searchRows("aim_ease");
+        check(!easeRows.empty() && easeRows[0].name == "ease curve" && easeRows[0].page == 27,
+            "search: aim_ease finds the ease curve row");
+        const std::vector<menu::SearchHit> blendRows = menu::searchRows("bone_blend");
+        check(!blendRows.empty() && blendRows[0].name == "bone blend" && blendRows[0].page == 27,
+            "search: bone_blend finds the bone blend row");
+        const std::vector<menu::SearchHit> precKeyRows = menu::searchRows("precision_key");
+        check(!precKeyRows.empty() && precKeyRows[0].name == "precision key"
+                && precKeyRows[0].page == 27,
+            "search: precision_key finds the precision key row");
+        const std::vector<menu::SearchHit> precFovRows = menu::searchRows("precision_fov");
+        check(!precFovRows.empty() && precFovRows[0].name == "precision fov"
+                && precFovRows[0].page == 27,
+            "search: precision_fov finds the precision fov row");
+        const std::vector<menu::SearchHit> closeRows = menu::searchRows("close_lock");
+        check(!closeRows.empty() && closeRows[0].name == "close lock" && closeRows[0].page == 27,
+            "search: close_lock finds the close lock row");
+        const std::vector<menu::SearchHit> aim2Rows = menu::searchRows("aim_key2");
+        check(!aim2Rows.empty() && aim2Rows[0].name == "aim key 2" && aim2Rows[0].page == 27,
+            "search: aim_key2 finds the aim key 2 row");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -5188,7 +5297,8 @@ int main()
                  "trail_color", "compass_color", "rgb_speed",
                  "focus_downed", "min_distance", "health_filter", "filter_health",
                  "dynamic_fov", "dynamic_range", "dynamic_max", "deadzone_ring",
-                 "bone_cycle" }) {
+                 "bone_cycle", "aim_ease", "bone_blend", "precision_key", "precision_fov",
+                 "close_lock", "aim_key2" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -5207,7 +5317,7 @@ int main()
         check(aliasRowsOk, "search: every settings key alias finds its row once");
 
         menu::State state;
-        state.page = 27;
+        state.page = 28;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -5270,7 +5380,7 @@ int main()
         check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 27;
+        state.page = 28;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -5294,7 +5404,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 27;
+        state.page = 28;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -5321,7 +5431,7 @@ int main()
         };
         HighlightClock clockHost;
         menu::State hs;
-        hs.page = 27;
+        hs.page = 28;
         hs.searchQuery = "aim jitter";
         hs.searchEdit = false;
         hs.searchPick = 0;
@@ -5364,7 +5474,7 @@ int main()
         check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
             "search: pins do not change a typed query");
 
-        state.page = 27;
+        state.page = 28;
         state.searchQuery.clear();
         state.searchEdit = false;
         state.searchPick = 0;
@@ -5396,26 +5506,26 @@ int main()
             "search: a click on the row still opens its page");
 
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(27), "search: simple mode hides the search page");
+        check(!menu::pageVisible(28), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 27;
+        fallback.page = 28;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(27);
+        const draw::Rect last = menu::layout::nav(28);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the twenty-eighth rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the twenty-eighth rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the twenty-ninth rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the twenty-ninth rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 26; ++page) {
+        for (int page = 0; page <= 27; ++page) {
             menu::State state;
             state.page = page;
             list.clear();
