@@ -17,7 +17,7 @@ inline constexpr int keyMax = 255;
 inline constexpr int aimMethodMin = 0;
 inline constexpr int aimMethodMax = 1;
 inline constexpr int aimPriorityMin = 0;
-inline constexpr int aimPriorityMax = 2;
+inline constexpr int aimPriorityMax = 3;
 inline constexpr int triggerDelayMin = 0;
 inline constexpr int triggerDelayMax = 1000;
 inline constexpr int triggerJitterMin = 0;
@@ -294,6 +294,14 @@ inline constexpr int precisionFovMin = 10;
 inline constexpr int precisionFovMax = 600;
 inline constexpr int closeLockMin = 0;
 inline constexpr int closeLockMax = 50;
+inline constexpr int lossGraceMin = 0;
+inline constexpr int lossGraceMax = 1000;
+inline constexpr int aimSpeedMin = 0;
+inline constexpr int aimSpeedMax = 2000;
+inline constexpr int aimTimeMin = 0;
+inline constexpr int aimTimeMax = 2000;
+inline constexpr int activeCornerMin = 0;
+inline constexpr int activeCornerMax = 3;
 } // namespace limits
 
 namespace key {
@@ -329,6 +337,7 @@ struct Settings {
     std::atomic<int> aimMethod{ 0 };
     // 1.30.0: aim target pick: 0 closest to the crosshair, 1 nearest in the
     // world, 2 lowest health. Downed players are skipped when health reads.
+    // 1.65.0: 3 combined (screen distance times world distance).
     std::atomic<int> aimPriority{ 0 };
     // 1.30.0: edge arrows for enemies outside the view.
     std::atomic<bool> offscreen{ false };
@@ -813,6 +822,21 @@ struct Settings {
     std::atomic<int> precisionFov{ 120 };
     std::atomic<int> closeLock{ 0 };
     std::atomic<int> aimKey2{ 0 };
+    // 1.65.0: lock page. aim once stops after one pull per key press; lock
+    // one keeps the first target of the press; mouse blend only aims while
+    // the hand moves the mouse; loss grace keeps the lock after a drop; max
+    // speed caps the step in pixels per second; aim time limits one press;
+    // hide unfocused hides the overlay when the game is not in front; the
+    // active list shows the enabled features in a corner.
+    std::atomic<bool> aimOnce{ false };
+    std::atomic<bool> lockOne{ false };
+    std::atomic<bool> mouseBlend{ false };
+    std::atomic<int> lossGrace{ 0 };
+    std::atomic<int> aimSpeed{ 0 };
+    std::atomic<int> aimTime{ 0 };
+    std::atomic<bool> hideUnfocused{ false };
+    std::atomic<bool> activeList{ false };
+    std::atomic<int> activeCorner{ 0 };
 };
 
 extern Settings gSet;

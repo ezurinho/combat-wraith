@@ -1425,7 +1425,8 @@ void testAimPick()
     check(std::string(wraith::aimPriorityName(0)) == "crosshair"
             && std::string(wraith::aimPriorityName(1)) == "nearest"
             && std::string(wraith::aimPriorityName(2)) == "health"
-            && std::string(wraith::aimPriorityName(99)) == "health"
+            && std::string(wraith::aimPriorityName(3)) == "combined"
+            && std::string(wraith::aimPriorityName(99)) == "combined"
             && wraith::clampAimPriority(-3) == 0,
         "aim pick: priority names and clamps");
 }
@@ -1441,7 +1442,7 @@ void testNewFeatureSettings()
     const nlohmann::json j = { { "settings", { { "aim_priority", 9 }, { "offscreen", true } } } };
     std::string report;
     app::loadSettings(j, &report);
-    check(app::gSet.aimPriority.load() == 2, "aim priority: a value above 2 clamps to health");
+    check(app::gSet.aimPriority.load() == 3, "aim priority: a value above 3 clamps to combined");
     check(report.find("aim_priority") != std::string::npos,
         "aim priority: the clamp report names aim_priority");
     check(app::gSet.offscreen.load(), "offscreen: the arrows switch loads");
@@ -6170,6 +6171,191 @@ void testRound164Settings()
     check(clean.empty(), "key report: different keys report no pair");
 }
 
+void testRound165Settings()
+{
+    namespace fs = std::filesystem;
+
+    // Aim once: the aim stops after it reaches the target.
+    check(!wraith::aimOnceReached(10.f, 0.f), "aim once: a far target is not reached");
+    check(wraith::aimOnceReached(1.5f, 0.f), "aim once: 1.5 px counts as reached");
+    check(wraith::aimOnceReached(4.f, 6.f), "aim once: the deadzone sets the reach");
+    check(!wraith::aimOnceReached(7.f, 6.f), "aim once: past the deadzone is not reached");
+    check(!wraith::aimOnceReached(std::nanf(""), 6.f), "aim once: a NaN error is not reached");
+    check(!wraith::aimOnceBlocks(false, true), "aim once: off never blocks");
+    check(!wraith::aimOnceBlocks(true, false), "aim once: a fresh press does not block");
+    check(wraith::aimOnceBlocks(true, true), "aim once: a done pull blocks");
+
+    // Loss grace: the lock survives a short drop.
+    check(wraith::clampLossGrace(-5) == 0, "loss grace: a negative value clamps to 0");
+    check(wraith::clampLossGrace(5000) == 1000, "loss grace: a big value clamps to 1000");
+    check(!wraith::lossGraceActive(0, 1000.0, 900.0), "loss grace: 0 turns the grace off");
+    check(wraith::lossGraceActive(300, 1000.0, 900.0), "loss grace: inside the grace is active");
+    check(!wraith::lossGraceActive(300, 1300.0, 900.0), "loss grace: past the grace is off");
+    check(!wraith::lossGraceActive(300, 1000.0, 0.0), "loss grace: no lost time is off");
+    check(!wraith::lossGraceActive(300, 800.0, 900.0),
+        "loss grace: a clock before the loss is off");
+
+    // Max speed: the step is capped in pixels per second.
+    check(wraith::clampAimSpeed(-1) == 0, "max speed: a negative value clamps to 0");
+    check(wraith::clampAimSpeed(5000) == 2000, "max speed: a big value clamps to 2000");
+    check(approx(wraith::aimSpeedCap(100.f, 0.f, 0, 10.0).dx, 100.f),
+        "max speed: 0 keeps the step");
+    check(approx(wraith::aimSpeedCap(100.f, 0.f, 500, 10.0).dx, 5.f),
+        "max speed: 500 px/s over 10 ms caps to 5 px");
+    check(approx(wraith::aimSpeedCap(30.f, 40.f, 1000, 10.0).dx, 6.f)
+            && approx(wraith::aimSpeedCap(30.f, 40.f, 1000, 10.0).dy, 8.f),
+        "max speed: the cap keeps the step direction");
+    check(approx(wraith::aimSpeedCap(2.f, 0.f, 1000, 10.0).dx, 2.f),
+        "max speed: a small step stays under the cap");
+    check(approx(wraith::aimSpeedCap(100.f, 0.f, 500, 0.0).dx, 100.f),
+        "max speed: a zero tick keeps the step");
+
+    // Aim time: the aim corrects for a while after the key goes down.
+    check(wraith::clampAimTime(-1) == 0, "aim time: a negative value clamps to 0");
+    check(wraith::clampAimTime(9000) == 2000, "aim time: a big value clamps to 2000");
+    check(wraith::aimTimeReady(5000.0, 0), "aim time: 0 keeps the whole press");
+    check(wraith::aimTimeReady(400.0, 500), "aim time: inside the limit is ready");
+    check(!wraith::aimTimeReady(600.0, 500), "aim time: past the limit stops");
+
+    // Mouse blend: the aim only corrects while the hand moves the mouse.
+    check(wraith::mouseBlendReady(false, 1000.0, 0.0), "mouse blend: off is always ready");
+    check(!wraith::mouseBlendReady(true, 1000.0, 0.0), "mouse blend: no move is not ready");
+    check(wraith::mouseBlendReady(true, 1000.0, 950.0), "mouse blend: a recent move is ready");
+    check(!wraith::mouseBlendReady(true, 1000.0, 700.0), "mouse blend: an old move is not ready");
+    check(!wraith::mouseBlendReady(true, 900.0, 950.0),
+        "mouse blend: a clock before the move is not ready");
+
+    // Active corner: 0..3.
+    check(wraith::clampActiveCorner(-2) == 0, "active corner: a negative value clamps to 0");
+    check(wraith::clampActiveCorner(9) == 3, "active corner: a big value clamps to 3");
+
+    // Combined priority: screen distance times world distance.
+    check(approx(wraith::aimCombinedScore(100.f, 10.f), 1000.f),
+        "combined score: screen times distance");
+    check(approx(wraith::aimCombinedScore(100.f, 0.f), 100.f),
+        "combined score: a missing distance keeps the screen distance");
+    const wraith::Camera cam = makeCamera(0.f, 0.f, 1920, 1080);
+    const std::vector<wraith::Player> players = {
+        makePlayer(1, 1, 100.f, 0.f, { 0.f, 0.f, 0.f }),
+        makePlayer(2, 2, 100.f, 30.f, { 2.f, 0.f, 10.f }),
+        makePlayer(3, 2, 100.f, 5.f, { 4.f, 0.f, 10.f }),
+    };
+    const wraith::AimPick cross = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair);
+    check(cross.found && cross.root == 2,
+        "combined: crosshair picks the closest to the crosshair");
+    const wraith::AimPick comb = wraith::pickAimTarget(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCombined);
+    check(comb.found && comb.root == 3, "combined: the close enemy off the crosshair wins");
+    wraith::AimPick held{};
+    held.found = true;
+    held.root = 2;
+    held.screenDistance = 100.f;
+    held.distance = 10.f;
+    wraith::AimPick fresh{};
+    fresh.found = true;
+    fresh.root = 3;
+    fresh.screenDistance = 300.f;
+    fresh.distance = 5.f;
+    check(!wraith::lockKeepsHeld(wraith::aimCombined, held, fresh, 100),
+        "combined lock: 100% lets the fresh target take the lock");
+    check(wraith::lockKeepsHeld(wraith::aimCombined, held, fresh, 200),
+        "combined lock: 200% keeps the held target");
+
+    // onlyRoot: the sticky pick stays on one player.
+    wraith::StickyTarget sticky{};
+    const wraith::AimPick only = wraith::pickAimTargetSticky(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, sticky, 1000.0, 0, 100, 100, false,
+        0.f, 0.f, 100, wraith::TargetFilter{}, 0.f, 3);
+    check(only.found && only.root == 3, "only root: the sticky pick stays on the chosen player");
+    const wraith::AimPick none = wraith::pickAimTargetSticky(players, cam, 1, 600.f, 0.f, 1,
+        wraith::aimCrosshair, wraith::aimHead, sticky, 1000.0, 0, 100, 100, false,
+        0.f, 0.f, 100, wraith::TargetFilter{}, 0.f, 99);
+    check(!none.found, "only root: a missing player returns no target");
+
+    // Active list: enabled names, capped with a more line.
+    const wraith::ActiveItem items[] = {
+        { "aimbot", true }, { "radar", false }, { "esp", true }, { "hud", true },
+    };
+    const std::vector<std::string> lines = wraith::activeListLines(items, 4);
+    check(lines.size() == 3 && lines[0] == "aimbot" && lines[1] == "esp" && lines[2] == "hud",
+        "active list: only the enabled names show");
+    const std::vector<std::string> capped = wraith::activeListLines(items, 4, 2);
+    check(capped.size() == 3 && capped[2] == "+1 more",
+        "active list: a long list ends with a more line");
+    const wraith::ActiveItem off[] = { { "aimbot", false }, { "esp", false } };
+    check(wraith::activeListLines(off, 2).empty(), "active list: nothing on gives no lines");
+
+    // Config clamps, save, load and reset for the nine new keys.
+    std::string report;
+    const nlohmann::json lowDoc = { { "settings", {
+        { "loss_grace", -5 }, { "aim_speed", -5 }, { "aim_time", -5 },
+        { "active_corner", -1 } } } };
+    app::loadSettings(lowDoc, &report);
+    check(app::gSet.lossGrace.load() == 0, "round 1.65 settings: loss_grace clamps to 0");
+    check(app::gSet.aimSpeed.load() == 0, "round 1.65 settings: aim_speed clamps to 0");
+    check(app::gSet.aimTime.load() == 0, "round 1.65 settings: aim_time clamps to 0");
+    check(app::gSet.activeCorner.load() == 0, "round 1.65 settings: active_corner clamps to 0");
+    const nlohmann::json highDoc = { { "settings", {
+        { "loss_grace", 9999 }, { "aim_speed", 9999 }, { "aim_time", 9999 },
+        { "active_corner", 9 }, { "aim_priority", 9 } } } };
+    app::loadSettings(highDoc, &report);
+    check(app::gSet.lossGrace.load() == 1000, "round 1.65 settings: loss_grace clamps to 1000");
+    check(app::gSet.aimSpeed.load() == 2000, "round 1.65 settings: aim_speed clamps to 2000");
+    check(app::gSet.aimTime.load() == 2000, "round 1.65 settings: aim_time clamps to 2000");
+    check(app::gSet.activeCorner.load() == 3, "round 1.65 settings: active_corner clamps to 3");
+    check(app::gSet.aimPriority.load() == 3, "round 1.65 settings: aim_priority clamps to 3");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-165";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(!app::gSet.aimOnce.load() && !app::gSet.lockOne.load() && !app::gSet.mouseBlend.load()
+            && app::gSet.lossGrace.load() == 0 && app::gSet.aimSpeed.load() == 0
+            && app::gSet.aimTime.load() == 0 && !app::gSet.hideUnfocused.load()
+            && !app::gSet.activeList.load() && app::gSet.activeCorner.load() == 0,
+        "round 1.65 settings: the defaults are off, 0, 0, 0, off, off and 0");
+    app::gSet.aimOnce = true;
+    app::gSet.lockOne = true;
+    app::gSet.mouseBlend = true;
+    app::gSet.lossGrace = 250;
+    app::gSet.aimSpeed = 600;
+    app::gSet.aimTime = 800;
+    app::gSet.hideUnfocused = true;
+    app::gSet.activeList = true;
+    app::gSet.activeCorner = 2;
+    check(app::saveSettings(file), "round 1.65 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("aim_once") && block["aim_once"] == true
+            && block.contains("lock_one") && block["lock_one"] == true
+            && block.contains("mouse_blend") && block["mouse_blend"] == true
+            && block.contains("loss_grace") && block["loss_grace"] == 250
+            && block.contains("aim_speed") && block["aim_speed"] == 600
+            && block.contains("aim_time") && block["aim_time"] == 800
+            && block.contains("hide_unfocused") && block["hide_unfocused"] == true
+            && block.contains("active_list") && block["active_list"] == true
+            && block.contains("active_corner") && block["active_corner"] == 2,
+        "round 1.65 settings: the saved file carries the nine keys");
+    app::resetSettings();
+    check(!app::gSet.aimOnce.load() && !app::gSet.lockOne.load() && !app::gSet.mouseBlend.load()
+            && app::gSet.lossGrace.load() == 0 && app::gSet.aimSpeed.load() == 0
+            && app::gSet.aimTime.load() == 0 && !app::gSet.hideUnfocused.load()
+            && !app::gSet.activeList.load() && app::gSet.activeCorner.load() == 0,
+        "reset: the lock page goes back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.aimOnce.load() && app::gSet.lockOne.load() && app::gSet.mouseBlend.load()
+            && app::gSet.lossGrace.load() == 250 && app::gSet.aimSpeed.load() == 600
+            && app::gSet.aimTime.load() == 800 && app::gSet.hideUnfocused.load()
+            && app::gSet.activeList.load() && app::gSet.activeCorner.load() == 2,
+        "round 1.65 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -6297,6 +6483,8 @@ int main(int argc, char** argv)
     testRound163Settings();
     std::printf("[round 1.64 settings]\n");
     testRound164Settings();
+    std::printf("[round 1.65 settings]\n");
+    testRound165Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

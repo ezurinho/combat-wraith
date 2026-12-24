@@ -33,6 +33,10 @@ extern std::atomic<int> gAimBone;
 // blend percent 0..100.
 extern std::atomic<int> gAimBonePrev;
 extern std::atomic<int> gAimBoneBlend;
+// 1.65.0: raw mouse movement from the overlay window, for mouse blend. The
+// counters only grow; the aim loop compares them with the steps it sent.
+extern std::atomic<long long> gRawMouseDx;
+extern std::atomic<long long> gRawMouseDy;
 
 // True when the camera basis came from the game matrix instead of a transform.
 extern std::atomic<bool> gCameraMatrix;
@@ -208,6 +212,8 @@ void drawTargetHud();
 void drawEventLog();
 // 1.62.0: trigger mark: the trigger target in green when the trigger sees it.
 void drawTriggerMark();
+// 1.65.0: active list: the enabled features in a screen corner.
+void drawActiveList();
 void pushEventLog(const std::string& text);
 // 1.53.0: short line near the bottom of the overlay, e.g. "profile main".
 void pushOverlayToast(const std::string& text);

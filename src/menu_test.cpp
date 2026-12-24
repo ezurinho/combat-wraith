@@ -271,19 +271,24 @@ int main()
         check(state.page == 25, "the next arrow moves from feel to colors");
         // 1.63.0: the filters page sits between colors and search.
         // 1.64.0: the human page sits between filters and search.
+        // 1.65.0: the lock page sits between human and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 26, "the next arrow moves from colors to filters");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 27, "the next arrow moves from filters to human");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 28, "the next arrow moves from human to search");
+        check(state.page == 28, "the next arrow moves from human to lock");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 29, "the next arrow moves from lock to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 28, "the previous arrow wraps to search");
+        check(state.page == 29, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 27, "the previous arrow moves from search to human");
+        check(state.page == 28, "the previous arrow moves from search to lock");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 27, "the previous arrow moves from lock to human");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 26, "the previous arrow moves from human to filters");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -384,8 +389,8 @@ int main()
                 && !menu::pageVisible(21) && !menu::pageVisible(22)
                 && !menu::pageVisible(23) && !menu::pageVisible(24)
                 && !menu::pageVisible(25) && !menu::pageVisible(26)
-                && !menu::pageVisible(27) && !menu::pageVisible(28),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail, feel, colors, filters, human and search");
+                && !menu::pageVisible(27) && !menu::pageVisible(28) && !menu::pageVisible(29),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail, feel, colors, filters, human, lock and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -1650,24 +1655,30 @@ int main()
                 bottom = r.y + r.h;
         check(bottom <= 640.f, "aim: the aim and trigger cards end above the footer");
         // 1.41.0: priority segment row 7: x 191..539, three cells of 116;
-        // y 357..385.
-        menu::build(host, state, clickAt(draw::Rect{ 307.f, 357.f, 116.f, 28.f }), list);
+        // y 357..385. 1.65.0: four cells of 87, the last one is combined.
+        menu::build(host, state, clickAt(draw::Rect{ 278.f, 357.f, 87.f, 28.f }), list);
         check(app::gSet.aimPriority.load() == 1, "aim: the nearest cell picks priority 1");
-        menu::build(host, state, clickAt(draw::Rect{ 423.f, 357.f, 116.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 365.f, 357.f, 87.f, 28.f }), list);
         check(app::gSet.aimPriority.load() == 2, "aim: the health cell picks priority 2");
-        menu::build(host, state, clickAt(draw::Rect{ 191.f, 357.f, 116.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 452.f, 357.f, 87.f, 28.f }), list);
+        check(app::gSet.aimPriority.load() == 3, "aim: the combined cell picks priority 3");
+        menu::build(host, state, clickAt(draw::Rect{ 191.f, 357.f, 87.f, 28.f }), list);
         check(app::gSet.aimPriority.load() == 0, "aim: the crosshair cell picks priority 0");
 
         app::gSet.uiMode = 0;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
-        bool simpleHealth = false;
-        for (const draw::Text& text : list.texts)
+        bool simpleHealth = false, simpleCombined = false;
+        for (const draw::Text& text : list.texts) {
             if (text.text == "health") simpleHealth = true;
-        check(simpleHealth, "simple aim: the priority segment is drawn");
+            if (text.text == "combined") simpleCombined = true;
+        }
+        check(simpleHealth && simpleCombined, "simple aim: the priority segment is drawn");
         // Aim card at 122, row 4 segment at 297..325.
-        menu::build(host, state, clickAt(draw::Rect{ 423.f, 297.f, 116.f, 28.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 365.f, 297.f, 87.f, 28.f }), list);
         check(app::gSet.aimPriority.load() == 2, "simple aim: the health cell picks priority 2");
+        menu::build(host, state, clickAt(draw::Rect{ 452.f, 297.f, 87.f, 28.f }), list);
+        check(app::gSet.aimPriority.load() == 3, "simple aim: the combined cell picks priority 3");
         app::gSet.aimPriority = 0;
         app::gSet.uiMode = 1;
     }
@@ -4635,6 +4646,107 @@ int main()
         app::gSet.aimKey2 = 0;
     }
 
+    // 1.65.0: the lock page holds aim once, lock one, mouse blend, loss
+    // grace, max speed, aim time, hide unfocused and the active list.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(28), "lock: advanced mode lists the lock page");
+        menu::State state;
+        state.page = 28;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawHold = false, sawLimit = false, sawOverlay = false;
+        bool sawOnce = false, sawOne = false, sawBlend = false, sawGrace = false;
+        bool sawSpeed = false, sawTime = false, sawHide = false, sawList = false;
+        bool sawCorner = false, sawSide = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "lock") sawTitle = true;
+            if (t.text == "hold") sawHold = true;
+            if (t.text == "limit") sawLimit = true;
+            if (t.text == "overlay") sawOverlay = true;
+            if (t.text == "aim once") sawOnce = true;
+            if (t.text == "lock one") sawOne = true;
+            if (t.text == "mouse blend") sawBlend = true;
+            if (t.text == "loss grace") sawGrace = true;
+            if (t.text == "max speed") sawSpeed = true;
+            if (t.text == "aim time") sawTime = true;
+            if (t.text == "hide unfocused") sawHide = true;
+            if (t.text == "active list") sawList = true;
+            if (t.text == "list corner") sawCorner = true;
+            if (t.text == "list side") sawSide = true;
+        }
+        check(sawTitle && sawHold && sawLimit && sawOverlay,
+            "lock: the page paints its title and three cards");
+        check(sawOnce && sawOne && sawBlend && sawGrace && sawSpeed && sawTime && sawHide
+                && sawList && sawCorner && sawSide,
+            "lock: the cards list all ten rows");
+        float bottom = 0.f;
+        int cards = 0;
+        for (const draw::Rect& r : list.rects) {
+            if (r.x != 178.f || r.w != 374.f || r.y < 122.f) continue;
+            ++cards;
+            if (r.y + r.h > bottom) bottom = r.y + r.h;
+        }
+        check(cards == 3, "lock: three cards are drawn");
+        check(bottom > 0.f && bottom <= 596.f,
+            "lock: the last card ends above the status toast");
+
+        // Cards start at 122, 278 and 386; rows are 24 px: hold rows at 161,
+        // 185, 209 and 233; limit rows at 317 and 341; overlay rows at 425,
+        // 449, 473 and 497.
+        app::gSet.aimOnce = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 173.f, 4.f, 4.f }), list);
+        check(app::gSet.aimOnce.load(), "lock: the aim once row flips the switch");
+        app::gSet.lockOne = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 197.f, 4.f, 4.f }), list);
+        check(app::gSet.lockOne.load(), "lock: the lock one row flips the switch");
+        app::gSet.mouseBlend = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 221.f, 4.f, 4.f }), list);
+        check(app::gSet.mouseBlend.load(), "lock: the mouse blend row flips the switch");
+        app::gSet.lossGrace = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 245.f, 4.f, 4.f }), list);
+        check(app::gSet.lossGrace.load() > 0 && app::gSet.lossGrace.load() <= 1000,
+            "lock: the loss grace slider raises the grace");
+        app::gSet.aimSpeed = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 329.f, 4.f, 4.f }), list);
+        check(app::gSet.aimSpeed.load() > 0 && app::gSet.aimSpeed.load() <= 2000,
+            "lock: the max speed slider raises the cap");
+        app::gSet.aimTime = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 353.f, 4.f, 4.f }), list);
+        check(app::gSet.aimTime.load() > 0 && app::gSet.aimTime.load() <= 2000,
+            "lock: the aim time slider raises the limit");
+        app::gSet.hideUnfocused = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 437.f, 4.f, 4.f }), list);
+        check(app::gSet.hideUnfocused.load(), "lock: the hide unfocused row flips the switch");
+        app::gSet.activeList = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 461.f, 4.f, 4.f }), list);
+        check(app::gSet.activeList.load(), "lock: the active list row flips the switch");
+        app::gSet.activeCorner = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 485.f, 4.f, 4.f }), list);
+        check(app::gSet.activeCorner.load() == 2, "lock: the list corner segment picks bottom");
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 509.f, 4.f, 4.f }), list);
+        check(app::gSet.activeCorner.load() == 3, "lock: the list side segment picks right");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(28), "lock: simple mode hides the lock page");
+        menu::State fallback;
+        fallback.page = 28;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "lock: simple mode falls back to visuals from lock");
+        app::gSet.uiMode = 1;
+
+        app::gSet.aimOnce = false;
+        app::gSet.lockOne = false;
+        app::gSet.mouseBlend = false;
+        app::gSet.lossGrace = 0;
+        app::gSet.aimSpeed = 0;
+        app::gSet.aimTime = 0;
+        app::gSet.hideUnfocused = false;
+        app::gSet.activeList = false;
+        app::gSet.activeCorner = 0;
+    }
+
     // 1.52.0: the menu scale zooms the panel and a small window still wins.
     {
         const menu::Fit normal = menu::fitFor(1920.f, 1080.f, 10.f, 100.f);
@@ -4657,7 +4769,7 @@ int main()
     // 1.43.0: the search page finds any row by name and jumps to its page.
     {
         app::gSet.uiMode = 1;
-        check(menu::pageVisible(28), "search: advanced mode lists the search page");
+        check(menu::pageVisible(29), "search: advanced mode lists the search page");
         const std::vector<menu::SearchHit> all = menu::searchRows("");
         check(all.size() >= 120, "search: an empty query lists every row");
         const std::vector<menu::SearchHit> line = menu::searchRows("aim line");
@@ -5251,6 +5363,43 @@ int main()
         const std::vector<menu::SearchHit> aim2Rows = menu::searchRows("aim_key2");
         check(!aim2Rows.empty() && aim2Rows[0].name == "aim key 2" && aim2Rows[0].page == 27,
             "search: aim_key2 finds the aim key 2 row");
+        // 1.65.0: the lock page rows and their settings keys.
+        const std::vector<menu::SearchHit> lockOnceRows = menu::searchRows("aim_once");
+        check(!lockOnceRows.empty() && lockOnceRows[0].name == "aim once"
+                && lockOnceRows[0].page == 28,
+            "search: aim_once finds the aim once row");
+        const std::vector<menu::SearchHit> lockOneRows = menu::searchRows("lock_one");
+        check(!lockOneRows.empty() && lockOneRows[0].name == "lock one"
+                && lockOneRows[0].page == 28,
+            "search: lock_one finds the lock one row");
+        const std::vector<menu::SearchHit> lockBlendRows = menu::searchRows("mouse_blend");
+        check(!lockBlendRows.empty() && lockBlendRows[0].name == "mouse blend"
+                && lockBlendRows[0].page == 28,
+            "search: mouse_blend finds the mouse blend row");
+        const std::vector<menu::SearchHit> lockGraceRows = menu::searchRows("loss_grace");
+        check(!lockGraceRows.empty() && lockGraceRows[0].name == "loss grace"
+                && lockGraceRows[0].page == 28,
+            "search: loss_grace finds the loss grace row");
+        const std::vector<menu::SearchHit> lockSpeedRows = menu::searchRows("aim_speed");
+        check(!lockSpeedRows.empty() && lockSpeedRows[0].name == "max speed"
+                && lockSpeedRows[0].page == 28,
+            "search: aim_speed finds the max speed row");
+        const std::vector<menu::SearchHit> lockTimeRows = menu::searchRows("aim_time");
+        check(!lockTimeRows.empty() && lockTimeRows[0].name == "aim time"
+                && lockTimeRows[0].page == 28,
+            "search: aim_time finds the aim time row");
+        const std::vector<menu::SearchHit> lockHideRows = menu::searchRows("hide_unfocused");
+        check(!lockHideRows.empty() && lockHideRows[0].name == "hide unfocused"
+                && lockHideRows[0].page == 28,
+            "search: hide_unfocused finds the hide unfocused row");
+        const std::vector<menu::SearchHit> lockListRows = menu::searchRows("active_list");
+        check(!lockListRows.empty() && lockListRows[0].name == "active list"
+                && lockListRows[0].page == 28,
+            "search: active_list finds the active list row");
+        const std::vector<menu::SearchHit> lockCornerRows = menu::searchRows("active_corner");
+        check(!lockCornerRows.empty() && lockCornerRows[0].name == "list corner"
+                && lockCornerRows[0].page == 28,
+            "search: active_corner finds the list corner row");
         // Every alias names a row that exists, and a key hit never repeats.
         bool aliasRowsOk = true;
         for (const char* key : { "aimbot_method", "aim_fov", "aim_smooth", "aim_smooth_y",
@@ -5298,7 +5447,9 @@ int main()
                  "focus_downed", "min_distance", "health_filter", "filter_health",
                  "dynamic_fov", "dynamic_range", "dynamic_max", "deadzone_ring",
                  "bone_cycle", "aim_ease", "bone_blend", "precision_key", "precision_fov",
-                 "close_lock", "aim_key2" }) {
+                 "close_lock", "aim_key2", "aim_once", "lock_one", "mouse_blend",
+                 "loss_grace", "aim_speed", "aim_time", "hide_unfocused", "active_list",
+                 "active_corner" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -5317,7 +5468,7 @@ int main()
         check(aliasRowsOk, "search: every settings key alias finds its row once");
 
         menu::State state;
-        state.page = 28;
+        state.page = 29;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -5380,7 +5531,7 @@ int main()
         check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 28;
+        state.page = 29;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -5404,7 +5555,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 28;
+        state.page = 29;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -5431,7 +5582,7 @@ int main()
         };
         HighlightClock clockHost;
         menu::State hs;
-        hs.page = 28;
+        hs.page = 29;
         hs.searchQuery = "aim jitter";
         hs.searchEdit = false;
         hs.searchPick = 0;
@@ -5474,7 +5625,7 @@ int main()
         check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
             "search: pins do not change a typed query");
 
-        state.page = 28;
+        state.page = 29;
         state.searchQuery.clear();
         state.searchEdit = false;
         state.searchPick = 0;
@@ -5506,26 +5657,26 @@ int main()
             "search: a click on the row still opens its page");
 
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(28), "search: simple mode hides the search page");
+        check(!menu::pageVisible(29), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 28;
+        fallback.page = 29;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(28);
+        const draw::Rect last = menu::layout::nav(29);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the twenty-ninth rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the twenty-ninth rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the thirtieth rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the thirtieth rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 27; ++page) {
+        for (int page = 0; page <= 28; ++page) {
             menu::State state;
             state.page = page;
             list.clear();

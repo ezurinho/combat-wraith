@@ -93,6 +93,7 @@ int main()
     // 1.62.0: the colors page sits before search, so search is page 26.
     // 1.63.0: the filters page sits before search, so search is page 27.
     // 1.64.0: the human page sits before search, so search is page 28.
+    // 1.65.0: the lock page sits before search, so search is page 29.
     check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "22" }),
         "the fov page is a valid shot page");
     check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "23" }),
@@ -106,10 +107,12 @@ int main()
     check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "27" }),
         "the human page is a valid shot page");
     check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "28" }),
+        "the lock page is a valid shot page");
+    check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "29" }),
         "the search page is a valid shot page");
-    check(!parse({ "combat-wraith", "--shot", "menu.png", "--page", "29" }),
+    check(!parse({ "combat-wraith", "--shot", "menu.png", "--page", "30" }),
         "a page past the search page is rejected");
-    check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "28", "--query", "fov" }),
+    check(parse({ "combat-wraith", "--shot", "menu.png", "--page", "29", "--query", "fov" }),
         "--query with --shot is accepted");
     check(!parse({ "combat-wraith", "--query", "fov" }),
         "--query without --shot is rejected");

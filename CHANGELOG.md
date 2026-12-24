@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.65.0 - 2026-12-24
+
+- **Lock page**: a new `lock` page (advanced mode, page 28) sits between human and search and holds three cards at 24 px rows: `hold`, `limit` and `overlay`.
+- **Hold**: the `hold` card holds `aim once` (`aim_once`, default off: the aim stops after it reaches the target; it starts again when the aim key is released), `lock one` (`lock_one`, default off: the aim keeps the first target of the key press and ignores other enemies), `mouse blend` (`mouse_blend`, default off: the aim only moves while you move the mouse) and `loss grace` (0..1000 ms, `loss_grace`, default 0: keep the last target for this time when it leaves the screen and block other targets during it).
+- **Limit**: the `limit` card holds `max speed` (0..2000 px/s, `aim_speed`, default 0: cap the aim step speed, 0 keeps the old step) and `aim time` (0..2000 ms, `aim_time`, default 0: stop the aim correction after this time from the key press, 0 keeps it on).
+- **Overlay**: the `overlay` card holds `hide unfocused` (`hide_unfocused`, default off: hide the overlay and the menu when the game window is not the front window), `active list` (`active_list`, default off: a small panel lists the enabled features), `list corner` (`top` / `bottom`) and `list side` (`left` / `right`) (`active_corner` 0..3, default 0 top left).
+- **Aim priority**: the aim priority segment gains a fourth cell `combined` (`aim_priority` 0..3, default 0: score is screen distance times distance). `lock one` keeps the first target in every priority.
+- **Fixes**: `mouse blend` reads raw mouse input from the overlay window, so the game cursor lock does not hide the hand move; the aim once latch, the lock one root and the loss grace timer reset on key release, menu open, panic and aimbot off; the active list panel and the hide unfocused rule skip the preview and test target modes.
+- **Layout**: the `lock` page uses 24 px rows, so the three cards end at 270, 378 and 534, all above the status toast. The rail fits thirty slots at 15 px steps and `--page` accepts 0..29; search is page 29.
+- **Search**: the index adds the nine lock rows and the aliases `aim_once`, `lock_one`, `mouse_blend`, `loss_grace`, `aim_speed`, `aim_time`, `hide_unfocused`, `active_list` and `active_corner`.
+- **Tests**: `tests.cpp` adds `testRound165Settings` with the aim once, lock one, loss grace, max speed, aim time, mouse blend, active corner, combined priority and nine settings cases; `menu-test` covers the lock page, the new search rows and aliases, the page step, the rail slot and the four-cell priority segment; `flags-test` accepts page 27, 28 and 29 and rejects 30.
+
 ## 1.64.0 - 2026-12-24
 
 - **Human page**: a new `human` page (advanced mode, page 27) sits between filters and search and holds three cards at 24 px rows: `ease`, `precision` and `keys`.

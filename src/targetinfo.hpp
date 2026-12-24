@@ -98,17 +98,19 @@ inline float targetHudHealthFrac(float health)
 // 1.30.0: the aim target can favor the player closest to the crosshair (the
 // old rule), the nearest player in the world, or the player with the lowest
 // health. The three choices match the priority lists other aim tools ship.
+// 1.65.0: combined weighs the screen distance with the world distance.
 enum AimPriority {
     aimCrosshair = 0,
     aimNearest = 1,
     aimLowestHealth = 2,
-    aimPriorityCount = 3,
+    aimCombined = 3,
+    aimPriorityCount = 4,
 };
 
 inline int clampAimPriority(int priority)
 {
     if (priority < 0) return aimCrosshair;
-    if (priority >= aimPriorityCount) return aimLowestHealth;
+    if (priority >= aimPriorityCount) return aimCombined;
     return priority;
 }
 
@@ -117,8 +119,19 @@ inline const char* aimPriorityName(int priority)
     switch (clampAimPriority(priority)) {
     case aimNearest: return "nearest";
     case aimLowestHealth: return "health";
+    case aimCombined: return "combined";
     default: return "crosshair";
     }
+}
+
+// 1.65.0: combined score. Screen pixels times world metres, so a close enemy
+// slightly off the crosshair can beat a far one right on it. A missing
+// distance falls back to the screen distance alone.
+inline float aimCombinedScore(float screenDistance, float distance)
+{
+    if (!std::isfinite(screenDistance) || screenDistance < 0.f) screenDistance = 0.f;
+    if (!std::isfinite(distance) || !(distance > 0.f)) return screenDistance;
+    return screenDistance * distance;
 }
 
 // 1.35.0: aim point. Head is the default (head when known, else body); body
@@ -317,6 +330,7 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
     const float fovRy = fovRadiusY(maxScreenDistance, fovHeightPct);
     const float kFar = 1e9f;
     float bestDist = kFar;
+    float bestCombined = kFar;
     bool healthKnown = false;
     for (const Player& p : players) {
         if (p.health > 0.f) {
@@ -374,6 +388,7 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
         if (!close && fovNormDistance(dx, dy, fovRx, fovRy) > 1.f) continue;
 
         const float dist = p.distance > 0.f ? p.distance : kFar;
+        const float combined = aimCombinedScore(screen, p.distance);
         bool better = !best.found;
         if (!better) {
             if (mode == aimNearest) {
@@ -381,6 +396,9 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
             } else if (mode == aimLowestHealth) {
                 better = p.health < best.health
                     || (p.health == best.health && screen < best.screenDistance);
+            } else if (mode == aimCombined) {
+                better = combined < bestCombined
+                    || (combined == bestCombined && screen < best.screenDistance);
             } else {
                 better = screen < best.screenDistance;
             }
@@ -395,6 +413,7 @@ inline AimPick pickAimTarget(const std::vector<Player>& players, const Camera& c
         best.health = p.health;
         best.team = p.team;
         bestDist = dist;
+        bestCombined = combined;
     }
     return best;
 }
@@ -504,6 +523,11 @@ inline bool lockKeepsHeld(int priority, const AimPick& held, const AimPick& fres
         if (!(held.health > 0.f) || !(fresh.health > 0.f)) return false;
         return !(fresh.health < held.health / share);
     }
+    if (mode == aimCombined) {
+        const float heldScore = aimCombinedScore(held.screenDistance, held.distance);
+        const float freshScore = aimCombinedScore(fresh.screenDistance, fresh.distance);
+        return !(freshScore < heldScore / share);
+    }
     return !(fresh.screenDistance < held.screenDistance / share);
 }
 
@@ -524,18 +548,21 @@ inline AimPick pickAimTargetSticky(const std::vector<Player>& players, const Cam
     int aimPoint, StickyTarget& sticky, double nowMs, int delayMs, int stickPct = 100,
     int lockPct = 100, bool closestBone = false, float fovOffsetX = 0.f,
     float fovOffsetY = 0.f, int fovHeightPct = 100, const TargetFilter& filter = TargetFilter{},
-    float closeLock = 0.f)
+    float closeLock = 0.f, uintptr_t onlyRoot = 0)
 {
+    // 1.65.0: onlyRoot keeps the pick on one player, for lock one and loss
+    // grace. 0 keeps the normal pick.
     const AimPick fresh = pickAimTarget(players, cam, me, maxScreenDistance, maxDistance,
-        myTeam, priority, aimPoint, 0, closestBone, fovOffsetX, fovOffsetY, fovHeightPct,
+        myTeam, priority, aimPoint, onlyRoot, closestBone, fovOffsetX, fovOffsetY, fovHeightPct,
         filter, closeLock);
+    const uintptr_t heldRoot = onlyRoot != 0 ? onlyRoot : sticky.root;
     // 1.47.0: lock strictness. While a target is locked, another target must
     // be closer by this share to take the lock.
     if (sticky.root != 0 && fresh.found && sticky.root != fresh.root
         && clampLockPct(lockPct) > 100) {
         const AimPick held = pickAimTarget(players, cam, me,
             stickyFov(maxScreenDistance, stickPct), maxDistance, myTeam, priority, aimPoint,
-            sticky.root, closestBone, fovOffsetX, fovOffsetY, fovHeightPct, filter, closeLock);
+            heldRoot, closestBone, fovOffsetX, fovOffsetY, fovHeightPct, filter, closeLock);
         if (held.found && lockKeepsHeld(priority, held, fresh, lockPct)) return held;
     }
     const bool switching = sticky.root != 0 && fresh.found && sticky.root != fresh.root
@@ -544,7 +571,7 @@ inline AimPick pickAimTargetSticky(const std::vector<Player>& players, const Cam
     if (holding) {
         const AimPick held = pickAimTarget(players, cam, me,
             stickyFov(maxScreenDistance, stickPct), maxDistance, myTeam, priority, aimPoint,
-            sticky.root, closestBone, fovOffsetX, fovOffsetY, fovHeightPct, filter, closeLock);
+            heldRoot, closestBone, fovOffsetX, fovOffsetY, fovHeightPct, filter, closeLock);
         if (held.found) return held;
     }
     if (!fresh.found) {

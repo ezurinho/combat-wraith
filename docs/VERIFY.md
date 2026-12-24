@@ -1,7 +1,21 @@
 # Check Combat Wraith
 
-The current version is `1.64.0`. These steps use a saved trace, so they need no
+The current version is `1.65.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Lock page 1.65.0
+
+1. Open the lock page (advanced mode, page 28). It holds three cards: `hold`, `limit` and `overlay`, with nine rows in total.
+2. Turn `aim once` on: the aim moves to the target and stops there. Release the aim key and press it again to aim at the next target.
+3. Turn `lock one` on: the aim keeps the first target of the key press and ignores other enemies until the key is released.
+4. Turn `mouse blend` on: the aim only moves while you move the mouse. Stop moving the hand and the aim holds still.
+5. Set `loss grace` to 400 ms: when the target leaves the screen the aim keeps it for 400 ms and blocks other targets during that time.
+6. Set `max speed` to 600 px/s: the aim step never moves faster than 600 px/s. Set `aim time` to 500 ms: the aim stops correcting 500 ms after the key goes down.
+7. Turn `hide unfocused` on: the overlay and the menu hide when the game window is not the front window. Turn `active list` on: a small panel lists the enabled features; `list corner` and `list side` move it.
+8. On the aim page, pick the fourth priority cell `combined`: the aim picks the enemy with the lowest screen distance times distance.
+9. Save and run `combat-wraith.exe --settings-check`: the file carries the nine keys and the check names no clamped value. A file with `"loss_grace": 5000` clamps to 1000, `"aim_speed": 9999` to 2000, `"aim_time": 9999` to 2000 and `"active_corner": 9` to 3.
+10. Run `combat-wraith.exe --shot lock.png --page 28` and `--shot search.png --page 29 --query aim_once`. The first shot shows the lock page; the second shows the aim once row in the search results.
+11. `combat-wraith-tests` covers the aim once, lock one, loss grace, max speed, aim time, mouse blend, active corner, combined priority and nine settings helpers.
 
 ## Human page 1.64.0
 
