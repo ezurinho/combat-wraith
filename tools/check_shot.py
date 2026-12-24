@@ -7,6 +7,8 @@ pixel between machines, so the test allows a small mean difference.
 
 import struct
 import subprocess
+
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 import sys
 import tempfile
 import zlib
@@ -71,7 +73,7 @@ def main():
     # A page token must be a whole number in range: `abc` used to parse as 0,
     # so a typo wrote a valid-looking screenshot of the wrong page.
     rejected = subprocess.run([binary, "--shot", out, "--page", "abc"],
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, creationflags=NO_WINDOW)
     if rejected.returncode == 0:
         raise AssertionError("--page abc exited 0; it must be rejected")
     # An output path in a missing folder must name the cause. A bare
@@ -80,13 +82,13 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         missing = Path(folder) / "missing" / "menu.png"
         failed = subprocess.run([binary, "--shot", str(missing)],
-                                capture_output=True, text=True)
+                                capture_output=True, text=True, creationflags=NO_WINDOW)
         message = (failed.stdout + failed.stderr).lower()
         if failed.returncode == 0:
             raise AssertionError("a missing output folder exited 0")
         if "folder" not in message:
             raise AssertionError(f"the write error does not name the folder: {message.strip()}")
-    subprocess.run([binary, "--shot", out], check=True)
+    subprocess.run([binary, "--shot", out], check=True, creationflags=NO_WINDOW)
     width, height, pixels = read_png(out)
     assert (width, height) == (720, 680), (width, height)
 
@@ -108,7 +110,8 @@ def main():
     # of a 572 px panel cut at both sides. The background is (12, 13, 16).
     narrow = str(Path(tempfile.gettempdir()) / "combat-wraith-menu-390.png")
     run = subprocess.run([binary, "--shot", narrow, "--width", "390",
-                          "--height", "844"], capture_output=True, text=True)
+                          "--height", "844"], capture_output=True, text=True,
+                         creationflags=NO_WINDOW)
     if run.returncode != 0:
         raise AssertionError("narrow shot failed: %s" % run.stdout)
     nw, nh, npixels = read_png(narrow)

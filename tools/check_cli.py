@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 import subprocess
+
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 import tempfile
 from pathlib import Path
 
@@ -18,7 +20,8 @@ VERSION = (ROOT / ".github" / "version").read_text(encoding="utf-8").strip()
 
 def run(exe: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [str(exe), *args], cwd=ROOT, capture_output=True, text=True, timeout=30
+        [str(exe), *args], cwd=ROOT, capture_output=True, text=True, timeout=30,
+        creationflags=NO_WINDOW,
     )
 
 
@@ -29,6 +32,10 @@ def main() -> int:
     args = parser.parse_args()
     exe = args.exe.resolve()
     trace = args.trace.resolve()
+    # The no-mode check runs the exe with no args. The overlay exe would open
+    # its window there, so this tool only accepts the no-window CLI exe.
+    if exe.name.lower() == "combat-wraith.exe":
+        parser.error("check_cli needs combat-wraith-cli, not the overlay exe")
 
     version = run(exe, "--version")
     assert version.returncode == 0, version.stdout + version.stderr

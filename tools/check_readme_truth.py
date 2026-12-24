@@ -10,6 +10,8 @@ from __future__ import annotations
 import argparse
 import re
 import subprocess
+
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,7 +24,8 @@ REQUIRED_FILES = ("build.bat", "run.bat", "prepare.bat", "offsets.json", "CMakeL
 
 def run(exe: Path, *args: str) -> str:
     result = subprocess.run(
-        [str(exe), *args], cwd=ROOT, capture_output=True, text=True, timeout=30
+        [str(exe), *args], cwd=ROOT, capture_output=True, text=True, timeout=30,
+        creationflags=NO_WINDOW,
     )
     if result.returncode != 0:
         raise RuntimeError(

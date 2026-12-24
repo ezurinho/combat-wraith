@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import re
 import subprocess
+
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 import sys
 import tempfile
 import time
@@ -80,6 +82,7 @@ def ls_remote(repo: str) -> "dict[str, set[str]] | None":
         text=True,
         check=False,
         timeout=120,
+        creationflags=NO_WINDOW,
     )
     if result.returncode != 0:
         return None

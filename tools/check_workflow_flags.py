@@ -33,6 +33,8 @@ import pathlib
 import re
 import runpy
 import subprocess
+
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 import sys
 import tempfile
 
@@ -225,6 +227,7 @@ def read_lists(cmake: str) -> dict[str, list[str]]:
             cwd=ROOT,
             capture_output=True,
             text=True,
+            creationflags=NO_WINDOW,
         )
         if run.returncode != 0 or not out.is_file():
             raise RuntimeError(

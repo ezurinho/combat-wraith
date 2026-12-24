@@ -19,6 +19,8 @@ import os
 import pathlib
 import shutil
 import subprocess
+
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -64,6 +66,7 @@ def main() -> int:
         cwd=ROOT,
         capture_output=True,
         text=True,
+        creationflags=NO_WINDOW,
     )
     for line in run.stdout.splitlines():
         words = line.strip()

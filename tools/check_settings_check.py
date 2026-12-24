@@ -11,6 +11,8 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 import tempfile
 from pathlib import Path
 
@@ -19,6 +21,7 @@ def run(exe: Path, settings: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [str(exe), "--settings-check", "--settings-file", str(settings)],
         capture_output=True, text=True, timeout=60,
+        creationflags=NO_WINDOW,
     )
 
 
