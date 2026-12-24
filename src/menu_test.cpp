@@ -197,6 +197,28 @@ int main()
         check(state.page == 2, "the rail switches to radar");
     }
 
+    // 1.66.0: the rail names the page slot and the pager carries words.
+    {
+        menu::State state;
+        state.page = 0;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawPos = false, sawPrev = false, sawNext = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "1 / 30") sawPos = true;
+            if (t.text == "prev") sawPrev = true;
+            if (t.text == "next") sawNext = true;
+        }
+        check(sawPos && sawPrev && sawNext, "rail: the page counter and the pager words are drawn");
+        state.page = 29;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawLast = false;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "30 / 30") sawLast = true;
+        check(sawLast, "rail: the page counter follows the page");
+    }
+
     // The header arrows are the shortest path between neighbouring pages and
     // wrap at both ends, like the rail's own order.
     {
@@ -411,6 +433,22 @@ int main()
             check(probe.page == expected, "simple mode rail slot opens its page");
         }
         check(navCount == 3, "simple mode rail has three slots");
+
+        // 1.66.0: the simple rail note explains the mode and switches to advanced.
+        menu::State noteState;
+        list.clear();
+        menu::build(host, noteState, draw::Input{}, list);
+        bool sawNote = false, sawNoteSwitch = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "simple mode") sawNote = true;
+            if (t.text == "shows all pages.") sawNoteSwitch = true;
+        }
+        check(sawNote && sawNoteSwitch, "simple mode: the rail note explains the mode");
+        const int noteSaves = host.saves;
+        menu::build(host, noteState, clickAt(draw::Rect{ 40.f, 150.f, 4.f, 4.f }), list);
+        check(app::gSet.uiMode.load() == 1, "simple mode: the rail note switches to advanced");
+        check(host.saves == noteSaves + 1, "simple mode: the rail note saves the mode");
+        app::gSet.uiMode = 0;
 
         // Simple visuals: four switches, no style segment and no limits card.
         menu::State vis;
@@ -2973,6 +3011,7 @@ int main()
         app::gSet.fovOpacity = 100;
         app::gSet.radarOpacity = 100;
         app::gSet.recoilPull = 0;
+        app::gSet.recoilReturn = 0;
         check(menu::pageVisible(14), "more: advanced mode lists the more page");
         menu::State state;
         state.page = 14;
@@ -2982,7 +3021,7 @@ int main()
         bool sawAxis = false, sawFlick = false, sawSwitch = false, sawStill = false;
         bool sawGround = false, sawColor = false, sawFovOpacity = false, sawOpacity = false;
         bool sawLock = false, sawTremor = false, sawClosest = false, sawRecoil = false;
-        bool sawHold = false;
+        bool sawHold = false, sawRecoilBack = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "more") sawTitle = true;
             if (t.text == "flick, lock, tremor, trigger, recoil, fov, radar") sawHint = true;
@@ -3002,12 +3041,14 @@ int main()
             if (t.text == "fov opacity") sawFovOpacity = true;
             if (t.text == "radar opacity") sawOpacity = true;
             if (t.text == "recoil pull") sawRecoil = true;
+            if (t.text == "recoil return") sawRecoilBack = true;
         }
         check(sawTitle && sawHint, "more: the page paints its title and hint");
         check(sawAimCard && sawLookCard && sawNote, "more: the page paints both cards and the look hint");
         check(sawAxis && sawFlick && sawSwitch && sawLock && sawTremor && sawClosest && sawHold
-                && sawStill && sawGround && sawColor && sawFovOpacity && sawOpacity && sawRecoil,
-            "more: the cards paint all thirteen rows");
+                && sawStill && sawGround && sawColor && sawFovOpacity && sawOpacity && sawRecoil
+                && sawRecoilBack,
+            "more: the cards paint all fourteen rows");
         float lookBottom = 0.f;
         for (const draw::Rect& r : list.rects)
             if (r.x == 178.f && r.w == 374.f && r.y == 371.f) lookBottom = r.y + r.h;
@@ -3051,36 +3092,42 @@ int main()
         menu::build(host, state, clickAt(draw::Rect{ 385.f, 333.5f, 1.f, 6.f }), list);
         check(app::gSet.aimHoldMs.load() >= 148 && app::gSet.aimHoldMs.load() <= 152,
             "more: the aim hold slider sets about 150 ms");
-        // 1.48.0: the trigger and look card sits at 371, so rows start at
-        // 410 + i * 27: trigger still 410, trigger grounded 437, fov color 464
-        // (26 px tall), fov opacity 491 (track y 501.5..507.5), radar opacity
-        // 518 (track y 528.5..534.5), recoil pull 545 (track y 555.5..561.5).
+        // 1.66.0: the trigger and look card sits at 371 with 24 px rows, so
+        // rows start at 410 + i * 24: trigger still 410, trigger grounded 434,
+        // fov color 458 (24 px tall), fov opacity 482 (track y 491..497),
+        // radar opacity 506 (track y 515..521), recoil pull 530 (track y
+        // 539..545), recoil return 554 (track y 563..569).
         // trigger still and grounded: a click on the row flips each switch.
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 410.f, 374.f, 27.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 410.f, 374.f, 24.f }), list);
         check(app::gSet.triggerStill.load(), "more: the trigger still switch turns on");
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 178.f, 437.f, 374.f, 27.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 178.f, 434.f, 374.f, 24.f }), list);
         check(app::gSet.triggerGround.load(), "more: the trigger grounded switch turns on");
         // fov color: the fourth cell picks cyan.
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 480.f, 464.f, 59.f, 26.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 480.f, 458.f, 59.f, 24.f }), list);
         check(app::gSet.fovColor.load() == 3, "more: the fov color segment picks cyan");
         // fov opacity: a click at a quarter of the track sets about 40 %.
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 344.f, 501.5f, 1.f, 6.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 344.f, 491.f, 1.f, 6.f }), list);
         check(app::gSet.fovOpacity.load() >= 39 && app::gSet.fovOpacity.load() <= 41,
             "more: the fov opacity slider sets about 40 %");
         // radar opacity: a click at a quarter of the track sets about 40 %.
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 344.f, 528.5f, 1.f, 6.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 344.f, 515.f, 1.f, 6.f }), list);
         check(app::gSet.radarOpacity.load() >= 39 && app::gSet.radarOpacity.load() <= 41,
             "more: the radar opacity slider sets about 40 %");
         // recoil pull: a click at the middle of the track sets about 50 %.
         list.clear();
-        menu::build(host, state, clickAt(draw::Rect{ 385.f, 555.5f, 1.f, 6.f }), list);
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 539.f, 1.f, 6.f }), list);
         check(app::gSet.recoilPull.load() >= 49 && app::gSet.recoilPull.load() <= 51,
             "more: the recoil pull slider sets about half");
+        // recoil return: a click at the middle of the track sets about 50 %.
+        list.clear();
+        menu::build(host, state, clickAt(draw::Rect{ 385.f, 563.f, 1.f, 6.f }), list);
+        check(app::gSet.recoilReturn.load() >= 49 && app::gSet.recoilReturn.load() <= 51,
+            "more: the recoil return slider sets about half");
 
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(14), "more: simple mode hides the more page");
@@ -3107,6 +3154,7 @@ int main()
         app::gSet.fovOpacity = 100;
         app::gSet.radarOpacity = 100;
         app::gSet.recoilPull = 0;
+        app::gSet.recoilReturn = 0;
     }
 
     // 1.48.0: the hud page holds the status pill options and a live preview.
@@ -4574,7 +4622,9 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawEase = false, sawPrecision = false, sawKeys = false;
         bool sawEaseCurve = false, sawBlend = false, sawPrecKey = false;
-        bool sawPrecFov = false, sawClose = false, sawAim2 = false;
+        bool sawPrecFov = false, sawClose = false, sawAim2 = false, sawTrig2 = false;
+        bool sawPreview = false, sawPreviewHint = false, sawKeysHint = false;
+        bool sawStart = false, sawTarget = false, sawSummary = false;
         for (const draw::Text& t : list.texts) {
             if (t.text == "human") sawTitle = true;
             if (t.text == "ease") sawEase = true;
@@ -4586,11 +4636,24 @@ int main()
             if (t.text == "precision fov") sawPrecFov = true;
             if (t.text == "close lock") sawClose = true;
             if (t.text == "aim key 2") sawAim2 = true;
+            if (t.text == "trigger key 2") sawTrig2 = true;
+            if (t.text == "aim path preview") sawPreview = true;
+            if (t.text == "current aim settings") sawPreviewHint = true;
+            if (t.text == "a second aim and trigger key") sawKeysHint = true;
+            if (t.text == "start") sawStart = true;
+            if (t.text == "target") sawTarget = true;
+            if (t.text.find("curve ") != std::string::npos
+                || t.text.find("spring on") != std::string::npos)
+                sawSummary = true;
         }
-        check(sawTitle && sawEase && sawPrecision && sawKeys,
-            "human: the page paints its title and three cards");
-        check(sawEaseCurve && sawBlend && sawPrecKey && sawPrecFov && sawClose && sawAim2,
-            "human: the cards list all six rows");
+        check(sawTitle && sawEase && sawPrecision && sawKeys && sawPreview,
+            "human: the page paints its title, three cards and the preview");
+        check(sawEaseCurve && sawBlend && sawPrecKey && sawPrecFov && sawClose && sawAim2
+                && sawTrig2 && sawKeysHint,
+            "human: the cards list all seven rows");
+        check(sawPreviewHint, "human: the preview names the current aim settings");
+        check(sawStart && sawTarget, "human: the preview marks the start and the target");
+        check(sawSummary, "human: the preview names the curve or spring settings");
         float bottom = 0.f;
         int cards = 0;
         for (const draw::Rect& r : list.rects) {
@@ -4598,7 +4661,7 @@ int main()
             ++cards;
             if (r.y + r.h > bottom) bottom = r.y + r.h;
         }
-        check(cards == 3, "human: three cards are drawn");
+        check(cards == 4, "human: three cards and the preview panel are drawn");
         check(bottom > 0.f && bottom <= 596.f,
             "human: the last card ends above the status toast");
 
@@ -4628,6 +4691,9 @@ int main()
         host.startedCapture = -1;
         menu::build(host, state, clickAt(draw::Rect{ 470.f, 413.f, 4.f, 4.f }), list);
         check(host.startedCapture == 13, "human: the aim key 2 chip starts the capture slot");
+        host.startedCapture = -1;
+        menu::build(host, state, clickAt(draw::Rect{ 470.f, 437.f, 4.f, 4.f }), list);
+        check(host.startedCapture == 14, "human: the trigger key 2 chip starts the capture slot");
 
         app::gSet.uiMode = 0;
         check(!menu::pageVisible(27), "human: simple mode hides the human page");
@@ -4644,6 +4710,7 @@ int main()
         app::gSet.precisionFov = 120;
         app::gSet.closeLock = 0;
         app::gSet.aimKey2 = 0;
+        app::gSet.triggerKey2 = 0;
     }
 
     // 1.65.0: the lock page holds aim once, lock one, mouse blend, loss
@@ -5363,6 +5430,15 @@ int main()
         const std::vector<menu::SearchHit> aim2Rows = menu::searchRows("aim_key2");
         check(!aim2Rows.empty() && aim2Rows[0].name == "aim key 2" && aim2Rows[0].page == 27,
             "search: aim_key2 finds the aim key 2 row");
+        // 1.66.0: trigger key 2 and recoil return.
+        const std::vector<menu::SearchHit> trig2Rows = menu::searchRows("trigger_key2");
+        check(!trig2Rows.empty() && trig2Rows[0].name == "trigger key 2"
+                && trig2Rows[0].page == 27,
+            "search: trigger_key2 finds the trigger key 2 row");
+        const std::vector<menu::SearchHit> recoilBackRows = menu::searchRows("recoil_return");
+        check(!recoilBackRows.empty() && recoilBackRows[0].name == "recoil return"
+                && recoilBackRows[0].page == 14,
+            "search: recoil_return finds the recoil return row");
         // 1.65.0: the lock page rows and their settings keys.
         const std::vector<menu::SearchHit> lockOnceRows = menu::searchRows("aim_once");
         check(!lockOnceRows.empty() && lockOnceRows[0].name == "aim once"
@@ -5447,7 +5523,8 @@ int main()
                  "focus_downed", "min_distance", "health_filter", "filter_health",
                  "dynamic_fov", "dynamic_range", "dynamic_max", "deadzone_ring",
                  "bone_cycle", "aim_ease", "bone_blend", "precision_key", "precision_fov",
-                 "close_lock", "aim_key2", "aim_once", "lock_one", "mouse_blend",
+                 "close_lock", "aim_key2", "trigger_key2", "recoil_return",
+                 "aim_once", "lock_one", "mouse_blend",
                  "loss_grace", "aim_speed", "aim_time", "hide_unfocused", "active_list",
                  "active_corner" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);

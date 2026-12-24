@@ -47,6 +47,22 @@ inline LogPoint eventLogOrigin(int corner, float displayW, float displayH, float
     return { x, y };
 }
 
+// 1.66.0: active list corner origin. When the event log is on in the same
+// corner, the list moves below it (top corners) or above it (bottom corners)
+// so the two panels never overlap.
+inline LogPoint activeListOrigin(int corner, float displayW, float displayH,
+    float width, float height, float margin, bool logOn, int logCorner, float logHeight)
+{
+    LogPoint at = eventLogOrigin(corner, displayW, displayH, width, height, margin);
+    if (!logOn || logCorner != corner) return at;
+    if (!std::isfinite(logHeight) || logHeight < 0.f) logHeight = 0.f;
+    const float gap = 8.f;
+    if (corner == 0 || corner == 1) at.y += logHeight + gap;
+    else at.y -= logHeight + gap;
+    if (at.y < 0.f) at.y = 0.f;
+    return at;
+}
+
 // 1.57.0: one line for a feature switch, e.g. "esp on" or "radar off".
 inline std::string eventLogToggle(const char* name, bool on)
 {

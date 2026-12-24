@@ -298,6 +298,8 @@ nlohmann::json settingsMap()
         { "hide_unfocused", gSet.hideUnfocused.load() },
         { "active_list", gSet.activeList.load() },
         { "active_corner", gSet.activeCorner.load() },
+        { "trigger_key2", gSet.triggerKey2.load() },
+        { "recoil_return", gSet.recoilReturn.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -396,6 +398,7 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "aim_key2",
         "aim_once", "lock_one", "mouse_blend", "loss_grace", "aim_speed", "aim_time",
         "hide_unfocused", "active_list", "active_corner",
+        "trigger_key2", "recoil_return",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -807,6 +810,11 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("active_list", "active_list", gSet.activeList);
     loadInt("active_corner", "active_corner", gSet.activeCorner,
         limits::activeCornerMin, limits::activeCornerMax);
+    // 1.66.0: trigger key 2 and recoil return.
+    loadInt("trigger_key2", "trigger_key2", gSet.triggerKey2,
+        limits::blockKeyMin, limits::blockKeyMax);
+    loadInt("recoil_return", "recoil_return", gSet.recoilReturn,
+        limits::recoilReturnMin, limits::recoilReturnMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1025,7 +1033,7 @@ bool reloadSettingsFromFile(const std::string& path, std::string& status)
 
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overlayKey,
     int panicKey, int blockKey, int espKey, int aimbotKey, int triggerbotKey, int radarKey,
-    int crosshairKey, int profileKey, int aimKey2, int precisionKey)
+    int crosshairKey, int profileKey, int aimKey2, int precisionKey, int triggerKey2)
 {
     // 1.50.0: every key pair is checked from one table, so the five feature
     // keys are covered against the six core keys and against each other.
@@ -1040,7 +1048,7 @@ std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overl
         { "esp_key", espKey }, { "aimbot_key", aimbotKey }, { "triggerbot_key", triggerbotKey },
         { "radar_key", radarKey }, { "crosshair_key", crosshairKey },
         { "profile_key", profileKey }, { "aim_key2", aimKey2 },
-        { "precision_key", precisionKey },
+        { "precision_key", precisionKey }, { "trigger_key2", triggerKey2 },
     };
     std::string out;
     char line[128]{};
@@ -1560,6 +1568,9 @@ void resetSettings()
     gSet.hideUnfocused = false;
     gSet.activeList = false;
     gSet.activeCorner = 0;
+    // 1.66.0: trigger key 2 and recoil return start at defaults.
+    gSet.triggerKey2 = 0;
+    gSet.recoilReturn = 0;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

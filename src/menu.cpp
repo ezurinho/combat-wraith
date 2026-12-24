@@ -1,6 +1,7 @@
 #include "menu.hpp"
 
 #include "accent.hpp"
+#include "aim_curve.hpp"
 #include "esp_color.hpp"
 #include "esp_shape.hpp"
 #include "hud.hpp"
@@ -879,9 +880,16 @@ void rail(Canvas& c, Host& host, State& state)
     c.rect(kRail - 1.f, kHeader, 1.f, kHeight - kHeader, 0.f, kBorder);
     // 1.33.0: a small label names the list and a hairline separates the page
     // list from the simple / advanced switch.
-    c.text(16.f, 57.f, 11.f, "pages", kDim);
-    c.line(12.f, kHeight - 84.f, kRail - 12.f, kHeight - 84.f, kBorder, 1.f);
     const int slots = visibleCount();
+    c.text(16.f, 57.f, 11.f, "pages", kDim);
+    // 1.66.0: the page counter names the slot in the rail, so a long list
+    // never leaves the user guessing how far down it is.
+    {
+        char pos[24]{};
+        std::snprintf(pos, sizeof(pos), "%d / %d", pageSlot(state.page) + 1, slots);
+        c.text(kRail - 12.f - textWidth(pos, 11.f), 57.f, 11.f, pos, kDim);
+    }
+    c.line(12.f, kHeight - 84.f, kRail - 12.f, kHeight - 84.f, kBorder, 1.f);
     for (int i = 0; i < slots; ++i) {
         const int page = slotPage(i);
         const draw::Rect hit = layout::nav(i);
@@ -896,6 +904,23 @@ void rail(Canvas& c, Host& host, State& state)
             selected ? kAccent : (c.hot(hit) ? kText : kMuted));
         c.text(hit.x + 35.f, hit.y + (hit.h - 15.f) * 0.5f, 15.f, kPages[page],
             selected ? kText : (c.hot(hit) ? kText : kMuted));
+    }
+
+    // 1.66.0: simple mode shows a short note under the three pages. The note
+    // is a button: one click switches to advanced mode and shows every page.
+    if (simpleMode()) {
+        const draw::Rect note{ 12.f, 127.f, 134.f, 86.f };
+        const bool noteHot = c.hot(note);
+        c.rect(note.x, note.y, note.w, note.h, 8.f, kCard, noteHot ? kBorderStrong : kBorder, 1.f);
+        c.text(note.x + 10.f, note.y + 8.f, 12.f, "simple mode", kText, true);
+        c.text(note.x + 10.f, note.y + 26.f, 11.f, "only the main", kDim);
+        c.text(note.x + 10.f, note.y + 40.f, 11.f, "pages are shown.", kDim);
+        c.text(note.x + 10.f, note.y + 58.f, 11.f, "advanced mode", noteHot ? kText : kAccent);
+        c.text(note.x + 10.f, note.y + 72.f, 11.f, "shows all pages.", noteHot ? kText : kAccent);
+        if (c.clicked(note)) {
+            app::gSet.uiMode = 1;
+            state.status = host.save();
+        }
     }
 
     // The accent bar glides from the previous slot to the new one while the
@@ -946,8 +971,21 @@ void rail(Canvas& c, Host& host, State& state)
             const draw::Rect step = layout::pageStep(i ? 1 : -1);
             const bool stepHot = c.hot(step);
             if (stepHot) c.rect(step.x + 2.f, step.y + 2.f, step.w - 4.f, step.h - 4.f, 5.f, kHover);
-            iconChevron(c, step.x + step.w * 0.5f, step.y + step.h * 0.5f, 14.f,
-                stepHot ? kText : kMuted, i == 1);
+            // 1.66.0: the arrows carry a word, so the pager reads as prev and
+            // next at a glance.
+            const char* word = i ? "next" : "prev";
+            const float wordW = textWidth(word, 12.f);
+            const float groupW = 14.f + 5.f + wordW;
+            const float gx = step.x + (step.w - groupW) * 0.5f;
+            const float cy = step.y + step.h * 0.5f;
+            const draw::Color tint = stepHot ? kText : kMuted;
+            if (i == 0) {
+                iconChevron(c, gx + 7.f, cy, 14.f, tint, false);
+                c.text(gx + 19.f, cy - 6.f, 12.f, word, tint);
+            } else {
+                c.text(gx, cy - 6.f, 12.f, word, tint);
+                iconChevron(c, gx + wordW + 12.f, cy, 14.f, tint, true);
+            }
             if (c.clicked(step)) state.page = stepPage(state.page, i ? 1 : -1);
         }
         c.line(track.x + track.w * 0.5f, track.y + 6.f, track.x + track.w * 0.5f,
@@ -1960,8 +1998,10 @@ void pageMore(Canvas& c)
     app::gSet.aimClosest = closest;
     app::gSet.aimHoldMs = static_cast<int>(std::lround(holdMs));
 
-    Card look = card(c, 178.f, aim.y + aim.h + 8.f, 374.f, 6.f, "trigger and look", 0,
-        "still, grounded, fov, radar", false, 27.f);
+    // 1.66.0: the trigger and look card gains recoil return and uses 24 px
+    // rows (seven rows), so it still ends above the status toast.
+    Card look = card(c, 178.f, aim.y + aim.h + 8.f, 374.f, 7.f, "trigger and look", 0,
+        "still, grounded, fov, radar", false, 24.f);
     bool still = app::gSet.triggerStill.load();
     toggleRow(c, look, 0.f, "trigger still", still);
     // 1.46.0: fire only while the local player is on the ground.
@@ -1971,7 +2011,7 @@ void pageMore(Canvas& c)
     fovCard.rowY = look.rowY + 2.f * look.rowH;
     c.text(look.x + 13.f, fovCard.rowY + 8.f, 15.f, "fov color", kText);
     int fovColor = app::gSet.fovColor.load();
-    if (segment(c, fovCard, fovColors, 4, fovColor, 236.f, look.x + 13.f + 112.f, 13.f, 26.f))
+    if (segment(c, fovCard, fovColors, 4, fovColor, 236.f, look.x + 13.f + 112.f, 13.f, 24.f))
         app::gSet.fovColor = fovColor;
     // 1.46.0: one opacity slider fades the FOV ring, fill, ticks and dot.
     float fovOpacity = static_cast<float>(app::gSet.fovOpacity.load());
@@ -1987,11 +2027,17 @@ void pageMore(Canvas& c)
     sliderRow(c, look, 5.f, "recoil pull", recoil,
         static_cast<float>(app::limits::recoilPullMin),
         static_cast<float>(app::limits::recoilPullMax), " %", 0);
+    // 1.66.0: recoil return moves the mouse back up after the left button goes up.
+    float recoilBack = static_cast<float>(app::gSet.recoilReturn.load());
+    sliderRow(c, look, 6.f, "recoil return", recoilBack,
+        static_cast<float>(app::limits::recoilReturnMin),
+        static_cast<float>(app::limits::recoilReturnMax), " %", 0);
     app::gSet.triggerStill = still;
     app::gSet.triggerGround = ground;
     app::gSet.fovOpacity = static_cast<int>(std::lround(fovOpacity));
     app::gSet.radarOpacity = static_cast<int>(std::lround(radarOpacity));
     app::gSet.recoilPull = static_cast<int>(std::lround(recoil));
+    app::gSet.recoilReturn = static_cast<int>(std::lround(recoilBack));
 }
 
 // 1.48.0: the hud page. The status pill over the game can move to any corner,
@@ -2225,6 +2271,7 @@ std::vector<SharedKey> sharedKeys()
         { "profile key", app::gSet.profileKey.load() },
         { "precision key", app::gSet.precisionKey.load() },
         { "aim key 2", app::gSet.aimKey2.load() },
+        { "trigger key 2", app::gSet.triggerKey2.load() },
     };
     std::vector<SharedKey> out;
     const int count = static_cast<int>(sizeof(keys) / sizeof(keys[0]));
@@ -2430,6 +2477,7 @@ const SearchRow kSearchRows[] = {
     { "aim hold", 14 },
     { "trigger still", 14 }, { "trigger grounded", 14 }, { "fov color", 14 },
     { "fov opacity", 14 }, { "radar opacity", 14 }, { "recoil pull", 14 },
+    { "recoil return", 14 },
     { "hud", 15 }, { "hud corner", 15 }, { "hud side", 15 }, { "hud target", 15 },
     { "hud speed", 15 }, { "hud keys", 15 }, { "hud enemies", 15 }, { "near alert", 15 },
     { "hud scale", 15 }, { "compass", 15 },
@@ -2473,6 +2521,7 @@ const SearchRow kSearchRows[] = {
     { "dynamic max", 26 }, { "deadzone ring", 26 }, { "bone cycle", 26 },
     { "ease curve", 27 }, { "bone blend", 27 }, { "precision key", 27 },
     { "precision fov", 27 }, { "close lock", 27 }, { "aim key 2", 27 },
+    { "trigger key 2", 27 },
     { "aim once", 28 }, { "lock one", 28 }, { "mouse blend", 28 },
     { "loss grace", 28 }, { "max speed", 28 }, { "aim time", 28 },
     { "hide unfocused", 28 }, { "active list", 28 }, { "list corner", 28 },
@@ -2575,11 +2624,12 @@ const SearchAlias kSearchAliases[] = {
     { "aim_ease", "ease curve" }, { "bone_blend", "bone blend" },
     { "precision_key", "precision key" }, { "precision_fov", "precision fov" },
     { "close_lock", "close lock" }, { "aim_key2", "aim key 2" },
+    { "trigger_key2", "trigger key 2" },
     { "aim_once", "aim once" }, { "lock_one", "lock one" },
     { "mouse_blend", "mouse blend" }, { "loss_grace", "loss grace" },
     { "aim_speed", "max speed" }, { "aim_time", "aim time" },
     { "hide_unfocused", "hide unfocused" }, { "active_list", "active list" },
-    { "active_corner", "list corner" }
+    { "active_corner", "list corner" }, { "recoil_return", "recoil return" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -3105,6 +3155,90 @@ void pageFilters(Canvas& c)
 // 1.64.0: human page. Aim ease curves, bone blend, the precision key and
 // fov, close lock and the second aim key. Rows are 24 px, so the cards end
 // at 222, 354 and 438, above the status toast.
+// 1.66.0: live aim path preview. It runs the same step, curve, strength,
+// vertical, spring and speed cap the overlay uses from a fixed start error
+// to the target, so the path shows how the current aim settings move.
+void aimPathPreview(Canvas& c, float x, float y, float w, float h)
+{
+    c.rect(x, y, w, h, 8.f, kCard, kBorder, 1.f);
+    c.line(x + 10.f, y + 1.5f, x + w - 10.f, y + 1.5f, kHighlight, 1.f);
+    c.text(x + 13.f, y + 9.f, 15.f, "aim path preview", kText, true);
+    c.text(x + 13.f + textWidth("aim path preview", 15.f) + 10.f, y + 10.f, 13.f,
+        "current aim settings", kDim);
+    c.line(x + 13.f, y + 30.f, x + w - 13.f, y + 30.f, kRowLine, 1.f);
+    const float startX = 220.f;
+    const float startY = -60.f;
+    const std::vector<wraith::AimPathPoint> path = wraith::aimPathPreview(startX, startY,
+        app::gSet.aimSmooth.load(), app::gSet.aimSmoothY.load(), app::gSet.aimSmoothMode.load(),
+        app::gSet.aimEase.load(), app::gSet.aimCurve.load(), app::gSet.aimStrength.load(),
+        app::gSet.aimVertical.load(), app::gSet.aimMaxStep.load(), app::gSet.aimSpring.load(),
+        app::gSet.aimSettle.load(), app::gSet.aimDamping.load(), app::gSet.aimSpeed.load());
+    // 1.66.0: fit the whole path inside the plot box, so the start, the bend
+    // and the target stay readable at any smoothing, curve or spring setting.
+    const float plotX = x + 22.f;
+    const float plotY = y + 36.f;
+    const float plotW = w - 44.f;
+    const float plotH = h - 36.f - 26.f;
+    float minX = 0.f, maxX = startX, minY = 0.f, maxY = startY;
+    for (const wraith::AimPathPoint& p : path) {
+        minX = std::min(minX, p.x);
+        maxX = std::max(maxX, p.x);
+        minY = std::min(minY, p.y);
+        maxY = std::max(maxY, p.y);
+    }
+    const float spanX = std::max(1.f, maxX - minX);
+    const float spanY = std::max(1.f, maxY - minY);
+    const float scale = std::min(plotW / spanX, plotH / spanY);
+    const float offX = plotX + (plotW - spanX * scale) * 0.5f - minX * scale;
+    const float offY = plotY + (plotH - spanY * scale) * 0.5f - minY * scale;
+    const auto px = [&](float v) { return offX + v * scale; };
+    const auto py = [&](float v) { return offY + v * scale; };
+    const float sx = px(startX);
+    const float sy = py(startY);
+    const float tx = px(0.f);
+    const float ty = py(0.f);
+    // A faint straight line from start to target shows how far the path bends.
+    c.line(sx, sy, tx, ty, kBorderStrong, 1.f);
+    for (size_t i = 1; i < path.size(); ++i) {
+        c.line(px(path[i - 1].x), py(path[i - 1].y), px(path[i].x), py(path[i].y),
+            kAccent, 2.f);
+    }
+    // Start mark: a small crosshair where the aim begins.
+    c.line(sx - 5.f, sy, sx + 5.f, sy, kMuted, 1.5f);
+    c.line(sx, sy - 5.f, sx, sy + 5.f, kMuted, 1.5f);
+    c.text(sx - 4.f, (sy + 18.f <= plotY + plotH) ? sy + 8.f : sy - 18.f, 11.f, "start", kDim);
+    // Target mark: a ring and four ticks, like the target marker.
+    c.circle(tx, ty, 6.f, kAccent, false);
+    c.line(tx - 10.f, ty, tx - 6.f, ty, kAccent, 1.5f);
+    c.line(tx + 6.f, ty, tx + 10.f, ty, kAccent, 1.5f);
+    c.line(tx, ty - 10.f, tx, ty - 6.f, kAccent, 1.5f);
+    c.line(tx, ty + 6.f, tx, ty + 10.f, kAccent, 1.5f);
+    c.circle(tx, ty, 1.6f, kAccent);
+    c.text(tx - textWidth("target", 11.f) * 0.5f,
+        (ty - 24.f >= plotY) ? ty - 24.f : ty + 12.f, 11.f, "target", kDim);
+    // One line names the settings that shape the path.
+    char part[96]{};
+    std::string summary;
+    if (app::gSet.aimSpring.load()) {
+        std::snprintf(part, sizeof(part), "spring on · settle %d ms · damping %d%%",
+            app::gSet.aimSettle.load(), app::gSet.aimDamping.load());
+    } else {
+        static const char* const easeNames[] = { "ease off", "ease in", "ease out", "ease in-out" };
+        const int ease = std::clamp(app::gSet.aimEase.load(), 0, 3);
+        std::snprintf(part, sizeof(part), "%s · curve %d%% · strength %d%%",
+            easeNames[ease], app::gSet.aimCurve.load(), app::gSet.aimStrength.load());
+    }
+    summary = part;
+    const int speed = app::gSet.aimSpeed.load();
+    if (speed > 0) {
+        std::snprintf(part, sizeof(part), " · %d px/s", speed);
+        summary += part;
+    } else if (!app::gSet.aimSpring.load()) {
+        summary += " · no speed cap";
+    }
+    c.text(x + 13.f, y + h - 18.f, 12.f, elide(summary, 12.f, w - 26.f).c_str(), kDim);
+}
+
 void pageHuman(Canvas& c, Host& host, State& state)
 {
     static const char* const eases[] = { "off", "in", "out", "in-out" };
@@ -3139,11 +3273,17 @@ void pageHuman(Canvas& c, Host& host, State& state)
         static_cast<float>(app::limits::closeLockMax), " m", 0);
     app::gSet.closeLock = static_cast<int>(std::lround(closeLock));
 
-    Card keysCard = card(c, 178.f, precision.y + precision.h + 8.f, 374.f, 1.f, "keys", 4,
-        "a second aim key", false, 24.f);
+    Card keysCard = card(c, 178.f, precision.y + precision.h + 8.f, 374.f, 2.f, "keys", 4,
+        "a second aim and trigger key", false, 24.f);
     keyChip(c, keysCard, 0.f, "aim key 2", keys::label(app::gSet.aimKey2.load()),
         host.captureSlot() == 13, pressed, 24.f);
     if (pressed) { host.startKeyCapture(13); state.status = "press a key for the second aim key"; }
+    keyChip(c, keysCard, 1.f, "trigger key 2", keys::label(app::gSet.triggerKey2.load()),
+        host.captureSlot() == 14, pressed, 24.f);
+    if (pressed) { host.startKeyCapture(14); state.status = "press a key for the second trigger key"; }
+    // 1.66.0: live aim path preview under the cards. It is 120 px tall, so
+    // the panel ends at 590, above the status toast.
+    aimPathPreview(c, 178.f, keysCard.y + keysCard.h + 8.f, 374.f, 120.f);
 }
 
 // 1.65.0: lock page. Aim once, lock one, mouse blend, loss grace, max speed,

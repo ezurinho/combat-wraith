@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.66.0 - 2026-12-24
+
+- **Trigger key 2**: the `human` page `keys` card gains a second row, `trigger key 2` (key chip, `trigger_key2` 0..255, default 0 = none: a second trigger key that works like the trigger key, in hold, toggle and always modes; the aim `either` activation uses it too).
+- **Aim path preview**: the `human` page gains a live `aim path preview` panel under the cards. It runs the same step, curve, strength, vertical, spring and speed cap the overlay uses from a fixed start error to the target, so the path shows how the current aim settings move.
+- **Recoil return**: the `more` page `trigger and look` card gains `recoil return` (0..100 %, `recoil_return`, default 0: after the left button goes up the mouse moves back up by the pulled amount, fast at first and slow at the end, most of it back in about 250 ms; 0 keeps the crosshair where the pull left it).
+- **Fixes**: the active list now names the 1.65 aim modifiers (aim once, lock one, mouse blend, loss grace, max speed, aim time, combined aim) plus aim spring, aim curve, recoil pull and recoil return; when the event log and the active list share a corner the list moves below it (top corners) or above it (bottom corners), so the two panels never overlap; the trigger key 2 joins the key check, `--settings-check` and the key report.
+- **Layout**: the `human` page `keys` card has two rows and ends at 462; the preview panel sits at 470..590. The `more` page `trigger and look` card uses 24 px rows and ends at 591. `--page` stays 0..29; search is page 29.
+- **Search**: the index adds `trigger key 2` and `recoil return` and the aliases `trigger_key2` and `recoil_return`.
+- **UI pass**: the rail shows a page counter (`1 / 30`, `1 / 3` in simple mode); the pager arrows carry `prev` and `next` words; simple mode shows a small note under its three pages that explains the mode and switches to advanced on click; the aim path preview fits the whole path inside the panel with `start` and `target` marks, a straight guide line and a settings line (`ease out · curve 70% · strength 70% · 600 px/s` or `spring on · settle 200 ms · damping 70%`).
+- **Tests**: `tests.cpp` adds `testRound166Settings` with the recoil return, aim path preview, active list corner, two settings and key report cases; `menu-test` covers the trigger key 2 chip, the preview panel with its marks and settings line, the rail page counter, the pager words, the simple mode note, the recoil return slider and the new search rows and aliases; `flags-test` is unchanged.
+
 ## 1.65.0 - 2026-12-24
 
 - **Lock page**: a new `lock` page (advanced mode, page 28) sits between human and search and holds three cards at 24 px rows: `hold`, `limit` and `overlay`.

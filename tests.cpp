@@ -6356,6 +6356,152 @@ void testRound165Settings()
     fs::remove_all(dir, ec);
 }
 
+void testRound166Settings()
+{
+    namespace fs = std::filesystem;
+
+    // Recoil return: after the button goes up the mouse moves back up by the
+    // pulled amount, fast at first and slow at the end.
+    check(wraith::recoilReturnStep(0.f, 100, 8.f) == 0.f, "recoil return: no pull gives no step");
+    check(wraith::recoilReturnStep(20.f, 0, 8.f) == 0.f, "recoil return: 0 percent gives no step");
+    check(wraith::recoilReturnStep(-5.f, 100, 8.f) == 0.f,
+        "recoil return: a negative pull gives no step");
+    check(wraith::recoilReturnStep(std::nanf(""), 100, 8.f) == 0.f,
+        "recoil return: a NaN pull gives no step");
+    const float back = wraith::recoilReturnStep(20.f, 100, 8.f);
+    check(back < 0.f && back > -20.f, "recoil return: the step goes up and stays under the pull");
+    const float half = wraith::recoilReturnStep(20.f, 50, 8.f);
+    check(half < 0.f && half > back, "recoil return: half percent returns slower");
+    const float full = wraith::recoilReturnStep(20.f, 999, 8.f);
+    check(std::fabs(full - back) < 0.0001f, "recoil return: percent clamps to 100");
+    const float slowDt = wraith::recoilReturnStep(20.f, 100, 0.f);
+    check(std::fabs(slowDt - back) < 0.0001f, "recoil return: a bad tick time uses 8 ms");
+    const float longDt = wraith::recoilReturnStep(20.f, 100, 999.f);
+    check(longDt < back && longDt >= -20.f, "recoil return: a long tick time caps at 40 ms");
+    float pulled = 20.f;
+    for (int i = 0; i < 31; ++i) pulled += wraith::recoilReturnStep(pulled, 100, 8.f);
+    check(pulled >= 0.f && pulled <= 2.f, "recoil return: most of the pull is back in 250 ms");
+    for (int i = 0; i < 40; ++i) pulled += wraith::recoilReturnStep(pulled, 100, 8.f);
+    check(pulled >= 0.f && pulled <= 0.5f, "recoil return: the pull is back after 600 ms");
+
+    // Aim path preview: the path starts at the error and ends at the target.
+    const std::vector<wraith::AimPathPoint> straight = wraith::aimPathPreview(140.f, -60.f,
+        8.f, 8.f, 0, 0, 0, 100, 100, 0.f, false, 160, 100, 0);
+    check(straight.size() > 2, "aim path: the preview draws several points");
+    check(straight.front().x == 140.f && straight.front().y == -60.f,
+        "aim path: the first point is the start error");
+    const float endLen = std::sqrt(straight.back().x * straight.back().x
+        + straight.back().y * straight.back().y);
+    check(endLen < 1.f, "aim path: the last point is on the target");
+    const float cross = straight[3].x * -60.f - straight[3].y * 140.f;
+    check(std::fabs(cross) < 0.5f, "aim path: curve 0 keeps a straight line");
+    const std::vector<wraith::AimPathPoint> bent = wraith::aimPathPreview(140.f, -60.f,
+        8.f, 8.f, 0, 0, 80, 100, 100, 0.f, false, 160, 100, 0);
+    float bend = 0.f;
+    for (size_t i = 1; i < bent.size(); ++i) {
+        const float c = bent[i].x * -60.f - bent[i].y * 140.f;
+        if (std::fabs(c) > bend) bend = std::fabs(c);
+    }
+    check(bend > 1.f, "aim path: curve bends the path away from the straight line");
+    const std::vector<wraith::AimPathPoint> capped = wraith::aimPathPreview(140.f, -60.f,
+        8.f, 8.f, 0, 0, 0, 100, 100, 5.f, false, 160, 100, 0);
+    const float firstLen = std::sqrt((capped[1].x - capped[0].x) * (capped[1].x - capped[0].x)
+        + (capped[1].y - capped[0].y) * (capped[1].y - capped[0].y));
+    check(firstLen <= 5.01f && firstLen > 4.9f, "aim path: max step caps the first step");
+    const std::vector<wraith::AimPathPoint> slow = wraith::aimPathPreview(140.f, -60.f,
+        8.f, 8.f, 0, 0, 0, 100, 100, 0.f, false, 160, 100, 200);
+    const float slowLen = std::sqrt((slow[1].x - slow[0].x) * (slow[1].x - slow[0].x)
+        + (slow[1].y - slow[0].y) * (slow[1].y - slow[0].y));
+    check(slowLen <= 1.61f && slowLen > 1.5f, "aim path: max speed caps the first step");
+    const std::vector<wraith::AimPathPoint> soft = wraith::aimPathPreview(140.f, -60.f,
+        8.f, 8.f, 0, 0, 0, 50, 100, 0.f, false, 160, 100, 0);
+    check(soft[0].x - soft[1].x > 8.f && soft[0].x - soft[1].x < 9.5f,
+        "aim path: strength 50 halves the first step");
+    const std::vector<wraith::AimPathPoint> flat = wraith::aimPathPreview(140.f, -60.f,
+        8.f, 8.f, 0, 0, 0, 100, 0, 0.f, false, 160, 100, 0);
+    check(flat.back().x < 1.f && std::fabs(flat.back().y + 60.f) < 0.01f,
+        "aim path: vertical 0 leaves the vertical error alone");
+    const std::vector<wraith::AimPathPoint> spring = wraith::aimPathPreview(140.f, -60.f,
+        8.f, 8.f, 0, 0, 0, 100, 100, 0.f, true, 160, 70, 0);
+    float minX = 0.f;
+    for (const wraith::AimPathPoint& pt : spring)
+        if (pt.x < minX) minX = pt.x;
+    check(spring.size() > 2 && minX < -1.f, "aim path: the spring overshoots with damping 70");
+    const float springEnd = std::sqrt(spring.back().x * spring.back().x
+        + spring.back().y * spring.back().y);
+    check(springEnd < 2.f, "aim path: the spring settles on the target");
+    check(wraith::aimPathPreview(std::nanf(""), 0.f, 8.f, 8.f, 0, 0, 0, 100, 100, 0.f,
+        false, 160, 100, 0).empty(), "aim path: a NaN error gives no path");
+    check(wraith::aimPathPreview(140.f, -60.f, 8.f, 8.f, 0, 0, 0, 100, 100, 0.f,
+        false, 160, 100, 0, 1).size() == 2, "aim path: one step gives two points");
+
+    // Active list corner: the list moves away from the event log in the same
+    // corner and stays put in another corner.
+    const wraith::LogPoint plain = wraith::eventLogOrigin(0, 1920.f, 1080.f, 120.f, 60.f, 16.f);
+    const wraith::LogPoint off = wraith::activeListOrigin(0, 1920.f, 1080.f, 120.f, 60.f, 16.f,
+        false, 0, 100.f);
+    check(off.x == plain.x && off.y == plain.y, "active list: no event log keeps the corner");
+    const wraith::LogPoint top = wraith::activeListOrigin(0, 1920.f, 1080.f, 120.f, 60.f, 16.f,
+        true, 0, 100.f);
+    check(top.x == plain.x && top.y == plain.y + 108.f,
+        "active list: a top corner log pushes the list down");
+    const wraith::LogPoint bottom = wraith::activeListOrigin(3, 1920.f, 1080.f, 120.f, 60.f, 16.f,
+        true, 3, 100.f);
+    check(bottom.y == 1080.f - 16.f - 60.f - 108.f,
+        "active list: a bottom corner log pushes the list up");
+    const wraith::LogPoint other = wraith::activeListOrigin(0, 1920.f, 1080.f, 120.f, 60.f, 16.f,
+        true, 3, 100.f);
+    check(other.y == plain.y, "active list: a log in another corner leaves the list alone");
+
+    // Config clamps, save, load and reset for the two new keys.
+    std::string report;
+    const nlohmann::json lowDoc = { { "settings", {
+        { "trigger_key2", -1 }, { "recoil_return", -5 } } } };
+    app::loadSettings(lowDoc, &report);
+    check(app::gSet.triggerKey2.load() == 0, "round 1.66 settings: trigger_key2 clamps to 0");
+    check(app::gSet.recoilReturn.load() == 0, "round 1.66 settings: recoil_return clamps to 0");
+    const nlohmann::json highDoc = { { "settings", {
+        { "trigger_key2", 999 }, { "recoil_return", 999 } } } };
+    app::loadSettings(highDoc, &report);
+    check(app::gSet.triggerKey2.load() == 255, "round 1.66 settings: trigger_key2 clamps to 255");
+    check(app::gSet.recoilReturn.load() == 100, "round 1.66 settings: recoil_return clamps to 100");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-166";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(app::gSet.triggerKey2.load() == 0 && app::gSet.recoilReturn.load() == 0,
+        "round 1.66 settings: the defaults are 0 and 0");
+    app::gSet.triggerKey2 = 161;
+    app::gSet.recoilReturn = 80;
+    check(app::saveSettings(file), "round 1.66 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("trigger_key2") && block["trigger_key2"] == 161
+            && block.contains("recoil_return") && block["recoil_return"] == 80,
+        "round 1.66 settings: the saved file carries the two keys");
+    app::resetSettings();
+    check(app::gSet.triggerKey2.load() == 0 && app::gSet.recoilReturn.load() == 0,
+        "reset: trigger key 2 and recoil return go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.triggerKey2.load() == 161 && app::gSet.recoilReturn.load() == 80,
+        "round 1.66 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+
+    // Key report: trigger key 2 joins the check.
+    const std::string trig2 = app::keyConflictReport(app::key::insert, app::key::mouseRight,
+        app::key::mouse5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, app::key::mouse5);
+    check(trig2.find("trigger_key and trigger_key2") != std::string::npos,
+        "key report: trigger key 2 on the trigger key is named");
+    const std::string clean = app::keyConflictReport(app::key::insert, app::key::mouseRight,
+        app::key::mouse5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    check(clean.empty(), "key report: different keys report no pair");
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -6485,6 +6631,8 @@ int main(int argc, char** argv)
     testRound164Settings();
     std::printf("[round 1.65 settings]\n");
     testRound165Settings();
+    std::printf("[round 1.66 settings]\n");
+    testRound166Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

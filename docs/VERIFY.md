@@ -1,7 +1,21 @@
 # Check Combat Wraith
 
-The current version is `1.65.0`. These steps use a saved trace, so they need no
+The current version is `1.66.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Aim path preview, trigger key 2 and recoil return 1.66.0
+
+1. Open the human page (advanced mode, page 27). The `keys` card now has two rows: `aim key 2` and `trigger key 2`. Under the cards sits the `aim path preview` panel.
+2. Click `trigger key 2` and press a key (for example MOUSE4). Holding either trigger key fires the trigger, and in toggle mode either key flips the latch. The aim `either` activation also uses it.
+3. Change `smooth x`, `smooth y`, `smoothing`, `ease curve`, `aim curve`, `aim strength`, `vertical scale`, `aim spring`, `max step` or `max speed`: the preview path changes with the settings. With `aim curve` above 0 the path bends; with `aim spring` on and `damping` under 100 it overshoots and settles.
+4. Open the more page (advanced mode, page 14). The `trigger and look` card now has seven rows and ends at 591.
+5. Set `recoil pull` to 60 % and `recoil return` to 80 %: while the left button is held the mouse moves down; after the button goes up the mouse moves back up by the pulled amount, fast at first and slow at the end. 0 keeps the crosshair where the pull left it.
+6. Turn on `event log` (look page) and `active list` (lock page) in the same corner: the active list moves below the log in top corners and above it in bottom corners, so the two panels never overlap. The list names the 1.65 aim modifiers and the recoil rows when they are on.
+7. Save and run `combat-wraith.exe --settings-check`: the file carries `trigger_key2` and `recoil_return` and the check names no clamped value. A file with `"trigger_key2": 999` clamps to 255 and `"recoil_return": 999` to 100. Two keys on one action are named in the key report.
+8. Run `combat-wraith.exe --shot human.png --page 27` and `--shot search.png --page 29 --query trigger_key2`. The first shot shows the human page with the preview panel; the second shows the trigger key 2 row in the search results.
+9. `combat-wraith-tests` covers the recoil return, aim path preview, active list corner, two settings and key report helpers.
+10. Check the rail: the top line shows `pages` and the page counter (`28 / 30` on the human page). The pager at the bottom reads `prev` and `next` next to the arrows. In simple mode the rail shows `1 / 3` and a small note under the three pages; click the note to switch to advanced mode.
+11. The aim path preview marks `start` and `target`, draws a faint straight line from start to target, and names the settings in one line at the bottom (`ease out · curve 70% · strength 70% · 600 px/s`, or `spring on · settle 200 ms · damping 70%` when spring is on).
 
 ## Lock page 1.65.0
 

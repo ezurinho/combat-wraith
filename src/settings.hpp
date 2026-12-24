@@ -106,6 +106,8 @@ inline constexpr int aimTremorMin = 0;
 inline constexpr int aimTremorMax = 5;
 inline constexpr int recoilPullMin = 0;
 inline constexpr int recoilPullMax = 100;
+inline constexpr int recoilReturnMin = 0;
+inline constexpr int recoilReturnMax = 100;
 inline constexpr int lowHpMin = 0;
 inline constexpr int lowHpMax = 100;
 inline constexpr int aimDelayVarMin = 0;
@@ -837,6 +839,11 @@ struct Settings {
     std::atomic<bool> hideUnfocused{ false };
     std::atomic<bool> activeList{ false };
     std::atomic<int> activeCorner{ 0 };
+    // 1.66.0: trigger key 2 is a second trigger key that works like the
+    // trigger key; recoil return moves the mouse back up after the left
+    // button goes up, by the pulled amount over about 250 ms.
+    std::atomic<int> triggerKey2{ 0 };
+    std::atomic<int> recoilReturn{ 0 };
 };
 
 extern Settings gSet;
