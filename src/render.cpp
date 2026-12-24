@@ -132,6 +132,13 @@ ImU32 tintColor(int setting, const esp::Rgb& base)
     return IM_COL32(rgb.r, rgb.g, rgb.b, 235);
 }
 
+// 1.63.0: the aim bone the aim loop is using. With a bone cycle on, the
+// marker, the aim line, the prediction dot and the trigger follow gAimBone.
+int currentAimBone()
+{
+    return gSet.boneCycle.load() > 0 ? gAimBone.load() : gSet.aimPoint.load();
+}
+
 // Green at full health, amber near half, red when nearly dead.
 // 1.43.0: mode 0 auto, 1 green, 2 red, 3 white.
 ImU32 healthColor(float hp, int mode = 0)
@@ -883,8 +890,16 @@ void drawEsp()
         // changes, so the ring and the aim pick stay in step.
         // 1.59.0: the ring centre can move and the ring can be an ellipse.
         const float baseFov = gSet.aimFov.load();
-        const float fov = gSet.aimFovScale.load()
+        float fov = gSet.aimFovScale.load()
             ? wraith::scaledAimFov(baseFov, cam.fovY) : baseFov;
+        // 1.63.0: the ring follows the dynamic fov, so what you see is what
+        // the aim pick uses.
+        if (gSet.dynamicFov.load()) {
+            const float nearest = wraith::nearestEnemyDistance(st.players, st.me, myTeam,
+                gSet.focusDowned.load());
+            fov = wraith::dynamicAimFov(fov, true, nearest, gSet.dynamicRange.load(),
+                gSet.dynamicMax.load());
+        }
         const float offX = static_cast<float>(gSet.fovOffsetX.load());
         const float offY = static_cast<float>(gSet.fovOffsetY.load());
         const ImVec2 center(cx + offX, cy + offY);
@@ -939,6 +954,16 @@ void drawEsp()
         }
         draw->AddCircleFilled(center, 2.f,
             IM_COL32(ring.r, ring.g, ring.b, esp::fovAlpha(200, opacity)));
+    }
+
+    // 1.63.0: deadzone ring. A small circle at the crosshair shows the aim
+    // deadzone radius, so the stop area is visible while tuning.
+    if (gSet.aimbot.load() && gSet.deadzoneRing.load() && gSet.aimDeadzone.load() > 0) {
+        const float r = static_cast<float>(gSet.aimDeadzone.load());
+        const esp::Rgb ring = esp::fovColor(gSet.fovColor.load(),
+            esp::enemyColor(gSet.espColor.load(), 1, clock, gSet.rgbSpeed.load()));
+        draw->AddCircle(ImVec2(cx, cy), r, IM_COL32(ring.r, ring.g, ring.b, 150), 24, 1.2f);
+        draw->AddCircleFilled(ImVec2(cx, cy), 1.6f, IM_COL32(ring.r, ring.g, ring.b, 190));
     }
 
     // 1.49.0: trigger circle. A thin ring around the crosshair shows the
@@ -1167,7 +1192,7 @@ void drawEsp()
                 const wraith::Vec3 aimHead = p.hasHead ? p.head : p.body;
                 const wraith::Vec3 aimBody = p.hasBody ? p.body : p.head;
                 const wraith::Vec3 base = wraith::aimBonePoint(aimHead, aimBody,
-                    gSet.aimPoint.load());
+                    currentAimBone());
                 const wraith::LeadVec lead = wraith::aimLeadPoint(
                     { base.x, base.y, base.z },
                     { it->second.x, it->second.y, it->second.z }, leadMs);
@@ -1189,7 +1214,7 @@ void drawEsp()
                 const wraith::Vec3 aimHead = p.hasHead ? p.head : p.body;
                 const wraith::Vec3 aimBody = p.hasBody ? p.body : p.head;
                 const wraith::Vec3 aimAt = wraith::aimBonePoint(aimHead, aimBody,
-                    gSet.aimPoint.load());
+                    currentAimBone());
                 float mx = hx, my = hy;
                 wraith::worldToScreen(cam, aimAt, mx, my);
                 // 1.59.0: the marker size and line width follow the sliders.
@@ -1277,7 +1302,7 @@ void drawEsp()
             const wraith::Vec3 aimHead = p.hasHead ? p.head : p.body;
             const wraith::Vec3 aimBody = p.hasBody ? p.body : p.head;
             const wraith::Vec3 point = wraith::aimBonePoint(aimHead, aimBody,
-                gSet.aimPoint.load());
+                currentAimBone());
             float tx = 0.f, ty = 0.f;
             if (!wraith::worldToScreen(cam, point, tx, ty)) break;
             const esp::Point from = esp::snaplineStart(gSet.aimLineFrom.load(), cx, cy, display.y);
@@ -2033,10 +2058,15 @@ void drawTriggerMark()
     const int myTeam = gSet.teamCheck.load() ? wraith::teamOf(st.players, st.me) : 0;
     const float range = wraith::triggerRange(static_cast<float>(gSet.triggerDistance.load()),
         wraith::aimRange(gSet.aimDistance.load(), gSet.maxDistance.load()));
+    wraith::TargetFilter filter;
+    filter.focusDowned = gSet.focusDowned.load();
+    filter.minDistance = static_cast<float>(gSet.minDistance.load());
+    filter.healthFilter = gSet.healthFilter.load();
+    filter.filterHealth = gSet.filterHealth.load();
     const wraith::AimPick trig = wraith::pickTriggerTarget(st.players, cam, st.me,
         gSet.triggerRadius.load(), range, myTeam, gSet.triggerTarget.load(),
-        gSet.aimPoint.load(), gSet.triggerSlack.load(), gSet.boxHeight.load(),
-        gSet.boxWidth.load(), gSet.boxOffsetY.load());
+        currentAimBone(), gSet.triggerSlack.load(), gSet.boxHeight.load(),
+        gSet.boxWidth.load(), gSet.boxOffsetY.load(), filter);
     if (!trig.found) return;
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const ImU32 markColor = IM_COL32(90, 235, 130, 235);

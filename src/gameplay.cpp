@@ -120,6 +120,11 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     static std::unordered_map<uintptr_t, wraith::Vec3> speeds;
     const auto now = std::chrono::steady_clock::now();
     const double nowMs = std::chrono::duration<double, std::milli>(now.time_since_epoch()).count();
+    // 1.63.0: bone cycle. The aim bone steps through head, neck and chest
+    // every bone cycle ms; 0 keeps the picked bone. The renderer and the
+    // trigger read the same bone from gAimBone.
+    const int aimBone = wraith::boneCycleIndex(gSet.aimPoint.load(), gSet.boneCycle.load(), nowMs);
+    gAimBone = aimBone;
     speeds.clear();
     // 1.59.0: drop old tracks, so the table never grows across matches.
     for (auto it = tracks.begin(); it != tracks.end();) {
@@ -212,17 +217,30 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     // 1.50.0: aim 360 ignores the FOV circle and picks any target on screen.
     // 1.58.0: aim fov scale keeps the same angle when the camera fov changes.
     const float baseFov = gSet.aimFov.load();
-    const float aimFov = gSet.aimFovScale.load()
+    float aimFov = gSet.aimFovScale.load()
         ? wraith::scaledAimFov(baseFov, cam.fovY) : baseFov;
+    // 1.63.0: target filters and dynamic fov. The filter is shared with the
+    // trigger; the dynamic fov grows when an enemy is close.
+    wraith::TargetFilter filter;
+    filter.focusDowned = gSet.focusDowned.load();
+    filter.minDistance = static_cast<float>(gSet.minDistance.load());
+    filter.healthFilter = gSet.healthFilter.load();
+    filter.filterHealth = gSet.filterHealth.load();
+    if (gSet.dynamicFov.load()) {
+        const float nearest = wraith::nearestEnemyDistance(players, me, myTeam,
+            gSet.focusDowned.load());
+        aimFov = wraith::dynamicAimFov(aimFov, true, nearest, gSet.dynamicRange.load(),
+            gSet.dynamicMax.load());
+    }
     // 1.59.0: the fov centre can move and the fov can be an ellipse; the aim
     // pick uses the same centre and shape the ring draws.
     const wraith::AimPick target = wraith::pickAimTargetSticky(players, cam, me,
         wraith::aimFovFor(gSet.aim360.load(), aimFov), range, myTeam,
         gSet.aimPriority.load(),
-        gSet.aimPoint.load(), sticky, nowMs, gSet.aimStickyMs.load(),
+        aimBone, sticky, nowMs, gSet.aimStickyMs.load(),
         gSet.aimStickPct.load(), gSet.aimLockPct.load(), gSet.aimClosest.load(),
         static_cast<float>(gSet.fovOffsetX.load()), static_cast<float>(gSet.fovOffsetY.load()),
-        gSet.fovHeight.load());
+        gSet.fovHeight.load(), filter);
     if (!target.found) {
         lastTarget = 0;
         return;
@@ -246,7 +264,8 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     wraith::Vec3 aimPoint = target.point;
     // 1.49.0: random bone. Each new lock picks one of the five bones, so the
     // aim point moves around the body. Closest bone still wins when it is on.
-    if (newLock && gSet.aimRandomBone.load() && !gSet.aimClosest.load()) {
+    if (newLock && gSet.aimRandomBone.load() && !gSet.aimClosest.load()
+        && gSet.boneCycle.load() <= 0) {
         const int bone = wraith::randomBone((nextAimRoll() + 1.f) * 0.5f);
         for (const auto& p : players) {
             if (p.root != target.root) continue;
@@ -397,6 +416,9 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     static std::chrono::steady_clock::time_point insideSince{};
     // 1.61.0: the rolled react wait for the current entry.
     static int reactWaitMs = 0;
+    // 1.63.0: the root the react wait was rolled for, so a new target under
+    // the crosshair rolls a fresh wait even when the box never went empty.
+    static uintptr_t reactRoot = 0;
     // 1.49.0: burst shots fired in the current burst and the pause end time.
     static int burstShots = 0;
     static std::chrono::steady_clock::time_point burstPauseUntil{};
@@ -471,10 +493,16 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
         wraith::aimRange(gSet.aimDistance.load(), gSet.maxDistance.load()));
     // 1.61.0: trigger target. The trigger tests the aim point, the head, the
     // chest or the whole screen box the ESP draws, plus the box slack.
+    wraith::TargetFilter filter;
+    filter.focusDowned = gSet.focusDowned.load();
+    filter.minDistance = static_cast<float>(gSet.minDistance.load());
+    filter.healthFilter = gSet.healthFilter.load();
+    filter.filterHealth = gSet.filterHealth.load();
+    const int aimBone = gSet.boneCycle.load() > 0 ? gAimBone.load() : gSet.aimPoint.load();
     const wraith::AimPick pick = wraith::pickTriggerTarget(players, cam, me,
         gSet.triggerRadius.load(), range, myTeam, gSet.triggerTarget.load(),
-        gSet.aimPoint.load(), gSet.triggerSlack.load(), gSet.boxHeight.load(),
-        gSet.boxWidth.load(), gSet.boxOffsetY.load());
+        aimBone, gSet.triggerSlack.load(), gSet.boxHeight.load(),
+        gSet.boxWidth.load(), gSet.boxOffsetY.load(), filter);
     const bool inside = pick.found;
     // 1.49.0: trigger magnet. While a target is inside the trigger radius the
     // mouse pulls a little toward it.
@@ -493,11 +521,13 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     // 1.43.0: react delay. The trigger waits after a target enters the box
     // before the first shot. 0 fires at once, like before.
     // 1.61.0: react variance rolls its own extra wait on each entry.
-    if (inside && !triggerInside) {
+    if (inside && (!triggerInside || pick.root != reactRoot)) {
         insideSince = now;
         reactWaitMs = wraith::triggerReactWaitMs(gSet.triggerReactMs.load(),
             gSet.triggerReactVar.load(), (nextAimRoll() + 1.f) * 0.5f);
+        reactRoot = pick.root;
     }
+    if (!inside) reactRoot = 0;
     triggerInside = inside;
     const double insideMs = inside
         ? std::chrono::duration<double, std::milli>(now - insideSince).count() : 0.0;

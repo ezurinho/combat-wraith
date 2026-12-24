@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.63.0 - 2026-12-23
+
+- **Filters page**: a new `filters` page (advanced mode, page 26) sits between colors and search and holds three cards at 24 px rows: `target`, `dynamic fov` and `aim marks`.
+- **Target**: the `target` card holds `focus downed` (`focus_downed`, default off: the aim and the trigger can pick a downed enemy), `min distance` (0..200 m, `min_distance`, default 0: skip enemies closer than this), `health filter` (`off`, `low`, `high`, `health_filter` 0..2, default 0) and `filter health` (1..100 %, `filter_health`, default 50: `low` keeps enemies at or below this health, `high` keeps enemies at or above it). The aim pick and the trigger pick use the same filter.
+- **Dynamic fov**: the `dynamic fov` card holds `dynamic fov` (`dynamic_fov`, default off: the aim fov grows when the nearest enemy is closer than the range), `dynamic range` (10..200 m, `dynamic_range`, default 40) and `dynamic max` (100..300 %, `dynamic_max`, default 150: the fov at zero distance, 100 keeps the base fov).
+- **Aim marks**: the `aim marks` card holds `deadzone ring` (`deadzone_ring`, default off: a small circle at the crosshair shows the aim deadzone radius) and `bone cycle` (0..2000 ms, `bone_cycle`, default 0: above 0 the aim bone steps through head, neck and chest every cycle ms; 0 keeps the picked bone).
+- **Fixes**: the trigger react wait now re-rolls when the target under the crosshair changes, so a new enemy gets a fresh wait even when the box never went empty; the FOV ring follows the dynamic fov, so what you see is what the aim pick uses; the target marker, the aim line, the prediction dot and the trigger mark follow the bone cycle through one shared bone.
+- **Layout**: the `filters` page uses 24 px rows, so the three cards end at 270, 402 and 510, all above the status toast. The rail fits twenty-eight slots at 16 px steps and `--page` accepts 0..27; search is page 27.
+- **Search**: the index adds the nine filters rows and the aliases `focus_downed`, `min_distance`, `health_filter`, `filter_health`, `dynamic_fov`, `dynamic_range`, `dynamic_max`, `deadzone_ring` and `bone_cycle`.
+- **Tests**: `tests.cpp` adds `testRound163Settings` with the target filter, nearest enemy, dynamic fov, bone cycle and nine settings cases; `menu-test` covers the filters page, the new search rows and aliases, the page step and the rail slot; `flags-test` accepts page 25, 26 and 27 and rejects 28.
+
 ## 1.62.0 - 2026-12-23
 
 - **Colors page**: a new `colors` page (advanced mode, page 25) sits between feel and search and holds three cards at 24 px rows: `box and lines`, `marks` and `world`.
