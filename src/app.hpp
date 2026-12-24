@@ -28,6 +28,11 @@ extern std::atomic<bool> gAimActive;
 // 1.63.0: the aim bone the aim loop is using this tick, so the marker, the
 // aim line, the prediction dot and the trigger follow a bone cycle.
 extern std::atomic<int> gAimBone;
+// 1.64.0: bone blend state shared with the renderer. gAimBonePrev is the
+// bone the aim is blending from (-1 when no blend) and gAimBoneBlend is the
+// blend percent 0..100.
+extern std::atomic<int> gAimBonePrev;
+extern std::atomic<int> gAimBoneBlend;
 
 // True when the camera basis came from the game matrix instead of a transform.
 extern std::atomic<bool> gCameraMatrix;
@@ -122,7 +127,7 @@ bool reloadSettingsFromFile(const std::string& path, std::string& status);
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey,
     int overlayKey = 0, int panicKey = 0, int blockKey = 0, int espKey = 0,
     int aimbotKey = 0, int triggerbotKey = 0, int radarKey = 0, int crosshairKey = 0,
-    int profileKey = 0);
+    int profileKey = 0, int aimKey2 = 0, int precisionKey = 0);
 // 0 legit, 1 semi-rage, 2 rage: rewrites the aim/trigger/ESP sliders in one go
 // and saves them straight away. -1 means the sliders match no preset.
 void applyPreset(int preset);

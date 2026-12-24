@@ -150,8 +150,25 @@ inline float smoothFactor(int mode, float smooth)
     }
 }
 
+// 1.64.0: ease curve. Reshapes the step share: 0 off, 1 ease in (slow start,
+// fast finish), 2 ease out (fast start, slow finish), 3 ease in out (slow at
+// both ends). The share clamps to 0..1, so a bad value never moves too far.
+inline float easeFactor(int ease, float share)
+{
+    if (!std::isfinite(share)) return 0.f;
+    if (share < 0.f) share = 0.f;
+    if (share > 1.f) share = 1.f;
+    switch (ease) {
+    case 1: return share * share;
+    case 2: return 1.f - (1.f - share) * (1.f - share);
+    case 3: return share < 0.5f ? 2.f * share * share
+        : 1.f - (-2.f * share + 2.f) * (-2.f * share + 2.f) * 0.5f;
+    default: return share;
+    }
+}
+
 inline AimStep aimStepPixels(float errorX, float errorY, float smoothX, float smoothY,
-    float maxStep, float deadzone, int mode = 0)
+    float maxStep, float deadzone, int mode = 0, int ease = 0)
 {
     AimStep out;
     if (!std::isfinite(errorX) || !std::isfinite(errorY)) return out;
@@ -164,8 +181,8 @@ inline AimStep aimStepPixels(float errorX, float errorY, float smoothX, float sm
         if (error < deadzone) return out;
     }
 
-    float dx = errorX * smoothFactor(mode, smoothX);
-    float dy = errorY * smoothFactor(mode, smoothY);
+    float dx = errorX * easeFactor(ease, smoothFactor(mode, smoothX));
+    float dy = errorY * easeFactor(ease, smoothFactor(mode, smoothY));
 
     if (maxStep > 0.f) {
         const float length = std::sqrt(dx * dx + dy * dy);
@@ -721,6 +738,32 @@ inline float dynamicAimFov(float baseFov, bool enabled, float nearestM, int rang
     return baseFov * (1.f + (maxFactor - 1.f) * t);
 }
 
+// 1.64.0: precision fov. While the precision key is held the aim fov
+// shrinks to the precision size, but never grows past the current fov.
+inline int clampPrecisionFov(int px)
+{
+    if (px < 10) return 10;
+    if (px > 600) return 600;
+    return px;
+}
+
+inline float precisionAimFov(float fov, bool held, int precisionPx)
+{
+    if (!held || !std::isfinite(fov) || !(fov > 0.f)) return fov;
+    const float p = static_cast<float>(clampPrecisionFov(precisionPx));
+    return p < fov ? p : fov;
+}
+
+// 1.64.0: the aim fov the pick and the ring share: the base fov, the camera
+// scale, the dynamic growth and the precision shrink.
+inline float effectiveAimFov(float baseFov, float camFovY, bool scale, bool dynamicOn,
+    float nearestM, int rangeM, int maxPct, bool precisionHeld, int precisionPx)
+{
+    float fov = scale ? scaledAimFov(baseFov, camFovY) : baseFov;
+    if (dynamicOn) fov = dynamicAimFov(fov, true, nearestM, rangeM, maxPct);
+    return precisionAimFov(fov, precisionHeld, precisionPx);
+}
+
 // 1.63.0: bone cycle. 0 keeps the picked bone; above 0 the aim bone steps
 // through head, neck and chest every cycleMs, so the aim point moves on the
 // upper body instead of sitting on one spot.
@@ -731,6 +774,18 @@ inline int boneCycleIndex(int baseBone, int cycleMs, double nowMs)
     const int step = static_cast<int>(nowMs / static_cast<double>(cycleMs));
     const int idx = (base + step) % 3;
     return idx < 0 ? idx + 3 : idx;
+}
+
+// 1.64.0: bone blend. When the bone changes, the aim point moves from the
+// old bone point to the new one over blendMs. 0 jumps at once and a bad time
+// counts as done.
+inline float boneBlendT(double sinceMs, int blendMs)
+{
+    if (blendMs <= 0 || !std::isfinite(sinceMs)) return 1.f;
+    const float t = static_cast<float>(sinceMs / static_cast<double>(blendMs));
+    if (t < 0.f) return 0.f;
+    if (t > 1.f) return 1.f;
+    return t;
 }
 
 // 1.50.0: feature key edge. True on the tick a key goes down.

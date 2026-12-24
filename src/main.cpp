@@ -565,7 +565,8 @@ int main(int argc, char** argv)
             app::gSet.overlayKey.load(), app::gSet.panicKey.load(), app::gSet.blockKey.load(),
             app::gSet.espKey.load(), app::gSet.aimbotKey.load(), app::gSet.triggerbotKey.load(),
             app::gSet.radarKey.load(), app::gSet.crosshairKey.load(),
-            app::gSet.profileKey.load());
+            app::gSet.profileKey.load(), app::gSet.aimKey2.load(),
+            app::gSet.precisionKey.load());
         if (!conflicts.empty()) {
             std::printf("[settings] keys that do two things:\n%s", conflicts.c_str());
             return 6;

@@ -286,6 +286,14 @@ inline constexpr int dynamicMaxMin = 100;
 inline constexpr int dynamicMaxMax = 300;
 inline constexpr int boneCycleMin = 0;
 inline constexpr int boneCycleMax = 2000;
+inline constexpr int aimEaseMin = 0;
+inline constexpr int aimEaseMax = 3;
+inline constexpr int boneBlendMin = 0;
+inline constexpr int boneBlendMax = 300;
+inline constexpr int precisionFovMin = 10;
+inline constexpr int precisionFovMax = 600;
+inline constexpr int closeLockMin = 0;
+inline constexpr int closeLockMax = 50;
 } // namespace limits
 
 namespace key {
@@ -794,6 +802,17 @@ struct Settings {
     std::atomic<int> dynamicMax{ 150 };
     std::atomic<bool> deadzoneRing{ false };
     std::atomic<int> boneCycle{ 0 };
+    // 1.64.0: human page. aim ease 0 off, 1 ease in, 2 ease out, 3 ease in
+    // out; bone blend smooths the aim point when the bone cycle changes
+    // bone; precision key shrinks the aim fov to precision fov while held;
+    // close lock picks enemies closer than that even outside the fov circle;
+    // aim key 2 is a second aim key.
+    std::atomic<int> aimEase{ 0 };
+    std::atomic<int> boneBlend{ 0 };
+    std::atomic<int> precisionKey{ 0 };
+    std::atomic<int> precisionFov{ 120 };
+    std::atomic<int> closeLock{ 0 };
+    std::atomic<int> aimKey2{ 0 };
 };
 
 extern Settings gSet;

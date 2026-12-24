@@ -18,6 +18,8 @@ std::atomic<int> gScreenHeight{ 0 };
 std::atomic<uintptr_t> gAimTarget{ 0 };
 std::atomic<bool> gAimActive{ false };
 std::atomic<int> gAimBone{ 0 };
+std::atomic<int> gAimBonePrev{ -1 };
+std::atomic<int> gAimBoneBlend{ 100 };
 std::atomic<bool> gCameraMatrix{ false };
 std::atomic<bool> gMenuOpen{ false };
 std::atomic<bool> gPanic{ false };
@@ -279,6 +281,12 @@ nlohmann::json settingsMap()
         { "dynamic_max", gSet.dynamicMax.load() },
         { "deadzone_ring", gSet.deadzoneRing.load() },
         { "bone_cycle", gSet.boneCycle.load() },
+        { "aim_ease", gSet.aimEase.load() },
+        { "bone_blend", gSet.boneBlend.load() },
+        { "precision_key", gSet.precisionKey.load() },
+        { "precision_fov", gSet.precisionFov.load() },
+        { "close_lock", gSet.closeLock.load() },
+        { "aim_key2", gSet.aimKey2.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -373,6 +381,8 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "offscreen_color", "trail_color", "compass_color", "rgb_speed", "trigger_mark",
         "focus_downed", "min_distance", "health_filter", "filter_health", "dynamic_fov",
         "dynamic_range", "dynamic_max", "deadzone_ring", "bone_cycle",
+        "aim_ease", "bone_blend", "precision_key", "precision_fov", "close_lock",
+        "aim_key2",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -759,6 +769,17 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadBool("deadzone_ring", "deadzone_ring", gSet.deadzoneRing);
     loadInt("bone_cycle", "bone_cycle", gSet.boneCycle,
         limits::boneCycleMin, limits::boneCycleMax);
+    // 1.64.0: human page.
+    loadInt("aim_ease", "aim_ease", gSet.aimEase, limits::aimEaseMin, limits::aimEaseMax);
+    loadInt("bone_blend", "bone_blend", gSet.boneBlend,
+        limits::boneBlendMin, limits::boneBlendMax);
+    loadInt("precision_key", "precision_key", gSet.precisionKey,
+        limits::blockKeyMin, limits::blockKeyMax);
+    loadInt("precision_fov", "precision_fov", gSet.precisionFov,
+        limits::precisionFovMin, limits::precisionFovMax);
+    loadInt("close_lock", "close_lock", gSet.closeLock,
+        limits::closeLockMin, limits::closeLockMax);
+    loadInt("aim_key2", "aim_key2", gSet.aimKey2, limits::blockKeyMin, limits::blockKeyMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -977,7 +998,7 @@ bool reloadSettingsFromFile(const std::string& path, std::string& status)
 
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overlayKey,
     int panicKey, int blockKey, int espKey, int aimbotKey, int triggerbotKey, int radarKey,
-    int crosshairKey, int profileKey)
+    int crosshairKey, int profileKey, int aimKey2, int precisionKey)
 {
     // 1.50.0: every key pair is checked from one table, so the five feature
     // keys are covered against the six core keys and against each other.
@@ -991,7 +1012,8 @@ std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overl
         { "overlay_key", overlayKey }, { "panic_key", panicKey }, { "block_key", blockKey },
         { "esp_key", espKey }, { "aimbot_key", aimbotKey }, { "triggerbot_key", triggerbotKey },
         { "radar_key", radarKey }, { "crosshair_key", crosshairKey },
-        { "profile_key", profileKey },
+        { "profile_key", profileKey }, { "aim_key2", aimKey2 },
+        { "precision_key", precisionKey },
     };
     std::string out;
     char line[128]{};
@@ -1494,6 +1516,13 @@ void resetSettings()
     gSet.dynamicMax = 150;
     gSet.deadzoneRing = false;
     gSet.boneCycle = 0;
+    // 1.64.0: human page starts at defaults.
+    gSet.aimEase = 0;
+    gSet.boneBlend = 0;
+    gSet.precisionKey = 0;
+    gSet.precisionFov = 120;
+    gSet.closeLock = 0;
+    gSet.aimKey2 = 0;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

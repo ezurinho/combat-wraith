@@ -109,6 +109,13 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     static float springVelX = 0.f;
     static float springVelY = 0.f;
     static double lastTickMs = 0.0;
+    // 1.64.0: bone blend. When the bone changes, the aim point moves from the
+    // old bone point to the new one over bone blend ms.
+    static int lastBone = -1;
+    static int blendFromBone = -1;
+    static uintptr_t boneRoot = 0;
+    static double boneChangedMs = 0.0;
+    static wraith::Vec3 boneFrom{};
     // 1.39.0: aim prediction. Keep the last body point and time of every
     // player, so the aim can lead a moving target. The table updates on every
     // tick, even while the menu is open, so the first aim tick has a speed.
@@ -143,7 +150,10 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         }
         tracks[p.root] = Track{ p.body, nowMs };
     }
-    const bool aimKeyDown = keyDown(gSet.aimKey.load());
+    // 1.64.0: aim key 2 works like the aim key.
+    const int aimKey2 = gSet.aimKey2.load();
+    const bool aimKeyDown = keyDown(gSet.aimKey.load())
+        || (aimKey2 > 0 && keyDown(aimKey2));
     const bool triggerKeyDown = keyDown(gSet.triggerKey.load());
     // The menu, panic hide and the aimbot switch all drop the toggle latch,
     // so closing the menu never resumes an aim the user did not ask for. The
@@ -158,6 +168,11 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         lastTarget = 0;
         springVelX = 0.f;
         springVelY = 0.f;
+        lastBone = -1;
+        blendFromBone = -1;
+        boneRoot = 0;
+        gAimBonePrev = -1;
+        gAimBoneBlend = 100;
         return;
     }
     // 1.41.0: activation mode. 0 aim key (hold or toggle), 1 either key,
@@ -184,6 +199,11 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         lastTarget = 0;
         springVelX = 0.f;
         springVelY = 0.f;
+        lastBone = -1;
+        blendFromBone = -1;
+        boneRoot = 0;
+        gAimBonePrev = -1;
+        gAimBoneBlend = 100;
         return;
     }
     if (active) aimHolding = false;
@@ -217,21 +237,21 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     // 1.50.0: aim 360 ignores the FOV circle and picks any target on screen.
     // 1.58.0: aim fov scale keeps the same angle when the camera fov changes.
     const float baseFov = gSet.aimFov.load();
-    float aimFov = gSet.aimFovScale.load()
-        ? wraith::scaledAimFov(baseFov, cam.fovY) : baseFov;
     // 1.63.0: target filters and dynamic fov. The filter is shared with the
     // trigger; the dynamic fov grows when an enemy is close.
+    // 1.64.0: the precision key shrinks the fov while it is held.
     wraith::TargetFilter filter;
     filter.focusDowned = gSet.focusDowned.load();
     filter.minDistance = static_cast<float>(gSet.minDistance.load());
     filter.healthFilter = gSet.healthFilter.load();
     filter.filterHealth = gSet.filterHealth.load();
-    if (gSet.dynamicFov.load()) {
-        const float nearest = wraith::nearestEnemyDistance(players, me, myTeam,
-            gSet.focusDowned.load());
-        aimFov = wraith::dynamicAimFov(aimFov, true, nearest, gSet.dynamicRange.load(),
-            gSet.dynamicMax.load());
-    }
+    const int precisionKey = gSet.precisionKey.load();
+    const bool precisionHeld = precisionKey > 0 && keyDown(precisionKey);
+    const float nearest = gSet.dynamicFov.load()
+        ? wraith::nearestEnemyDistance(players, me, myTeam, gSet.focusDowned.load()) : 0.f;
+    const float aimFov = wraith::effectiveAimFov(baseFov, cam.fovY, gSet.aimFovScale.load(),
+        gSet.dynamicFov.load(), nearest, gSet.dynamicRange.load(), gSet.dynamicMax.load(),
+        precisionHeld, gSet.precisionFov.load());
     // 1.59.0: the fov centre can move and the fov can be an ellipse; the aim
     // pick uses the same centre and shape the ring draws.
     const wraith::AimPick target = wraith::pickAimTargetSticky(players, cam, me,
@@ -240,9 +260,14 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         aimBone, sticky, nowMs, gSet.aimStickyMs.load(),
         gSet.aimStickPct.load(), gSet.aimLockPct.load(), gSet.aimClosest.load(),
         static_cast<float>(gSet.fovOffsetX.load()), static_cast<float>(gSet.fovOffsetY.load()),
-        gSet.fovHeight.load(), filter);
+        gSet.fovHeight.load(), filter, static_cast<float>(gSet.closeLock.load()));
     if (!target.found) {
         lastTarget = 0;
+        lastBone = -1;
+        blendFromBone = -1;
+        boneRoot = 0;
+        gAimBonePrev = -1;
+        gAimBoneBlend = 100;
         return;
     }
     gAimTarget = target.root;
@@ -273,6 +298,8 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
             const wraith::Vec3 head = p.hasHead ? p.head : p.body;
             const wraith::Vec3 body = p.hasBody ? p.body : p.head;
             aimPoint = wraith::aimBonePoint(head, body, bone);
+            // 1.64.0: the marks and the trigger follow the random bone too.
+            gAimBone = bone;
             break;
         }
     }
@@ -286,6 +313,36 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
             aimPoint = wraith::Vec3{ lead.x, lead.y, lead.z };
         }
     }
+    // 1.64.0: bone blend. A bone change starts a blend from the old bone
+    // point to the new one, so the aim glides between bones.
+    if (aimBone != lastBone || target.root != boneRoot) {
+        if (lastBone >= 0 && target.root == boneRoot && lastBone != aimBone) {
+            blendFromBone = lastBone;
+            for (const auto& p : players) {
+                if (p.root != target.root) continue;
+                if (!p.hasHead && !p.hasBody) break;
+                const wraith::Vec3 head = p.hasHead ? p.head : p.body;
+                const wraith::Vec3 body = p.hasBody ? p.body : p.head;
+                boneFrom = wraith::aimBonePoint(head, body, lastBone);
+                break;
+            }
+        } else {
+            blendFromBone = -1;
+            boneFrom = aimPoint;
+        }
+        boneChangedMs = nowMs;
+        lastBone = aimBone;
+        boneRoot = target.root;
+    }
+    const float blendT = wraith::boneBlendT(nowMs - boneChangedMs, gSet.boneBlend.load());
+    if (blendT < 1.f) {
+        aimPoint.x = boneFrom.x + (aimPoint.x - boneFrom.x) * blendT;
+        aimPoint.y = boneFrom.y + (aimPoint.y - boneFrom.y) * blendT;
+        aimPoint.z = boneFrom.z + (aimPoint.z - boneFrom.z) * blendT;
+    }
+    gAimBonePrev = blendT < 1.f ? blendFromBone : -1;
+    gAimBoneBlend = static_cast<int>(std::lround(blendT * 100.f));
+
     const wraith::Vec3 dir = wraith::normalize(aimPoint - cam.origin);
     const float desiredYaw = std::atan2(dir.x, dir.z) * 180.f / 3.14159265f;
     const float desiredPitch = -std::asin(dir.y) * 180.f / 3.14159265f;
@@ -367,7 +424,8 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
         springScaled = true;
     } else {
         step = wraith::aimStepPixels(errorX, errorY, smoothX, smoothY,
-            gSet.aimMaxStep.load(), gSet.aimDeadzone.load(), gSet.aimSmoothMode.load());
+            gSet.aimMaxStep.load(), gSet.aimDeadzone.load(), gSet.aimSmoothMode.load(),
+            gSet.aimEase.load());
     }
     // 1.41.0: aim curve bends the step while the error is large.
     const wraith::AimVec curved = wraith::aimCurveStep(step.dx, step.dy, gSet.aimCurve.load());
@@ -498,7 +556,9 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     filter.minDistance = static_cast<float>(gSet.minDistance.load());
     filter.healthFilter = gSet.healthFilter.load();
     filter.filterHealth = gSet.filterHealth.load();
-    const int aimBone = gSet.boneCycle.load() > 0 ? gAimBone.load() : gSet.aimPoint.load();
+    // 1.64.0: the trigger uses the shared bone, so the bone cycle and the
+    // random bone both move the trigger point with the aim.
+    const int aimBone = gAimBone.load();
     const wraith::AimPick pick = wraith::pickTriggerTarget(players, cam, me,
         gSet.triggerRadius.load(), range, myTeam, gSet.triggerTarget.load(),
         aimBone, gSet.triggerSlack.load(), gSet.boxHeight.load(),

@@ -23,7 +23,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 28;
+constexpr int kPageCount = 29;
 
 bool simpleMode()
 {
@@ -149,7 +149,7 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "feel", "colors", "filters", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "feel", "colors", "filters", "human", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -162,7 +162,8 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "radar look, target look and event log", "tracking marks, readouts and extras",
     "fov centre, aim edge, line and marks", "esp trail, move arrow and radar color",
     "aim pull, spring and trigger target", "per-element colors and rgb speed",
-    "target filters, dynamic fov and aim marks", "find any row by name" };
+    "target filters, dynamic fov and aim marks",
+    "aim ease, precision fov and second aim key", "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -499,6 +500,16 @@ void iconFilters(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.line(cx + 1.5f * u, cy + 1.f * u, cx + 1.5f * u, cy + 5.f * u, color, 1.4f);
 }
 
+// 1.64.0: a small person for the human page.
+void iconHuman(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float u = size / 16.f;
+    c.circle(cx, cy - 3.5f * u, 2.8f * u, color, false);
+    c.line(cx - 5.f * u, cy + 5.f * u, cx - 3.f * u, cy + 2.f * u, color, 1.4f);
+    c.line(cx - 3.f * u, cy + 2.f * u, cx + 3.f * u, cy + 2.f * u, color, 1.4f);
+    c.line(cx + 3.f * u, cy + 2.f * u, cx + 5.f * u, cy + 5.f * u, color, 1.4f);
+}
+
 // 1.48.0: a small status pill with a dot and two lines for the hud page.
 void iconHud(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
@@ -602,9 +613,11 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     case 23: iconTrail(c, cx, cy, size, color); break;
     case 24: iconFeel(c, cx, cy, size, color); break;
     // 1.63.0: the filters page sits before search, so search moves to slot 27.
+    // 1.64.0: the human page sits before search, so search moves to slot 28.
     case 25: iconColors(c, cx, cy, size, color); break;
     case 26: iconFilters(c, cx, cy, size, color); break;
-    case 27: iconSearch(c, cx, cy, size, color); break;
+    case 27: iconHuman(c, cx, cy, size, color); break;
+    case 28: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -2195,6 +2208,8 @@ std::vector<SharedKey> sharedKeys()
         { "radar key", app::gSet.radarKey.load() },
         { "crosshair key", app::gSet.crosshairKey.load() },
         { "profile key", app::gSet.profileKey.load() },
+        { "precision key", app::gSet.precisionKey.load() },
+        { "aim key 2", app::gSet.aimKey2.load() },
     };
     std::vector<SharedKey> out;
     const int count = static_cast<int>(sizeof(keys) / sizeof(keys[0]));
@@ -2440,7 +2455,9 @@ const SearchRow kSearchRows[] = {
     { "trail color", 25 }, { "compass color", 25 }, { "rgb speed", 25 },
     { "focus downed", 26 }, { "min distance", 26 }, { "health filter", 26 },
     { "filter health", 26 }, { "dynamic fov", 26 }, { "dynamic range", 26 },
-    { "dynamic max", 26 }, { "deadzone ring", 26 }, { "bone cycle", 26 }
+    { "dynamic max", 26 }, { "deadzone ring", 26 }, { "bone cycle", 26 },
+    { "ease curve", 27 }, { "bone blend", 27 }, { "precision key", 27 },
+    { "precision fov", 27 }, { "close lock", 27 }, { "aim key 2", 27 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2535,7 +2552,10 @@ const SearchAlias kSearchAliases[] = {
     { "health_filter", "health filter" }, { "filter_health", "filter health" },
     { "dynamic_fov", "dynamic fov" }, { "dynamic_range", "dynamic range" },
     { "dynamic_max", "dynamic max" }, { "deadzone_ring", "deadzone ring" },
-    { "bone_cycle", "bone cycle" }
+    { "bone_cycle", "bone cycle" },
+    { "aim_ease", "ease curve" }, { "bone_blend", "bone blend" },
+    { "precision_key", "precision key" }, { "precision_fov", "precision fov" },
+    { "close_lock", "close lock" }, { "aim_key2", "aim key 2" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -3056,6 +3076,50 @@ void pageFilters(Canvas& c)
         static_cast<float>(app::limits::boneCycleMin),
         static_cast<float>(app::limits::boneCycleMax), " ms", 0);
     app::gSet.boneCycle = static_cast<int>(std::lround(boneCycle));
+}
+
+// 1.64.0: human page. Aim ease curves, bone blend, the precision key and
+// fov, close lock and the second aim key. Rows are 24 px, so the cards end
+// at 222, 354 and 438, above the status toast.
+void pageHuman(Canvas& c, Host& host, State& state)
+{
+    static const char* const eases[] = { "off", "in", "out", "in-out" };
+    Card ease = card(c, 178.f, 122.f, 374.f, 2.f, "ease", 9,
+        "shape the aim step like a human flick", false, 24.f);
+    Card easeCard = ease;
+    easeCard.rowY = ease.rowY;
+    c.text(ease.x + 13.f, easeCard.rowY + 8.f, 15.f, "ease curve", kText);
+    int aimEase = app::gSet.aimEase.load();
+    if (segment(c, easeCard, eases, 4, aimEase, 236.f, ease.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.aimEase = aimEase;
+    float boneBlend = static_cast<float>(app::gSet.boneBlend.load());
+    sliderRow(c, ease, 1.f, "bone blend", boneBlend,
+        static_cast<float>(app::limits::boneBlendMin),
+        static_cast<float>(app::limits::boneBlendMax), " ms", 0);
+    app::gSet.boneBlend = static_cast<int>(std::lround(boneBlend));
+
+    Card precision = card(c, 178.f, ease.y + ease.h + 8.f, 374.f, 3.f, "precision", 9,
+        "hold the key to shrink the fov", false, 24.f);
+    bool pressed = false;
+    keyChip(c, precision, 0.f, "precision key", keys::label(app::gSet.precisionKey.load()),
+        host.captureSlot() == 12, pressed, 24.f);
+    if (pressed) { host.startKeyCapture(12); state.status = "press a key for precision fov"; }
+    float precisionFov = static_cast<float>(app::gSet.precisionFov.load());
+    sliderRow(c, precision, 1.f, "precision fov", precisionFov,
+        static_cast<float>(app::limits::precisionFovMin),
+        static_cast<float>(app::limits::precisionFovMax), " px", 0);
+    app::gSet.precisionFov = static_cast<int>(std::lround(precisionFov));
+    float closeLock = static_cast<float>(app::gSet.closeLock.load());
+    sliderRow(c, precision, 2.f, "close lock", closeLock,
+        static_cast<float>(app::limits::closeLockMin),
+        static_cast<float>(app::limits::closeLockMax), " m", 0);
+    app::gSet.closeLock = static_cast<int>(std::lround(closeLock));
+
+    Card keysCard = card(c, 178.f, precision.y + precision.h + 8.f, 374.f, 1.f, "keys", 4,
+        "a second aim key", false, 24.f);
+    keyChip(c, keysCard, 0.f, "aim key 2", keys::label(app::gSet.aimKey2.load()),
+        host.captureSlot() == 13, pressed, 24.f);
+    if (pressed) { host.startKeyCapture(13); state.status = "press a key for the second aim key"; }
 }
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
@@ -3877,6 +3941,8 @@ draw::Rect layout::nav(int page)
     // between feel and search and the last slot still ends above the button.
     // 1.63.0: twenty-eight pages fit at 16 px steps, so the filters page sits
     // between colors and search and the last slot still ends above the button.
+    // 1.64.0: twenty-nine pages fit at 16 px steps, so the human page sits
+    // between filters and search and the last slot still ends above the button.
     return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 16.f, 134.f, 16.f };
 }
 
@@ -4015,7 +4081,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.61.0: the feel page sits between trail and search, so search is page 25.
     // 1.62.0: the colors page sits between feel and search, so search is page 26.
     // 1.63.0: the filters page sits between colors and search, so search is page 27.
-    if (state.page != 27) {
+    // 1.64.0: the human page sits between filters and search, so search is page 28.
+    if (state.page != 28) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -4057,7 +4124,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 24: pageFeel(c); break;
     case 25: pageColors(c); break;
     case 26: pageFilters(c); break;
-    case 27: pageSearch(c, host, state); break;
+    case 27: pageHuman(c, host, state); break;
+    case 28: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.
