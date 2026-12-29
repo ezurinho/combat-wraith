@@ -4,6 +4,7 @@
 #include "aim_curve.hpp"
 #include "esp_color.hpp"
 #include "esp_shape.hpp"
+#include "feedback.hpp"
 #include "hud.hpp"
 #include "keys.hpp"
 #include "settings.hpp"
@@ -24,7 +25,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 30;
+constexpr int kPageCount = 31;
 
 bool simpleMode()
 {
@@ -150,7 +151,7 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "feel", "colors", "filters", "human", "lock", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "feel", "colors", "filters", "human", "lock", "feedback", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -165,7 +166,8 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "aim pull, spring and trigger target", "per-element colors and rgb speed",
     "target filters, dynamic fov and aim marks",
     "aim ease, precision fov and second aim key",
-    "aim once, lock one, mouse blend and overlay", "find any row by name" };
+    "aim once, lock one, mouse blend and overlay",
+    "hit marker, damage numbers and session stats", "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -524,6 +526,19 @@ void iconLock(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.circle(cx, cy + 2.6f * u, 1.1f * u, color);
 }
 
+// 1.67.0: a small hit marker ring with four ticks for the feedback page.
+void iconFeedback(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float r = size * 0.34f;
+    c.circle(cx, cy, r, color, false);
+    const float inner = r * 0.62f;
+    const float outer = r * 1.35f;
+    c.line(cx, cy - outer, cx, cy - inner, color, 1.4f);
+    c.line(cx + inner, cy, cx + outer, cy, color, 1.4f);
+    c.line(cx, cy + inner, cx, cy + outer, color, 1.4f);
+    c.line(cx - outer, cy, cx - inner, cy, color, 1.4f);
+}
+
 // 1.48.0: a small status pill with a dot and two lines for the hud page.
 void iconHud(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
@@ -629,11 +644,13 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     // 1.63.0: the filters page sits before search, so search moves to slot 27.
     // 1.64.0: the human page sits before search, so search moves to slot 28.
     // 1.65.0: the lock page sits before search, so search moves to slot 29.
+    // 1.67.0: the feedback page sits before search, so search moves to slot 30.
     case 25: iconColors(c, cx, cy, size, color); break;
     case 26: iconFilters(c, cx, cy, size, color); break;
     case 27: iconHuman(c, cx, cy, size, color); break;
     case 28: iconLock(c, cx, cy, size, color); break;
-    case 29: iconSearch(c, cx, cy, size, color); break;
+    case 29: iconFeedback(c, cx, cy, size, color); break;
+    case 30: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -2525,7 +2542,11 @@ const SearchRow kSearchRows[] = {
     { "aim once", 28 }, { "lock one", 28 }, { "mouse blend", 28 },
     { "loss grace", 28 }, { "max speed", 28 }, { "aim time", 28 },
     { "hide unfocused", 28 }, { "active list", 28 }, { "list corner", 28 },
-    { "list side", 28 }
+    { "list side", 28 },
+    { "hit marker", 29 }, { "hit style", 29 }, { "hit size", 29 }, { "hit time", 29 },
+    { "damage numbers", 29 }, { "damage size", 29 }, { "damage time", 29 },
+    { "damage color", 29 }, { "session stats", 29 }, { "session corner", 29 },
+    { "down alert", 29 }, { "reset stats", 29 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2629,7 +2650,13 @@ const SearchAlias kSearchAliases[] = {
     { "mouse_blend", "mouse blend" }, { "loss_grace", "loss grace" },
     { "aim_speed", "max speed" }, { "aim_time", "aim time" },
     { "hide_unfocused", "hide unfocused" }, { "active_list", "active list" },
-    { "active_corner", "list corner" }, { "recoil_return", "recoil return" }
+    { "active_corner", "list corner" }, { "recoil_return", "recoil return" },
+    { "hit_marker", "hit marker" }, { "hit_marker_style", "hit style" },
+    { "hit_marker_size", "hit size" }, { "hit_marker_time", "hit time" },
+    { "damage_numbers", "damage numbers" }, { "damage_size", "damage size" },
+    { "damage_time", "damage time" }, { "damage_color", "damage color" },
+    { "session_stats", "session stats" }, { "session_corner", "session corner" },
+    { "down_alert", "down alert" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -3344,6 +3371,84 @@ void pageLock(Canvas& c)
     int side = app::gSet.activeCorner.load() % 2;
     if (segment(c, sideCard, sides, 2, side, 236.f, overlay.x + 13.f + 112.f, 13.f, 24.f))
         app::gSet.activeCorner = (app::gSet.activeCorner.load() / 2) * 2 + side;
+}
+
+// 1.67.0: feedback page. Hit marker, damage numbers and session stats. Rows
+// are 24 px, so the three cards end at 270, 426 and 582.
+void pageFeedback(Canvas& c, Host& host, State& state)
+{
+    static const char* hitStyles[] = { "x", "cross", "ring" };
+    static const char* damageColors[] = { "white", "red", "green", "cyan", "gold" };
+    static const char* corners[] = { "top", "bottom" };
+    static const char* sides[] = { "left", "right" };
+
+    Card hit = card(c, 178.f, 122.f, 374.f, 4.f, "hit marker", 8,
+        "a short mark at the crosshair", false, 24.f);
+    bool hitMarker = app::gSet.hitMarker.load();
+    toggleRow(c, hit, 0.f, "hit marker", hitMarker);
+    app::gSet.hitMarker = hitMarker;
+    Card styleCard = hit;
+    styleCard.rowY = hit.rowY + 1.f * hit.rowH;
+    c.text(hit.x + 13.f, styleCard.rowY + 8.f, 15.f, "hit style", kText);
+    int style = wraith::clampHitMarkerStyle(app::gSet.hitMarkerStyle.load());
+    if (segment(c, styleCard, hitStyles, 3, style, 236.f, hit.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.hitMarkerStyle = style;
+    float hitSize = static_cast<float>(app::gSet.hitMarkerSize.load());
+    sliderRow(c, hit, 2.f, "hit size", hitSize,
+        static_cast<float>(app::limits::hitMarkerSizeMin),
+        static_cast<float>(app::limits::hitMarkerSizeMax), " px", 0);
+    app::gSet.hitMarkerSize = static_cast<int>(std::lround(hitSize));
+    float hitTime = static_cast<float>(app::gSet.hitMarkerTime.load());
+    sliderRow(c, hit, 3.f, "hit time", hitTime,
+        static_cast<float>(app::limits::hitMarkerTimeMin),
+        static_cast<float>(app::limits::hitMarkerTimeMax), " ms", 0);
+    app::gSet.hitMarkerTime = static_cast<int>(std::lround(hitTime));
+
+    Card damage = card(c, 178.f, hit.y + hit.h + 8.f, 374.f, 4.f, "damage numbers", 11,
+        "the health drop near the enemy", false, 24.f);
+    bool damageNumbers = app::gSet.damageNumbers.load();
+    toggleRow(c, damage, 0.f, "damage numbers", damageNumbers);
+    app::gSet.damageNumbers = damageNumbers;
+    float damageSize = static_cast<float>(app::gSet.damageSize.load());
+    sliderRow(c, damage, 1.f, "damage size", damageSize,
+        static_cast<float>(app::limits::damageSizeMin),
+        static_cast<float>(app::limits::damageSizeMax), " px", 0);
+    app::gSet.damageSize = static_cast<int>(std::lround(damageSize));
+    float damageTime = static_cast<float>(app::gSet.damageTime.load());
+    sliderRow(c, damage, 2.f, "damage time", damageTime,
+        static_cast<float>(app::limits::damageTimeMin),
+        static_cast<float>(app::limits::damageTimeMax), " ms", 0);
+    app::gSet.damageTime = static_cast<int>(std::lround(damageTime));
+    Card colorCard = damage;
+    colorCard.rowY = damage.rowY + 3.f * damage.rowH;
+    c.text(damage.x + 13.f, colorCard.rowY + 8.f, 15.f, "damage color", kText);
+    int color = wraith::clampDamageColor(app::gSet.damageColor.load());
+    if (segment(c, colorCard, damageColors, 5, color, 236.f, damage.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.damageColor = color;
+
+    Card session = card(c, 178.f, damage.y + damage.h + 8.f, 374.f, 4.f, "session", 15,
+        "hits, damage, downs and shots", false, 24.f);
+    bool sessionStats = app::gSet.sessionStats.load();
+    toggleRow(c, session, 0.f, "session stats", sessionStats);
+    app::gSet.sessionStats = sessionStats;
+    Card cornerTop = session;
+    cornerTop.rowY = session.rowY + 1.f * session.rowH;
+    c.text(session.x + 13.f, cornerTop.rowY + 8.f, 15.f, "session corner", kText);
+    int top = app::gSet.sessionCorner.load() >= 2 ? 1 : 0;
+    if (segment(c, cornerTop, corners, 2, top, 114.f, session.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.sessionCorner = (app::gSet.sessionCorner.load() % 2) + top * 2;
+    Card cornerSide = session;
+    cornerSide.rowY = session.rowY + 1.f * session.rowH;
+    int side = app::gSet.sessionCorner.load() % 2;
+    if (segment(c, cornerSide, sides, 2, side, 114.f, session.x + 13.f + 112.f + 114.f + 8.f,
+            13.f, 24.f))
+        app::gSet.sessionCorner = (app::gSet.sessionCorner.load() / 2) * 2 + side;
+    bool downAlert = app::gSet.downAlert.load();
+    toggleRow(c, session, 2.f, "down alert", downAlert);
+    app::gSet.downAlert = downAlert;
+    if (ghostButton(c, session.x + 13.f, session.rowY + 3.f * session.rowH + 1.f, 348.f, 22.f,
+            "reset stats"))
+        state.status = host.resetSession();
 }
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
@@ -4169,7 +4274,9 @@ draw::Rect layout::nav(int page)
     // between filters and search and the last slot still ends above the button.
     // 1.65.0: thirty pages fit at 15 px steps, so the lock page sits between
     // human and search and the last slot still ends above the button.
-    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 15.f, 134.f, 15.f };
+    // 1.67.0: thirty-one pages fit at 14 px steps, so the feedback page sits
+    // between lock and search and the last slot still ends above the button.
+    return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 14.f, 134.f, 14.f };
 }
 
 draw::Rect layout::quit()
@@ -4309,7 +4416,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.63.0: the filters page sits between colors and search, so search is page 27.
     // 1.64.0: the human page sits between filters and search, so search is page 28.
     // 1.65.0: the lock page sits between human and search, so search is page 29.
-    if (state.page != 29) {
+    // 1.67.0: the feedback page sits between lock and search, so search is page 30.
+    if (state.page != 30) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -4353,7 +4461,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 26: pageFilters(c); break;
     case 27: pageHuman(c, host, state); break;
     case 28: pageLock(c); break;
-    case 29: pageSearch(c, host, state); break;
+    case 29: pageFeedback(c, host, state); break;
+    case 30: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.

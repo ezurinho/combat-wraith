@@ -336,6 +336,7 @@ void aimStep(wraith::Game& game, wraith::Camera cam, uintptr_t me,
     // 1.46.0: a switch from one target to another can pause the aim first.
     const bool newLock = target.root != lastTarget;
     const bool switched = lastTarget != 0 && newLock;
+    if (newLock) gSessionLocks = gSessionLocks.load() + 1;
     if (switched) switchAtMs = nowMs;
     lastTarget = target.root;
     if (switched && !wraith::aimSwitchReady(nowMs - switchAtMs, gSet.aimSwitchMs.load())) {
@@ -701,6 +702,7 @@ void triggerStep(wraith::Camera cam, uintptr_t me, const std::vector<wraith::Pla
     const int holdMs = wraith::triggerHoldWithVar(gSet.triggerHoldMs.load(),
         gSet.triggerHoldVar.load(), (nextAimRoll() + 1.f) * 0.5f);
     mouseDown();
+    gSessionShots = gSessionShots.load() + 1;
     if (holdMs <= 0) {
         std::this_thread::sleep_for(std::chrono::milliseconds(8));
         mouseUp();

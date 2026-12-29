@@ -8,6 +8,7 @@
 #include "esp_color.hpp"
 #include "esp_shape.hpp"
 #include "eventlog.hpp"
+#include "feedback.hpp"
 #include "fileio.hpp"
 #include "fixture.hpp"
 #include "hud.hpp"
@@ -6502,6 +6503,300 @@ void testRound166Settings()
     check(clean.empty(), "key report: different keys report no pair");
 }
 
+void testRound167Settings()
+{
+    namespace fs = std::filesystem;
+
+    // Health drop: a drop is positive, a heal or a bad read gives 0.
+    check(wraith::healthDrop(100.f, 76.f) == 24.f, "health drop: 100 to 76 is 24");
+    check(wraith::healthDrop(50.f, 50.f) == 0.f, "health drop: no change gives 0");
+    check(wraith::healthDrop(50.f, 70.f) == 0.f, "health drop: a heal gives 0");
+    check(wraith::healthDrop(0.f, 0.f) == 0.f, "health drop: a dead player gives 0");
+    check(wraith::healthDrop(-1.f, 0.f) == 0.f, "health drop: a bad before read gives 0");
+    check(wraith::healthDrop(100.f, -1.f) == 0.f, "health drop: a bad after read gives 0");
+    check(wraith::healthDrop(std::nanf(""), 50.f) == 0.f, "health drop: a NaN read gives 0");
+    check(wraith::healthDrop(200.f, 0.f) == 100.f, "health drop: the drop caps at 100");
+
+    // Hit marker and damage number timing.
+    check(wraith::hitMarkerAlpha(0.0, 220) == 255, "hit marker: the mark starts solid");
+    check(wraith::hitMarkerAlpha(110.0, 220) == 255, "hit marker: the first half stays solid");
+    check(wraith::hitMarkerAlpha(165.0, 220) == 128, "hit marker: the last half fades");
+    check(wraith::hitMarkerAlpha(220.0, 220) == 0, "hit marker: the mark ends at its life");
+    check(wraith::hitMarkerAlpha(300.0, 220) == 0, "hit marker: an old mark is gone");
+    check(wraith::hitMarkerAlpha(-5.0, 220) == 255, "hit marker: a negative age reads solid");
+    check(wraith::hitMarkerAlpha(10.0, 0) == 0, "hit marker: a bad life gives 0");
+    check(wraith::hitMarkerAlpha(std::nan(""), 220) == 0, "hit marker: a NaN age gives 0");
+    check(wraith::damageNumberAlpha(0.0, 700) == 255, "damage number: the text starts solid");
+    check(wraith::damageNumberAlpha(525.0, 700) == 128, "damage number: the last half fades");
+    check(wraith::damageNumberAlpha(700.0, 700) == 0, "damage number: the text ends at its life");
+
+    // Damage number rise: starts at 0, ends at the rise, fast at first.
+    check(wraith::damageNumberRise(0.0, 700) == 0.f, "damage number: the rise starts at 0");
+    check(wraith::damageNumberRise(700.0, 700) == 18.f, "damage number: the rise ends at 18 px");
+    check(approx(wraith::damageNumberRise(350.0, 700), 13.5f),
+        "damage number: the rise is fast at first");
+    check(wraith::damageNumberRise(-5.0, 700) == 0.f, "damage number: a negative age gives 0");
+    check(wraith::damageNumberRise(100.0, 0) == 0.f, "damage number: a bad life gives 0");
+    check(wraith::damageNumberRise(100.0, 700, -1.f) == 0.f,
+        "damage number: a negative rise gives 0");
+    check(wraith::damageNumberRise(std::nan(""), 700) == 0.f,
+        "damage number: a NaN age gives 0");
+
+    // Damage number text and down alert line.
+    check(wraith::damageNumberText(24.f) == "24", "damage number: 24 reads 24");
+    check(wraith::damageNumberText(24.6f) == "25", "damage number: 24.6 rounds to 25");
+    check(wraith::damageNumberText(0.f).empty(), "damage number: 0 gives no text");
+    check(wraith::damageNumberText(-3.f).empty(), "damage number: a negative drop gives no text");
+    check(wraith::damageNumberText(std::nanf("")).empty(), "damage number: NaN gives no text");
+    check(wraith::downAlertText(12.f) == "enemy down 12 m", "down alert: 12 m reads right");
+    check(wraith::downAlertText(0.f) == "enemy down 0 m", "down alert: 0 m reads right");
+    check(wraith::downAlertText(-1.f).empty(), "down alert: a negative distance gives no line");
+    check(wraith::downAlertText(std::nanf("")).empty(), "down alert: NaN gives no line");
+
+    // Damage colours and hit marker styles.
+    const wraith::FeedbackColor white = wraith::damageColor(0);
+    const wraith::FeedbackColor red = wraith::damageColor(1);
+    const wraith::FeedbackColor green = wraith::damageColor(2);
+    const wraith::FeedbackColor cyan = wraith::damageColor(3);
+    const wraith::FeedbackColor gold = wraith::damageColor(4);
+    check(white.r == 255 && white.g == 255 && white.b == 255, "damage color: 0 is white");
+    check(red.r == 248 && red.g == 113 && red.b == 113, "damage color: 1 is red");
+    check(green.r == 74 && green.g == 222 && green.b == 128, "damage color: 2 is green");
+    check(cyan.r == 94 && cyan.g == 214 && cyan.b == 234, "damage color: 3 is cyan");
+    check(gold.r == 245 && gold.g == 185 && gold.b == 66, "damage color: 4 is gold");
+    const wraith::FeedbackColor lowColor = wraith::damageColor(-5);
+    const wraith::FeedbackColor highColor = wraith::damageColor(99);
+    check(lowColor.r == 255 && lowColor.g == 255 && lowColor.b == 255,
+        "damage color: a low value clamps to white");
+    check(highColor.r == 245 && highColor.g == 185 && highColor.b == 66,
+        "damage color: a high value clamps to gold");
+    check(std::string(wraith::damageColorName(0)) == "white", "damage color name: 0 is white");
+    check(std::string(wraith::damageColorName(1)) == "red", "damage color name: 1 is red");
+    check(std::string(wraith::damageColorName(2)) == "green", "damage color name: 2 is green");
+    check(std::string(wraith::damageColorName(3)) == "cyan", "damage color name: 3 is cyan");
+    check(std::string(wraith::damageColorName(4)) == "gold", "damage color name: 4 is gold");
+    check(std::string(wraith::damageColorName(99)) == "gold",
+        "damage color name: a high value clamps to gold");
+    check(wraith::clampHitMarkerStyle(-1) == 0, "hit style: a low value clamps to x");
+    check(wraith::clampHitMarkerStyle(0) == 0, "hit style: 0 is x");
+    check(wraith::clampHitMarkerStyle(1) == 1, "hit style: 1 is cross");
+    check(wraith::clampHitMarkerStyle(2) == 2, "hit style: 2 is ring");
+    check(wraith::clampHitMarkerStyle(99) == 2, "hit style: a high value clamps to ring");
+    check(std::string(wraith::hitMarkerStyleName(0)) == "x", "hit style name: 0 is x");
+    check(std::string(wraith::hitMarkerStyleName(1)) == "cross", "hit style name: 1 is cross");
+    check(std::string(wraith::hitMarkerStyleName(2)) == "ring", "hit style name: 2 is ring");
+
+    // Hit marker lines: x has two diagonals, cross has a plus, ring has four
+    // ticks.
+    wraith::HitLine lines[4]{};
+    int count = wraith::hitMarkerLines(0, 100.f, 100.f, 20.f, lines, 4);
+    check(count == 2, "hit marker lines: x draws two lines");
+    check(lines[0].x1 < 100.f && lines[0].y1 < 100.f && lines[0].x2 > 100.f
+            && lines[0].y2 > 100.f,
+        "hit marker lines: the first x line is a diagonal");
+    check(lines[1].x1 < 100.f && lines[1].y1 > 100.f && lines[1].x2 > 100.f
+            && lines[1].y2 < 100.f,
+        "hit marker lines: the second x line is a diagonal");
+    count = wraith::hitMarkerLines(1, 100.f, 100.f, 20.f, lines, 4);
+    check(count == 2, "hit marker lines: cross draws two lines");
+    check(lines[0].y1 == 100.f && lines[0].y2 == 100.f && lines[0].x1 == 90.f
+            && lines[0].x2 == 110.f,
+        "hit marker lines: the cross line is horizontal");
+    check(lines[1].x1 == 100.f && lines[1].x2 == 100.f && lines[1].y1 == 90.f
+            && lines[1].y2 == 110.f,
+        "hit marker lines: the cross line is vertical");
+    count = wraith::hitMarkerLines(2, 100.f, 100.f, 20.f, lines, 4);
+    check(count == 4, "hit marker lines: ring draws four ticks");
+    check(lines[0].x1 == 100.f && lines[0].x2 == 100.f && lines[0].y1 == 90.f
+            && lines[0].y2 < 100.f,
+        "hit marker lines: the ring tick sits at the top");
+    check(wraith::hitMarkerLines(0, 100.f, 100.f, 20.f, lines, 1) == 1,
+        "hit marker lines: max lines caps the count");
+    check(wraith::hitMarkerLines(0, 100.f, 100.f, 0.f, lines, 4) == 0,
+        "hit marker lines: a zero size draws nothing");
+    check(wraith::hitMarkerLines(0, 100.f, 100.f, std::nanf(""), lines, 4) == 0,
+        "hit marker lines: a NaN size draws nothing");
+    check(wraith::hitMarkerLines(0, 100.f, 100.f, 20.f, nullptr, 4) == 0,
+        "hit marker lines: a null buffer draws nothing");
+
+    // Clamps for the new sliders and segments.
+    check(wraith::clampHitMarkerSize(1) == 6, "hit size: a low value clamps to 6");
+    check(wraith::clampHitMarkerSize(10) == 10, "hit size: 10 stays 10");
+    check(wraith::clampHitMarkerSize(99) == 24, "hit size: a high value clamps to 24");
+    check(wraith::clampHitMarkerTime(1) == 100, "hit time: a low value clamps to 100");
+    check(wraith::clampHitMarkerTime(220) == 220, "hit time: 220 stays 220");
+    check(wraith::clampHitMarkerTime(9999) == 1000, "hit time: a high value clamps to 1000");
+    check(wraith::clampDamageSize(1) == 10, "damage size: a low value clamps to 10");
+    check(wraith::clampDamageSize(14) == 14, "damage size: 14 stays 14");
+    check(wraith::clampDamageSize(99) == 24, "damage size: a high value clamps to 24");
+    check(wraith::clampDamageTime(1) == 200, "damage time: a low value clamps to 200");
+    check(wraith::clampDamageTime(700) == 700, "damage time: 700 stays 700");
+    check(wraith::clampDamageTime(9999) == 2000, "damage time: a high value clamps to 2000");
+    check(wraith::clampSessionCorner(-1) == 0, "session corner: a low value clamps to 0");
+    check(wraith::clampSessionCorner(3) == 3, "session corner: 3 stays 3");
+    check(wraith::clampSessionCorner(9) == 3, "session corner: a high value clamps to 3");
+
+    // Session panel origin: it moves away from the event log and the active
+    // list in the same corner and stays put in another corner.
+    const wraith::LogPoint plain = wraith::eventLogOrigin(0, 1920.f, 1080.f, 120.f, 60.f, 16.f);
+    const wraith::LogPoint off = wraith::sessionOrigin(0, 1920.f, 1080.f, 120.f, 60.f, 16.f,
+        false, 0, 100.f, false, 0, 80.f);
+    check(off.x == plain.x && off.y == plain.y, "session origin: no panels keeps the corner");
+    const wraith::LogPoint withLog = wraith::sessionOrigin(0, 1920.f, 1080.f, 120.f, 60.f, 16.f,
+        true, 0, 100.f, false, 0, 80.f);
+    check(withLog.x == plain.x && withLog.y == plain.y + 108.f,
+        "session origin: a top corner log pushes the panel down");
+    const wraith::LogPoint withList = wraith::sessionOrigin(0, 1920.f, 1080.f, 120.f, 60.f, 16.f,
+        false, 0, 100.f, true, 0, 80.f);
+    check(withList.x == plain.x && withList.y == plain.y + 88.f,
+        "session origin: a top corner list pushes the panel down");
+    const wraith::LogPoint withBoth = wraith::sessionOrigin(0, 1920.f, 1080.f, 120.f, 60.f, 16.f,
+        true, 0, 100.f, true, 0, 80.f);
+    check(withBoth.x == plain.x && withBoth.y == plain.y + 108.f + 88.f,
+        "session origin: the log and the list both push the panel down");
+    const wraith::LogPoint bottom = wraith::sessionOrigin(3, 1920.f, 1080.f, 120.f, 60.f, 16.f,
+        true, 3, 100.f, true, 3, 80.f);
+    check(bottom.y == 1080.f - 16.f - 60.f - 108.f - 88.f,
+        "session origin: a bottom corner log and list push the panel up");
+    const wraith::LogPoint other = wraith::sessionOrigin(0, 1920.f, 1080.f, 120.f, 60.f, 16.f,
+        true, 3, 100.f, true, 3, 80.f);
+    check(other.y == plain.y, "session origin: panels in another corner leave the panel alone");
+    const wraith::LogPoint badHeight = wraith::sessionOrigin(0, 1920.f, 1080.f, 120.f, 60.f, 16.f,
+        true, 0, -5.f, false, 0, 0.f);
+    check(badHeight.y == plain.y + 8.f, "session origin: a bad height still leaves the gap");
+
+    // Session lines.
+    check(wraith::sessionDamageLine(3, 75) == "hits 3  dmg 75",
+        "session line: hits and damage read right");
+    check(wraith::sessionDamageLine(-1, -5) == "hits 0  dmg 0",
+        "session line: negative hits and damage read 0");
+    check(wraith::sessionCountLine(1, 4, 9) == "downs 1  locks 4  shots 9",
+        "session line: downs, locks and shots read right");
+    check(wraith::sessionCountLine(-1, -2, -3) == "downs 0  locks 0  shots 0",
+        "session line: negative counts read 0");
+    check(wraith::sessionClockLine(0.0) == "session 00:00", "session clock: 0 reads 00:00");
+    check(wraith::sessionClockLine(83.5) == "session 01:23", "session clock: 83.5 s reads 01:23");
+    check(wraith::sessionClockLine(3661.0) == "session 1:01:01",
+        "session clock: an hour reads 1:01:01");
+    check(wraith::sessionClockLine(-5.0) == "session 00:00",
+        "session clock: a negative time reads 00:00");
+    check(wraith::sessionClockLine(std::nan("")) == "session 00:00",
+        "session clock: NaN reads 00:00");
+
+    // Config clamps, save, load and reset for the eleven new keys.
+    std::string report;
+    const nlohmann::json lowDoc = { { "settings", {
+        { "hit_marker_style", -1 }, { "hit_marker_size", 1 }, { "hit_marker_time", 1 },
+        { "damage_size", 1 }, { "damage_time", 1 }, { "damage_color", -1 },
+        { "session_corner", -1 } } } };
+    app::loadSettings(lowDoc, &report);
+    check(app::gSet.hitMarkerStyle.load() == 0, "round 1.67 settings: hit_marker_style clamps to 0");
+    check(app::gSet.hitMarkerSize.load() == 6, "round 1.67 settings: hit_marker_size clamps to 6");
+    check(app::gSet.hitMarkerTime.load() == 100,
+        "round 1.67 settings: hit_marker_time clamps to 100");
+    check(app::gSet.damageSize.load() == 10, "round 1.67 settings: damage_size clamps to 10");
+    check(app::gSet.damageTime.load() == 200, "round 1.67 settings: damage_time clamps to 200");
+    check(app::gSet.damageColor.load() == 0, "round 1.67 settings: damage_color clamps to 0");
+    check(app::gSet.sessionCorner.load() == 0, "round 1.67 settings: session_corner clamps to 0");
+    const nlohmann::json highDoc = { { "settings", {
+        { "hit_marker_style", 9 }, { "hit_marker_size", 999 }, { "hit_marker_time", 9999 },
+        { "damage_size", 999 }, { "damage_time", 9999 }, { "damage_color", 9 },
+        { "session_corner", 9 } } } };
+    app::loadSettings(highDoc, &report);
+    check(app::gSet.hitMarkerStyle.load() == 2, "round 1.67 settings: hit_marker_style clamps to 2");
+    check(app::gSet.hitMarkerSize.load() == 24, "round 1.67 settings: hit_marker_size clamps to 24");
+    check(app::gSet.hitMarkerTime.load() == 1000,
+        "round 1.67 settings: hit_marker_time clamps to 1000");
+    check(app::gSet.damageSize.load() == 24, "round 1.67 settings: damage_size clamps to 24");
+    check(app::gSet.damageTime.load() == 2000, "round 1.67 settings: damage_time clamps to 2000");
+    check(app::gSet.damageColor.load() == 4, "round 1.67 settings: damage_color clamps to 4");
+    check(app::gSet.sessionCorner.load() == 3, "round 1.67 settings: session_corner clamps to 3");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-167";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(!app::gSet.hitMarker.load() && app::gSet.hitMarkerStyle.load() == 0
+            && app::gSet.hitMarkerSize.load() == 10 && app::gSet.hitMarkerTime.load() == 220
+            && !app::gSet.damageNumbers.load() && app::gSet.damageSize.load() == 14
+            && app::gSet.damageTime.load() == 700 && app::gSet.damageColor.load() == 0
+            && !app::gSet.sessionStats.load() && app::gSet.sessionCorner.load() == 0
+            && !app::gSet.downAlert.load(),
+        "round 1.67 settings: the defaults are right");
+    app::gSet.hitMarker = true;
+    app::gSet.hitMarkerStyle = 2;
+    app::gSet.hitMarkerSize = 18;
+    app::gSet.hitMarkerTime = 400;
+    app::gSet.damageNumbers = true;
+    app::gSet.damageSize = 20;
+    app::gSet.damageTime = 1200;
+    app::gSet.damageColor = 3;
+    app::gSet.sessionStats = true;
+    app::gSet.sessionCorner = 2;
+    app::gSet.downAlert = true;
+    check(app::saveSettings(file), "round 1.67 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("hit_marker") && block["hit_marker"] == true
+            && block.contains("hit_marker_style") && block["hit_marker_style"] == 2
+            && block.contains("hit_marker_size") && block["hit_marker_size"] == 18
+            && block.contains("hit_marker_time") && block["hit_marker_time"] == 400
+            && block.contains("damage_numbers") && block["damage_numbers"] == true
+            && block.contains("damage_size") && block["damage_size"] == 20
+            && block.contains("damage_time") && block["damage_time"] == 1200
+            && block.contains("damage_color") && block["damage_color"] == 3
+            && block.contains("session_stats") && block["session_stats"] == true
+            && block.contains("session_corner") && block["session_corner"] == 2
+            && block.contains("down_alert") && block["down_alert"] == true,
+        "round 1.67 settings: the saved file carries the eleven keys");
+    app::resetSettings();
+    check(!app::gSet.hitMarker.load() && app::gSet.hitMarkerStyle.load() == 0
+            && app::gSet.hitMarkerSize.load() == 10 && app::gSet.hitMarkerTime.load() == 220
+            && !app::gSet.damageNumbers.load() && app::gSet.damageSize.load() == 14
+            && app::gSet.damageTime.load() == 700 && app::gSet.damageColor.load() == 0
+            && !app::gSet.sessionStats.load() && app::gSet.sessionCorner.load() == 0
+            && !app::gSet.downAlert.load(),
+        "reset: the feedback settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.hitMarker.load() && app::gSet.hitMarkerStyle.load() == 2
+            && app::gSet.hitMarkerSize.load() == 18 && app::gSet.hitMarkerTime.load() == 400
+            && app::gSet.damageNumbers.load() && app::gSet.damageSize.load() == 20
+            && app::gSet.damageTime.load() == 1200 && app::gSet.damageColor.load() == 3
+            && app::gSet.sessionStats.load() && app::gSet.sessionCorner.load() == 2
+            && app::gSet.downAlert.load(),
+        "round 1.67 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+
+    // The new keys are known, so a typo is still named.
+    const nlohmann::json knownDoc = { { "settings", {
+        { "hit_marker", false }, { "hit_marker_style", 0 }, { "hit_marker_size", 10 },
+        { "hit_marker_time", 220 }, { "damage_numbers", false }, { "damage_size", 14 },
+        { "damage_time", 700 }, { "damage_color", 0 }, { "session_stats", false },
+        { "session_corner", 0 }, { "down_alert", false } } } };
+    check(app::unknownSettingKeys(knownDoc).empty(),
+        "round 1.67 settings: the eleven keys are known");
+    const nlohmann::json typoDoc = { { "settings", { { "hit_markr", true } } } };
+    check(app::unknownSettingKeys(typoDoc).find("hit_markr") != std::string::npos,
+        "round 1.67 settings: a typo is still named");
+
+    // Session reset clears every counter and the clock.
+    app::gSessionHits = 3;
+    app::gSessionDamage = 75;
+    app::gSessionDowns = 1;
+    app::gSessionLocks = 4;
+    app::gSessionShots = 9;
+    app::gSessionStart = 12.5;
+    app::resetSessionStats();
+    check(app::gSessionHits.load() == 0 && app::gSessionDamage.load() == 0
+            && app::gSessionDowns.load() == 0 && app::gSessionLocks.load() == 0
+            && app::gSessionShots.load() == 0 && app::gSessionStart.load() == 0.0,
+        "session reset: every counter and the clock go back to 0");
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -6633,6 +6928,8 @@ int main(int argc, char** argv)
     testRound165Settings();
     std::printf("[round 1.66 settings]\n");
     testRound166Settings();
+    std::printf("[round 1.67 settings]\n");
+    testRound167Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

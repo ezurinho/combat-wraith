@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.67.0 - 2026-12-29
+
+- **Feedback page**: a new `feedback` page (advanced mode, page 29) sits between lock and search and holds three cards at 24 px rows: `hit marker`, `damage numbers` and `session`.
+- **Hit marker**: the `hit marker` card holds `hit marker` (`hit_marker`, default off: a short mark at the crosshair when an enemy loses health), `hit style` (`x`, `cross`, `ring`, `hit_marker_style` 0..2, default 0), `hit size` (6..24 px, `hit_marker_size`, default 10) and `hit time` (100..1000 ms, `hit_marker_time`, default 220). The mark is solid for the first half of its life and then fades.
+- **Damage numbers**: the `damage numbers` card holds `damage numbers` (`damage_numbers`, default off: the health drop near the enemy), `damage size` (10..24 px, `damage_size`, default 14), `damage time` (200..2000 ms, `damage_time`, default 700) and `damage color` (`white`, `red`, `green`, `cyan`, `gold`, `damage_color` 0..4, default 0). The number rises fast at first and slow at the end.
+- **Session stats**: the `session` card holds `session stats` (`session_stats`, default off: a small panel in a corner shows hits, damage, downs, locks, shots and the session clock), `session corner` (`top` / `bottom` and `left` / `right`, `session_corner` 0..3, default 0 top left), `down alert` (`down_alert`, default off: adds an `enemy down 12 m` line to the event log when an enemy goes down) and a `reset stats` button that clears the counters. The panel moves below the event log and the active list when they share a corner.
+- **Health map**: the renderer compares each snapshot with the last one, so a drop counts as a hit and a drop to zero counts as a down. The menu and panic clear the map and the short lived entries, so nothing stale shows when the overlay comes back.
+- **Fixes**: `tests.bat` now compiles `src\modes.cpp` and `src\keys.cpp`, so the script links and runs the full native suite like CMake.
+- **Layout**: the `feedback` page uses 24 px rows, so the three cards end at 270, 426 and 582, all above the status toast. The rail fits thirty-one slots at 14 px steps and `--page` accepts 0..30; search is page 30.
+- **Search**: the index adds the twelve feedback rows and the aliases `hit_marker`, `hit_marker_style`, `hit_marker_size`, `hit_marker_time`, `damage_numbers`, `damage_size`, `damage_time`, `damage_color`, `session_stats`, `session_corner` and `down_alert`.
+- **Tests**: `tests.cpp` adds `testRound167Settings` with the health drop, hit marker, damage number, down alert, colour, shape, session origin, session line, eleven settings and session reset cases; `menu-test` covers the feedback page rows, segments, sliders, reset button, the new search rows and aliases, the page step and the rail slot; `flags-test` accepts page 29 and 30 and rejects 31.
+
 ## 1.66.0 - 2026-12-24
 
 - **Trigger key 2**: the `human` page `keys` card gains a second row, `trigger key 2` (key chip, `trigger_key2` 0..255, default 0 = none: a second trigger key that works like the trigger key, in hold, toggle and always modes; the aim `either` activation uses it too).

@@ -104,11 +104,13 @@ struct PreviewHost : menu::Host {
         pinned.erase(it);
         return "unpinned " + name;
     }
+    // 1.67.0: reset stays read-only in the preview.
+    std::string resetSession() override { return "preview: session stats not reset"; }
 };
 
 int usage()
 {
-    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..29] [--query text] [--mode simple|advanced] [--width N] [--height N]\n");
+    std::printf("usage: combat-wraith-menu --shot <path> [--page 0..30] [--query text] [--mode simple|advanced] [--width N] [--height N]\n");
     return 2;
 }
 
@@ -141,7 +143,7 @@ int main(int argc, char** argv)
             const char* text = argv[++i];
             char* end = nullptr;
             const long value = std::strtol(text, &end, 10);
-            if (end == text || *end != '\0' || value < 0 || value > 29) return usage();
+            if (end == text || *end != '\0' || value < 0 || value > 30) return usage();
             page = static_cast<int>(value);
         } else if (std::strcmp(argv[i], "--query") == 0 && i + 1 < argc) {
             query = argv[++i];

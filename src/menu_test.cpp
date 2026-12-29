@@ -24,6 +24,7 @@ struct TestHost : menu::Host {
     int imported = 0;
     int saves = 0;
     int resets = 0;
+    int sessionResets = 0;
     bool writeReady = false;
     wraith::update::Info info;
 
@@ -74,6 +75,7 @@ struct TestHost : menu::Host {
     int reloadedConfig = 0;
     std::string reloadConfig() override { ++reloadedConfig; return "config reloaded"; }
     std::string resetSettings() override { ++resets; return "settings reset to defaults"; }
+    std::string resetSession() override { ++sessionResets; return "session stats reset"; }
     // 1.39.0: named profiles in memory.
     std::vector<std::string> names;
     std::vector<std::string> profiles() const override { return names; }
@@ -198,6 +200,7 @@ int main()
     }
 
     // 1.66.0: the rail names the page slot and the pager carries words.
+    // 1.67.0: the feedback page adds a slot, so the counter reads 31.
     {
         menu::State state;
         state.page = 0;
@@ -205,17 +208,17 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawPos = false, sawPrev = false, sawNext = false;
         for (const draw::Text& t : list.texts) {
-            if (t.text == "1 / 30") sawPos = true;
+            if (t.text == "1 / 31") sawPos = true;
             if (t.text == "prev") sawPrev = true;
             if (t.text == "next") sawNext = true;
         }
         check(sawPos && sawPrev && sawNext, "rail: the page counter and the pager words are drawn");
-        state.page = 29;
+        state.page = 30;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawLast = false;
         for (const draw::Text& t : list.texts)
-            if (t.text == "30 / 30") sawLast = true;
+            if (t.text == "31 / 31") sawLast = true;
         check(sawLast, "rail: the page counter follows the page");
     }
 
@@ -300,15 +303,20 @@ int main()
         check(state.page == 27, "the next arrow moves from filters to human");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 28, "the next arrow moves from human to lock");
+        // 1.67.0: the feedback page sits between lock and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 29, "the next arrow moves from lock to search");
+        check(state.page == 29, "the next arrow moves from lock to feedback");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 30, "the next arrow moves from feedback to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 29, "the previous arrow wraps to search");
+        check(state.page == 30, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 28, "the previous arrow moves from search to lock");
+        check(state.page == 29, "the previous arrow moves from search to feedback");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 28, "the previous arrow moves from feedback to lock");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 27, "the previous arrow moves from lock to human");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -411,8 +419,9 @@ int main()
                 && !menu::pageVisible(21) && !menu::pageVisible(22)
                 && !menu::pageVisible(23) && !menu::pageVisible(24)
                 && !menu::pageVisible(25) && !menu::pageVisible(26)
-                && !menu::pageVisible(27) && !menu::pageVisible(28) && !menu::pageVisible(29),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail, feel, colors, filters, human, lock and search");
+                && !menu::pageVisible(27) && !menu::pageVisible(28) && !menu::pageVisible(29)
+                && !menu::pageVisible(30),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail, feel, colors, filters, human, lock, feedback and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -4814,6 +4823,126 @@ int main()
         app::gSet.activeCorner = 0;
     }
 
+    // 1.67.0: the feedback page holds the hit marker, damage numbers and
+    // session stats.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(29), "feedback: advanced mode lists the feedback page");
+        menu::State state;
+        state.page = 29;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawHint = false;
+        bool sawHitCard = false, sawDamageCard = false, sawSessionCard = false;
+        bool sawStyle = false, sawHitSize = false, sawHitTime = false;
+        bool sawDamageSize = false, sawDamageTime = false;
+        bool sawDamageColor = false, sawSession = false, sawCorner = false;
+        bool sawDown = false, sawReset = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "feedback") sawTitle = true;
+            if (t.text == "hit marker, damage numbers and session stats") sawHint = true;
+            if (t.text == "hit marker") sawHitCard = true;
+            if (t.text == "damage numbers") sawDamageCard = true;
+            if (t.text == "session") sawSessionCard = true;
+            if (t.text == "hit style") sawStyle = true;
+            if (t.text == "hit size") sawHitSize = true;
+            if (t.text == "hit time") sawHitTime = true;
+            if (t.text == "damage size") sawDamageSize = true;
+            if (t.text == "damage time") sawDamageTime = true;
+            if (t.text == "damage color") sawDamageColor = true;
+            if (t.text == "session stats") sawSession = true;
+            if (t.text == "session corner") sawCorner = true;
+            if (t.text == "down alert") sawDown = true;
+            if (t.text == "reset stats") sawReset = true;
+        }
+        check(sawTitle && sawHint, "feedback: the page paints its title and hint");
+        check(sawHitCard && sawDamageCard && sawSessionCard,
+            "feedback: the page paints three cards");
+        check(sawStyle && sawHitSize && sawHitTime && sawDamageSize && sawDamageTime
+                && sawDamageColor && sawSession && sawCorner && sawDown && sawReset,
+            "feedback: the cards list all rows");
+        float bottom = 0.f;
+        int cards = 0;
+        for (const draw::Rect& r : list.rects) {
+            if (r.x != 178.f || r.w != 374.f || r.y < 122.f) continue;
+            ++cards;
+            if (r.y + r.h > bottom) bottom = r.y + r.h;
+        }
+        check(cards == 3, "feedback: three cards are drawn");
+        check(bottom > 0.f && bottom <= 596.f,
+            "feedback: the last card ends above the status toast");
+
+        // Cards start at 122, 278 and 434; rows are 24 px: hit rows at 161,
+        // 185, 209 and 233; damage rows at 317, 341, 365 and 389; session
+        // rows at 473, 497, 521 and 545.
+        app::gSet.hitMarker = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 173.f, 4.f, 4.f }), list);
+        check(app::gSet.hitMarker.load(), "feedback: the hit marker row flips the switch");
+        app::gSet.hitMarkerStyle = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 421.f, 197.f, 4.f, 4.f }), list);
+        check(app::gSet.hitMarkerStyle.load() == 1, "feedback: the hit style segment picks cross");
+        menu::build(host, state, clickAt(draw::Rect{ 500.f, 197.f, 4.f, 4.f }), list);
+        check(app::gSet.hitMarkerStyle.load() == 2, "feedback: the hit style segment picks ring");
+        app::gSet.hitMarkerSize = 10;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 221.f, 4.f, 4.f }), list);
+        check(app::gSet.hitMarkerSize.load() > 10 && app::gSet.hitMarkerSize.load() <= 24,
+            "feedback: the hit size slider raises the size");
+        app::gSet.hitMarkerTime = 220;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 245.f, 4.f, 4.f }), list);
+        check(app::gSet.hitMarkerTime.load() > 220 && app::gSet.hitMarkerTime.load() <= 1000,
+            "feedback: the hit time slider raises the time");
+        app::gSet.damageNumbers = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 329.f, 4.f, 4.f }), list);
+        check(app::gSet.damageNumbers.load(), "feedback: the damage numbers row flips the switch");
+        app::gSet.damageSize = 14;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 353.f, 4.f, 4.f }), list);
+        check(app::gSet.damageSize.load() > 14 && app::gSet.damageSize.load() <= 24,
+            "feedback: the damage size slider raises the size");
+        app::gSet.damageTime = 700;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 377.f, 4.f, 4.f }), list);
+        check(app::gSet.damageTime.load() > 700 && app::gSet.damageTime.load() <= 2000,
+            "feedback: the damage time slider raises the time");
+        app::gSet.damageColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 515.f, 401.f, 4.f, 4.f }), list);
+        check(app::gSet.damageColor.load() == 4, "feedback: the damage color segment picks gold");
+        app::gSet.sessionStats = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 485.f, 4.f, 4.f }), list);
+        check(app::gSet.sessionStats.load(), "feedback: the session stats row flips the switch");
+        app::gSet.sessionCorner = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 388.f, 509.f, 4.f, 4.f }), list);
+        check(app::gSet.sessionCorner.load() == 2, "feedback: the session corner picks bottom");
+        menu::build(host, state, clickAt(draw::Rect{ 510.f, 509.f, 4.f, 4.f }), list);
+        check(app::gSet.sessionCorner.load() == 3, "feedback: the session corner picks right");
+        app::gSet.downAlert = false;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 533.f, 4.f, 4.f }), list);
+        check(app::gSet.downAlert.load(), "feedback: the down alert row flips the switch");
+        const int beforeReset = host.sessionResets;
+        menu::build(host, state, clickAt(draw::Rect{ 300.f, 557.f, 4.f, 4.f }), list);
+        check(host.sessionResets == beforeReset + 1, "feedback: the reset stats button resets");
+        check(state.status == "session stats reset", "feedback: the reset status is shown");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(29), "feedback: simple mode hides the feedback page");
+        menu::State fallback;
+        fallback.page = 29;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "feedback: simple mode falls back to visuals from feedback");
+        app::gSet.uiMode = 1;
+
+        app::gSet.hitMarker = false;
+        app::gSet.hitMarkerStyle = 0;
+        app::gSet.hitMarkerSize = 10;
+        app::gSet.hitMarkerTime = 220;
+        app::gSet.damageNumbers = false;
+        app::gSet.damageSize = 14;
+        app::gSet.damageTime = 700;
+        app::gSet.damageColor = 0;
+        app::gSet.sessionStats = false;
+        app::gSet.sessionCorner = 0;
+        app::gSet.downAlert = false;
+    }
+
     // 1.52.0: the menu scale zooms the panel and a small window still wins.
     {
         const menu::Fit normal = menu::fitFor(1920.f, 1080.f, 10.f, 100.f);
@@ -5526,7 +5655,10 @@ int main()
                  "close_lock", "aim_key2", "trigger_key2", "recoil_return",
                  "aim_once", "lock_one", "mouse_blend",
                  "loss_grace", "aim_speed", "aim_time", "hide_unfocused", "active_list",
-                 "active_corner" }) {
+                 "active_corner",
+                 "hit_marker", "hit_marker_style", "hit_marker_size", "hit_marker_time",
+                 "damage_numbers", "damage_size", "damage_time", "damage_color",
+                 "session_stats", "session_corner", "down_alert" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -5544,8 +5676,54 @@ int main()
         }
         check(aliasRowsOk, "search: every settings key alias finds its row once");
 
+        // 1.67.0: the feedback rows and their settings key aliases.
+        const std::vector<menu::SearchHit> hitMarkerRows = menu::searchRows("hit_marker");
+        check(!hitMarkerRows.empty() && hitMarkerRows[0].name == "hit marker"
+                && hitMarkerRows[0].page == 29,
+            "search: hit_marker finds the hit marker row");
+        const std::vector<menu::SearchHit> hitStyleRows = menu::searchRows("hit_marker_style");
+        check(hitStyleRows.size() == 1 && hitStyleRows[0].name == "hit style"
+                && hitStyleRows[0].page == 29,
+            "search: hit_marker_style finds the hit style row");
+        const std::vector<menu::SearchHit> hitSizeRows = menu::searchRows("hit_marker_size");
+        check(hitSizeRows.size() == 1 && hitSizeRows[0].name == "hit size"
+                && hitSizeRows[0].page == 29,
+            "search: hit_marker_size finds the hit size row");
+        const std::vector<menu::SearchHit> hitTimeRows = menu::searchRows("hit_marker_time");
+        check(hitTimeRows.size() == 1 && hitTimeRows[0].name == "hit time"
+                && hitTimeRows[0].page == 29,
+            "search: hit_marker_time finds the hit time row");
+        const std::vector<menu::SearchHit> damageRows = menu::searchRows("damage_numbers");
+        check(damageRows.size() == 1 && damageRows[0].name == "damage numbers"
+                && damageRows[0].page == 29,
+            "search: damage_numbers finds the damage numbers row");
+        const std::vector<menu::SearchHit> damageSizeRows = menu::searchRows("damage_size");
+        check(damageSizeRows.size() == 1 && damageSizeRows[0].name == "damage size"
+                && damageSizeRows[0].page == 29,
+            "search: damage_size finds the damage size row");
+        const std::vector<menu::SearchHit> damageTimeRows = menu::searchRows("damage_time");
+        check(damageTimeRows.size() == 1 && damageTimeRows[0].name == "damage time"
+                && damageTimeRows[0].page == 29,
+            "search: damage_time finds the damage time row");
+        const std::vector<menu::SearchHit> damageColorRows = menu::searchRows("damage_color");
+        check(damageColorRows.size() == 1 && damageColorRows[0].name == "damage color"
+                && damageColorRows[0].page == 29,
+            "search: damage_color finds the damage color row");
+        const std::vector<menu::SearchHit> sessionRows = menu::searchRows("session_stats");
+        check(sessionRows.size() == 1 && sessionRows[0].name == "session stats"
+                && sessionRows[0].page == 29,
+            "search: session_stats finds the session stats row");
+        const std::vector<menu::SearchHit> cornerRows = menu::searchRows("session_corner");
+        check(cornerRows.size() == 1 && cornerRows[0].name == "session corner"
+                && cornerRows[0].page == 29,
+            "search: session_corner finds the session corner row");
+        const std::vector<menu::SearchHit> downRows = menu::searchRows("down_alert");
+        check(downRows.size() == 1 && downRows[0].name == "down alert"
+                && downRows[0].page == 29,
+            "search: down_alert finds the down alert row");
+
         menu::State state;
-        state.page = 29;
+        state.page = 30;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -5608,7 +5786,7 @@ int main()
         check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 29;
+        state.page = 30;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -5632,7 +5810,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 29;
+        state.page = 30;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -5659,7 +5837,7 @@ int main()
         };
         HighlightClock clockHost;
         menu::State hs;
-        hs.page = 29;
+        hs.page = 30;
         hs.searchQuery = "aim jitter";
         hs.searchEdit = false;
         hs.searchPick = 0;
@@ -5702,7 +5880,7 @@ int main()
         check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
             "search: pins do not change a typed query");
 
-        state.page = 29;
+        state.page = 30;
         state.searchQuery.clear();
         state.searchEdit = false;
         state.searchPick = 0;
@@ -5734,26 +5912,26 @@ int main()
             "search: a click on the row still opens its page");
 
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(29), "search: simple mode hides the search page");
+        check(!menu::pageVisible(30), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 29;
+        fallback.page = 30;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(29);
+        const draw::Rect last = menu::layout::nav(30);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the thirtieth rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the thirtieth rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the thirty-first rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the thirty-first rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 28; ++page) {
+        for (int page = 0; page <= 29; ++page) {
             menu::State state;
             state.page = page;
             list.clear();

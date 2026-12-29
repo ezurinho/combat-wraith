@@ -50,6 +50,17 @@ extern std::atomic<bool> gPanic;
 
 extern Settings gSet;
 
+// 1.67.0: session stats counters. Hits and damage come from health drops,
+// downs from a drop to zero, locks from a new aim lock and shots from the
+// trigger. The renderer draws them in the chosen corner.
+extern std::atomic<int> gSessionHits;
+extern std::atomic<int> gSessionDamage;
+extern std::atomic<int> gSessionDowns;
+extern std::atomic<int> gSessionLocks;
+extern std::atomic<int> gSessionShots;
+extern std::atomic<double> gSessionStart;
+void resetSessionStats();
+
 // ---- game state ------------------------------------------------------------
 
 struct State {
@@ -212,6 +223,8 @@ void drawTargetHud();
 void drawEventLog();
 // 1.62.0: trigger mark: the trigger target in green when the trigger sees it.
 void drawTriggerMark();
+// 1.67.0: hit marker, damage numbers and session stats.
+void drawHitFeedback();
 // 1.65.0: active list: the enabled features in a screen corner.
 void drawActiveList();
 void pushEventLog(const std::string& text);

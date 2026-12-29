@@ -51,6 +51,8 @@ public:
     virtual void applyPreset(int preset) = 0;
     // 1.38.0: reset every setting to its default and save.
     virtual std::string resetSettings() { return "reset unavailable"; }
+    // 1.67.0: reset the session stats counters.
+    virtual std::string resetSession() { return "reset unavailable"; }
     // True when offsets.json carries both angle-write chains, so the aim
     // method can write the view angles instead of falling back to the mouse.
     virtual bool angleWriteReady() const { return false; }

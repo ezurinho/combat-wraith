@@ -25,6 +25,22 @@ std::atomic<long long> gRawMouseDy{ 0 };
 std::atomic<bool> gCameraMatrix{ false };
 std::atomic<bool> gMenuOpen{ false };
 std::atomic<bool> gPanic{ false };
+std::atomic<int> gSessionHits{ 0 };
+std::atomic<int> gSessionDamage{ 0 };
+std::atomic<int> gSessionDowns{ 0 };
+std::atomic<int> gSessionLocks{ 0 };
+std::atomic<int> gSessionShots{ 0 };
+std::atomic<double> gSessionStart{ 0.0 };
+
+void resetSessionStats()
+{
+    gSessionHits = 0;
+    gSessionDamage = 0;
+    gSessionDowns = 0;
+    gSessionLocks = 0;
+    gSessionShots = 0;
+    gSessionStart = 0.0;
+}
 
 Snapshot gSnapshot;
 std::vector<Patch> gPatches;
@@ -300,6 +316,17 @@ nlohmann::json settingsMap()
         { "active_corner", gSet.activeCorner.load() },
         { "trigger_key2", gSet.triggerKey2.load() },
         { "recoil_return", gSet.recoilReturn.load() },
+        { "hit_marker", gSet.hitMarker.load() },
+        { "hit_marker_style", gSet.hitMarkerStyle.load() },
+        { "hit_marker_size", gSet.hitMarkerSize.load() },
+        { "hit_marker_time", gSet.hitMarkerTime.load() },
+        { "damage_numbers", gSet.damageNumbers.load() },
+        { "damage_size", gSet.damageSize.load() },
+        { "damage_time", gSet.damageTime.load() },
+        { "damage_color", gSet.damageColor.load() },
+        { "session_stats", gSet.sessionStats.load() },
+        { "session_corner", gSet.sessionCorner.load() },
+        { "down_alert", gSet.downAlert.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -399,6 +426,9 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "aim_once", "lock_one", "mouse_blend", "loss_grace", "aim_speed", "aim_time",
         "hide_unfocused", "active_list", "active_corner",
         "trigger_key2", "recoil_return",
+        "hit_marker", "hit_marker_style", "hit_marker_size", "hit_marker_time",
+        "damage_numbers", "damage_size", "damage_time", "damage_color",
+        "session_stats", "session_corner", "down_alert",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -815,6 +845,25 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
         limits::blockKeyMin, limits::blockKeyMax);
     loadInt("recoil_return", "recoil_return", gSet.recoilReturn,
         limits::recoilReturnMin, limits::recoilReturnMax);
+    // 1.67.0: feedback page.
+    loadBool("hit_marker", "hit_marker", gSet.hitMarker);
+    loadInt("hit_marker_style", "hit_marker_style", gSet.hitMarkerStyle,
+        limits::hitMarkerStyleMin, limits::hitMarkerStyleMax);
+    loadInt("hit_marker_size", "hit_marker_size", gSet.hitMarkerSize,
+        limits::hitMarkerSizeMin, limits::hitMarkerSizeMax);
+    loadInt("hit_marker_time", "hit_marker_time", gSet.hitMarkerTime,
+        limits::hitMarkerTimeMin, limits::hitMarkerTimeMax);
+    loadBool("damage_numbers", "damage_numbers", gSet.damageNumbers);
+    loadInt("damage_size", "damage_size", gSet.damageSize,
+        limits::damageSizeMin, limits::damageSizeMax);
+    loadInt("damage_time", "damage_time", gSet.damageTime,
+        limits::damageTimeMin, limits::damageTimeMax);
+    loadInt("damage_color", "damage_color", gSet.damageColor,
+        limits::damageColorMin, limits::damageColorMax);
+    loadBool("session_stats", "session_stats", gSet.sessionStats);
+    loadInt("session_corner", "session_corner", gSet.sessionCorner,
+        limits::sessionCornerMin, limits::sessionCornerMax);
+    loadBool("down_alert", "down_alert", gSet.downAlert);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1571,6 +1620,18 @@ void resetSettings()
     // 1.66.0: trigger key 2 and recoil return start at defaults.
     gSet.triggerKey2 = 0;
     gSet.recoilReturn = 0;
+    // 1.67.0: feedback page starts at defaults.
+    gSet.hitMarker = false;
+    gSet.hitMarkerStyle = 0;
+    gSet.hitMarkerSize = 10;
+    gSet.hitMarkerTime = 220;
+    gSet.damageNumbers = false;
+    gSet.damageSize = 14;
+    gSet.damageTime = 700;
+    gSet.damageColor = 0;
+    gSet.sessionStats = false;
+    gSet.sessionCorner = 0;
+    gSet.downAlert = false;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

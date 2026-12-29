@@ -1,7 +1,20 @@
 # Check Combat Wraith
 
-The current version is `1.66.0`. These steps use a saved trace, so they need no
+The current version is `1.67.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Feedback page 1.67.0
+
+1. Open the feedback page (advanced mode, page 29). It holds three cards: `hit marker`, `damage numbers` and `session`, with twelve rows in total.
+2. Turn on `hit marker`. Pick `hit style` (`x`, `cross` or `ring`), set `hit size` (6..24 px) and `hit time` (100..1000 ms). When an enemy loses health, a short white mark appears at the crosshair, solid for the first half of its life and then fading.
+3. Turn on `damage numbers`. Set `damage size` (10..24 px), `damage time` (200..2000 ms) and pick `damage color` (`white`, `red`, `green`, `cyan` or `gold`). The health drop shows near the enemy and rises fast at first and slow at the end.
+4. Turn on `session stats`. A small panel in the chosen corner shows `hits N  dmg N`, `downs N  locks N  shots N` and `session MM:SS`. Pick `session corner` (`top` / `bottom` and `left` / `right`). When the event log or the active list sits in the same corner, the panel moves below it (top corners) or above it (bottom corners).
+5. Turn on `down alert`. When an enemy drops to zero health, the event log adds `enemy down 12 m` (the distance of that enemy).
+6. Click `reset stats`: the hits, damage, downs, locks, shots and the session clock go back to 0.
+7. Save and run `combat-wraith.exe --settings-check`: the file carries the eleven keys and the check names no clamped value. A file with `"hit_marker_size": 999` clamps to 24, `"hit_marker_time": 9999` to 1000, `"damage_size": 999` to 24, `"damage_time": 9999` to 2000, `"damage_color": 9` to 4 and `"session_corner": 9` to 3.
+8. Run `combat-wraith.exe --shot feedback.png --page 29` and `--shot search.png --page 30 --query hit_marker`. The first shot shows the feedback page; the second shows the hit marker row in the search results.
+9. `combat-wraith-tests` covers the health drop, hit marker, damage number, down alert, colour, shape, session origin, session line, eleven settings and session reset helpers.
+10. Check the rail: the top line shows `pages` and the page counter (`30 / 31` on the feedback page). The pager at the bottom reads `prev` and `next` next to the arrows.
 
 ## Aim path preview, trigger key 2 and recoil return 1.66.0
 

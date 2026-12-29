@@ -304,6 +304,20 @@ inline constexpr int aimTimeMin = 0;
 inline constexpr int aimTimeMax = 2000;
 inline constexpr int activeCornerMin = 0;
 inline constexpr int activeCornerMax = 3;
+inline constexpr int hitMarkerStyleMin = 0;
+inline constexpr int hitMarkerStyleMax = 2;
+inline constexpr int hitMarkerSizeMin = 6;
+inline constexpr int hitMarkerSizeMax = 24;
+inline constexpr int hitMarkerTimeMin = 100;
+inline constexpr int hitMarkerTimeMax = 1000;
+inline constexpr int damageSizeMin = 10;
+inline constexpr int damageSizeMax = 24;
+inline constexpr int damageTimeMin = 200;
+inline constexpr int damageTimeMax = 2000;
+inline constexpr int damageColorMin = 0;
+inline constexpr int damageColorMax = 4;
+inline constexpr int sessionCornerMin = 0;
+inline constexpr int sessionCornerMax = 3;
 } // namespace limits
 
 namespace key {
@@ -844,6 +858,21 @@ struct Settings {
     // button goes up, by the pulled amount over about 250 ms.
     std::atomic<int> triggerKey2{ 0 };
     std::atomic<int> recoilReturn{ 0 };
+    // 1.67.0: feedback page. Hit marker draws a short mark at the crosshair
+    // when an enemy loses health; damage numbers show the health drop near
+    // the enemy; session stats show hits, damage, downs, locks and shots in
+    // a corner; down alert adds an event log line when an enemy goes down.
+    std::atomic<bool> hitMarker{ false };
+    std::atomic<int> hitMarkerStyle{ 0 };
+    std::atomic<int> hitMarkerSize{ 10 };
+    std::atomic<int> hitMarkerTime{ 220 };
+    std::atomic<bool> damageNumbers{ false };
+    std::atomic<int> damageSize{ 14 };
+    std::atomic<int> damageTime{ 700 };
+    std::atomic<int> damageColor{ 0 };
+    std::atomic<bool> sessionStats{ false };
+    std::atomic<int> sessionCorner{ 0 };
+    std::atomic<bool> downAlert{ false };
 };
 
 extern Settings gSet;

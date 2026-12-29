@@ -37,9 +37,10 @@ replay check and the settings-check script. The menu preview tests do not exist 
 Windows because the preview uses the software rasterizer built for non-Windows
 hosts.
 
-`tests.bat` is not a second full suite: it compiles `tests.cpp` and `fixture.cpp`
-with `cl /W4 /permissive-` outside CMake and runs only the config and settings
-checks. Use `ctest` or the individual test executables for everything else.
+`tests.bat` compiles the same native suite as CMake's `combat-wraith-tests`
+target (`tests.cpp`, `fixture.cpp`, `src\config.cpp`, `src\settings.cpp`,
+`src\modes.cpp` and `src\keys.cpp`) with `cl /W4 /permissive-` outside CMake and
+runs it. Use `ctest` for the portable targets and the menu preview tests.
 
 ## Linux and macOS portable build
 
