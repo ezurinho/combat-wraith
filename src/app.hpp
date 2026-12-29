@@ -142,7 +142,8 @@ bool reloadSettingsFromFile(const std::string& path, std::string& status);
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey,
     int overlayKey = 0, int panicKey = 0, int blockKey = 0, int espKey = 0,
     int aimbotKey = 0, int triggerbotKey = 0, int radarKey = 0, int crosshairKey = 0,
-    int profileKey = 0, int aimKey2 = 0, int precisionKey = 0, int triggerKey2 = 0);
+    int profileKey = 0, int aimKey2 = 0, int precisionKey = 0, int triggerKey2 = 0,
+    int resetKey = 0);
 // 0 legit, 1 semi-rage, 2 rage: rewrites the aim/trigger/ESP sliders in one go
 // and saves them straight away. -1 means the sliders match no preset.
 void applyPreset(int preset);
@@ -225,6 +226,12 @@ void drawEventLog();
 void drawTriggerMark();
 // 1.67.0: hit marker, damage numbers and session stats.
 void drawHitFeedback();
+// 1.68.0: drop the health map, the short lived feedback entries and the low
+// hp latch, so a hidden overlay never fires stale hits when it comes back.
+void clearHitFeedback();
+// 1.68.0: low hp alert: edge frame and a low hp pill when the local player
+// health is at or below the mark.
+void drawAlerts();
 // 1.65.0: active list: the enabled features in a screen corner.
 void drawActiveList();
 void pushEventLog(const std::string& text);

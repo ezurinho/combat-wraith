@@ -97,6 +97,9 @@ std::deque<DamageNumberEntry> gDamageNumbers;
 constexpr size_t kDamageNumberMax = 16;
 
 std::unordered_map<uintptr_t, float> gHealthBefore;
+// 1.68.0: true while the local player is under the self hp alert mark, so the
+// event log gets one line per low health episode.
+bool gLowHpLatch = false;
 
 double clipClock()
 {
@@ -263,6 +266,7 @@ void pollKeyCapture()
                 else if (state.slot == 12) gSet.precisionKey = key;
                 else if (state.slot == 13) gSet.aimKey2 = key;
                 else if (state.slot == 14) gSet.triggerKey2 = key;
+                else if (state.slot == 15) gSet.resetKey = key;
             }
             state.slot = -1;
         }
@@ -324,6 +328,7 @@ void drawHud(size_t players, size_t roots, bool cameraValid, size_t patchesAppli
             { "radar", gSet.radarKey.load(), gSet.radar.load() },
             { "crosshair", gSet.crosshairKey.load(), gSet.crosshair.load() },
             { "profile", gSet.profileKey.load(), false },
+            { "reset", gSet.resetKey.load(), false },
         };
         keyLines = keys::listLines(entries,
             static_cast<int>(sizeof(entries) / sizeof(entries[0])), &keyActive);
@@ -2216,6 +2221,7 @@ std::vector<std::string> activeListLinesNow()
         { "damage numbers", gSet.damageNumbers.load() },
         { "session stats", gSet.sessionStats.load() },
         { "down alert", gSet.downAlert.load() },
+        { "self hp alert", gSet.selfHpAlert.load() > 0 },
     };
     return wraith::activeListLines(items, sizeof(items) / sizeof(items[0]));
 }
@@ -2271,27 +2277,32 @@ void drawActiveList()
 // compares each snapshot with the last one, so a drop counts as a hit and a
 // drop to zero counts as a down. The menu and panic clear the map and the
 // short lived entries, so nothing stale shows when the overlay comes back.
+// 1.68.0: clear the feedback state. The menu, panic, the overlay toggle and
+// hide unfocused call this, so a hidden overlay never counts the health
+// change that happened while it was gone as a fresh hit when it comes back.
+void clearHitFeedback()
+{
+    gHealthBefore.clear();
+    gHitMarkers.clear();
+    gDamageNumbers.clear();
+    gLowHpLatch = false;
+}
+
 void drawHitFeedback()
 {
     if (gMenuOpen.load() || gPanic.load()) {
-        gHealthBefore.clear();
-        gHitMarkers.clear();
-        gDamageNumbers.clear();
+        clearHitFeedback();
         return;
     }
     if (!snapshotReady()) {
-        gHealthBefore.clear();
-        gHitMarkers.clear();
-        gDamageNumbers.clear();
+        clearHitFeedback();
         return;
     }
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     if (display.x <= 1.f || display.y <= 1.f) return;
     const State st = copyState();
     if (st.players.empty()) {
-        gHealthBefore.clear();
-        gHitMarkers.clear();
-        gDamageNumbers.clear();
+        clearHitFeedback();
         return;
     }
     wraith::Camera cam = st.camera;
@@ -2350,25 +2361,32 @@ void drawHitFeedback()
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     ImFont* font = theme::fontSmall;
     const ImVec2 centre(display.x * 0.5f, display.y * 0.5f);
+    // 1.68.0: the hit colour and the solid share of the fade join the
+    // outline switch. 50 keeps the 1.67 look.
+    const int solidPct = wraith::clampFeedbackFade(gSet.feedbackFade.load());
+    const bool outline = gSet.feedbackOutline.load();
+    const wraith::FeedbackColor hitRgb = wraith::hitColor(gSet.hitColor.load());
     for (const HitMarkerEntry& entry : gHitMarkers) {
         const double ageMs = (now - entry.at) * 1000.0;
-        const int alpha = wraith::hitMarkerAlpha(ageMs, entry.lifeMs);
+        const int alpha = wraith::feedbackAlpha(ageMs, entry.lifeMs, solidPct);
         if (alpha <= 0) continue;
         const float size = static_cast<float>(entry.size);
         wraith::HitLine lines[4]{};
         const int count = wraith::hitMarkerLines(entry.style, centre.x, centre.y, size, lines, 4);
         const ImU32 edge = IM_COL32(0, 0, 0, alpha * 190 / 255);
-        const ImU32 mark = IM_COL32(255, 255, 255, alpha);
-        for (int i = 0; i < count; ++i) {
-            draw->AddLine(ImVec2(lines[i].x1, lines[i].y1), ImVec2(lines[i].x2, lines[i].y2),
-                edge, 4.2f);
+        const ImU32 mark = IM_COL32(hitRgb.r, hitRgb.g, hitRgb.b, alpha);
+        if (outline) {
+            for (int i = 0; i < count; ++i) {
+                draw->AddLine(ImVec2(lines[i].x1, lines[i].y1), ImVec2(lines[i].x2, lines[i].y2),
+                    edge, 4.2f);
+            }
         }
         for (int i = 0; i < count; ++i) {
             draw->AddLine(ImVec2(lines[i].x1, lines[i].y1), ImVec2(lines[i].x2, lines[i].y2),
                 mark, 2.f);
         }
         if (entry.style == wraith::hitMarkerRing) {
-            draw->AddCircle(centre, size * 0.5f, edge, 20, 3.6f);
+            if (outline) draw->AddCircle(centre, size * 0.5f, edge, 20, 3.6f);
             draw->AddCircle(centre, size * 0.5f, mark, 20, 1.8f);
         }
     }
@@ -2377,13 +2395,14 @@ void drawHitFeedback()
             return (now - e.at) * 1000.0 >= static_cast<double>(e.lifeMs);
         }), gHitMarkers.end());
 
+    const float risePx = static_cast<float>(wraith::clampDamageRise(gSet.damageRise.load()));
     for (const DamageNumberEntry& entry : gDamageNumbers) {
         const double ageMs = (now - entry.at) * 1000.0;
-        const int alpha = wraith::damageNumberAlpha(ageMs, entry.lifeMs);
+        const int alpha = wraith::feedbackAlpha(ageMs, entry.lifeMs, solidPct);
         if (alpha <= 0) continue;
         const std::string text = wraith::damageNumberText(entry.damage);
         if (text.empty()) continue;
-        const float rise = wraith::damageNumberRise(ageMs, entry.lifeMs, 18.f);
+        const float rise = wraith::damageNumberRise(ageMs, entry.lifeMs, risePx);
         const float px = static_cast<float>(entry.size);
         const ImVec2 size = font ? font->CalcTextSizeA(px, 100000.f, 0.f, text.c_str())
                                  : ImGui::CalcTextSize(text.c_str());
@@ -2392,12 +2411,14 @@ void drawHitFeedback()
         const wraith::FeedbackColor col = wraith::damageColor(entry.color);
         const ImU32 edge = IM_COL32(0, 0, 0, alpha * 190 / 255);
         const ImU32 fill = IM_COL32(col.r, col.g, col.b, alpha);
-        for (int ox = -1; ox <= 1; ++ox) {
-            for (int oy = -1; oy <= 1; ++oy) {
-                if (ox == 0 && oy == 0) continue;
-                const ImVec2 pos(x + static_cast<float>(ox), y + static_cast<float>(oy));
-                if (font) draw->AddText(font, px, pos, edge, text.c_str());
-                else draw->AddText(pos, edge, text.c_str());
+        if (outline) {
+            for (int ox = -1; ox <= 1; ++ox) {
+                for (int oy = -1; oy <= 1; ++oy) {
+                    if (ox == 0 && oy == 0) continue;
+                    const ImVec2 pos(x + static_cast<float>(ox), y + static_cast<float>(oy));
+                    if (font) draw->AddText(font, px, pos, edge, text.c_str());
+                    else draw->AddText(pos, edge, text.c_str());
+                }
             }
         }
         if (font) draw->AddText(font, px, ImVec2(x, y), fill, text.c_str());
@@ -2417,37 +2438,125 @@ void drawHitFeedback()
     const std::string line1 = wraith::sessionDamageLine(gSessionHits.load(), gSessionDamage.load());
     const std::string line2 = wraith::sessionCountLine(gSessionDowns.load(), gSessionLocks.load(),
         gSessionShots.load());
-    const std::string line3 = wraith::sessionClockLine(now - start);
-    const float px = 13.f;
-    const float lineH = 16.f;
-    const float padX = 12.f;
-    const float padY = 8.f;
+    const bool clockOn = gSet.sessionClock.load();
+    const std::string line3 = clockOn ? wraith::sessionClockLine(now - start) : std::string();
+    const int scalePct = wraith::clampSessionScale(gSet.sessionScale.load());
+    const float scale = wraith::sessionScaleFactor(scalePct);
+    const int opacity = wraith::clampSessionOpacity(gSet.sessionOpacity.load());
+    const float px = 13.f * scale;
+    const float lineH = 16.f * scale;
+    const float padX = 12.f * scale;
+    const float padY = 8.f * scale;
     const std::string* lines[3] = { &line1, &line2, &line3 };
+    const int lineCount = wraith::sessionLineCount(clockOn);
     float maxW = 0.f;
-    for (const std::string* line : lines) {
-        const ImVec2 size = font ? font->CalcTextSizeA(px, 100000.f, 0.f, line->c_str())
-                                 : ImGui::CalcTextSize(line->c_str());
+    for (int i = 0; i < lineCount; ++i) {
+        const ImVec2 size = font ? font->CalcTextSizeA(px, 100000.f, 0.f, lines[i]->c_str())
+                                 : ImGui::CalcTextSize(lines[i]->c_str());
         if (size.x > maxW) maxW = size.x;
     }
     const float w = maxW + padX * 2.f;
-    const float h = lineH * 3.f + padY * 2.f - 2.f;
+    const float h = wraith::sessionPanelHeight(clockOn, scalePct);
     const std::vector<std::string> listLines = gSet.activeList.load()
         ? activeListLinesNow() : std::vector<std::string>{};
     const wraith::LogPoint at = wraith::sessionOrigin(
         wraith::clampSessionCorner(gSet.sessionCorner.load()), display.x, display.y, w, h, 16.f,
         gSet.eventLog.load(), gSet.eventLogCorner.load(), liveEventLogHeight(),
         gSet.activeList.load(), gSet.activeCorner.load(), activeListHeight(listLines));
+    const auto fade = [opacity](int alpha) { return alpha * opacity / 100; };
     draw->AddRectFilled(ImVec2(at.x, at.y), ImVec2(at.x + w, at.y + h),
-        IM_COL32(11, 14, 20, 200), 8.f);
+        IM_COL32(11, 14, 20, fade(200)), 8.f);
     draw->AddRect(ImVec2(at.x, at.y), ImVec2(at.x + w, at.y + h),
-        IM_COL32(148, 163, 184, 70), 8.f, 0, 1.f);
-    for (int i = 0; i < 3; ++i) {
+        IM_COL32(148, 163, 184, fade(70)), 8.f, 0, 1.f);
+    for (int i = 0; i < lineCount; ++i) {
         const ImVec2 pos(at.x + padX, at.y + padY + lineH * static_cast<float>(i));
-        const ImU32 rowColor = i == 2 ? IM_COL32(140, 152, 172, 235)
-                                      : IM_COL32(170, 184, 204, 235);
+        const bool clockLine = clockOn && i == 2;
+        const ImU32 rowColor = clockLine ? IM_COL32(140, 152, 172, fade(235))
+                                         : IM_COL32(170, 184, 204, fade(235));
         if (font) draw->AddText(font, px, pos, rowColor, lines[i]->c_str());
         else draw->AddText(pos, rowColor, lines[i]->c_str());
     }
+}
+
+// 1.68.0: low hp alert. When the local player health is known, positive and
+// at or below the mark, four thin bars sit on the screen edges and a small
+// pill near the top centre names the health. The event log gets one line per
+// low health episode.
+void drawAlerts()
+{
+    if (gMenuOpen.load() || gPanic.load()) {
+        gLowHpLatch = false;
+        return;
+    }
+    const int threshold = wraith::clampSelfHpAlert(gSet.selfHpAlert.load());
+    if (threshold <= 0) {
+        gLowHpLatch = false;
+        return;
+    }
+    if (!snapshotReady()) {
+        gLowHpLatch = false;
+        return;
+    }
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (display.x <= 1.f || display.y <= 1.f) return;
+    const State st = copyState();
+    bool known = false;
+    float health = 0.f;
+    if (st.me != 0) {
+        for (const wraith::Player& p : st.players) {
+            if (p.root != st.me) continue;
+            if (std::isfinite(p.health)) {
+                known = true;
+                health = p.health;
+            }
+            break;
+        }
+    }
+    const bool active = wraith::selfHpAlertActive(health, threshold, known);
+    if (!active) {
+        gLowHpLatch = false;
+        return;
+    }
+    if (!gLowHpLatch) {
+        gLowHpLatch = true;
+        pushEventLog(wraith::lowHpAlertText(health));
+    }
+    const wraith::FeedbackColor rgb = wraith::alertColor(gSet.alertColor.load());
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    if (gSet.alertFrame.load()) {
+        const float bar = 5.f;
+        const ImU32 fill = IM_COL32(rgb.r, rgb.g, rgb.b, 170);
+        draw->AddRectFilled(ImVec2(0.f, 0.f), ImVec2(display.x, bar), fill);
+        draw->AddRectFilled(ImVec2(0.f, display.y - bar), ImVec2(display.x, display.y), fill);
+        draw->AddRectFilled(ImVec2(0.f, bar), ImVec2(bar, display.y - bar), fill);
+        draw->AddRectFilled(ImVec2(display.x - bar, bar), ImVec2(display.x, display.y - bar), fill);
+    }
+    if (!gSet.alertPill.load()) return;
+    const std::string text = wraith::lowHpAlertText(health);
+    if (text.empty()) return;
+    ImFont* font = theme::fontSmall;
+    const float px = 14.f;
+    const ImVec2 size = font ? font->CalcTextSizeA(px, 100000.f, 0.f, text.c_str())
+                             : ImGui::CalcTextSize(text.c_str());
+    const float padX = 12.f;
+    const float w = size.x + padX * 2.f + 10.f;
+    const float h = 26.f;
+    float y = 14.f;
+    const bool watermarkTop = gSet.watermark.load() && gSet.watermarkSpot.load() == 0;
+    if (watermarkTop) y = 44.f;
+    if (gSet.compass.load()) {
+        const float compassY = watermarkTop ? 44.f : 14.f;
+        y = compassY + 26.f + 8.f;
+    }
+    const float x = (display.x - w) * 0.5f;
+    draw->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(11, 14, 20, 215), 8.f);
+    draw->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(rgb.r, rgb.g, rgb.b, 170), 8.f, 0,
+        1.f);
+    draw->AddRectFilled(ImVec2(x + 1.f, y + 6.f), ImVec2(x + 4.f, y + h - 6.f),
+        IM_COL32(rgb.r, rgb.g, rgb.b, 230), 1.5f);
+    const ImVec2 at(x + padX + 4.f, y + (h - px) * 0.5f - 1.f);
+    if (font) draw->AddText(font, px, at, IM_COL32(rgb.r, rgb.g, rgb.b, 245), text.c_str());
+    else draw->AddText(at, IM_COL32(rgb.r, rgb.g, rgb.b, 245), text.c_str());
 }
 
 // The live adapter for menu::Host. The menu itself never sees these types.

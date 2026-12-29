@@ -201,6 +201,7 @@ int main()
 
     // 1.66.0: the rail names the page slot and the pager carries words.
     // 1.67.0: the feedback page adds a slot, so the counter reads 31.
+    // 1.68.0: the alerts page adds a slot, so the counter reads 32.
     {
         menu::State state;
         state.page = 0;
@@ -208,17 +209,17 @@ int main()
         menu::build(host, state, draw::Input{}, list);
         bool sawPos = false, sawPrev = false, sawNext = false;
         for (const draw::Text& t : list.texts) {
-            if (t.text == "1 / 31") sawPos = true;
+            if (t.text == "1 / 32") sawPos = true;
             if (t.text == "prev") sawPrev = true;
             if (t.text == "next") sawNext = true;
         }
         check(sawPos && sawPrev && sawNext, "rail: the page counter and the pager words are drawn");
-        state.page = 30;
+        state.page = 31;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawLast = false;
         for (const draw::Text& t : list.texts)
-            if (t.text == "31 / 31") sawLast = true;
+            if (t.text == "32 / 32") sawLast = true;
         check(sawLast, "rail: the page counter follows the page");
     }
 
@@ -304,17 +305,22 @@ int main()
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 28, "the next arrow moves from human to lock");
         // 1.67.0: the feedback page sits between lock and search.
+        // 1.68.0: the alerts page sits between feedback and search.
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 29, "the next arrow moves from lock to feedback");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
-        check(state.page == 30, "the next arrow moves from feedback to search");
+        check(state.page == 30, "the next arrow moves from feedback to alerts");
+        menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
+        check(state.page == 31, "the next arrow moves from alerts to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(1)), list);
         check(state.page == 0, "the next arrow wraps to visuals");
         state.page = 0;
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 30, "the previous arrow wraps to search");
+        check(state.page == 31, "the previous arrow wraps to search");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
-        check(state.page == 29, "the previous arrow moves from search to feedback");
+        check(state.page == 30, "the previous arrow moves from search to alerts");
+        menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
+        check(state.page == 29, "the previous arrow moves from alerts to feedback");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
         check(state.page == 28, "the previous arrow moves from feedback to lock");
         menu::build(host, state, clickAt(menu::layout::pageStep(-1)), list);
@@ -420,8 +426,8 @@ int main()
                 && !menu::pageVisible(23) && !menu::pageVisible(24)
                 && !menu::pageVisible(25) && !menu::pageVisible(26)
                 && !menu::pageVisible(27) && !menu::pageVisible(28) && !menu::pageVisible(29)
-                && !menu::pageVisible(30),
-            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail, feel, colors, filters, human, lock, feedback and search");
+                && !menu::pageVisible(30) && !menu::pageVisible(31),
+            "simple mode hides radar, patches, info, update, binds, crosshair, tuning, profiles, esp, extras, overlay, more, hud, misc, hotkeys, layout, screen, look, view, fov, trail, feel, colors, filters, human, lock, feedback, alerts and search");
         menu::State state;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
@@ -4943,6 +4949,143 @@ int main()
         app::gSet.downAlert = false;
     }
 
+    // 1.68.0: the alerts page holds the low hp alert, hit look and session
+    // panel look.
+    {
+        app::gSet.uiMode = 1;
+        check(menu::pageVisible(30), "alerts: advanced mode lists the alerts page");
+        menu::State state;
+        state.page = 30;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawTitle = false, sawHint = false;
+        bool sawLowCard = false, sawHitCard = false, sawSessionCard = false;
+        bool sawSelfHp = false, sawAlertFrame = false, sawAlertPill = false;
+        bool sawAlertColor = false, sawHitColor = false, sawFade = false;
+        bool sawRise = false, sawOutline = false, sawResetKey = false;
+        bool sawClock = false, sawOpacity = false, sawScale = false;
+        for (const draw::Text& t : list.texts) {
+            if (t.text == "alerts") sawTitle = true;
+            if (t.text == "low hp alert, hit color and reset key") sawHint = true;
+            if (t.text == "low hp") sawLowCard = true;
+            if (t.text == "hit look") sawHitCard = true;
+            if (t.text == "session") sawSessionCard = true;
+            if (t.text == "self hp alert") sawSelfHp = true;
+            if (t.text == "alert frame") sawAlertFrame = true;
+            if (t.text == "alert pill") sawAlertPill = true;
+            if (t.text == "alert color") sawAlertColor = true;
+            if (t.text == "hit color") sawHitColor = true;
+            if (t.text == "fade start") sawFade = true;
+            if (t.text == "damage rise") sawRise = true;
+            if (t.text == "feedback outline") sawOutline = true;
+            if (t.text == "reset key") sawResetKey = true;
+            if (t.text == "session clock") sawClock = true;
+            if (t.text == "session opacity") sawOpacity = true;
+            if (t.text == "session scale") sawScale = true;
+        }
+        check(sawTitle && sawHint, "alerts: the page paints its title and hint");
+        check(sawLowCard && sawHitCard && sawSessionCard,
+            "alerts: the page paints three cards");
+        check(sawSelfHp && sawAlertFrame && sawAlertPill && sawAlertColor && sawHitColor
+                && sawFade && sawRise && sawOutline && sawResetKey && sawClock
+                && sawOpacity && sawScale,
+            "alerts: the cards list all rows");
+        float bottom = 0.f;
+        int cards = 0;
+        for (const draw::Rect& r : list.rects) {
+            if (r.x != 178.f || r.w != 374.f || r.y < 122.f) continue;
+            ++cards;
+            if (r.y + r.h > bottom) bottom = r.y + r.h;
+        }
+        check(cards == 3, "alerts: three cards are drawn");
+        check(bottom > 0.f && bottom <= 596.f,
+            "alerts: the last card ends above the status toast");
+
+        // Cards start at 122, 278 and 434; rows are 24 px: low rows at 161,
+        // 185, 209 and 233; hit rows at 317, 341, 365 and 389; session rows
+        // at 473, 497, 521 and 545.
+        app::gSet.selfHpAlert = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 173.f, 4.f, 4.f }), list);
+        check(app::gSet.selfHpAlert.load() > 0 && app::gSet.selfHpAlert.load() <= 100,
+            "alerts: the self hp alert slider raises the threshold");
+        app::gSet.alertFrame = true;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 197.f, 4.f, 4.f }), list);
+        check(!app::gSet.alertFrame.load(), "alerts: the alert frame row flips the switch");
+        app::gSet.alertPill = true;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 221.f, 4.f, 4.f }), list);
+        check(!app::gSet.alertPill.load(), "alerts: the alert pill row flips the switch");
+        app::gSet.alertColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 380.f, 245.f, 4.f, 4.f }), list);
+        check(app::gSet.alertColor.load() == 1, "alerts: the alert color segment picks amber");
+        menu::build(host, state, clickAt(draw::Rect{ 510.f, 245.f, 4.f, 4.f }), list);
+        check(app::gSet.alertColor.load() == 3, "alerts: the alert color segment picks cyan");
+        app::gSet.hitColor = 0;
+        menu::build(host, state, clickAt(draw::Rect{ 515.f, 329.f, 4.f, 4.f }), list);
+        check(app::gSet.hitColor.load() == 4, "alerts: the hit color segment picks gold");
+        app::gSet.feedbackFade = 50;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 353.f, 4.f, 4.f }), list);
+        check(app::gSet.feedbackFade.load() > 50 && app::gSet.feedbackFade.load() <= 100,
+            "alerts: the fade start slider raises the fade start");
+        app::gSet.damageRise = 18;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 377.f, 4.f, 4.f }), list);
+        check(app::gSet.damageRise.load() > 18 && app::gSet.damageRise.load() <= 40,
+            "alerts: the damage rise slider raises the rise");
+        app::gSet.feedbackOutline = true;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 401.f, 4.f, 4.f }), list);
+        check(!app::gSet.feedbackOutline.load(),
+            "alerts: the feedback outline row flips the switch");
+        host.startedCapture = -1;
+        menu::build(host, state, clickAt(draw::Rect{ 470.f, 485.f, 4.f, 4.f }), list);
+        check(host.startedCapture == 15, "alerts: the reset key chip starts capture slot 15");
+        check(state.status == "press a key for reset stats",
+            "alerts: the reset key chip names the next step");
+        app::gSet.sessionClock = true;
+        menu::build(host, state, clickAt(draw::Rect{ 520.f, 509.f, 4.f, 4.f }), list);
+        check(!app::gSet.sessionClock.load(),
+            "alerts: the session clock row flips the switch");
+        app::gSet.sessionOpacity = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 340.f, 533.f, 4.f, 4.f }), list);
+        check(app::gSet.sessionOpacity.load() >= 20 && app::gSet.sessionOpacity.load() < 100,
+            "alerts: the session opacity slider lowers the opacity");
+        app::gSet.sessionScale = 100;
+        menu::build(host, state, clickAt(draw::Rect{ 426.f, 557.f, 4.f, 4.f }), list);
+        check(app::gSet.sessionScale.load() > 100 && app::gSet.sessionScale.load() <= 140,
+            "alerts: the session scale slider raises the scale");
+
+        struct WaitingHost : TestHost {
+            int captureSlot() const override { return 15; }
+        };
+        WaitingHost waitingHost;
+        list.clear();
+        menu::build(waitingHost, state, draw::Input{}, list);
+        bool sawWaiting = false;
+        for (const draw::Text& t : list.texts)
+            if (t.text == "press a key") sawWaiting = true;
+        check(sawWaiting, "alerts: the reset key chip shows the waiting label");
+
+        app::gSet.uiMode = 0;
+        check(!menu::pageVisible(30), "alerts: simple mode hides the alerts page");
+        menu::State fallback;
+        fallback.page = 30;
+        list.clear();
+        menu::build(host, fallback, draw::Input{}, list);
+        check(fallback.page == 0, "alerts: simple mode falls back to visuals from alerts");
+        app::gSet.uiMode = 1;
+
+        app::gSet.selfHpAlert = 0;
+        app::gSet.alertFrame = true;
+        app::gSet.alertPill = true;
+        app::gSet.alertColor = 0;
+        app::gSet.hitColor = 0;
+        app::gSet.feedbackFade = 50;
+        app::gSet.damageRise = 18;
+        app::gSet.feedbackOutline = true;
+        app::gSet.resetKey = 0;
+        app::gSet.sessionClock = true;
+        app::gSet.sessionOpacity = 100;
+        app::gSet.sessionScale = 100;
+    }
+
     // 1.52.0: the menu scale zooms the panel and a small window still wins.
     {
         const menu::Fit normal = menu::fitFor(1920.f, 1080.f, 10.f, 100.f);
@@ -4965,7 +5108,7 @@ int main()
     // 1.43.0: the search page finds any row by name and jumps to its page.
     {
         app::gSet.uiMode = 1;
-        check(menu::pageVisible(29), "search: advanced mode lists the search page");
+        check(menu::pageVisible(31), "search: advanced mode lists the search page");
         const std::vector<menu::SearchHit> all = menu::searchRows("");
         check(all.size() >= 120, "search: an empty query lists every row");
         const std::vector<menu::SearchHit> line = menu::searchRows("aim line");
@@ -5658,7 +5801,10 @@ int main()
                  "active_corner",
                  "hit_marker", "hit_marker_style", "hit_marker_size", "hit_marker_time",
                  "damage_numbers", "damage_size", "damage_time", "damage_color",
-                 "session_stats", "session_corner", "down_alert" }) {
+                 "session_stats", "session_corner", "down_alert",
+                 "self_hp_alert", "alert_frame", "alert_pill", "alert_color",
+                 "hit_color", "feedback_fade", "damage_rise", "feedback_outline",
+                 "reset_key", "session_clock", "session_opacity", "session_scale" }) {
             const std::vector<menu::SearchHit> hits = menu::searchRows(key);
             if (hits.empty()) {
                 std::printf("FAIL search alias '%s' finds no row\n", key);
@@ -5722,8 +5868,58 @@ int main()
                 && downRows[0].page == 29,
             "search: down_alert finds the down alert row");
 
+        // 1.68.0: the alerts rows and their settings key aliases.
+        const std::vector<menu::SearchHit> selfHpRows = menu::searchRows("self_hp_alert");
+        check(selfHpRows.size() == 1 && selfHpRows[0].name == "self hp alert"
+                && selfHpRows[0].page == 30,
+            "search: self_hp_alert finds the self hp alert row");
+        const std::vector<menu::SearchHit> alertFrameRows = menu::searchRows("alert_frame");
+        check(alertFrameRows.size() == 1 && alertFrameRows[0].name == "alert frame"
+                && alertFrameRows[0].page == 30,
+            "search: alert_frame finds the alert frame row");
+        const std::vector<menu::SearchHit> alertPillRows = menu::searchRows("alert_pill");
+        check(alertPillRows.size() == 1 && alertPillRows[0].name == "alert pill"
+                && alertPillRows[0].page == 30,
+            "search: alert_pill finds the alert pill row");
+        const std::vector<menu::SearchHit> alertColorRows = menu::searchRows("alert_color");
+        check(alertColorRows.size() == 1 && alertColorRows[0].name == "alert color"
+                && alertColorRows[0].page == 30,
+            "search: alert_color finds the alert color row");
+        const std::vector<menu::SearchHit> hitColorRows = menu::searchRows("hit_color");
+        check(hitColorRows.size() == 1 && hitColorRows[0].name == "hit color"
+                && hitColorRows[0].page == 30,
+            "search: hit_color finds the hit color row");
+        const std::vector<menu::SearchHit> fadeRows = menu::searchRows("feedback_fade");
+        check(fadeRows.size() == 1 && fadeRows[0].name == "fade start"
+                && fadeRows[0].page == 30,
+            "search: feedback_fade finds the fade start row");
+        const std::vector<menu::SearchHit> riseRows = menu::searchRows("damage_rise");
+        check(riseRows.size() == 1 && riseRows[0].name == "damage rise"
+                && riseRows[0].page == 30,
+            "search: damage_rise finds the damage rise row");
+        const std::vector<menu::SearchHit> outlineRows = menu::searchRows("feedback_outline");
+        check(outlineRows.size() == 1 && outlineRows[0].name == "feedback outline"
+                && outlineRows[0].page == 30,
+            "search: feedback_outline finds the feedback outline row");
+        const std::vector<menu::SearchHit> resetKeyRows = menu::searchRows("reset_key");
+        check(resetKeyRows.size() == 1 && resetKeyRows[0].name == "reset key"
+                && resetKeyRows[0].page == 30,
+            "search: reset_key finds the reset key row");
+        const std::vector<menu::SearchHit> clockRows = menu::searchRows("session_clock");
+        check(clockRows.size() == 1 && clockRows[0].name == "session clock"
+                && clockRows[0].page == 30,
+            "search: session_clock finds the session clock row");
+        const std::vector<menu::SearchHit> opacityRows = menu::searchRows("session_opacity");
+        check(opacityRows.size() == 1 && opacityRows[0].name == "session opacity"
+                && opacityRows[0].page == 30,
+            "search: session_opacity finds the session opacity row");
+        const std::vector<menu::SearchHit> alertScaleRows = menu::searchRows("session_scale");
+        check(alertScaleRows.size() == 1 && alertScaleRows[0].name == "session scale"
+                && alertScaleRows[0].page == 30,
+            "search: session_scale finds the session scale row");
+
         menu::State state;
-        state.page = 30;
+        state.page = 31;
         list.clear();
         menu::build(host, state, draw::Input{}, list);
         bool sawTitle = false, sawHint = false, sawCard = false, sawResults = false;
@@ -5786,7 +5982,7 @@ int main()
         check(sawHighlight, "search: the opened row gets an accent outline on its page");
 
         // 1.44.0: the up and down keys pick a row; Enter opens the picked row.
-        state.page = 30;
+        state.page = 31;
         state.searchQuery = "fov";
         state.searchEdit = false;
         state.searchPick = 0;
@@ -5810,7 +6006,7 @@ int main()
             "search: enter opens the picked row");
 
         // Enter opens the first match too.
-        state.page = 30;
+        state.page = 31;
         state.searchQuery = "box rounding";
         state.searchEdit = true;
         state.searchPick = 0;
@@ -5837,7 +6033,7 @@ int main()
         };
         HighlightClock clockHost;
         menu::State hs;
-        hs.page = 30;
+        hs.page = 31;
         hs.searchQuery = "aim jitter";
         hs.searchEdit = false;
         hs.searchPick = 0;
@@ -5880,7 +6076,7 @@ int main()
         check(!pinnedQuery.empty() && pinnedQuery[0].name == "fov",
             "search: pins do not change a typed query");
 
-        state.page = 30;
+        state.page = 31;
         state.searchQuery.clear();
         state.searchEdit = false;
         state.searchPick = 0;
@@ -5912,26 +6108,26 @@ int main()
             "search: a click on the row still opens its page");
 
         app::gSet.uiMode = 0;
-        check(!menu::pageVisible(30), "search: simple mode hides the search page");
+        check(!menu::pageVisible(31), "search: simple mode hides the search page");
         menu::State fallback;
-        fallback.page = 30;
+        fallback.page = 31;
         list.clear();
         menu::build(host, fallback, draw::Input{}, list);
         check(fallback.page == 0, "search: simple mode falls back to visuals from search");
         app::gSet.uiMode = 1;
 
-        const draw::Rect last = menu::layout::nav(30);
+        const draw::Rect last = menu::layout::nav(31);
         const draw::Rect btn = menu::layout::updateButton("update 9.9.9");
         const draw::Rect pager = menu::layout::pager();
-        check(last.y + last.h <= btn.y, "the thirty-first rail slot stays above the update button");
-        check(last.y + last.h <= pager.y, "the thirty-first rail slot stays above the page pager");
+        check(last.y + last.h <= btn.y, "the thirty-second rail slot stays above the update button");
+        check(last.y + last.h <= pager.y, "the thirty-second rail slot stays above the page pager");
     }
 
     // 1.43.0: every row label a page paints is listed in the search index, so
     // a new row can never be missing from the search page.
     {
         app::gSet.uiMode = 1;
-        for (int page = 0; page <= 29; ++page) {
+        for (int page = 0; page <= 30; ++page) {
             menu::State state;
             state.page = page;
             list.clear();

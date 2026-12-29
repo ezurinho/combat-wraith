@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.68.0 - 2026-12-29
+
+- **Alerts page**: a new `alerts` page (advanced mode, page 30) sits between feedback and search and holds three cards at 24 px rows: `low hp`, `hit look` and `session`.
+- **Low hp alert**: the `low hp` card holds `self hp alert` (0..100 %, `self_hp_alert`, default 0 = off: four thin bars sit on the screen edges when your health is at or below the mark), `alert frame` (`alert_frame`, default on: the four edge bars), `alert pill` (`alert_pill`, default on: a small pill near the top centre that reads `low hp 23%`) and `alert color` (`red`, `amber`, `white`, `cyan`, `alert_color` 0..3, default 0). The pill sits below the watermark and the compass when they are at the top. The event log gets one `low hp 23%` line per low health episode.
+- **Hit look**: the `hit look` card holds `hit color` (`white`, `red`, `green`, `cyan`, `gold`, `hit_color` 0..4, default 0: the hit marker colour), `fade start` (0..100 %, `feedback_fade`, default 50: the solid share of the hit marker and damage number life before the fade starts), `damage rise` (0..40 px, `damage_rise`, default 18: how far the damage number rises) and `feedback outline` (`feedback_outline`, default on: off hides the dark edge behind the hit marker and the damage number).
+- **Session look**: the `session` card holds `reset key` (key chip, `reset_key` 0..255, default 0 = none: one press clears the session stats and names it in the toast and the event log), `session clock` (`session_clock`, default on: off hides the clock line and the panel shrinks to two lines), `session opacity` (20..100 %, `session_opacity`, default 100) and `session scale` (80..140 %, `session_scale`, default 100: scales the panel text and padding).
+- **Fixes**: hiding the overlay now clears the health map, the hit markers, the damage numbers and the low hp latch, so a health change that happened while the overlay was hidden never counts as a fresh hit when it comes back. The reset key joins the key check, `--settings-check`, the key list and the key report. The active list names `self hp alert`.
+- **Layout**: the `alerts` page uses 24 px rows, so the three cards end at 270, 426 and 582, all above the status toast. The rail fits thirty-two slots at 14 px steps and `--page` accepts 0..31; search is page 31.
+- **Search**: the index adds the twelve alerts rows and the aliases `self_hp_alert`, `alert_frame`, `alert_pill`, `alert_color`, `hit_color`, `feedback_fade`, `damage_rise`, `feedback_outline`, `reset_key`, `session_clock`, `session_opacity` and `session_scale`.
+- **Tests**: `tests.cpp` adds `testRound168Settings` with the shared feedback fade, hit and alert colours, low hp threshold and text, session panel height, reset key edge, reset key conflict, twelve settings and defaults cases; `menu-test` covers the alerts page rows, segments, sliders, reset key chip, waiting label, the new search rows and aliases, the page step, the rail slot and the search index; `flags-test` accepts page 30 and 31 and rejects 32. The new `docs/renders/alerts-720x680.png`, `alerts-on-720x680.png` and `alerts-on-1440x900.png` renders show the page.
+
 ## 1.67.0 - 2026-12-29
 
 - **Feedback page**: a new `feedback` page (advanced mode, page 29) sits between lock and search and holds three cards at 24 px rows: `hit marker`, `damage numbers` and `session`.

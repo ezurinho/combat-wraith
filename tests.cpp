@@ -6797,6 +6797,272 @@ void testRound167Settings()
         "session reset: every counter and the clock go back to 0");
 }
 
+void testRound168Settings()
+{
+    namespace fs = std::filesystem;
+
+    // Shared feedback fade: solid for the first share of the life, then fade.
+    check(wraith::feedbackAlpha(0.0, 220) == 255, "fade: the mark starts solid");
+    check(wraith::feedbackAlpha(110.0, 220) == 255, "fade: half of the life stays solid");
+    check(wraith::feedbackAlpha(165.0, 220) == 128, "fade: the last half fades");
+    check(wraith::feedbackAlpha(220.0, 220) == 0, "fade: the mark ends at its life");
+    check(wraith::feedbackAlpha(300.0, 220) == 0, "fade: an old mark is gone");
+    check(wraith::feedbackAlpha(-5.0, 220) == 255, "fade: a negative age reads solid");
+    check(wraith::feedbackAlpha(10.0, 0) == 0, "fade: a bad life gives 0");
+    check(wraith::feedbackAlpha(std::nan(""), 220) == 0, "fade: a NaN age gives 0");
+    check(wraith::feedbackAlpha(219.0, 220, 100) == 255, "fade: 100 stays solid to the end");
+    check(wraith::feedbackAlpha(220.0, 220, 100) == 0, "fade: 100 still ends at the life");
+    check(wraith::feedbackAlpha(0.0, 220, 0) == 255, "fade: 0 starts solid");
+    check(wraith::feedbackAlpha(110.0, 220, 0) == 128, "fade: 0 fades from the start");
+    check(wraith::feedbackAlpha(55.0, 220, 25) == 255, "fade: 25 holds a quarter solid");
+    check(wraith::feedbackAlpha(110.0, 220, 25) == 170, "fade: 25 fades after a quarter");
+    check(wraith::feedbackAlpha(165.0, 220, 25) == 85, "fade: 25 is halfway down later");
+    check(wraith::feedbackAlpha(165.0, 220, -10) == 64, "fade: a low share clamps to 0");
+    check(wraith::feedbackAlpha(219.0, 220, 200) == 255, "fade: a high share clamps to 100");
+    check(wraith::hitMarkerAlpha(165.0, 220) == 128, "fade: hit marker keeps the half rule");
+    check(wraith::damageNumberAlpha(525.0, 700) == 128,
+        "fade: damage number keeps the half rule");
+
+    // Slider clamps for the alerts page.
+    check(wraith::clampFeedbackFade(-1) == 0, "fade start: a low value clamps to 0");
+    check(wraith::clampFeedbackFade(0) == 0, "fade start: 0 stays 0");
+    check(wraith::clampFeedbackFade(50) == 50, "fade start: 50 stays 50");
+    check(wraith::clampFeedbackFade(100) == 100, "fade start: 100 stays 100");
+    check(wraith::clampFeedbackFade(101) == 100, "fade start: a high value clamps to 100");
+    check(wraith::clampDamageRise(-1) == 0, "damage rise: a low value clamps to 0");
+    check(wraith::clampDamageRise(18) == 18, "damage rise: 18 stays 18");
+    check(wraith::clampDamageRise(40) == 40, "damage rise: 40 stays 40");
+    check(wraith::clampDamageRise(41) == 40, "damage rise: a high value clamps to 40");
+    check(wraith::clampSelfHpAlert(-1) == 0, "self hp alert: a low value clamps to 0");
+    check(wraith::clampSelfHpAlert(0) == 0, "self hp alert: 0 stays off");
+    check(wraith::clampSelfHpAlert(35) == 35, "self hp alert: 35 stays 35");
+    check(wraith::clampSelfHpAlert(100) == 100, "self hp alert: 100 stays 100");
+    check(wraith::clampSelfHpAlert(101) == 100, "self hp alert: a high value clamps to 100");
+
+    // Hit marker colour shares the damage palette.
+    const wraith::FeedbackColor hitWhite = wraith::hitColor(0);
+    const wraith::FeedbackColor hitRed = wraith::hitColor(1);
+    const wraith::FeedbackColor hitGreen = wraith::hitColor(2);
+    const wraith::FeedbackColor hitCyan = wraith::hitColor(3);
+    const wraith::FeedbackColor hitGold = wraith::hitColor(4);
+    check(hitWhite.r == 255 && hitWhite.g == 255 && hitWhite.b == 255,
+        "hit color: 0 is white");
+    check(hitRed.r == 248 && hitRed.g == 113 && hitRed.b == 113, "hit color: 1 is red");
+    check(hitGreen.r == 74 && hitGreen.g == 222 && hitGreen.b == 128, "hit color: 2 is green");
+    check(hitCyan.r == 94 && hitCyan.g == 214 && hitCyan.b == 234, "hit color: 3 is cyan");
+    check(hitGold.r == 245 && hitGold.g == 185 && hitGold.b == 66, "hit color: 4 is gold");
+    check(wraith::clampHitColor(-1) == 0, "hit color: a low value clamps to 0");
+    check(wraith::clampHitColor(2) == 2, "hit color: 2 stays 2");
+    check(wraith::clampHitColor(99) == 4, "hit color: a high value clamps to 4");
+    check(std::string(wraith::hitColorName(0)) == "white", "hit color name: 0 is white");
+    check(std::string(wraith::hitColorName(1)) == "red", "hit color name: 1 is red");
+    check(std::string(wraith::hitColorName(2)) == "green", "hit color name: 2 is green");
+    check(std::string(wraith::hitColorName(3)) == "cyan", "hit color name: 3 is cyan");
+    check(std::string(wraith::hitColorName(4)) == "gold", "hit color name: 4 is gold");
+    check(std::string(wraith::hitColorName(99)) == "gold",
+        "hit color name: a high value clamps to gold");
+
+    // Low hp alert colours and the threshold check.
+    const wraith::FeedbackColor alertRed = wraith::alertColor(0);
+    const wraith::FeedbackColor alertAmber = wraith::alertColor(1);
+    const wraith::FeedbackColor alertWhite = wraith::alertColor(2);
+    const wraith::FeedbackColor alertCyan = wraith::alertColor(3);
+    check(alertRed.r == 248 && alertRed.g == 113 && alertRed.b == 113,
+        "alert color: 0 is red");
+    check(alertAmber.r == 245 && alertAmber.g == 185 && alertAmber.b == 66,
+        "alert color: 1 is amber");
+    check(alertWhite.r == 240 && alertWhite.g == 242 && alertWhite.b == 247,
+        "alert color: 2 is white");
+    check(alertCyan.r == 94 && alertCyan.g == 214 && alertCyan.b == 234,
+        "alert color: 3 is cyan");
+    check(wraith::clampAlertColor(-1) == 0, "alert color: a low value clamps to 0");
+    check(wraith::clampAlertColor(1) == 1, "alert color: 1 stays 1");
+    check(wraith::clampAlertColor(99) == 3, "alert color: a high value clamps to 3");
+    check(std::string(wraith::alertColorName(0)) == "red", "alert color name: 0 is red");
+    check(std::string(wraith::alertColorName(1)) == "amber", "alert color name: 1 is amber");
+    check(std::string(wraith::alertColorName(2)) == "white", "alert color name: 2 is white");
+    check(std::string(wraith::alertColorName(3)) == "cyan", "alert color name: 3 is cyan");
+    check(std::string(wraith::alertColorName(99)) == "cyan",
+        "alert color name: a high value clamps to cyan");
+    check(wraith::selfHpAlertActive(23.f, 30, true), "low hp alert: 23 is under 30");
+    check(wraith::selfHpAlertActive(30.f, 30, true), "low hp alert: 30 matches 30");
+    check(!wraith::selfHpAlertActive(31.f, 30, true), "low hp alert: 31 is above 30");
+    check(!wraith::selfHpAlertActive(20.f, 0, true), "low hp alert: 0 turns it off");
+    check(!wraith::selfHpAlertActive(20.f, 30, false), "low hp alert: an unknown read is quiet");
+    check(!wraith::selfHpAlertActive(0.f, 30, true), "low hp alert: zero health is quiet");
+    check(!wraith::selfHpAlertActive(-5.f, 30, true), "low hp alert: a bad read is quiet");
+    check(!wraith::selfHpAlertActive(std::nanf(""), 30, true),
+        "low hp alert: NaN is quiet");
+    check(wraith::selfHpAlertActive(20.f, 150, true),
+        "low hp alert: a high threshold clamps to 100");
+    check(!wraith::selfHpAlertActive(101.f, 100, true),
+        "low hp alert: 101 is above a full threshold");
+    check(wraith::lowHpAlertText(23.4f) == "low hp 23%", "low hp text: 23.4 reads 23%");
+    check(wraith::lowHpAlertText(0.f) == "low hp 0%", "low hp text: 0 reads 0%");
+    check(wraith::lowHpAlertText(100.f) == "low hp 100%", "low hp text: 100 reads 100%");
+    check(wraith::lowHpAlertText(150.f) == "low hp 100%", "low hp text: a high value clamps");
+    check(wraith::lowHpAlertText(-1.f).empty(), "low hp text: a negative value gives no line");
+    check(wraith::lowHpAlertText(std::nanf("")).empty(),
+        "low hp text: NaN gives no line");
+
+    // Session panel opacity, scale and height.
+    check(wraith::clampSessionOpacity(0) == 20, "session opacity: a low value clamps to 20");
+    check(wraith::clampSessionOpacity(20) == 20, "session opacity: 20 stays 20");
+    check(wraith::clampSessionOpacity(55) == 55, "session opacity: 55 stays 55");
+    check(wraith::clampSessionOpacity(100) == 100, "session opacity: 100 stays 100");
+    check(wraith::clampSessionOpacity(150) == 100, "session opacity: a high value clamps to 100");
+    check(wraith::clampSessionScale(0) == 80, "session scale: a low value clamps to 80");
+    check(wraith::clampSessionScale(80) == 80, "session scale: 80 stays 80");
+    check(wraith::clampSessionScale(100) == 100, "session scale: 100 stays 100");
+    check(wraith::clampSessionScale(140) == 140, "session scale: 140 stays 140");
+    check(wraith::clampSessionScale(150) == 140, "session scale: a high value clamps to 140");
+    check(approx(wraith::sessionScaleFactor(100), 1.f), "session scale factor: 100 is 1");
+    check(approx(wraith::sessionScaleFactor(120), 1.2f), "session scale factor: 120 is 1.2");
+    check(approx(wraith::sessionScaleFactor(0), 0.8f),
+        "session scale factor: a low value clamps to 0.8");
+    check(wraith::sessionLineCount(true) == 3, "session lines: clock on is three lines");
+    check(wraith::sessionLineCount(false) == 2, "session lines: clock off is two lines");
+    check(approx(wraith::sessionPanelHeight(true, 100), 62.f),
+        "session height: three lines at 100 is 62");
+    check(approx(wraith::sessionPanelHeight(false, 100), 46.f),
+        "session height: two lines at 100 is 46");
+    check(approx(wraith::sessionPanelHeight(true, 120), 74.4f),
+        "session height: three lines at 120 is 74.4");
+    check(approx(wraith::sessionPanelHeight(false, 0), 36.8f),
+        "session height: two lines at a low scale clamps to 80 percent");
+
+    // Reset key edge.
+    check(!wraith::resetKeyPressed(0, true, false), "reset key: 0 means no key");
+    check(!wraith::resetKeyPressed(65, false, false), "reset key: a release does nothing");
+    check(!wraith::resetKeyPressed(65, false, true), "reset key: a held release does nothing");
+    check(!wraith::resetKeyPressed(65, true, true), "reset key: a held key does not fire twice");
+    check(wraith::resetKeyPressed(65, true, false), "reset key: a fresh press fires once");
+    check(!wraith::resetKeyPressed(-1, true, false), "reset key: a bad key does nothing");
+
+    // Key conflicts include the reset key.
+    check(app::keyConflictReport(app::key::insert, app::key::mouseRight,
+            app::key::mouse5, app::key::f8, app::key::end, app::key::mouse4,
+            0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49,
+            app::key::mouseMiddle).empty(),
+        "reset key conflict: all keys different is clean");
+    const std::string resetMenu = app::keyConflictReport(app::key::insert, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, app::key::insert);
+    check(resetMenu.find("menu_key and reset_key") != std::string::npos,
+        "reset key conflict: reset_key and menu_key share a key");
+    const std::string resetAim2 = app::keyConflictReport(0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, app::key::mouseRight, 0, 0, app::key::mouseRight);
+    check(resetAim2.find("aim_key2 and reset_key") != std::string::npos,
+        "reset key conflict: reset_key and aim_key2 share a key");
+
+    // Config clamps, save, load and reset for the twelve new keys.
+    std::string report;
+    const nlohmann::json lowDoc = { { "settings", {
+        { "self_hp_alert", -1 }, { "alert_color", -1 }, { "hit_color", -1 },
+        { "feedback_fade", -1 }, { "damage_rise", -1 }, { "reset_key", -1 },
+        { "session_opacity", 0 }, { "session_scale", 0 } } } };
+    app::loadSettings(lowDoc, &report);
+    check(app::gSet.selfHpAlert.load() == 0, "round 1.68 settings: self_hp_alert clamps to 0");
+    check(app::gSet.alertColor.load() == 0, "round 1.68 settings: alert_color clamps to 0");
+    check(app::gSet.hitColor.load() == 0, "round 1.68 settings: hit_color clamps to 0");
+    check(app::gSet.feedbackFade.load() == 0, "round 1.68 settings: feedback_fade clamps to 0");
+    check(app::gSet.damageRise.load() == 0, "round 1.68 settings: damage_rise clamps to 0");
+    check(app::gSet.resetKey.load() == 0, "round 1.68 settings: reset_key clamps to 0");
+    check(app::gSet.sessionOpacity.load() == 20,
+        "round 1.68 settings: session_opacity clamps to 20");
+    check(app::gSet.sessionScale.load() == 80,
+        "round 1.68 settings: session_scale clamps to 80");
+    const nlohmann::json highDoc = { { "settings", {
+        { "self_hp_alert", 999 }, { "alert_color", 9 }, { "hit_color", 9 },
+        { "feedback_fade", 500 }, { "damage_rise", 99 }, { "reset_key", 999 },
+        { "session_opacity", 999 }, { "session_scale", 999 } } } };
+    app::loadSettings(highDoc, &report);
+    check(app::gSet.selfHpAlert.load() == 100,
+        "round 1.68 settings: self_hp_alert clamps to 100");
+    check(app::gSet.alertColor.load() == 3, "round 1.68 settings: alert_color clamps to 3");
+    check(app::gSet.hitColor.load() == 4, "round 1.68 settings: hit_color clamps to 4");
+    check(app::gSet.feedbackFade.load() == 100,
+        "round 1.68 settings: feedback_fade clamps to 100");
+    check(app::gSet.damageRise.load() == 40, "round 1.68 settings: damage_rise clamps to 40");
+    check(app::gSet.resetKey.load() == 255, "round 1.68 settings: reset_key clamps to 255");
+    check(app::gSet.sessionOpacity.load() == 100,
+        "round 1.68 settings: session_opacity clamps to 100");
+    check(app::gSet.sessionScale.load() == 140,
+        "round 1.68 settings: session_scale clamps to 140");
+
+    const fs::path dir = fs::temp_directory_path() / "combat-wraith-round-168";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string file = (dir / "settings.json").string();
+    app::resetSettings();
+    check(app::gSet.selfHpAlert.load() == 0 && app::gSet.alertFrame.load()
+            && app::gSet.alertPill.load() && app::gSet.alertColor.load() == 0
+            && app::gSet.hitColor.load() == 0 && app::gSet.feedbackFade.load() == 50
+            && app::gSet.damageRise.load() == 18 && app::gSet.feedbackOutline.load()
+            && app::gSet.resetKey.load() == 0 && app::gSet.sessionClock.load()
+            && app::gSet.sessionOpacity.load() == 100 && app::gSet.sessionScale.load() == 100,
+        "round 1.68 settings: the defaults are right");
+    app::gSet.selfHpAlert = 30;
+    app::gSet.alertFrame = false;
+    app::gSet.alertPill = false;
+    app::gSet.alertColor = 2;
+    app::gSet.hitColor = 4;
+    app::gSet.feedbackFade = 70;
+    app::gSet.damageRise = 26;
+    app::gSet.feedbackOutline = false;
+    app::gSet.resetKey = 0x4B;
+    app::gSet.sessionClock = false;
+    app::gSet.sessionOpacity = 65;
+    app::gSet.sessionScale = 125;
+    check(app::saveSettings(file), "round 1.68 settings: the file saves");
+    nlohmann::json saved;
+    { std::ifstream in(file); in >> saved; }
+    const nlohmann::json& block = saved["settings"];
+    check(block.contains("self_hp_alert") && block["self_hp_alert"] == 30
+            && block.contains("alert_frame") && block["alert_frame"] == false
+            && block.contains("alert_pill") && block["alert_pill"] == false
+            && block.contains("alert_color") && block["alert_color"] == 2
+            && block.contains("hit_color") && block["hit_color"] == 4
+            && block.contains("feedback_fade") && block["feedback_fade"] == 70
+            && block.contains("damage_rise") && block["damage_rise"] == 26
+            && block.contains("feedback_outline") && block["feedback_outline"] == false
+            && block.contains("reset_key") && block["reset_key"] == 0x4B
+            && block.contains("session_clock") && block["session_clock"] == false
+            && block.contains("session_opacity") && block["session_opacity"] == 65
+            && block.contains("session_scale") && block["session_scale"] == 125,
+        "round 1.68 settings: the saved file carries the twelve keys");
+    app::resetSettings();
+    check(app::gSet.selfHpAlert.load() == 0 && app::gSet.alertFrame.load()
+            && app::gSet.alertPill.load() && app::gSet.alertColor.load() == 0
+            && app::gSet.hitColor.load() == 0 && app::gSet.feedbackFade.load() == 50
+            && app::gSet.damageRise.load() == 18 && app::gSet.feedbackOutline.load()
+            && app::gSet.resetKey.load() == 0 && app::gSet.sessionClock.load()
+            && app::gSet.sessionOpacity.load() == 100 && app::gSet.sessionScale.load() == 100,
+        "reset: the alert settings go back to defaults");
+    app::loadSettings(saved);
+    check(app::gSet.selfHpAlert.load() == 30 && !app::gSet.alertFrame.load()
+            && !app::gSet.alertPill.load() && app::gSet.alertColor.load() == 2
+            && app::gSet.hitColor.load() == 4 && app::gSet.feedbackFade.load() == 70
+            && app::gSet.damageRise.load() == 26 && !app::gSet.feedbackOutline.load()
+            && app::gSet.resetKey.load() == 0x4B && !app::gSet.sessionClock.load()
+            && app::gSet.sessionOpacity.load() == 65 && app::gSet.sessionScale.load() == 125,
+        "round 1.68 settings: the keys load back");
+    app::resetSettings();
+    fs::remove_all(dir, ec);
+
+    // The new keys are known, so a typo is still named.
+    const nlohmann::json knownDoc = { { "settings", {
+        { "self_hp_alert", 0 }, { "alert_frame", true }, { "alert_pill", true },
+        { "alert_color", 0 }, { "hit_color", 0 }, { "feedback_fade", 50 },
+        { "damage_rise", 18 }, { "feedback_outline", true }, { "reset_key", 0 },
+        { "session_clock", true }, { "session_opacity", 100 }, { "session_scale", 100 } } } };
+    check(app::unknownSettingKeys(knownDoc).empty(),
+        "round 1.68 settings: the twelve keys are known");
+    const nlohmann::json typoDoc = { { "settings", { { "self_hp_alret", 30 } } } };
+    check(app::unknownSettingKeys(typoDoc).find("self_hp_alret") != std::string::npos,
+        "round 1.68 settings: a typo is still named");
+}
+
 int main(int argc, char** argv)
 {
     if (argc >= 3 && std::strcmp(argv[1], "--fixture") == 0) {
@@ -6930,6 +7196,8 @@ int main(int argc, char** argv)
     testRound166Settings();
     std::printf("[round 1.67 settings]\n");
     testRound167Settings();
+    std::printf("[round 1.68 settings]\n");
+    testRound168Settings();
 
     if (gFailures == 0) {
         std::printf("\nall checks passed\n");

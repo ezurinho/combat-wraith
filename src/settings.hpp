@@ -318,6 +318,20 @@ inline constexpr int damageColorMin = 0;
 inline constexpr int damageColorMax = 4;
 inline constexpr int sessionCornerMin = 0;
 inline constexpr int sessionCornerMax = 3;
+inline constexpr int selfHpAlertMin = 0;
+inline constexpr int selfHpAlertMax = 100;
+inline constexpr int alertColorMin = 0;
+inline constexpr int alertColorMax = 3;
+inline constexpr int hitColorMin = 0;
+inline constexpr int hitColorMax = 4;
+inline constexpr int feedbackFadeMin = 0;
+inline constexpr int feedbackFadeMax = 100;
+inline constexpr int damageRiseMin = 0;
+inline constexpr int damageRiseMax = 40;
+inline constexpr int sessionOpacityMin = 20;
+inline constexpr int sessionOpacityMax = 100;
+inline constexpr int sessionScaleMin = 80;
+inline constexpr int sessionScaleMax = 140;
 } // namespace limits
 
 namespace key {
@@ -873,6 +887,25 @@ struct Settings {
     std::atomic<bool> sessionStats{ false };
     std::atomic<int> sessionCorner{ 0 };
     std::atomic<bool> downAlert{ false };
+    // 1.68.0: alerts page. Self hp alert draws an edge frame and a low hp
+    // pill when the local player health is at or below the mark; alert color
+    // picks red, amber, white or cyan. Hit color tints the hit marker; fade
+    // start sets the solid share of the feedback life; damage rise sets how
+    // far a damage number floats up; feedback outline draws the dark edge.
+    // Reset key resets the session stats from the overlay; session clock,
+    // opacity and scale style the session panel.
+    std::atomic<int> selfHpAlert{ 0 };
+    std::atomic<bool> alertFrame{ true };
+    std::atomic<bool> alertPill{ true };
+    std::atomic<int> alertColor{ 0 };
+    std::atomic<int> hitColor{ 0 };
+    std::atomic<int> feedbackFade{ 50 };
+    std::atomic<int> damageRise{ 18 };
+    std::atomic<bool> feedbackOutline{ true };
+    std::atomic<int> resetKey{ 0 };
+    std::atomic<bool> sessionClock{ true };
+    std::atomic<int> sessionOpacity{ 100 };
+    std::atomic<int> sessionScale{ 100 };
 };
 
 extern Settings gSet;

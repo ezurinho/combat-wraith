@@ -327,6 +327,18 @@ nlohmann::json settingsMap()
         { "session_stats", gSet.sessionStats.load() },
         { "session_corner", gSet.sessionCorner.load() },
         { "down_alert", gSet.downAlert.load() },
+        { "self_hp_alert", gSet.selfHpAlert.load() },
+        { "alert_frame", gSet.alertFrame.load() },
+        { "alert_pill", gSet.alertPill.load() },
+        { "alert_color", gSet.alertColor.load() },
+        { "hit_color", gSet.hitColor.load() },
+        { "feedback_fade", gSet.feedbackFade.load() },
+        { "damage_rise", gSet.damageRise.load() },
+        { "feedback_outline", gSet.feedbackOutline.load() },
+        { "reset_key", gSet.resetKey.load() },
+        { "session_clock", gSet.sessionClock.load() },
+        { "session_opacity", gSet.sessionOpacity.load() },
+        { "session_scale", gSet.sessionScale.load() },
         { "head_dot", gSet.headDot.load() },
         { "head_dot_size", gSet.headDotSize.load() },
         { "health_side", gSet.healthSide.load() },
@@ -429,6 +441,9 @@ std::string unknownSettingKeys(const nlohmann::json& j)
         "hit_marker", "hit_marker_style", "hit_marker_size", "hit_marker_time",
         "damage_numbers", "damage_size", "damage_time", "damage_color",
         "session_stats", "session_corner", "down_alert",
+        "self_hp_alert", "alert_frame", "alert_pill", "alert_color", "hit_color",
+        "feedback_fade", "damage_rise", "feedback_outline", "reset_key",
+        "session_clock", "session_opacity", "session_scale",
         "head_dot", "head_dot_size", "health_side", "health_thickness", "max_distance",
         "triggerbot", "trigger_radius", "radar",
         "radar_size", "radar_range", "radar_cone", "radar_square", "radar_dot_size",
@@ -864,6 +879,27 @@ void loadSettings(const nlohmann::json& j, std::string* report, std::string* ign
     loadInt("session_corner", "session_corner", gSet.sessionCorner,
         limits::sessionCornerMin, limits::sessionCornerMax);
     loadBool("down_alert", "down_alert", gSet.downAlert);
+    // 1.68.0: alerts page.
+    loadInt("self_hp_alert", "self_hp_alert", gSet.selfHpAlert,
+        limits::selfHpAlertMin, limits::selfHpAlertMax);
+    loadBool("alert_frame", "alert_frame", gSet.alertFrame);
+    loadBool("alert_pill", "alert_pill", gSet.alertPill);
+    loadInt("alert_color", "alert_color", gSet.alertColor,
+        limits::alertColorMin, limits::alertColorMax);
+    loadInt("hit_color", "hit_color", gSet.hitColor,
+        limits::hitColorMin, limits::hitColorMax);
+    loadInt("feedback_fade", "feedback_fade", gSet.feedbackFade,
+        limits::feedbackFadeMin, limits::feedbackFadeMax);
+    loadInt("damage_rise", "damage_rise", gSet.damageRise,
+        limits::damageRiseMin, limits::damageRiseMax);
+    loadBool("feedback_outline", "feedback_outline", gSet.feedbackOutline);
+    loadInt("reset_key", "reset_key", gSet.resetKey,
+        limits::blockKeyMin, limits::blockKeyMax);
+    loadBool("session_clock", "session_clock", gSet.sessionClock);
+    loadInt("session_opacity", "session_opacity", gSet.sessionOpacity,
+        limits::sessionOpacityMin, limits::sessionOpacityMax);
+    loadInt("session_scale", "session_scale", gSet.sessionScale,
+        limits::sessionScaleMin, limits::sessionScaleMax);
     loadBool("head_dot", "head_dot", gSet.headDot);
     loadInt("head_dot_size", "head_dot_size", gSet.headDotSize,
         limits::headDotSizeMin, limits::headDotSizeMax);
@@ -1082,11 +1118,13 @@ bool reloadSettingsFromFile(const std::string& path, std::string& status)
 
 std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overlayKey,
     int panicKey, int blockKey, int espKey, int aimbotKey, int triggerbotKey, int radarKey,
-    int crosshairKey, int profileKey, int aimKey2, int precisionKey, int triggerKey2)
+    int crosshairKey, int profileKey, int aimKey2, int precisionKey, int triggerKey2,
+    int resetKey)
 {
     // 1.50.0: every key pair is checked from one table, so the five feature
     // keys are covered against the six core keys and against each other.
     // 1.53.0: the profile key joins the same table.
+    // 1.68.0: the reset stats key joins the same table.
     struct NamedKey {
         const char* name;
         int key;
@@ -1098,6 +1136,7 @@ std::string keyConflictReport(int menuKey, int aimKey, int triggerKey, int overl
         { "radar_key", radarKey }, { "crosshair_key", crosshairKey },
         { "profile_key", profileKey }, { "aim_key2", aimKey2 },
         { "precision_key", precisionKey }, { "trigger_key2", triggerKey2 },
+        { "reset_key", resetKey },
     };
     std::string out;
     char line[128]{};
@@ -1632,6 +1671,19 @@ void resetSettings()
     gSet.sessionStats = false;
     gSet.sessionCorner = 0;
     gSet.downAlert = false;
+    // 1.68.0: alerts page starts at defaults.
+    gSet.selfHpAlert = 0;
+    gSet.alertFrame = true;
+    gSet.alertPill = true;
+    gSet.alertColor = 0;
+    gSet.hitColor = 0;
+    gSet.feedbackFade = 50;
+    gSet.damageRise = 18;
+    gSet.feedbackOutline = true;
+    gSet.resetKey = 0;
+    gSet.sessionClock = true;
+    gSet.sessionOpacity = 100;
+    gSet.sessionScale = 100;
     gSet.maxDistance = 400.f;
     gSet.triggerRadius = 3.f;
     gSet.triggerDelay = 120;

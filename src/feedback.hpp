@@ -23,24 +23,35 @@ inline float healthDrop(float before, float after)
     return drop > 100.f ? 100.f : drop;
 }
 
-// 1.67.0: hit marker alpha. Solid at the start, then fades to zero over the
-// last half of its life. A bad age or life reads zero.
-inline int hitMarkerAlpha(double ageMs, int lifeMs)
+// 1.68.0: feedback alpha with a solid share. The mark stays solid for the
+// first `solidPct` percent of its life and then fades to zero. 50 keeps the
+// 1.67 half solid rule; 100 keeps the mark solid until its life ends. A bad
+// age or life reads zero.
+inline int feedbackAlpha(double ageMs, int lifeMs, int solidPct = 50)
 {
     if (!std::isfinite(ageMs) || lifeMs <= 0) return 0;
+    if (solidPct < 0) solidPct = 0;
+    if (solidPct > 100) solidPct = 100;
     if (ageMs < 0.0) ageMs = 0.0;
     const double life = static_cast<double>(lifeMs);
     if (ageMs >= life) return 0;
     const double left = life - ageMs;
-    const double fade = life * 0.5;
-    if (left >= fade) return 255;
+    const double fade = life * static_cast<double>(100 - solidPct) / 100.0;
+    if (fade <= 0.0 || left >= fade) return 255;
     return static_cast<int>(255.0 * (left / fade) + 0.5);
+}
+
+// 1.67.0: hit marker alpha. Solid at the start, then fades to zero over the
+// last half of its life. A bad age or life reads zero.
+inline int hitMarkerAlpha(double ageMs, int lifeMs)
+{
+    return feedbackAlpha(ageMs, lifeMs, 50);
 }
 
 // 1.67.0: damage number alpha. Same fade rule as the hit marker.
 inline int damageNumberAlpha(double ageMs, int lifeMs)
 {
-    return hitMarkerAlpha(ageMs, lifeMs);
+    return feedbackAlpha(ageMs, lifeMs, 50);
 }
 
 // 1.67.0: damage number rise in pixels. The number moves up by `rise` over
@@ -109,6 +120,142 @@ inline const char* damageColorName(int color)
     case 4: return "gold";
     default: return "white";
     }
+}
+
+// 1.68.0: hit marker colour: 0 white, 1 red, 2 green, 3 cyan, 4 gold. The
+// palette matches the damage number colours, so the hit and the number can
+// share a tint.
+inline int clampHitColor(int color)
+{
+    if (color < 0) return 0;
+    if (color > 4) return 4;
+    return color;
+}
+
+inline FeedbackColor hitColor(int color)
+{
+    return damageColor(clampHitColor(color));
+}
+
+inline const char* hitColorName(int color)
+{
+    return damageColorName(clampHitColor(color));
+}
+
+// 1.68.0: low hp alert colour: 0 red, 1 amber, 2 white, 3 cyan.
+inline int clampAlertColor(int color)
+{
+    if (color < 0) return 0;
+    if (color > 3) return 3;
+    return color;
+}
+
+inline FeedbackColor alertColor(int color)
+{
+    switch (clampAlertColor(color)) {
+    case 1: return { 245, 185, 66 };
+    case 2: return { 240, 242, 247 };
+    case 3: return { 94, 214, 234 };
+    default: return { 248, 113, 113 };
+    }
+}
+
+inline const char* alertColorName(int color)
+{
+    switch (clampAlertColor(color)) {
+    case 1: return "amber";
+    case 2: return "white";
+    case 3: return "cyan";
+    default: return "red";
+    }
+}
+
+// 1.68.0: feedback fade start in percent, 0..100. 50 keeps the 1.67 half
+// solid rule. Damage rise in pixels, 0..40. 18 keeps the 1.67 rise.
+inline int clampFeedbackFade(int pct)
+{
+    if (pct < 0) return 0;
+    if (pct > 100) return 100;
+    return pct;
+}
+
+inline int clampDamageRise(int px)
+{
+    if (px < 0) return 0;
+    if (px > 40) return 40;
+    return px;
+}
+
+// 1.68.0: self hp alert threshold in percent, 0..100. 0 turns the alert off.
+inline int clampSelfHpAlert(int pct)
+{
+    if (pct < 0) return 0;
+    if (pct > 100) return 100;
+    return pct;
+}
+
+// 1.68.0: true when the local player health is known, positive and at or
+// below the threshold. A missing read, a zero health or an off threshold
+// never fires.
+inline bool selfHpAlertActive(float health, int thresholdPct, bool known)
+{
+    if (!known || !std::isfinite(health) || !(health > 0.f)) return false;
+    const int threshold = clampSelfHpAlert(thresholdPct);
+    if (threshold <= 0) return false;
+    return health <= static_cast<float>(threshold);
+}
+
+// 1.68.0: low hp alert line, e.g. "low hp 23%". A bad health gives no line
+// and a value above 100 clamps to 100.
+inline std::string lowHpAlertText(float health)
+{
+    if (!std::isfinite(health) || health < 0.f) return {};
+    if (health > 100.f) health = 100.f;
+    char text[32]{};
+    std::snprintf(text, sizeof(text), "low hp %.0f%%", health);
+    return text;
+}
+
+// 1.68.0: session panel opacity in percent, 20..100, and scale in percent,
+// 80..140. 100 keeps the old look.
+inline int clampSessionOpacity(int pct)
+{
+    if (pct < 20) return 20;
+    if (pct > 100) return 100;
+    return pct;
+}
+
+inline int clampSessionScale(int pct)
+{
+    if (pct < 80) return 80;
+    if (pct > 140) return 140;
+    return pct;
+}
+
+inline float sessionScaleFactor(int pct)
+{
+    return static_cast<float>(clampSessionScale(pct)) / 100.f;
+}
+
+// 1.68.0: session panel line count and height. The clock line is optional,
+// so the panel shrinks to two lines when it is off. The height matches the
+// renderer: (16 * lines + 14) * scale.
+inline int sessionLineCount(bool clockOn)
+{
+    return clockOn ? 3 : 2;
+}
+
+inline float sessionPanelHeight(bool clockOn, int scalePct)
+{
+    const int lines = sessionLineCount(clockOn);
+    return (16.f * static_cast<float>(lines) + 14.f) * sessionScaleFactor(scalePct);
+}
+
+// 1.68.0: true on the press edge of the reset key. 0 means no key.
+inline bool resetKeyPressed(int key, bool down, bool wasDown)
+{
+    if (key <= 0) return false;
+    return down && !wasDown;
 }
 
 // 1.67.0: hit marker shape: 0 x, 1 cross, 2 ring.

@@ -1,7 +1,20 @@
 # Check Combat Wraith
 
-The current version is `1.67.0`. These steps use a saved trace, so they need no
+The current version is `1.68.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Alerts page 1.68.0
+
+1. Open the alerts page (advanced mode, page 30). It holds three cards: `low hp`, `hit look` and `session`, with twelve rows in total.
+2. Set `self hp alert` to 30 %: when your health is at or below 30 %, four thin bars sit on the screen edges and a small pill near the top centre reads `low hp 23%`. The pill sits below the watermark and the compass when they are at the top.
+3. Turn `alert frame` off: only the pill shows. Turn `alert pill` off: only the bars show. Pick `alert color` (`red`, `amber`, `white` or `cyan`): the bars and the pill follow the tint. The event log gets one `low hp 23%` line per low health episode.
+4. Pick `hit color` (`white`, `red`, `green`, `cyan` or `gold`): the hit marker follows the tint. Set `fade start` (0..100 %): 100 keeps the mark and the damage number solid until their life ends, 50 keeps the old half solid rule. Set `damage rise` (0..40 px): the damage number rises that far. Turn `feedback outline` off: the dark edge behind the hit marker and the damage number hides.
+5. Click `reset key` and press a key (for example F7): one press clears the hits, damage, downs, locks, shots and the session clock, and the toast and the event log name the reset.
+6. Turn `session clock` off: the clock line hides and the panel shrinks to two lines. Set `session opacity` (20..100 %) and `session scale` (80..140 %): the session panel fades and scales.
+7. Save and run `combat-wraith.exe --settings-check`: the file carries the twelve keys and the check names no clamped value. A file with `"self_hp_alert": 999` clamps to 100, `"alert_color": 9` to 3, `"hit_color": 9` to 4, `"feedback_fade": 500` to 100, `"damage_rise": 99` to 40, `"reset_key": 999` to 255, `"session_opacity": 999` to 100 and `"session_scale": 999` to 140. Two keys on one action are named in the key report.
+8. Run `combat-wraith.exe --shot alerts.png --page 30` and `--shot search.png --page 31 --query reset_key`. The first shot shows the alerts page; the second shows the reset key row in the search results.
+9. `combat-wraith-tests` covers the shared feedback fade, hit and alert colours, low hp threshold and text, session panel height, reset key edge, reset key conflict, twelve settings and defaults helpers.
+10. Check the rail: the top line shows `pages` and the page counter (`31 / 32` on the alerts page). The pager at the bottom reads `prev` and `next` next to the arrows.
 
 ## Feedback page 1.67.0
 

@@ -25,7 +25,7 @@
 // it. Clicks are hit-tested against the same rectangles that get drawn.
 namespace menu {
 
-constexpr int kPageCount = 31;
+constexpr int kPageCount = 32;
 
 bool simpleMode()
 {
@@ -151,7 +151,7 @@ void applyPalette(bool dark, int accentMode = 0, float timeSeconds = 0.f)
     }
 }
 
-const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "feel", "colors", "filters", "human", "lock", "feedback", "search" };
+const char* kPages[] = { "visuals", "aimbot", "radar", "patches", "config", "info", "update", "binds", "crosshair", "tuning", "profiles", "esp", "extras", "overlay", "more", "hud", "misc", "hotkeys", "layout", "screen", "look", "view", "fov", "trail", "feel", "colors", "filters", "human", "lock", "feedback", "alerts", "search" };
 const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "minimap, fov ring and radar options", "verified byte edits", "keys and persistence",
     "live process state", "installed build and release page", "every key at a glance",
@@ -167,7 +167,8 @@ const char* kHints[] = { "what is drawn over the game", "how the aim moves",
     "target filters, dynamic fov and aim marks",
     "aim ease, precision fov and second aim key",
     "aim once, lock one, mouse blend and overlay",
-    "hit marker, damage numbers and session stats", "find any row by name" };
+    "hit marker, damage numbers and session stats",
+    "low hp alert, hit color and reset key", "find any row by name" };
 
 float textWidth(const char* text, float size)
 {
@@ -539,6 +540,21 @@ void iconFeedback(Canvas& c, float cx, float cy, float size, draw::Color color)
     c.line(cx - outer, cy, cx - inner, cy, color, 1.4f);
 }
 
+// 1.68.0: a warning triangle with a mark inside for the alerts page.
+void iconAlerts(Canvas& c, float cx, float cy, float size, draw::Color color)
+{
+    const float u = size / 16.f;
+    const float top = cy - 6.2f * u;
+    const float left = cx - 6.6f * u;
+    const float right = cx + 6.6f * u;
+    const float bottom = cy + 5.4f * u;
+    c.line(cx, top, right, bottom, color, 1.5f);
+    c.line(right, bottom, left, bottom, color, 1.5f);
+    c.line(left, bottom, cx, top, color, 1.5f);
+    c.line(cx, cy - 1.6f * u, cx, cy + 1.4f * u, color, 1.6f);
+    c.circle(cx, cy + 3.2f * u, 0.9f * u, color);
+}
+
 // 1.48.0: a small status pill with a dot and two lines for the hud page.
 void iconHud(Canvas& c, float cx, float cy, float size, draw::Color color)
 {
@@ -645,12 +661,14 @@ void icon(Canvas& c, int kind, float cx, float cy, float size, draw::Color color
     // 1.64.0: the human page sits before search, so search moves to slot 28.
     // 1.65.0: the lock page sits before search, so search moves to slot 29.
     // 1.67.0: the feedback page sits before search, so search moves to slot 30.
+    // 1.68.0: the alerts page sits before search, so search moves to slot 31.
     case 25: iconColors(c, cx, cy, size, color); break;
     case 26: iconFilters(c, cx, cy, size, color); break;
     case 27: iconHuman(c, cx, cy, size, color); break;
     case 28: iconLock(c, cx, cy, size, color); break;
     case 29: iconFeedback(c, cx, cy, size, color); break;
-    case 30: iconSearch(c, cx, cy, size, color); break;
+    case 30: iconAlerts(c, cx, cy, size, color); break;
+    case 31: iconSearch(c, cx, cy, size, color); break;
     default: break;
     }
 }
@@ -2289,6 +2307,7 @@ std::vector<SharedKey> sharedKeys()
         { "precision key", app::gSet.precisionKey.load() },
         { "aim key 2", app::gSet.aimKey2.load() },
         { "trigger key 2", app::gSet.triggerKey2.load() },
+        { "reset key", app::gSet.resetKey.load() },
     };
     std::vector<SharedKey> out;
     const int count = static_cast<int>(sizeof(keys) / sizeof(keys[0]));
@@ -2546,7 +2565,11 @@ const SearchRow kSearchRows[] = {
     { "hit marker", 29 }, { "hit style", 29 }, { "hit size", 29 }, { "hit time", 29 },
     { "damage numbers", 29 }, { "damage size", 29 }, { "damage time", 29 },
     { "damage color", 29 }, { "session stats", 29 }, { "session corner", 29 },
-    { "down alert", 29 }, { "reset stats", 29 }
+    { "down alert", 29 }, { "reset stats", 29 },
+    { "self hp alert", 30 }, { "alert frame", 30 }, { "alert pill", 30 },
+    { "alert color", 30 }, { "hit color", 30 }, { "fade start", 30 },
+    { "damage rise", 30 }, { "feedback outline", 30 }, { "reset key", 30 },
+    { "session clock", 30 }, { "session opacity", 30 }, { "session scale", 30 }
 };
 
 // 1.46.0: settings keys whose row name is not the key with spaces, so typing
@@ -2656,7 +2679,13 @@ const SearchAlias kSearchAliases[] = {
     { "damage_numbers", "damage numbers" }, { "damage_size", "damage size" },
     { "damage_time", "damage time" }, { "damage_color", "damage color" },
     { "session_stats", "session stats" }, { "session_corner", "session corner" },
-    { "down_alert", "down alert" }
+    { "down_alert", "down alert" },
+    { "self_hp_alert", "self hp alert" }, { "alert_frame", "alert frame" },
+    { "alert_pill", "alert pill" }, { "alert_color", "alert color" },
+    { "hit_color", "hit color" }, { "feedback_fade", "fade start" },
+    { "damage_rise", "damage rise" }, { "feedback_outline", "feedback outline" },
+    { "reset_key", "reset key" }, { "session_clock", "session clock" },
+    { "session_opacity", "session opacity" }, { "session_scale", "session scale" }
 };
 
 // 1.45.0: true when `name` is one of the pinned rows.
@@ -3449,6 +3478,78 @@ void pageFeedback(Canvas& c, Host& host, State& state)
     if (ghostButton(c, session.x + 13.f, session.rowY + 3.f * session.rowH + 1.f, 348.f, 22.f,
             "reset stats"))
         state.status = host.resetSession();
+}
+
+// 1.68.0: low health alerts, hit look and the session panel look.
+void pageAlerts(Canvas& c, Host& host, State& state)
+{
+    static const char* alertColors[] = { "red", "amber", "white", "cyan" };
+    static const char* hitColors[] = { "white", "red", "green", "cyan", "gold" };
+
+    Card low = card(c, 178.f, 122.f, 374.f, 4.f, "low hp", 30,
+        "a warning when your health drops", false, 24.f);
+    float hpAlert = static_cast<float>(app::gSet.selfHpAlert.load());
+    sliderRow(c, low, 0.f, "self hp alert", hpAlert,
+        static_cast<float>(app::limits::selfHpAlertMin),
+        static_cast<float>(app::limits::selfHpAlertMax), " %", 0);
+    app::gSet.selfHpAlert = wraith::clampSelfHpAlert(static_cast<int>(std::lround(hpAlert)));
+    bool alertFrame = app::gSet.alertFrame.load();
+    toggleRow(c, low, 1.f, "alert frame", alertFrame);
+    app::gSet.alertFrame = alertFrame;
+    bool alertPill = app::gSet.alertPill.load();
+    toggleRow(c, low, 2.f, "alert pill", alertPill);
+    app::gSet.alertPill = alertPill;
+    Card alertColorCard = low;
+    alertColorCard.rowY = low.rowY + 3.f * low.rowH;
+    c.text(low.x + 13.f, alertColorCard.rowY + 8.f, 15.f, "alert color", kText);
+    int alertColor = wraith::clampAlertColor(app::gSet.alertColor.load());
+    if (segment(c, alertColorCard, alertColors, 4, alertColor, 236.f,
+            low.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.alertColor = alertColor;
+
+    Card hit = card(c, 178.f, low.y + low.h + 8.f, 374.f, 4.f, "hit look", 8,
+        "color and fade for hit feedback", false, 24.f);
+    Card hitColorCard = hit;
+    hitColorCard.rowY = hit.rowY;
+    c.text(hit.x + 13.f, hitColorCard.rowY + 8.f, 15.f, "hit color", kText);
+    int hitColor = wraith::clampHitColor(app::gSet.hitColor.load());
+    if (segment(c, hitColorCard, hitColors, 5, hitColor, 236.f,
+            hit.x + 13.f + 112.f, 13.f, 24.f))
+        app::gSet.hitColor = hitColor;
+    float fadeStart = static_cast<float>(app::gSet.feedbackFade.load());
+    sliderRow(c, hit, 1.f, "fade start", fadeStart,
+        static_cast<float>(app::limits::feedbackFadeMin),
+        static_cast<float>(app::limits::feedbackFadeMax), " %", 0);
+    app::gSet.feedbackFade = wraith::clampFeedbackFade(static_cast<int>(std::lround(fadeStart)));
+    float damageRise = static_cast<float>(app::gSet.damageRise.load());
+    sliderRow(c, hit, 2.f, "damage rise", damageRise,
+        static_cast<float>(app::limits::damageRiseMin),
+        static_cast<float>(app::limits::damageRiseMax), " px", 0);
+    app::gSet.damageRise = wraith::clampDamageRise(static_cast<int>(std::lround(damageRise)));
+    bool feedbackOutline = app::gSet.feedbackOutline.load();
+    toggleRow(c, hit, 3.f, "feedback outline", feedbackOutline);
+    app::gSet.feedbackOutline = feedbackOutline;
+
+    Card session = card(c, 178.f, hit.y + hit.h + 8.f, 374.f, 4.f, "session", 15,
+        "reset key, clock and panel look", false, 24.f);
+    bool pressed = false;
+    keyChip(c, session, 0.f, "reset key", keys::label(app::gSet.resetKey.load()),
+        host.captureSlot() == 15, pressed, 24.f);
+    if (pressed) { host.startKeyCapture(15); state.status = "press a key for reset stats"; }
+    bool sessionClock = app::gSet.sessionClock.load();
+    toggleRow(c, session, 1.f, "session clock", sessionClock);
+    app::gSet.sessionClock = sessionClock;
+    float sessionOpacity = static_cast<float>(app::gSet.sessionOpacity.load());
+    sliderRow(c, session, 2.f, "session opacity", sessionOpacity,
+        static_cast<float>(app::limits::sessionOpacityMin),
+        static_cast<float>(app::limits::sessionOpacityMax), " %", 0);
+    app::gSet.sessionOpacity =
+        wraith::clampSessionOpacity(static_cast<int>(std::lround(sessionOpacity)));
+    float sessionScale = static_cast<float>(app::gSet.sessionScale.load());
+    sliderRow(c, session, 3.f, "session scale", sessionScale,
+        static_cast<float>(app::limits::sessionScaleMin),
+        static_cast<float>(app::limits::sessionScaleMax), " %", 0);
+    app::gSet.sessionScale = wraith::clampSessionScale(static_cast<int>(std::lround(sessionScale)));
 }
 
 // 1.43.0: find any row by name and jump to its page. The field takes typed
@@ -4276,6 +4377,8 @@ draw::Rect layout::nav(int page)
     // human and search and the last slot still ends above the button.
     // 1.67.0: thirty-one pages fit at 14 px steps, so the feedback page sits
     // between lock and search and the last slot still ends above the button.
+    // 1.68.0: thirty-two pages fit at 14 px steps, so the alerts page sits
+    // between feedback and search and the last slot still ends above the button.
     return draw::Rect{ 12.f, 70.f + static_cast<float>(page) * 14.f, 134.f, 14.f };
 }
 
@@ -4417,7 +4520,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     // 1.64.0: the human page sits between filters and search, so search is page 28.
     // 1.65.0: the lock page sits between human and search, so search is page 29.
     // 1.67.0: the feedback page sits between lock and search, so search is page 30.
-    if (state.page != 30) {
+    // 1.68.0: the alerts page sits between feedback and search, so search is page 31.
+    if (state.page != 31) {
         state.searchEdit = false;
         state.searchPick = 0;
         state.favoritesLoaded = false;
@@ -4462,7 +4566,8 @@ void build(Host& host, State& state, const draw::Input& input, draw::List& list,
     case 27: pageHuman(c, host, state); break;
     case 28: pageLock(c); break;
     case 29: pageFeedback(c, host, state); break;
-    case 30: pageSearch(c, host, state); break;
+    case 30: pageAlerts(c, host, state); break;
+    case 31: pageSearch(c, host, state); break;
     default: pageBinds(c); break;
     }
     // 1.47.0: accent outline around the row opened from the search page.

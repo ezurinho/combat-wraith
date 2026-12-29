@@ -1,6 +1,7 @@
 #include "aim_curve.hpp"
 #include "app.hpp"
 #include "eventlog.hpp"
+#include "feedback.hpp"
 #include "flags.hpp"
 #include "offsets_default_embedded.hpp"
 #include "overlay.hpp"
@@ -287,6 +288,8 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
     bool crosshairKeyWasDown = false;
     // 1.53.0: profile key. A press loads the next saved profile.
     bool profileWasDown = false;
+    // 1.68.0: reset key. A press clears the session stats.
+    bool resetWasDown = false;
     std::string profileCycle;
     // 1.57.0: last aim target root, so a new lock adds one event log line.
     uintptr_t lastAimTarget = 0;
@@ -405,6 +408,20 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
             profileWasDown = profileDown;
         }
 
+        // 1.68.0: reset key. A press clears the session stats and names it
+        // in the toast and the event log. A key capture or panic skips it.
+        {
+            const int resetVk = app::gSet.resetKey.load();
+            const bool resetDown = resetVk > 0 && app::keyDown(resetVk);
+            if (wraith::resetKeyPressed(resetVk, resetDown, resetWasDown)
+                && !app::keyCaptureActive() && !app::gPanic.load()) {
+                app::resetSessionStats();
+                app::pushOverlayToast("session stats reset");
+                app::pushEventLog("stats reset");
+            }
+            resetWasDown = resetDown;
+        }
+
         // The game hides its cursor, so the menu draws its own and input stops
         // reaching the aim and trigger paths while it is open.
         ImGui::GetIO().MouseDrawCursor = menuOpen;
@@ -462,6 +479,8 @@ int runOverlay(wraith::Process& process, wraith::Game& game, const std::string& 
         if (!drawHidden) app::drawTargetHud();
         if (!drawHidden) app::drawTriggerMark();
         if (!drawHidden) app::drawHitFeedback();
+        if (!drawHidden) app::drawAlerts();
+        if (drawHidden) app::clearHitFeedback();
         if (!drawHidden) app::drawEventLog();
         if (!drawHidden) app::drawActiveList();
         if (!drawHidden) app::drawCrosshair();
@@ -553,12 +572,12 @@ int main(int argc, char** argv)
             std::printf("[settings] %d value(s) ignored for the wrong type:\n%s",
                 fields, ignored.c_str());
         }
-        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X · overlay 0x%02X · panic 0x%02X · block 0x%02X · esp 0x%02X · aimbot 0x%02X · triggerbot 0x%02X · radar 0x%02X · crosshair 0x%02X · profile 0x%02X · trigger2 0x%02X\n",
+        std::printf("[settings] keys: menu 0x%02X · aim 0x%02X · trigger 0x%02X · overlay 0x%02X · panic 0x%02X · block 0x%02X · esp 0x%02X · aimbot 0x%02X · triggerbot 0x%02X · radar 0x%02X · crosshair 0x%02X · profile 0x%02X · trigger2 0x%02X · reset 0x%02X\n",
             app::gSet.menuKey.load(), app::gSet.aimKey.load(), app::gSet.triggerKey.load(),
             app::gSet.overlayKey.load(), app::gSet.panicKey.load(), app::gSet.blockKey.load(),
             app::gSet.espKey.load(), app::gSet.aimbotKey.load(), app::gSet.triggerbotKey.load(),
             app::gSet.radarKey.load(), app::gSet.crosshairKey.load(), app::gSet.profileKey.load(),
-            app::gSet.triggerKey2.load());
+            app::gSet.triggerKey2.load(), app::gSet.resetKey.load());
         const std::string why = app::presetCustomReason();
         std::printf("[settings] preset: %s%s\n", app::presetName(app::detectPreset()),
             why.empty() ? "" : (" (" + why + ")").c_str());
@@ -574,7 +593,8 @@ int main(int argc, char** argv)
             app::gSet.espKey.load(), app::gSet.aimbotKey.load(), app::gSet.triggerbotKey.load(),
             app::gSet.radarKey.load(), app::gSet.crosshairKey.load(),
             app::gSet.profileKey.load(), app::gSet.aimKey2.load(),
-            app::gSet.precisionKey.load(), app::gSet.triggerKey2.load());
+            app::gSet.precisionKey.load(), app::gSet.triggerKey2.load(),
+            app::gSet.resetKey.load());
         if (!conflicts.empty()) {
             std::printf("[settings] keys that do two things:\n%s", conflicts.c_str());
             return 6;
