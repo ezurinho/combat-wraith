@@ -102,6 +102,12 @@ public:
     // 1.45.0: pinned rows on the search page, stored in settings.json.
     virtual std::vector<std::string> favorites() const { return {}; }
     virtual std::string toggleFavorite(const std::string&) { return "favorites unavailable"; }
+
+    // 1.69.0: one line for the repo agent on the info page.
+    virtual std::string agentLine() const
+    {
+        return "agent: nothing to do · hit rate 0% (0/0) · 0 blocked";
+    }
 };
 
 struct State {

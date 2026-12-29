@@ -27,6 +27,9 @@ struct TestHost : menu::Host {
     int sessionResets = 0;
     bool writeReady = false;
     wraith::update::Info info;
+    // 1.69.0: the repo agent line drawn on the info page.
+    std::string agent = "agent: fix version docs · hit rate 67% (4/6) · 1 blocked";
+    std::string agentLine() const override { return agent; }
 
     bool live() const override { return false; }
     unsigned long pid() const override { return 0; }
@@ -1196,6 +1199,37 @@ int main()
             "info: the copied report names the version, players, patches and aim target");
         menu::build(host, state, clickAt(menu::layout::nav(0)), list);
         check(!state.resetArmed, "info: leaving the page disarms the reset button");
+    }
+
+    // 1.69.0: the info page shows one repo agent line in dark and light mode.
+    {
+        app::gSet.uiMode = 1;
+        menu::State state;
+        state.page = 5;
+        app::gSet.dark = true;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawAgent = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == host.agent) sawAgent = true;
+        check(sawAgent, "info: the repo agent line is drawn in dark mode");
+        app::gSet.dark = false;
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        sawAgent = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text == host.agent) sawAgent = true;
+        check(sawAgent, "info: the repo agent line is drawn in light mode");
+        app::gSet.dark = true;
+        // A long line is elided to the strip width instead of running off it.
+        host.agent = "agent: " + std::string(90, 'x') + " · hit rate 50% (1/2) · 0 blocked";
+        list.clear();
+        menu::build(host, state, draw::Input{}, list);
+        bool sawShort = false;
+        for (const draw::Text& text : list.texts)
+            if (text.text.size() > 6 && text.text.substr(text.text.size() - 3) == "...") sawShort = true;
+        check(sawShort, "info: a long repo agent line is elided");
+        host.agent = "agent: fix version docs · hit rate 67% (4/6) · 1 blocked";
     }
 
     // 1.12.0: the binds page lists every overlay key and the replay keys a

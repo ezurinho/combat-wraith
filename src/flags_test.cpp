@@ -146,6 +146,28 @@ int main()
         "--settings-file without --settings-check is rejected");
     check(!parse({ "combat-wraith", "--settings-check", "--settings-file" }),
         "--settings-file without a path is rejected");
+    // 1.69.0: the repo agent flags.
+    check(parse({ "combat-wraith", "--agent-run" }), "--agent-run is accepted");
+    check(parse({ "combat-wraith", "--agent-run", "--agent-dry-run" }),
+        "--agent-dry-run with --agent-run is accepted");
+    check(parse({ "combat-wraith", "--agent-run", "--agent-json" }),
+        "--agent-json with --agent-run is accepted");
+    check(parse({ "combat-wraith", "--agent-status" }), "--agent-status is accepted");
+    check(parse({ "combat-wraith", "--agent-status", "--agent-json" }),
+        "--agent-json with --agent-status is accepted");
+    check(parse({ "combat-wraith", "--agent-reset-memory" }), "--agent-reset-memory is accepted");
+    check(!parse({ "combat-wraith", "--agent-dry-run" }),
+        "--agent-dry-run without --agent-run is rejected");
+    check(!parse({ "combat-wraith", "--agent-json" }),
+        "--agent-json without an agent mode is rejected");
+    check(!parse({ "combat-wraith", "--agent-run", "--agent-status" }),
+        "--agent-run and --agent-status cannot run together");
+    check(!parse({ "combat-wraith", "--agent-reset-memory", "--agent-run" }),
+        "--agent-reset-memory cannot be combined with --agent-run");
+    check(!parse({ "combat-wraith", "--agent-run", "--shot", "menu.png" }),
+        "--agent-run and --shot cannot run together");
+    check(!parse({ "combat-wraith", "--agent-status", "--replay", "trace.json" }),
+        "--agent-status and --replay cannot run together");
 
     if (failures) {
         std::printf("%d flag test(s) failed\n", failures);

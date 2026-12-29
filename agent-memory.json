@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "stats": {
+    "record_observation": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-29T21:57:33Z"
+    }
+  },
+  "blocked": [],
+  "history": [
+    {
+      "ts": "2026-12-29T21:57:33Z",
+      "kind": "record_observation",
+      "context": "repo",
+      "score": 0.125,
+      "ok": true,
+      "detail": "all 15 checks pass; keep the cycle in memory"
+    }
+  ]
+}

@@ -26,6 +26,7 @@ target_compile_definitions(combat-wraith-core PUBLIC WRAITH_VERSION="${WRAITH_VE
 # every platform. It never reads process memory or opens a window.
 add_executable(combat-wraith-cli
     src/cli_main.cpp
+    src/agent.cpp
     src/flags.cpp
 )
 target_include_directories(combat-wraith-cli PRIVATE src third_party/json)
@@ -47,6 +48,16 @@ target_include_directories(combat-wraith-pattern-test PRIVATE src)
 # The replay builder is plain data: no game, GPU or Windows API.
 add_executable(combat-wraith-replay-test src/replay_test.cpp)
 target_link_libraries(combat-wraith-replay-test PRIVATE combat-wraith-core)
+
+# 1.69.0: the repo agent loop, memory and real checks. Pure data: no game,
+# GPU or Windows API, so it runs on every platform.
+add_executable(combat-wraith-agent-test
+    src/agent_test.cpp
+    src/agent.cpp
+    src/flags.cpp
+)
+target_include_directories(combat-wraith-agent-test PRIVATE src third_party/json)
+target_compile_definitions(combat-wraith-agent-test PRIVATE WRAITH_VERSION="${WRAITH_VERSION}")
 
 # Version comparison, release JSON, SHA256SUMS.txt, the six-hour cache, the
 # zip checks and the install script. Pure on every platform; on Windows the
@@ -102,6 +113,7 @@ if(WIN32)
 
     add_executable(combat-wraith
         src/main.cpp
+        src/agent.cpp
         src/flags.cpp
         src/usage.cpp
         src/config.cpp
@@ -141,6 +153,7 @@ add_test(NAME combat-wraith-flags-test COMMAND combat-wraith-flags-test)
 add_test(NAME combat-wraith-drawlist-test COMMAND combat-wraith-drawlist-test)
 add_test(NAME combat-wraith-pattern-test COMMAND combat-wraith-pattern-test)
 add_test(NAME combat-wraith-replay-test COMMAND combat-wraith-replay-test)
+add_test(NAME combat-wraith-agent-test COMMAND combat-wraith-agent-test)
 add_test(NAME combat-wraith-update-test COMMAND combat-wraith-update-test)
 if(WIN32)
     add_test(NAME combat-wraith-tests COMMAND combat-wraith-tests)
@@ -155,6 +168,11 @@ if(WRAITH_PYTHON3 AND WIN32)
         COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=
             ${WRAITH_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_settings_check.py
             --exe $<TARGET_FILE:combat-wraith>)
+    # 1.69.0: the repo agent flags run headless on the built overlay exe.
+    add_test(NAME agent-cli
+        COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=
+            ${WRAITH_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_agent_cli.py
+            --exe $<TARGET_FILE:combat-wraith>)
 endif()
 
 if(WRAITH_PYTHON3)
@@ -163,6 +181,10 @@ if(WRAITH_PYTHON3)
             ${WRAITH_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_cli.py
             --exe $<TARGET_FILE:combat-wraith-cli>
             --trace ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/trace.json)
+    add_test(NAME agent-cli-portable
+        COMMAND ${CMAKE_COMMAND} -E env PYTHONPATH=
+            ${WRAITH_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_agent_cli.py
+            --exe $<TARGET_FILE:combat-wraith-cli>)
 endif()
 
 # The menu preview needs no Windows, no GPU and no ImGui. It builds the same
@@ -229,6 +251,7 @@ wraith_apply_warnings(combat-wraith-drawlist-test)
 wraith_apply_warnings(combat-wraith-flags-test)
 wraith_apply_warnings(combat-wraith-pattern-test)
 wraith_apply_warnings(combat-wraith-replay-test)
+wraith_apply_warnings(combat-wraith-agent-test)
 wraith_apply_warnings(combat-wraith-update-test)
 if(WIN32)
     wraith_apply_warnings(combat-wraith)

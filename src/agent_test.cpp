@@ -1,0 +1,763 @@
+// 1.69.0: tests for the repo agent. They prove the learning rules with fixed
+// numbers, the real checks and actions on temp repo fixtures, and one real
+// cycle on this repository with its own checks.
+
+#include "agent.hpp"
+#include "flags.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+using wraith::agent::ActionResult;
+using wraith::agent::Candidate;
+using wraith::agent::CycleReport;
+using wraith::agent::Memory;
+using wraith::agent::MemorySummary;
+using wraith::agent::Observation;
+using wraith::agent::Options;
+
+namespace {
+
+int gChecks = 0;
+int gFailures = 0;
+
+void check(bool condition, const char* name)
+{
+    ++gChecks;
+    if (condition) {
+        std::printf("  ok   %s\n", name);
+        std::fflush(stdout);
+        return;
+    }
+    ++gFailures;
+    std::printf("  FAIL %s\n", name);
+    std::fflush(stdout);
+}
+
+bool near(double a, double b, double tolerance = 1e-9)
+{
+    return std::fabs(a - b) <= tolerance;
+}
+
+struct TempRepo {
+    fs::path root;
+
+    TempRepo()
+    {
+        const long long stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        root = fs::temp_directory_path() / ("combat-agent-test-" + std::to_string(stamp));
+        fs::create_directories(root);
+    }
+
+    ~TempRepo()
+    {
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+};
+
+void put(const fs::path& root, const std::string& rel, const std::string& text)
+{
+    const fs::path path = root / rel;
+    fs::create_directories(path.parent_path());
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+}
+
+std::string get(const fs::path& root, const std::string& rel)
+{
+    std::ifstream in(root / rel, std::ios::binary);
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    return buffer.str();
+}
+
+bool exists(const fs::path& path)
+{
+    std::error_code ec;
+    return fs::exists(path, ec);
+}
+
+std::string flagsParagraph()
+{
+    std::string line;
+    bool first = true;
+    for (const std::string& flag : wraith::cli::flagNames()) {
+        if (!first) line += ", ";
+        first = false;
+        line += "`" + flag + "`";
+    }
+    return line + ".";
+}
+
+std::string usageSource()
+{
+    std::string text;
+    for (const std::string& flag : wraith::cli::flagNames()) text += "// " + flag + "\n";
+    return text;
+}
+
+void makeCleanRepo(const fs::path& root)
+{
+    put(root, ".github/version", "1.0.0\n");
+    put(root, "README.md",
+        "# demo\n\n"
+        "Release [1.0.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.0.0) carries `CombatWraith-1.0.0-windows-x64.zip`.\n\n"
+        "## Flags\n\n" + flagsParagraph() + "\n\n"
+        "## Repo agent\n\n"
+        "The loop runs OBSERVE, DECIDE, ACT and LEARN with `--agent-run`, `--agent-status`, `--agent-json` and `--agent-dry-run`; memory is `agent-memory.json`; the line shows hit rate.\n\n"
+        "## Build\n\nbuild.bat\n");
+    put(root, "CHANGELOG.md", "# Changelog\n\n## 1.0.0 - 2026-12-29\n\n- Start.\n");
+    put(root, "docs/VERIFY.md", "# Check Demo\n\nThe current version is `1.0.0`.\n");
+    put(root, "src/demo.cpp", "// clean source\n");
+    put(root, "src/usage.cpp", usageSource());
+    put(root, ".github/workflows/ci.yml",
+        "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n");
+    put(root, "offsets.json", "{\"meta\":{\"module\":\"GameAssembly.dll\"},\"player\":{}}\n");
+    put(root, "build.bat", "@echo off\n");
+    put(root, "run.bat", "@echo off\n");
+    put(root, "prepare.bat", "@echo off\n");
+    put(root, "CMakeLists.txt", "cmake_minimum_required(VERSION 3.21)\n");
+}
+
+Options optionsFor(const fs::path& root, const std::string& memoryName = "agent-memory.json")
+{
+    Options options;
+    options.repoRoot = root.string();
+    options.memoryPath = (root / memoryName).string();
+    return options;
+}
+
+const Observation::Check* findCheck(const Observation& observation, const std::string& name)
+{
+    for (const Observation::Check& item : observation.checks)
+        if (item.name == name) return &item;
+    return nullptr;
+}
+
+Candidate synthetic(const std::string& kind, const std::string& context, double base = 0.8)
+{
+    Candidate candidate;
+    candidate.id = kind + ":" + context;
+    candidate.kind = kind;
+    candidate.context = context;
+    candidate.title = kind;
+    candidate.reason = "test";
+    candidate.base = base;
+    candidate.score = base * 0.625;
+    candidate.expected = "test";
+    return candidate;
+}
+
+Observation observationWithFailing(std::vector<std::string> names)
+{
+    Observation observation;
+    observation.version = "1.0.0";
+    observation.timestamp = wraith::agent::isoNow();
+    for (const std::string& name : names) {
+        Observation::Check item;
+        item.name = name;
+        item.ok = false;
+        item.detail = name + " failed";
+        observation.checks.push_back(item);
+    }
+    Observation::Check ok;
+    ok.name = "version_file";
+    ok.ok = true;
+    ok.detail = "ok";
+    observation.checks.push_back(ok);
+    return observation;
+}
+
+void testInitialRateAndScore()
+{
+    const Memory fresh;
+    check(near(fresh.rate("fix_readme_flags"), 0.5), "initial rate is 0.5");
+    check(near(fresh.hitRate(), 0.0) && fresh.tries() == 0, "hit rate is 0 before any try");
+
+    const Observation observation = observationWithFailing({ "version_readme" });
+    const std::vector<Candidate> candidates = wraith::agent::decide(observation, fresh);
+    check(!candidates.empty() && candidates.front().kind == "fix_version_docs",
+        "the failing version check picks fix_version_docs first");
+    check(near(candidates.front().base, 0.9), "the rule base is 0.9");
+    check(near(candidates.front().score, 0.9 * 0.625), "the fresh score uses the 0.5 rate");
+    check(!candidates.empty() && candidates.back().kind == "record_observation",
+        "record_observation is the last candidate when a fix exists");
+}
+
+void testLearningChangesChoice()
+{
+    const Observation observation = observationWithFailing({ "version_readme", "readme_flags" });
+    const Memory fresh;
+    const std::vector<Candidate> before = wraith::agent::decide(observation, fresh);
+    check(before.size() >= 2 && before[0].kind == "fix_version_docs" && before[1].kind == "fix_readme_flags",
+        "fresh memory ranks the higher base first");
+
+    Memory learned;
+    learned.stats["fix_readme_flags"] = wraith::agent::KindStats{ 4, 0, 4, "" };
+    learned.stats["fix_version_docs"] = wraith::agent::KindStats{ 0, 4, 4, "" };
+    check(learned.rate("fix_readme_flags") > 0.5, "successes raise the learned rate");
+    check(learned.rate("fix_version_docs") < 0.5, "failures lower the learned rate");
+    check(near(learned.rate("fix_readme_flags"), 5.0 / 6.0), "the Laplace rate is (wins + 1) / (wins + losses + 2)");
+
+    const std::vector<Candidate> after = wraith::agent::decide(observation, learned);
+    check(after.size() >= 2 && after[0].kind == "fix_readme_flags",
+        "learned memory makes the reliable action win");
+    double freshScore = 0.0, learnedScore = 0.0;
+    for (const Candidate& c : before) if (c.kind == "fix_readme_flags") freshScore = c.score;
+    for (const Candidate& c : after) if (c.kind == "fix_readme_flags") learnedScore = c.score;
+    check(learnedScore > freshScore, "the learned score of the reliable action goes up");
+}
+
+void testBlockAndSkip()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    // A flag the CLI rejects outside the Flags list cannot be fixed by the
+    // agent, so act fails honestly on every try.
+    put(repo.root, "README.md", get(repo.root, "README.md") + "\nTry `--bogus-flag` here.\n");
+    const Options options = optionsFor(repo.root);
+
+    const Observation observation = wraith::agent::observe(options);
+    const Observation::Check* flags = findCheck(observation, "readme_flags");
+    check(flags && !flags->ok && flags->detail.find("--bogus-flag") != std::string::npos,
+        "readme_flags names the flag the CLI rejects");
+
+    const CycleReport first = wraith::agent::run_cycle(options);
+    check(first.hasChosen && first.chosen.kind == "fix_readme_flags",
+        "the first cycle tries fix_readme_flags");
+    check(!first.result.ok && first.result.detail.find("outside the Flags list") != std::string::npos,
+        "act refuses to edit prose and says why");
+    check(first.memory.blocked.empty() && first.memory.tries == 1,
+        "one failure does not block the action yet");
+
+    const CycleReport second = wraith::agent::run_cycle(options);
+    check(second.hasChosen && second.chosen.kind == "fix_readme_flags",
+        "the second cycle tries fix_readme_flags again");
+    Memory memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.isBlocked("fix_readme_flags", "readme_flags"), "two failures block the action");
+    bool entryOk = false;
+    for (const auto& entry : memory.blocked)
+        if (entry.kind == "fix_readme_flags" && entry.context == "readme_flags" && entry.failures == 2)
+            entryOk = true;
+    check(entryOk, "the blocked entry carries 2 failures and its context");
+    check(near(memory.rate("fix_readme_flags"), 0.25), "two losses set the learned rate to 0.25");
+
+    const std::string readmeBefore = get(repo.root, "README.md");
+    const CycleReport third = wraith::agent::run_cycle(options);
+    check(third.hasChosen && third.chosen.kind != "fix_readme_flags",
+        "a blocked action is skipped on the next cycle");
+    check(third.hasChosen && third.chosen.kind == "record_observation",
+        "the next ranked action runs instead");
+    check(get(repo.root, "README.md") == readmeBefore, "the skipped action writes nothing");
+    memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.history.size() == 3, "every act lands in the history");
+    check(memory.blocked.size() == 1, "one blocked entry is kept");
+}
+
+void testSuccessClearsBlock()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    const Options options = optionsFor(repo.root);
+    const Candidate candidate = synthetic("fix_version_docs", "version_readme");
+
+    wraith::agent::learn(candidate, ActionResult{ false, false, "boom" }, options);
+    wraith::agent::learn(candidate, ActionResult{ false, false, "boom" }, options);
+    Memory memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.isBlocked("fix_version_docs", "version_readme"), "two failures block the pair");
+
+    const MemorySummary cleared = wraith::agent::learn(candidate,
+        ActionResult{ true, false, "fixed" }, options);
+    memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.blocked.empty() && !memory.isBlocked("fix_version_docs", "version_readme"),
+        "a success clears the block");
+    check(memory.stats["fix_version_docs"].wins == 1 && memory.stats["fix_version_docs"].losses == 2
+            && memory.stats["fix_version_docs"].tries == 3,
+        "stats count wins, losses and tries");
+    check(near(cleared.hitRate, 1.0 / 3.0), "hit rate is total wins over total tries");
+    check(near(memory.rate("fix_version_docs"), 0.4), "rate after one win and two losses is 0.4");
+
+    // Other actions in between do not reset the failure streak of this pair.
+    const Candidate other = synthetic("fix_readme_flags", "readme_flags");
+    const Options second = optionsFor(repo.root, "second-memory.json");
+    wraith::agent::learn(candidate, ActionResult{ false, false, "first" }, second);
+    wraith::agent::learn(other, ActionResult{ true, false, "other" }, second);
+    wraith::agent::learn(candidate, ActionResult{ false, false, "second" }, second);
+    memory = wraith::agent::loadMemory(second.memoryPath);
+    check(memory.isBlocked("fix_version_docs", "version_readme"),
+        "two failures of the same pair block it even with another action between");
+}
+
+void testPersistence()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    const Options options = optionsFor(repo.root);
+    const Candidate candidate = synthetic("fix_readme_flags", "readme_flags");
+    wraith::agent::learn(candidate, ActionResult{ true, true, "updated" }, options);
+    const Memory first = wraith::agent::loadMemory(options.memoryPath);
+    check(first.history.size() == 1 && first.stats.at("fix_readme_flags").wins == 1,
+        "learn writes agent-memory.json");
+    const Memory second = wraith::agent::loadMemory(options.memoryPath);
+    check(second.stats == first.stats && second.history.size() == first.history.size()
+            && second.history[0].detail == "updated",
+        "memory reloads with the same stats and history");
+    const MemorySummary summary = wraith::agent::status(options);
+    check(summary.tries == 1 && summary.wins == 1 && summary.hasLast
+            && summary.last.kind == "fix_readme_flags",
+        "status reads the saved memory");
+}
+
+void testDryRunAndRealCycle()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    put(repo.root, ".github/version", "2.0.0\n");
+    const std::string readmeBefore = get(repo.root, "README.md");
+    const std::string verifyBefore = get(repo.root, "docs/VERIFY.md");
+    const std::string changelogBefore = get(repo.root, "CHANGELOG.md");
+
+    Options dry = optionsFor(repo.root);
+    dry.dryRun = true;
+    const CycleReport report = wraith::agent::run_cycle(dry);
+    check(report.hasChosen && report.chosen.kind == "fix_version_docs"
+            && report.chosen.context == "version_readme",
+        "dry run decides the README version fix");
+    check(report.result.ok && !report.result.changed
+            && report.result.detail.find("dry run") != std::string::npos,
+        "dry run reports without acting");
+    check(get(repo.root, "README.md") == readmeBefore, "dry run leaves README.md alone");
+    check(!exists(dry.memoryPath), "dry run writes no memory file");
+    check(report.memory.tries == 0, "dry run does not learn");
+    check(report.reportLine.find("agent: fix README version") == 0,
+        "dry run prints the chosen action line");
+
+    const Options options = optionsFor(repo.root);
+    const Candidate readmeCandidate = report.chosen;
+    const ActionResult would = wraith::agent::act(readmeCandidate, dry);
+    check(would.ok && would.changed && would.detail.find("would update") == 0,
+        "act in dry run says what would change");
+    check(get(repo.root, "README.md") == readmeBefore, "act in dry run writes nothing");
+
+    const CycleReport first = wraith::agent::run_cycle(options);
+    check(first.hasChosen && first.chosen.kind == "fix_version_docs" && first.result.ok && first.result.changed,
+        "the real cycle fixes README.md");
+    check(get(repo.root, "README.md").find("Release [2.0.0]") != std::string::npos
+            && get(repo.root, "README.md").find("CombatWraith-2.0.0-windows-x64.zip") != std::string::npos,
+        "README.md now names version 2.0.0");
+    check(exists(options.memoryPath), "the real cycle writes agent-memory.json");
+    Memory memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.history.size() == 1 && memory.history[0].ok
+            && memory.stats["fix_version_docs"].wins == 1,
+        "the real cycle learns a win");
+
+    const ActionResult again = wraith::agent::act(readmeCandidate, options);
+    check(again.ok && !again.changed, "the same action is idempotent the second time");
+
+    const CycleReport second = wraith::agent::run_cycle(options);
+    check(second.hasChosen && second.chosen.context == "version_verify" && second.result.ok,
+        "the next cycle fixes docs/VERIFY.md");
+    check(get(repo.root, "docs/VERIFY.md").find("current version is `2.0.0`") != std::string::npos,
+        "docs/VERIFY.md now names version 2.0.0");
+
+    const CycleReport third = wraith::agent::run_cycle(options);
+    check(third.hasChosen && third.chosen.context == "version_changelog" && third.result.ok,
+        "the next cycle adds the CHANGELOG.md heading");
+    check(get(repo.root, "CHANGELOG.md").find("## 2.0.0 - ") != std::string::npos,
+        "CHANGELOG.md starts with version 2.0.0");
+
+    const CycleReport fourth = wraith::agent::run_cycle(options);
+    check(fourth.hasChosen && fourth.chosen.kind == "record_observation"
+            && fourth.chosen.title == "nothing to do" && fourth.result.ok && !fourth.result.changed,
+        "a clean repo picks nothing to do and still records the cycle");
+    memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.history.size() == 4 && memory.tries() == 4, "every cycle is kept in memory");
+    const Observation clean = wraith::agent::observe(options);
+    check(findCheck(clean, "version_readme")->ok && findCheck(clean, "version_verify")->ok
+            && findCheck(clean, "version_changelog")->ok,
+        "version checks pass after the fixes");
+    check(get(repo.root, "docs/VERIFY.md") != verifyBefore, "docs/VERIFY.md was rewritten");
+    check(get(repo.root, "CHANGELOG.md") != changelogBefore, "CHANGELOG.md was rewritten");
+}
+
+void testReadmeFlagsFix()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    std::string readme = get(repo.root, "README.md");
+    const std::string needle = "`--shot-size`, ";
+    const std::size_t pos = readme.find(needle);
+    check(pos != std::string::npos, "fixture README lists --shot-size in the Flags line");
+    readme.erase(pos, needle.size());
+    put(repo.root, "README.md", readme);
+    const Options options = optionsFor(repo.root);
+    const Observation before = wraith::agent::observe(options);
+    const Observation::Check* flags = findCheck(before, "readme_flags");
+    check(flags && !flags->ok && flags->detail.find("--shot-size") != std::string::npos,
+        "readme_flags reports the missing flag");
+
+    Options dry = options;
+    dry.dryRun = true;
+    const ActionResult would = wraith::agent::act(synthetic("fix_readme_flags", "readme_flags", 0.85), dry);
+    check(would.ok && would.changed && get(repo.root, "README.md") == readme,
+        "the README flags fix honors dry run");
+
+    const CycleReport report = wraith::agent::run_cycle(options);
+    check(report.hasChosen && report.chosen.kind == "fix_readme_flags" && report.result.ok && report.result.changed,
+        "the cycle rewrites the README Flags line");
+    const Observation after = wraith::agent::observe(options);
+    check(findCheck(after, "readme_flags")->ok, "readme_flags passes after the fix");
+    const std::string fixed = get(repo.root, "README.md");
+    const ActionResult again = wraith::agent::act(report.chosen, options);
+    check(again.ok && !again.changed && get(repo.root, "README.md") == fixed,
+        "the README flags fix is idempotent");
+}
+
+void testWorkflowTimeoutFix()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    std::string workflow = get(repo.root, ".github/workflows/ci.yml");
+    const std::string timeout = "    timeout-minutes: 10\n";
+    const std::size_t pos = workflow.find(timeout);
+    check(pos != std::string::npos, "fixture workflow has a timeout");
+    workflow.erase(pos, timeout.size());
+    put(repo.root, ".github/workflows/ci.yml", workflow);
+    const Options options = optionsFor(repo.root);
+    const Observation before = wraith::agent::observe(options);
+    const Observation::Check* hygiene = findCheck(before, "workflow_hygiene");
+    check(hygiene && !hygiene->ok && hygiene->detail.find("no timeout-minutes") != std::string::npos,
+        "workflow_hygiene names the job without a timeout");
+    const std::vector<Candidate> candidates = wraith::agent::decide(before, Memory{});
+    const Candidate* timeoutCandidate = nullptr;
+    for (const Candidate& c : candidates)
+        if (c.kind == "fix_workflow_timeout") timeoutCandidate = &c;
+    check(timeoutCandidate && timeoutCandidate->context == ".github/workflows/ci.yml",
+        "decide picks the workflow file as the context");
+
+    Options dry = options;
+    dry.dryRun = true;
+    const ActionResult would = wraith::agent::act(*timeoutCandidate, dry);
+    check(would.ok && would.changed && get(repo.root, ".github/workflows/ci.yml") == workflow,
+        "the workflow fix honors dry run");
+
+    const CycleReport report = wraith::agent::run_cycle(options);
+    check(report.hasChosen && report.chosen.kind == "fix_workflow_timeout" && report.result.ok && report.result.changed,
+        "the cycle adds the missing timeout");
+    const std::string fixed = get(repo.root, ".github/workflows/ci.yml");
+    check(fixed.find("    timeout-minutes: 60\n") != std::string::npos,
+        "the job gets timeout-minutes: 60");
+    check(findCheck(wraith::agent::observe(options), "workflow_hygiene")->ok,
+        "workflow_hygiene passes after the fix");
+    const ActionResult again = wraith::agent::act(report.chosen, options);
+    check(again.ok && !again.changed, "the workflow timeout fix is idempotent");
+
+    // A missing persist-credentials has no safe auto fix: report it honestly.
+    std::string noToken = get(repo.root, ".github/workflows/ci.yml");
+    const std::string persist = "          persist-credentials: false\n";
+    const std::size_t at = noToken.find(persist);
+    noToken.erase(at, persist.size());
+    put(repo.root, ".github/workflows/ci.yml", noToken);
+    const Observation second = wraith::agent::observe(options);
+    const Observation::Check* tokenCheck = findCheck(second, "workflow_hygiene");
+    check(tokenCheck && !tokenCheck->ok && tokenCheck->detail.find("checkout keeps the token") != std::string::npos,
+        "workflow_hygiene catches a checkout that keeps the token");
+    const std::vector<Candidate> secondCandidates = wraith::agent::decide(second, Memory{});
+    bool hasTimeoutFix = false;
+    for (const Candidate& c : secondCandidates) if (c.kind == "fix_workflow_timeout") hasTimeoutFix = true;
+    check(!hasTimeoutFix, "no timeout action is offered for a token problem");
+}
+
+void testAgentDocsFix()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    std::string readme = get(repo.root, "README.md");
+    const std::size_t start = readme.find("## Repo agent");
+    const std::size_t end = readme.find("## Build");
+    check(start != std::string::npos && end != std::string::npos, "fixture README has the agent section");
+    readme.erase(start, end - start);
+    put(repo.root, "README.md", readme);
+    const Options options = optionsFor(repo.root);
+    const Observation before = wraith::agent::observe(options);
+    const Observation::Check* docs = findCheck(before, "agent_docs");
+    check(docs && !docs->ok, "agent_docs fails when the section is missing");
+
+    const CycleReport report = wraith::agent::run_cycle(options);
+    check(report.hasChosen && report.chosen.kind == "fix_agent_docs" && report.result.ok && report.result.changed,
+        "the cycle adds the Repo agent section");
+    check(findCheck(wraith::agent::observe(options), "agent_docs")->ok,
+        "agent_docs passes after the fix");
+    const std::string fixed = get(repo.root, "README.md");
+    const ActionResult again = wraith::agent::act(report.chosen, options);
+    check(again.ok && !again.changed && get(repo.root, "README.md") == fixed,
+        "the agent docs fix is idempotent");
+}
+
+void testMemoryRepairResetAndCap()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    const Options options = optionsFor(repo.root);
+    put(repo.root, "agent-memory.json", "{not json");
+    const Observation before = wraith::agent::observe(options);
+    const Observation::Check* memoryCheck = findCheck(before, "agent_memory");
+    check(memoryCheck && !memoryCheck->ok, "agent_memory fails on a broken file");
+
+    const CycleReport report = wraith::agent::run_cycle(options);
+    check(report.hasChosen && report.chosen.kind == "repair_agent_memory" && report.result.ok && report.result.changed,
+        "the cycle repairs the broken memory");
+    check(report.result.detail.find("archived broken memory") != std::string::npos,
+        "the broken memory is archived, not deleted");
+    int archives = 0;
+    for (const fs::directory_entry& entry : fs::directory_iterator(repo.root))
+        if (entry.path().filename().string().find("agent-memory.archive-") == 0) ++archives;
+    check(archives == 1, "one archive file is written");
+    Memory memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.history.size() == 1 && memory.stats["repair_agent_memory"].wins == 1,
+        "the repaired memory records the repair win");
+    check(findCheck(wraith::agent::observe(options), "agent_memory")->ok,
+        "agent_memory passes after the repair");
+
+    // History is capped at 200 newest entries.
+    Memory big;
+    for (int i = 0; i < 200; ++i) {
+        wraith::agent::HistoryEntry entry;
+        entry.ts = "t" + std::to_string(i);
+        entry.kind = "record_observation";
+        entry.context = "repo";
+        entry.ok = true;
+        entry.detail = "old";
+        big.history.push_back(entry);
+    }
+    const std::string capPath = (repo.root / "cap-memory.json").string();
+    wraith::agent::saveMemory(capPath, big);
+    Options capOptions = options;
+    capOptions.memoryPath = capPath;
+    const Candidate record = synthetic("record_observation", "repo", 0.2);
+    const MemorySummary capped = wraith::agent::learn(record, ActionResult{ true, false, "new" }, capOptions);
+    memory = wraith::agent::loadMemory(capPath);
+    check(memory.history.size() == 200 && memory.history.front().ts == "t1"
+            && memory.history.back().detail == "new",
+        "history keeps the 200 newest entries");
+    check(capped.tries == 1, "the capped summary counts the new try");
+
+    // reset-memory archives the current file and starts fresh.
+    std::string archived, error;
+    check(wraith::agent::resetMemory(options, archived, error) && !archived.empty() && error.empty(),
+        "reset-memory archives the memory file");
+    check(exists(archived), "the archive file exists");
+    Memory fresh = wraith::agent::loadMemory(options.memoryPath);
+    check(fresh.history.empty() && fresh.stats.empty() && fresh.blocked.empty(),
+        "reset-memory starts from an empty memory");
+}
+
+void testStatusTextAndJson()
+{
+    MemorySummary summary;
+    summary.hitRate = 4.0 / 6.0;
+    summary.wins = 4;
+    summary.tries = 6;
+    summary.blocked.push_back(wraith::agent::BlockedEntry{ "fix_version_docs", "version_readme", 2, "2026-12-29T00:00:00Z" });
+    const std::string line = wraith::agent::formatLine("fix version docs", summary);
+    check(line == "agent: fix version docs · hit rate 67% (4/6) · 1 blocked",
+        "the report line follows the shared format");
+
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    const Options options = optionsFor(repo.root);
+    const Candidate candidate = synthetic("fix_readme_flags", "readme_flags");
+    wraith::agent::learn(candidate, ActionResult{ true, true, "updated README Flags" }, options);
+
+    const MemorySummary status = wraith::agent::status(options);
+    const std::string statusJson = wraith::agent::formatStatusJson(status);
+    const nlohmann::json parsedStatus = nlohmann::json::parse(statusJson);
+    check(parsedStatus.contains("hit_rate") && parsedStatus.contains("per_kind")
+            && parsedStatus.contains("blocked") && parsedStatus.contains("last")
+            && parsedStatus["last"]["kind"] == "fix_readme_flags",
+        "status JSON carries hit_rate, per_kind, blocked and last");
+    const std::string statusText = wraith::agent::formatStatusText(status);
+    check(statusText.find("agent: fix README flags · hit rate 100% (1/1) · 0 blocked") == 0
+            && statusText.find("kinds:") != std::string::npos
+            && statusText.find("blocked: none") != std::string::npos,
+        "status text names the line, kinds and blocked count");
+    check(wraith::agent::statusLine(options.memoryPath).find("agent: fix README flags") == 0,
+        "statusLine reads the memory file for the menu");
+
+    Options dry = options;
+    dry.dryRun = true;
+    const CycleReport dryReport = wraith::agent::run_cycle(dry);
+    const std::string cycleJson = wraith::agent::formatCycleJson(dryReport);
+    const nlohmann::json parsedCycle = nlohmann::json::parse(cycleJson);
+    check(parsedCycle.contains("observation") && parsedCycle.contains("candidates")
+            && parsedCycle.contains("chosen") && parsedCycle.contains("result")
+            && parsedCycle.contains("memory") && parsedCycle.contains("report_line"),
+        "cycle JSON carries the full report");
+    check(parsedCycle["observation"].contains("version") && parsedCycle["observation"].contains("tests")
+            && parsedCycle["observation"].contains("checks") && parsedCycle["observation"].contains("ci")
+            && parsedCycle["observation"].contains("errors") && parsedCycle["observation"].contains("deps")
+            && parsedCycle["observation"].contains("timestamp"),
+        "observation JSON carries version, tests, checks, ci, errors, deps and timestamp");
+}
+
+void testChecksCatchProblems()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    const std::string spanish = std::string("The arch") + "ivo is here\n";
+    put(repo.root, "docs/note.md", spanish);
+    const std::string gradient = std::string("AddRect") + "Filled" + "MultiColor";
+    put(repo.root, "src/bad.cpp", "// " + gradient + "(a, b, c);\n");
+    put(repo.root, "offsets.json", "{broken");
+    put(repo.root, "package.json", "{\"devDependencies\":{\"playwright\":\"^1.66.0\"}}\n");
+    const Options options = optionsFor(repo.root);
+    const Observation observation = wraith::agent::observe(options);
+    const Observation::Check* english = findCheck(observation, "english");
+    check(english && !english->ok && english->detail.find("docs/note.md") != std::string::npos,
+        "english catches a Spanish word in docs");
+    const Observation::Check* style = findCheck(observation, "ui_style");
+    check(style && !style->ok && style->detail.find("src/bad.cpp") != std::string::npos,
+        "ui_style catches a banned draw in src");
+    const Observation::Check* offsets = findCheck(observation, "offsets_json");
+    check(offsets && !offsets->ok, "offsets_json catches a broken offsets file");
+    check(observation.deps.outdated == 1 && observation.deps.missing == 1 && observation.deps.pinned == 1,
+        "deps counts the range, missing package and pinned action");
+    check(findCheck(observation, "deps_manifest")->ok
+            && findCheck(observation, "deps_manifest")->detail.find("missing 1") != std::string::npos,
+        "deps_manifest passes and names the dependency counts");
+    const std::vector<Candidate> candidates = wraith::agent::decide(observation, Memory{});
+    bool recordReview = false;
+    for (const Candidate& c : candidates)
+        if (c.kind == "record_observation" && c.title == "review failing checks") recordReview = true;
+    check(recordReview, "a failing check with no safe fix is reported for review");
+    check(observation.errors.size() >= 3 && observation.errors.size() <= 10,
+        "errors keep up to 10 recent problems");
+}
+
+void testSavedTestLog()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    put(repo.root, "build/Testing/Temporary/LastTest.log",
+        "1/2 Testing: alpha\n1/2 Test: alpha\nOutput:\nall good\nTest Passed.\n"
+        "2/2 Testing: beta\n2/2 Test: beta\nOutput:\nFAIL beta check\nTest Failed.\n");
+    const Options options = optionsFor(repo.root);
+    const Observation observation = wraith::agent::observe(options);
+    check(observation.tests.total == 2 && observation.tests.passed == 1
+            && observation.tests.failed == 1 && observation.tests.skipped == 0
+            && observation.tests.command == "ctest (saved log)",
+        "the saved ctest log feeds the tests counts");
+    bool named = false;
+    for (const std::string& error : observation.errors)
+        if (error == "beta failed") named = true;
+    check(named, "the saved ctest log names the failing test");
+    check(observation.ci == "unknown", "ci stays unknown without a run status");
+}
+
+void testRealRepo()
+{
+    const std::string root = wraith::agent::findRepoRoot();
+    check(!root.empty(), "the real repo root is found");
+    if (root.empty()) return;
+
+    TempRepo temp;
+    Options options;
+    options.repoRoot = root;
+    options.memoryPath = (temp.root / "agent-memory.json").string();
+    const Observation observation = wraith::agent::observe(options);
+    const std::string expectedVersion = wraith::agent::trim(get(fs::path(root), ".github/version"));
+    check(!expectedVersion.empty() && observation.version == expectedVersion,
+        "observe reads the real .github/version");
+    check(observation.checks.size() >= 15, "observe runs the repo checks");
+    const char* const names[] = {
+        "version_file", "version_readme", "version_changelog", "version_verify",
+        "readme_flags", "readme_files", "usage_flags", "agent_docs", "english",
+        "ui_style", "workflow_hygiene", "ci_workflows", "offsets_json",
+        "deps_manifest", "agent_memory"
+    };
+    bool allOk = true;
+    std::string failed;
+    for (const char* name : names) {
+        const Observation::Check* item = findCheck(observation, name);
+        if (!item) { allOk = false; failed += std::string(name) + " missing; "; continue; }
+        if (!item->ok) { allOk = false; failed += std::string(name) + ": " + item->detail + "; "; }
+    }
+    if (!allOk) std::printf("  real repo failing checks: %s\n", failed.c_str());
+    check(allOk, "every real repo check passes");
+    check(observation.tests.total > 0, "observe reports test counts");
+    if (observation.tests.command == "agent checks") {
+        check(observation.tests.passed == observation.tests.total && observation.tests.failed == 0,
+            "light check counts match the passing checks");
+    }
+
+    const CycleReport report = wraith::agent::run_cycle(options);
+    check(report.hasChosen && report.chosen.kind == "record_observation"
+            && report.chosen.title == "nothing to do",
+        "the real cycle picks nothing to do when every check passes");
+    check(report.result.ok && !report.result.changed, "the real cycle succeeds without a file change");
+    check(exists(options.memoryPath), "the real cycle writes its memory file");
+    const Memory memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.history.size() == 1 && memory.stats.at("record_observation").wins == 1,
+        "the real cycle records its outcome");
+    check(report.reportLine == "agent: nothing to do · hit rate 100% (1/1) · 0 blocked",
+        "the real cycle prints the shared report line");
+
+    Options dry = options;
+    dry.dryRun = true;
+    dry.memoryPath = (temp.root / "dry-memory.json").string();
+    const CycleReport dryReport = wraith::agent::run_cycle(dry);
+    check(dryReport.reportLine == "agent: nothing to do · hit rate 0% (0/0) · 0 blocked"
+            && !exists(dry.memoryPath),
+        "the real dry run reports without writing memory");
+}
+
+} // namespace
+
+int main()
+{
+    std::printf("[initial rate and score]\n");
+    testInitialRateAndScore();
+    std::printf("[learning changes the choice]\n");
+    testLearningChangesChoice();
+    std::printf("[block after two failures]\n");
+    testBlockAndSkip();
+    std::printf("[success clears a block]\n");
+    testSuccessClearsBlock();
+    std::printf("[memory persistence]\n");
+    testPersistence();
+    std::printf("[dry run and real cycle]\n");
+    testDryRunAndRealCycle();
+    std::printf("[README flags fix]\n");
+    testReadmeFlagsFix();
+    std::printf("[workflow timeout fix]\n");
+    testWorkflowTimeoutFix();
+    std::printf("[agent docs fix]\n");
+    testAgentDocsFix();
+    std::printf("[memory repair, reset and cap]\n");
+    testMemoryRepairResetAndCap();
+    std::printf("[status and JSON]\n");
+    testStatusTextAndJson();
+    std::printf("[checks catch problems]\n");
+    testChecksCatchProblems();
+    std::printf("[saved test log]\n");
+    testSavedTestLog();
+    std::printf("[real repo checks and cycle]\n");
+    testRealRepo();
+
+    if (gFailures == 0) {
+        std::printf("\nagent tests: %d checks passed\n", gChecks);
+        return 0;
+    }
+    std::printf("\nagent tests: %d of %d checks failed\n", gFailures, gChecks);
+    return 1;
+}

@@ -32,15 +32,17 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 
 On Windows `ctest` runs the config and settings tests, the flags parser, the
-pattern matcher, the draw list, the replay builder, the update parser, the CLI
-replay check and the settings-check script. The menu preview tests do not exist on
-Windows because the preview uses the software rasterizer built for non-Windows
-hosts.
+pattern matcher, the draw list, the replay builder, the repo agent tests, the
+update parser, the CLI replay check, the repo agent CLI check and the
+settings-check script. The menu preview tests do not exist on Windows because
+the preview uses the software rasterizer built for non-Windows hosts.
 
 `tests.bat` compiles the same native suite as CMake's `combat-wraith-tests`
 target (`tests.cpp`, `fixture.cpp`, `src\config.cpp`, `src\settings.cpp`,
 `src\modes.cpp` and `src\keys.cpp`) with `cl /W4 /permissive-` outside CMake and
-runs it. Use `ctest` for the portable targets and the menu preview tests.
+runs it, then builds and runs `combat-wraith-agent-test` (`src\agent_test.cpp`,
+`src\agent.cpp` and `src\flags.cpp`). Use `ctest` for the portable targets and
+the menu preview tests.
 
 ## Linux and macOS portable build
 
@@ -74,10 +76,11 @@ The portable targets are:
 
 | target | what it is |
 | --- | --- |
-| `combat-wraith-cli` | headless replay CLI: `--replay`, `--replay-summary`, `--version`, `--help` |
+| `combat-wraith-cli` | headless replay and repo agent CLI: `--replay`, `--replay-summary`, `--agent-run`, `--agent-status`, `--version`, `--help` |
 | `combat-wraith-help` | same flags and help text as the overlay, used by the README check |
 | `combat-wraith-core` | static library with the replay builder, page, CSS, script and helpers |
 | `combat-wraith-replay-test` | replay data tests and the HTML fixtures the browser test uses |
+| `combat-wraith-agent-test` | repo agent tests: learning rules, real checks, dry run and the real cycle |
 | `combat-wraith-flags-test` | flag parser tests |
 | `combat-wraith-drawlist-test` | draw list geometry tests |
 | `combat-wraith-pattern-test` | byte-pattern parser tests |
@@ -120,6 +123,8 @@ python tools\check_action_pins.py --self-test
 python tools\check_action_pins.py
 python tools\check_workflow_hygiene.py --self-test
 python tools\check_workflow_hygiene.py
+python tools\check_agent_cli.py --exe build\Release\combat-wraith.exe
+python tools\check_agent_cli.py --exe build\Release\combat-wraith-cli.exe
 ```
 
 `tools/check_workflow_flags.py` checks the compiler flag lists that the

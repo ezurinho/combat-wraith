@@ -1,7 +1,17 @@
 # Check Combat Wraith
 
-The current version is `1.68.0`. These steps use a saved trace, so they need no
+The current version is `1.69.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Repo agent 1.69.0
+
+1. Run `combat-wraith.exe --agent-status`: it prints the shared line (`agent: nothing to do · hit rate 0% (0/0) · 0 blocked` on a fresh memory), the kinds, the blocked list and the last history entry. `--agent-status --agent-json` prints the same summary as JSON.
+2. Run `combat-wraith.exe --agent-run --agent-dry-run`: it observes the repo, ranks the candidates and prints the chosen line without writing a file or changing `agent-memory.json`.
+3. Change `.github/version` to `9.9.9` and run `combat-wraith.exe --agent-run --agent-json`: the chosen action is `fix_version_docs` for `version_readme`, the result says `changed: true`, README.md names `9.9.9` and `agent-memory.json` gets one history entry with `ok: true`. Run it twice more: it fixes `docs/VERIFY.md` and `CHANGELOG.md`, then reports `nothing to do`. Restore the version and the three files after the test.
+4. Run `combat-wraith.exe --agent-run --agent-dry-run` on a clean repo: the chosen action is `record_observation` with the title `nothing to do` and the report line reads `agent: nothing to do · hit rate 100% (1/1) · 0 blocked` after one real run.
+5. Open the info page (advanced mode, page 5): one row under the copy report buttons reads `agent: <last decision> · hit rate NN% (wins/tries) · N blocked`. Turn `dark theme` off on the config page: the row uses the light palette too. `docs/renders/agent-info-720x680.png`, `agent-info-light-720x680.png` and `agent-info-1440x900.png` show the row in dark and light mode.
+6. `--agent-reset-memory` archives the file as `agent-memory.archive-<stamp>.json` and starts from an empty memory.
+7. `combat-wraith-agent-test` covers the learning rules (0.5 initial rate, score formula, choice change, block after two failures, skip, clear on success), persistence, dry run, the 200-entry cap, repair and reset, status text and JSON, the real checks on temp fixtures and one real cycle on this repo. `tools/check_agent_cli.py` runs the flags end to end on the built exe and on the portable CLI.
 
 ## Alerts page 1.68.0
 

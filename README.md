@@ -5,7 +5,9 @@ It opens a handle, reads memory and draws in its own layered window. It writes t
 
 [![Download the latest release](https://img.shields.io/github/v/release/ezurinho/combat-wraith?style=for-the-badge&label=Download&color=2ea44f&logo=github)](https://github.com/ezurinho/combat-wraith/releases/latest)
 
-Release [1.68.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.68.0) carries `combat-wraith.exe`, `CombatWraith-1.68.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip carries `combat-wraith.exe` plus `offsets.default.json`; the single exe also works alone because the default offsets are built in.
+Release [1.69.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.69.0) carries `combat-wraith.exe`, `CombatWraith-1.69.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip carries `combat-wraith.exe` plus `offsets.default.json`; the single exe also works alone because the default offsets are built in.
+
+- **Repo agent 1.69.0**: the repo gets its own autonomous self-learning agent with no LLM and no chat (`src/agent.hpp`, `src/agent.cpp`). One loop: OBSERVE the repo signals (version, tests, 15 real checks, CI, errors, deps), DECIDE with rules and the learned success rate per action kind, ACT with safe idempotent fixes and LEARN from every outcome in `agent-memory.json`. Actions: `fix_version_docs` (README release line, `docs/VERIFY.md`, `CHANGELOG.md` heading), `fix_readme_flags` (README Flags list against the CLI flags), `fix_workflow_timeout` (missing job timeouts), `fix_agent_docs` (this section) and `repair_agent_memory`; an action that fails twice for the same kind and context is blocked and skipped until a success clears it. The agent always records its cycle, so a clean repo reports `nothing to do` and still learns. CLI: `--agent-run`, `--agent-status`, `--agent-json`, `--agent-dry-run` and `--agent-reset-memory`; the info page shows one line (`agent: fix version docs · hit rate 67% (4/6) · 1 blocked`). Research in `docs/RESEARCH-R117.md`.
 
 - **Alerts page, hit look and session look 1.68.0**: a new `alerts` page (advanced mode, page 30) sits between feedback and search and holds three cards at 24 px rows. `low hp` has `self hp alert` (0..100 %, `self_hp_alert`, default 0 = off: four thin bars sit on the screen edges when your health is at or below the mark), `alert frame` (`alert_frame`, default on: the four edge bars), `alert pill` (`alert_pill`, default on: a small pill near the top centre that reads `low hp 23%`) and `alert color` (`red` / `amber` / `white` / `cyan`, `alert_color` 0..3, default 0). The pill sits below the watermark and the compass when they are at the top, and the event log gets one `low hp 23%` line per low health episode. `hit look` has `hit color` (`white` / `red` / `green` / `cyan` / `gold`, `hit_color` 0..4, default 0: the hit marker colour), `fade start` (0..100 %, `feedback_fade`, default 50: the solid share of the hit marker and damage number life before the fade starts), `damage rise` (0..40 px, `damage_rise`, default 18: how far the damage number rises) and `feedback outline` (`feedback_outline`, default on: off hides the dark edge behind the hit marker and the damage number). `session` has `reset key` (key chip, `reset_key` 0..255, default 0 = none: one press clears the session stats and names it in the toast and the event log), `session clock` (`session_clock`, default on: off hides the clock line and the panel shrinks to two lines), `session opacity` (20..100 %, `session_opacity`, default 100) and `session scale` (80..140 %, `session_scale`, default 100: scales the panel text and padding). Fixes: hiding the overlay now clears the health map, the hit markers, the damage numbers and the low hp latch, so a health change that happened while the overlay was hidden never counts as a fresh hit when it comes back; the reset key joins the key check, `--settings-check`, the key list and the key report; the active list names `self hp alert`. The search index adds the twelve alerts rows and the aliases `self_hp_alert`, `alert_frame`, `alert_pill`, `alert_color`, `hit_color`, `feedback_fade`, `damage_rise`, `feedback_outline`, `reset_key`, `session_clock`, `session_opacity` and `session_scale`; search is page 31, the rail fits thirty-two slots at 14 px steps and `--page` accepts 0..31. Research in `docs/RESEARCH-R116.md`.
 
@@ -154,6 +156,20 @@ Release [1.68.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.68.0)
 - Replay **CSV export**: the `csv` button (or `V`) downloads `combat-wraith-replay-<frames>-frames.csv` with one row per recorded player per frame (`frame,time_s,player,team,slot,x,z,hp`), and the bar reports `csv saved · N rows`.
 - Replay **player roster**: a table under the controls lists the recorded players in the current frame (`blue 1`, `blue 2`, `red 1` ...) with their recorded health and the distance to the nearest living enemy, follows the scrubber and playback, and **Check my setup** reports the row count for the current frame.
 
+## Repo agent
+
+The repo agent is one small self-learning loop with no LLM and no chat: OBSERVE (version, tests, checks, CI, errors, deps), DECIDE (rules plus the learned success rate per action kind), ACT (safe, idempotent fixes; `--agent-dry-run` only reports) and LEARN (every decision and outcome is saved to `agent-memory.json`; an action that fails twice is left alone). Its hit rate goes up over time.
+
+```bat
+combat-wraith.exe --agent-run
+combat-wraith.exe --agent-run --agent-dry-run
+combat-wraith.exe --agent-status
+combat-wraith.exe --agent-status --agent-json
+combat-wraith.exe --agent-reset-memory
+```
+
+The info page shows one line: `agent: fix version docs · hit rate 67% (4/6) · 1 blocked`. The memory file is `agent-memory.json` in the repo root.
+
 ## Build
 
 `docs/BUILD.md` has the prerequisites, the Windows overlay build and the Linux/macOS portable build, the test gates and the docs renders.
@@ -194,7 +210,7 @@ The menu opens with `INSERT`. Simple mode shows three pages: `visuals`, `aimbot`
 
 `visuals`, `aimbot`, `radar`, `patches`, `config`, `info`, `update`, `binds`, `crosshair`, `tuning`, `profiles`, `esp`, `extras`, `overlay`, `more`, `hud`, `misc`, `hotkeys`, `layout`, `screen`, `look`, `view`, `fov`, `trail`, `feel`, `colors`, `filters`, `human`, `lock`, `feedback`, `alerts`, `search`.
 
-The rail shows a page counter (`1 / 32`, `1 / 3` in simple mode) and the pager arrows carry `prev` and `next` words. The search page finds any row by name or alias, pins rows with a star and opens the row's page.
+The rail shows a page counter (`1 / 32`, `1 / 3` in simple mode) and the pager arrows carry `prev` and `next` words. The search page finds any row by name or alias, pins rows with a star and opens the row's page. The info page shows the repo agent one-line row: `agent: fix version docs · hit rate 67% (4/6) · 1 blocked`.
 
 ## Features
 
@@ -212,9 +228,9 @@ The rail shows a page counter (`1 / 32`, `1 / 3` in simple mode) and the pager a
 
 ## Flags
 
-`--help`, `--version`, `--verify`, `--dump`, `--dump-classes`, `--prepare`, `--calibrate`, `--scan-patches`, `--trace`, `--replay`, `--replay-summary`, `--out`, `--wait`, `--write`, `--menu`, `--preview`, `--test-overlay`, `--capturable`, `--solid`, `--shot`, `--page`, `--query`, `--shot-size`, `--check-updates`, `--selftest`, `--settings-check`, `--settings-file`.
+`--help`, `--version`, `--check-updates`, `--selftest`, `--verify`, `--dump`, `--dump-classes`, `--prepare`, `--calibrate`, `--scan-patches`, `--trace`, `--replay`, `--replay-summary`, `--settings-check`, `--settings-file`, `--out`, `--wait`, `--write`, `--menu`, `--preview`, `--test-overlay`, `--capturable`, `--solid`, `--shot`, `--page`, `--query`, `--shot-size`, `--agent-run`, `--agent-status`, `--agent-json`, `--agent-dry-run`, `--agent-reset-memory`.
 
-`--shot menu.png` renders the menu without the game; `--page` picks the page (0..31) and `--query` types a search query for the search page. `--preview` opens it in a plain window and `--test-overlay` draws over a test screen. `--settings-check` prints the saved settings and names every value the loader clamped or ignored, plus the key line and any shared key.
+`--shot menu.png` renders the menu without the game; `--page` picks the page (0..31) and `--query` types a search query for the search page. `--preview` opens it in a plain window and `--test-overlay` draws over a test screen. `--settings-check` prints the saved settings and names every value the loader clamped or ignored, plus the key line and any shared key. `--agent-run` runs one repo agent cycle, `--agent-status` prints the memory summary, `--agent-json` prints JSON and `--agent-dry-run` only reports; `--agent-reset-memory` archives `agent-memory.json` and starts fresh.
 
 ## Usage notice
 

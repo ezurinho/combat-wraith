@@ -12,6 +12,11 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         if (std::strcmp(argv[i], "--version") == 0) flags.version = true;
         else if (std::strcmp(argv[i], "--check-updates") == 0) flags.checkUpdates = true;
         else if (std::strcmp(argv[i], "--selftest") == 0) flags.selftest = true;
+        else if (std::strcmp(argv[i], "--agent-run") == 0) flags.agentRun = true;
+        else if (std::strcmp(argv[i], "--agent-status") == 0) flags.agentStatus = true;
+        else if (std::strcmp(argv[i], "--agent-json") == 0) flags.agentJson = true;
+        else if (std::strcmp(argv[i], "--agent-dry-run") == 0) flags.agentDryRun = true;
+        else if (std::strcmp(argv[i], "--agent-reset-memory") == 0) flags.agentResetMemory = true;
         else if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0) flags.help = true;
         else if (std::strcmp(argv[i], "--verify") == 0) flags.verify = true;
         else if (std::strcmp(argv[i], "--dump") == 0) flags.dump = true;
@@ -164,7 +169,44 @@ bool parseFlags(int argc, char** argv, Flags& flags)
         std::printf("[flags] --shot cannot be combined with another display mode\n");
         return false;
     }
+    const bool agentMode = flags.agentRun || flags.agentStatus || flags.agentResetMemory;
+    if (flags.agentJson && !flags.agentRun && !flags.agentStatus) {
+        std::printf("[flags] --agent-json is only used with --agent-run or --agent-status\n");
+        return false;
+    }
+    if (flags.agentDryRun && !flags.agentRun) {
+        std::printf("[flags] --agent-dry-run is only used with --agent-run\n");
+        return false;
+    }
+    if (flags.agentRun && flags.agentStatus) {
+        std::printf("[flags] --agent-run and --agent-status cannot run together\n");
+        return false;
+    }
+    if (flags.agentResetMemory && (flags.agentRun || flags.agentStatus)) {
+        std::printf("[flags] --agent-reset-memory cannot be combined with another agent mode\n");
+        return false;
+    }
+    if (agentMode && (flags.replay || flags.replaySummary || flags.trace || flags.shot
+        || flags.preview || flags.testOverlay || flags.openMenu || flags.verify || flags.dump
+        || flags.classes || flags.calibrate || flags.scanPatches || flags.prepare
+        || flags.settingsCheck || flags.checkUpdates || flags.selftest)) {
+        std::printf("[flags] --agent flags cannot be combined with another mode\n");
+        return false;
+    }
     return true;
+}
+
+const std::vector<std::string>& flagNames()
+{
+    static const std::vector<std::string> names = {
+        "--help", "--version", "--check-updates", "--selftest", "--verify", "--dump",
+        "--dump-classes", "--prepare", "--calibrate", "--scan-patches", "--trace",
+        "--replay", "--replay-summary", "--settings-check", "--settings-file", "--out",
+        "--wait", "--write", "--menu", "--preview", "--test-overlay", "--capturable",
+        "--solid", "--shot", "--page", "--query", "--shot-size", "--agent-run",
+        "--agent-status", "--agent-json", "--agent-dry-run", "--agent-reset-memory"
+    };
+    return names;
 }
 
 } // namespace wraith::cli

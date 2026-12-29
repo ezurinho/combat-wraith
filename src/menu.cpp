@@ -3838,6 +3838,18 @@ void pageInfo(Canvas& c, Host& host, State& state)
         state.status = host.copyText(report);
     }
     c.text(info.x + 13.f + 178.f, info.y + info.h + 56.f, 13.f, "version and process state", kDim);
+    // 1.69.0: the repo agent one-line row: last decision, hit rate and blocks.
+    // The elision counts display bytes and never cuts the two-byte middle dot.
+    std::string agentText = host.agentLine();
+    const std::size_t agentFits = static_cast<std::size_t>((374.f - 24.f) / (11.f * 0.51f));
+    if (agentText.size() > agentFits) {
+        std::size_t cut = agentFits > 3 ? agentFits - 3 : agentFits;
+        while (cut > 0 && (static_cast<unsigned char>(agentText[cut]) & 0xC0) == 0x80) --cut;
+        agentText = agentText.substr(0, cut) + "...";
+    }
+    c.rect(178.f, 562.f, 374.f, 26.f, 8.f, kSurface, kBorder, 1.f);
+    c.rect(186.f, 571.f, 3.f, 8.f, 1.5f, kAccent);
+    c.text(196.f, 569.f, 11.f, agentText.c_str(), kMuted);
 }
 
 void pageUpdate(Canvas& c, Host& host, State& state)

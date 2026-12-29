@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.69.0 - 2026-12-29
+
+- **Repo agent**: a new self-learning agent with no LLM and no chat (`src/agent.hpp`, `src/agent.cpp`) runs one loop: OBSERVE (version, tests, checks, CI, errors, deps), DECIDE (rules plus the learned success rate per action kind), ACT (safe, idempotent fixes) and LEARN (every decision and outcome in `agent-memory.json`). Its hit rate goes up over time; an action that fails twice for the same kind and context is blocked and skipped, and a success clears the block.
+- **Real checks**: `version_file`, `version_readme`, `version_changelog`, `version_verify`, `readme_flags`, `readme_files`, `usage_flags`, `agent_docs`, `english`, `ui_style`, `workflow_hygiene`, `ci_workflows`, `offsets_json`, `deps_manifest` and `agent_memory`, all grounded in the repo's own gates.
+- **Real actions**: `fix_version_docs` (README release line, `docs/VERIFY.md`, `CHANGELOG.md` heading), `fix_readme_flags` (README Flags list against the CLI flags), `fix_workflow_timeout` (missing job timeouts), `fix_agent_docs` (the README Repo agent section), `repair_agent_memory` (archive a broken file and start fresh) and `record_observation` (a clean repo reports `nothing to do` and still records the cycle).
+- **CLI and memory**: `--agent-run`, `--agent-status`, `--agent-json`, `--agent-dry-run` and `--agent-reset-memory` work on the overlay exe and on the portable `combat-wraith-cli`; the memory file is `agent-memory.json` in the repo root. `--agent-dry-run` writes nothing and changes no memory.
+- **Menu line**: the info page shows one repo agent row (`agent: fix version docs · hit rate 67% (4/6) · 1 blocked`) in the menu's own flat style, in dark and light mode; the live host reads `agent-memory.json` only when it changes. The new `docs/renders/agent-info-720x680.png`, `agent-info-light-720x680.png` and `agent-info-1440x900.png` renders show the row.
+- **Tests**: a new `combat-wraith-agent-test` target (also built and run by `tests.bat`) proves the 0.5 initial rate, the score formula, the choice change after learning, the block after two failures, the skip, the block clear on success, persistence, dry run, the 200-entry history cap, memory repair and reset, status text and JSON, the real checks on temp fixtures and one real cycle on this repository. `tools/check_agent_cli.py` covers the CLI flags end to end on the built exe and on the portable CLI; `flags-test` covers the new flags and conflicts; `menu-test` covers the info page row in dark and light mode and its elision.
+
 ## 1.68.0 - 2026-12-29
 
 - **Alerts page**: a new `alerts` page (advanced mode, page 30) sits between feedback and search and holds three cards at 24 px rows: `low hp`, `hit look` and `session`.

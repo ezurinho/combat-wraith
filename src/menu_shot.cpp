@@ -106,6 +106,11 @@ struct PreviewHost : menu::Host {
     }
     // 1.67.0: reset stays read-only in the preview.
     std::string resetSession() override { return "preview: session stats not reset"; }
+    // 1.69.0: the info page render shows the repo agent line.
+    std::string agentLine() const override
+    {
+        return "agent: fix version docs · hit rate 67% (4/6) · 1 blocked";
+    }
 };
 
 int usage()

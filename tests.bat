@@ -19,4 +19,14 @@ cl /nologo /std:c++20 /EHsc /W4 /permissive- /utf-8 /O2 /MD ^
 if errorlevel 1 exit /b 1
 
 build\combat-wraith-tests.exe
+if errorlevel 1 exit /b 1
+
+rem 1.69.0: the repo agent tests: learning rules, real checks and the real cycle.
+cl /nologo /std:c++20 /EHsc /W4 /permissive- /utf-8 /O2 /MD ^
+  /I src /I third_party/json ^
+  src\agent_test.cpp src\agent.cpp src\flags.cpp ^
+  /Fe:build\combat-wraith-agent-test.exe /Fo:build\tests\
+if errorlevel 1 exit /b 1
+
+build\combat-wraith-agent-test.exe
 exit /b %errorlevel%

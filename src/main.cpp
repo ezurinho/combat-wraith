@@ -1,4 +1,5 @@
 #include "aim_curve.hpp"
+#include "agent.hpp"
 #include "app.hpp"
 #include "eventlog.hpp"
 #include "feedback.hpp"
@@ -531,6 +532,33 @@ int main(int argc, char** argv)
     }
     if (flags.version) {
         std::printf("combat-wraith %s\n", WRAITH_VERSION);
+        return 0;
+    }
+    // 1.69.0: the repo agent runs headless before any game or window opens.
+    if (flags.agentRun || flags.agentStatus || flags.agentResetMemory) {
+        wraith::agent::Options options;
+        options.dryRun = flags.agentDryRun;
+        const std::string root = wraith::agent::findRepoRoot(app::exeDir());
+        options.repoRoot = root.empty() ? app::exeDir() : root;
+        if (flags.agentResetMemory) {
+            std::string archived, error;
+            if (!wraith::agent::resetMemory(options, archived, error)) {
+                std::printf("[agent] %s\n", error.c_str());
+                return 1;
+            }
+            if (archived.empty()) std::printf("[agent] memory reset; no archive was needed\n");
+            else std::printf("[agent] memory archived to %s and reset\n", archived.c_str());
+            return 0;
+        }
+        if (flags.agentStatus) {
+            const wraith::agent::MemorySummary summary = wraith::agent::status(options);
+            if (flags.agentJson) std::printf("%s", wraith::agent::formatStatusJson(summary).c_str());
+            else std::printf("%s", wraith::agent::formatStatusText(summary).c_str());
+            return 0;
+        }
+        const wraith::agent::CycleReport report = wraith::agent::run_cycle(options);
+        if (flags.agentJson) std::printf("%s", wraith::agent::formatCycleJson(report).c_str());
+        else std::printf("%s\n", report.reportLine.c_str());
         return 0;
     }
     if (flags.settingsCheck) {

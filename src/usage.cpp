@@ -22,6 +22,11 @@ void printUsage()
     std::printf("  --replay-summary <path> print the frame count, length and team presence of a trace\n");
     std::printf("  --settings-check print the saved settings and any value clamped to the menu range\n");
     std::printf("  --settings-file <path> with --settings-check: read another file\n");
+    std::printf("  --agent-run     run one repo agent cycle and print the report line\n");
+    std::printf("  --agent-status  print the repo agent memory summary\n");
+    std::printf("  --agent-json    with --agent-run or --agent-status: print JSON\n");
+    std::printf("  --agent-dry-run with --agent-run: observe, decide and report only\n");
+    std::printf("  --agent-reset-memory archive agent-memory.json and start fresh\n");
     std::printf("  --out <path>    with --trace or --replay: destination file\n");
     std::printf("  --wait          wait for a match: with --trace, --verify, --dump or --calibrate\n");
     std::printf("  --write         with --calibrate: persist the result into offsets.json\n");

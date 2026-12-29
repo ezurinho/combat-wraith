@@ -1,3 +1,4 @@
+#include "agent.hpp"
 #include "app.hpp"
 #include "compass.hpp"
 #include "drawlist.h"
@@ -2758,6 +2759,25 @@ struct WinHost : menu::Host {
     }
 
     wraith::update::Info updateInfo() const override { return wraith::update::snapshot(); }
+    // 1.69.0: the repo agent line reads agent-memory.json once and re-reads it
+    // only when the file changes, so the info page pays one stat per frame.
+    std::string agentLine() const override
+    {
+        static std::string cachedPath;
+        static std::string cachedLine;
+        static std::filesystem::file_time_type cachedTime{};
+        static bool cached = false;
+        const std::string path = wraith::agent::defaultMemoryPath(app::exeDir());
+        std::error_code ec;
+        const std::filesystem::file_time_type time = std::filesystem::last_write_time(path, ec);
+        if (!cached || cachedPath != path || ec || (!ec && time != cachedTime)) {
+            cachedPath = path;
+            cachedLine = wraith::agent::statusLine(path);
+            cachedTime = ec ? std::filesystem::file_time_type{} : time;
+            cached = true;
+        }
+        return cachedLine;
+    }
     std::string saveClip() override { return app::saveHighlightClip(); }
     // 1.39.0: named profiles stored in settings.json.
     std::vector<std::string> profiles() const override { return app::profileNames(configPath); }
