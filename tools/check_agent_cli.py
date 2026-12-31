@@ -76,12 +76,12 @@ def make_fixture(root: Path, flags: list[str]) -> None:
     write(root, "src/demo.cpp", "// clean source\n")
     write(root, "src/usage.cpp", usage)
     write(root, ".github/workflows/ci.yml",
-          "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n"
+          "name: ci\non: push\npermissions:\n  contents: read\njobs:\n  build:\n    runs-on: ubuntu-latest\n"
           "    timeout-minutes: 10\n    steps:\n"
           "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"
           "        with:\n          persist-credentials: false\n")
     write(root, ".github/workflows/windows-release.yml",
-          "name: Windows .exe release\non:\n  workflow_dispatch:\njobs:\n  release:\n"
+          "name: Windows .exe release\non:\n  workflow_dispatch:\npermissions:\n  contents: read\njobs:\n  release:\n"
           "    runs-on: windows-latest\n    timeout-minutes: 60\n    steps:\n"
           "      - run: |\n"
           "          $files = @(\n"

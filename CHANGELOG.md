@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.72.0 - 2026-12-31
+
+- **Repo agent round 4**: the repo agent guards workflow permissions and learns recent context outcomes faster, with no new CLI flags and no menu changes.
+- **New check**: `workflow_permissions` checks that every `.github/workflows/*.yml` file declares top-level `permissions:` (least privilege); the agent now runs 20 checks.
+- **New action**: `fix_workflow_permissions` adds `permissions:` with `contents: read` before `jobs:` in a workflow that lacks it. It honors `--agent-dry-run`, is idempotent and refuses honestly when the workflow has write markers (`contents: write`, `id-token: write`, `gh release`, `git push`, `npm publish` or `pull_request_target`), so it never weakens a release job.
+- **Sharper learning**: new `Memory::recentContextRate` weights the newest outcomes for each `kind|context` pair with the 0.8 step decay and a 7-day half-life. `effectiveRate` now blends the kind rate, the kind recency rate, the context rate and the recent context rate, so a file or check that just worked wins again and old context losses fade. `--agent-status` text now shows confidence for each context row too.
+- **Tests**: `src/agent_test.cpp` adds cases for `workflow_permissions` and `fix_workflow_permissions` (dry run, real cycle, idempotent, honest refusal on write workflows) and for recent context learning (7-day half-life, fallback, decision flip); the real-repo case now expects 20 checks. `tools/check_agent_cli.py` fixture carries top-level permissions in its workflows.
+
 ## 1.71.0 - 2026-12-31
 
 - **Repo agent round 3**: the repo agent guards the release assets and forgets old outcomes over time, with no new CLI flags and no menu changes.

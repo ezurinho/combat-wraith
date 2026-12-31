@@ -31,6 +31,7 @@ namespace {
 
 constexpr int kHistoryCap = 200;
 constexpr double kRecencyHalfLifeDays = 14.0;
+constexpr double kContextHalfLifeDays = 7.0;
 
 struct Paths {
     fs::path root;
@@ -173,6 +174,35 @@ std::vector<std::string> releaseAssets(const std::string& version)
         "RELEASE_NOTES.txt",
         "SHA256SUMS.txt"
     };
+}
+
+struct RecentOutcome {
+    double wins = 0.0;
+    double losses = 0.0;
+    int seen = 0;
+};
+
+RecentOutcome recentOutcome(const Memory& memory, const std::string& kind,
+    const std::string* context, double halfLifeDays)
+{
+    const std::time_t now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    RecentOutcome out;
+    double weight = 1.0;
+    for (auto it = memory.history.rbegin(); it != memory.history.rend() && out.seen < 20; ++it) {
+        if (it->kind != kind) continue;
+        if (context && it->context != *context) continue;
+        double outcomeWeight = weight;
+        std::time_t stamp = 0;
+        if (parseIsoUtc(it->ts, stamp) && now > stamp) {
+            const double ageDays = static_cast<double>(now - stamp) / 86400.0;
+            outcomeWeight *= std::pow(0.5, ageDays / halfLifeDays);
+        }
+        if (it->ok) out.wins += outcomeWeight;
+        else out.losses += outcomeWeight;
+        weight *= 0.8;
+        ++out.seen;
+    }
+    return out;
 }
 
 bool isWordByte(unsigned char ch)
@@ -588,6 +618,19 @@ std::vector<fs::path> workflowFiles(const fs::path& root)
     return files;
 }
 
+bool workflowHasPermissions(const std::vector<std::string>& lines, int* jobsLine = nullptr)
+{
+    bool found = false;
+    int jobs = -1;
+    for (int i = 0; i < static_cast<int>(lines.size()); ++i) {
+        const std::string& line = lines[i];
+        if (!line.empty() && line[0] != ' ' && line[0] != '\t' && startsWith(line, "permissions:")) found = true;
+        if (jobs < 0 && trim(line) == "jobs:") jobs = i;
+    }
+    if (jobsLine) *jobsLine = jobs;
+    return found;
+}
+
 std::vector<WorkflowProblem> scanWorkflow(const fs::path& root, const fs::path& path)
 {
     std::vector<WorkflowProblem> problems;
@@ -934,9 +977,9 @@ std::string buildFlagsParagraph()
 const char* const kAgentSection =
     "## Repo agent\n"
     "\n"
-    "The repo agent is one small self-learning loop with no LLM and no chat: OBSERVE (version, tests, 19 checks, CI, errors, deps), DECIDE (rules plus the learned success rate), ACT (safe, idempotent fixes; `--agent-dry-run` only reports) and LEARN (every decision and outcome is saved to `agent-memory.json`; an action that fails twice is left alone). Its hit rate goes up over time.\n"
+    "The repo agent is one small self-learning loop with no LLM and no chat: OBSERVE (version, tests, 20 checks, CI, errors, deps), DECIDE (rules plus the learned success rate), ACT (safe, idempotent fixes; `--agent-dry-run` only reports) and LEARN (every decision and outcome is saved to `agent-memory.json`; an action that fails twice is left alone). Its hit rate goes up over time.\n"
     "\n"
-    "The learned rate blends the kind rate, a recency-weighted rate over the newest outcomes and a per-context rate, so an action that works for one file or check is picked first next time. The recency rate also halves every 14 days, so old outcomes fade and fresh ones count more. Every kind and context also keeps a failure streak (reset on a win) and a confidence (`tries / (tries + 2)`) shown by `--agent-status`; a block clears when that check passes again or a retry succeeds.\n"
+    "The learned rate blends the kind rate, a recency-weighted rate over the newest outcomes, a per-context rate and a recent per-context rate, so an action that works for one file or check is picked first next time. The kind recency rate halves every 14 days and the context recency rate every 7 days, so old outcomes fade and fresh ones count more. Every kind and context also keeps a failure streak (reset on a win) and a confidence (`tries / (tries + 2)`) shown by `--agent-status`; a block clears when that check passes again or a retry succeeds.\n"
     "\n"
     "```bat\n"
     "combat-wraith.exe --agent-run\n"
@@ -1075,6 +1118,7 @@ std::string relatedCheck(const std::string& kind, const std::string& context)
     }
     if (kind == "fix_readme_flags") return "readme_flags";
     if (kind == "fix_workflow_timeout" || kind == "fix_workflow_token") return "workflow_hygiene";
+    if (kind == "fix_workflow_permissions") return "workflow_permissions";
     if (kind == "fix_offsets_embedded") return "offsets_embedded";
     if (kind == "fix_agent_docs") return "agent_docs";
     if (kind == "repair_agent_memory") return "agent_memory";
@@ -1139,26 +1183,9 @@ double Memory::rate(const std::string& kind) const
 
 double Memory::recentRate(const std::string& kind) const
 {
-    const std::time_t now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    double weightedWins = 0.0;
-    double weightedLosses = 0.0;
-    double weight = 1.0;
-    int seen = 0;
-    for (auto it = history.rbegin(); it != history.rend() && seen < 20; ++it) {
-        if (it->kind != kind) continue;
-        double outcomeWeight = weight;
-        std::time_t stamp = 0;
-        if (parseIsoUtc(it->ts, stamp) && now > stamp) {
-            const double ageDays = static_cast<double>(now - stamp) / 86400.0;
-            outcomeWeight *= std::pow(0.5, ageDays / kRecencyHalfLifeDays);
-        }
-        if (it->ok) weightedWins += outcomeWeight;
-        else weightedLosses += outcomeWeight;
-        weight *= 0.8;
-        ++seen;
-    }
-    if (seen == 0) return rate(kind);
-    return (weightedWins + 1.0) / (weightedWins + weightedLosses + 2.0);
+    const RecentOutcome outcome = recentOutcome(*this, kind, nullptr, kRecencyHalfLifeDays);
+    if (outcome.seen == 0) return rate(kind);
+    return (outcome.wins + 1.0) / (outcome.wins + outcome.losses + 2.0);
 }
 
 double Memory::contextRate(const std::string& kind, const std::string& context) const
@@ -1167,9 +1194,17 @@ double Memory::contextRate(const std::string& kind, const std::string& context) 
     return it == contexts.end() ? 0.5 : it->second.rate();
 }
 
+double Memory::recentContextRate(const std::string& kind, const std::string& context) const
+{
+    const RecentOutcome outcome = recentOutcome(*this, kind, &context, kContextHalfLifeDays);
+    if (outcome.seen == 0) return contextRate(kind, context);
+    return (outcome.wins + 1.0) / (outcome.wins + outcome.losses + 2.0);
+}
+
 double Memory::effectiveRate(const std::string& kind, const std::string& context) const
 {
-    return (2.0 * rate(kind) + recentRate(kind) + contextRate(kind, context)) / 4.0;
+    return (2.0 * rate(kind) + recentRate(kind) + contextRate(kind, context)
+        + recentContextRate(kind, context)) / 5.0;
 }
 
 int Memory::wins() const
@@ -1251,6 +1286,7 @@ std::string kindTitle(const std::string& kind)
     if (kind == "fix_readme_assets") return "fix README assets";
     if (kind == "fix_workflow_timeout") return "fix workflow timeout";
     if (kind == "fix_workflow_token") return "fix workflow token";
+    if (kind == "fix_workflow_permissions") return "fix workflow permissions";
     if (kind == "fix_offsets_embedded") return "fix embedded offsets";
     if (kind == "fix_agent_docs") return "fix repo agent docs";
     if (kind == "repair_agent_memory") return "repair agent memory";
@@ -1624,6 +1660,26 @@ Observation observe(const Options& options)
         obs.checks.push_back(check);
     }
     {
+        // 1.72.0: every workflow declares top-level permissions.
+        Observation::Check check;
+        check.name = "workflow_permissions";
+        const std::vector<fs::path> files = workflowFiles(root);
+        std::vector<std::string> missing;
+        for (const fs::path& file : files) {
+            std::string text;
+            if (!readText(file, text)) continue;
+            if (workflowHasPermissions(splitLines(text))) continue;
+            std::error_code ec;
+            missing.push_back(fs::relative(file, root, ec).generic_string());
+        }
+        check.ok = !files.empty() && missing.empty();
+        if (files.empty()) check.detail = "no workflow files in .github/workflows";
+        else if (missing.empty()) check.detail = std::to_string(files.size()) + " workflow files declare permissions";
+        else check.detail = "missing top-level permissions: " + missing.front()
+            + (missing.size() > 1 ? " (+" + std::to_string(missing.size() - 1) + " more)" : "");
+        obs.checks.push_back(check);
+    }
+    {
         // 1.71.0: the release workflow still uploads the six usual assets.
         Observation::Check check;
         check.name = "release_workflow_assets";
@@ -1812,6 +1868,16 @@ std::vector<Candidate> decide(const Observation& observation, const Memory& memo
                 add("fix_workflow_token", context, "fix workflow token",
                     check.detail, 0.7, "checkout sets persist-credentials: false");
             }
+        } else if (check.name == "workflow_permissions") {
+            std::string context = "workflow_permissions";
+            const std::size_t pos = check.detail.find(": ");
+            if (pos != std::string::npos) {
+                context = check.detail.substr(pos + 2);
+                const std::size_t more = context.find(" (+");
+                if (more != std::string::npos) context = context.substr(0, more);
+            }
+            add("fix_workflow_permissions", context, "fix workflow permissions",
+                check.detail, 0.7, "every workflow declares top-level permissions");
         } else if (check.name == "offsets_embedded") {
             add("fix_offsets_embedded", "offsets_embedded", "fix embedded offsets",
                 check.detail, 0.8, "embedded offsets match offsets.json");
@@ -2039,6 +2105,54 @@ ActionResult act(const Candidate& candidate, const Options& options)
         if (!dryRun && !writeText(path, next)) return finish(false, false, "could not write README.md");
         return finish(true, true, (dryRun ? "would update " : "updated ")
             + std::string("README release line assets"));
+    }
+
+    if (kind == "fix_workflow_permissions") {
+        std::vector<fs::path> targets;
+        if (!context.empty() && context != "workflow_permissions") {
+            std::error_code ec;
+            const fs::path p = root / context;
+            if (fs::is_regular_file(p, ec)) targets.push_back(p);
+        } else {
+            targets = workflowFiles(root);
+        }
+        if (targets.empty()) return finish(false, false, "no workflow file to fix: " + context);
+        struct Change {
+            fs::path path;
+            std::string text;
+        };
+        std::vector<Change> changes;
+        static const std::regex writeRe(
+            R"(contents:\s*write|id-token:\s*write|gh release|git push|npm publish|pull_request_target)",
+            std::regex::icase);
+        for (const fs::path& path : targets) {
+            std::string text;
+            if (!readText(path, text)) continue;
+            std::vector<std::string> lines = splitLines(text);
+            int jobsAt = -1;
+            if (workflowHasPermissions(lines, &jobsAt)) continue;
+            bool mayWrite = false;
+            for (const std::string& line : lines) {
+                if (!isCommentLine(line) && std::regex_search(line, writeRe)) { mayWrite = true; break; }
+            }
+            if (mayWrite) return finish(false, false,
+                "workflow may need write permissions; add permissions by hand: " + path.filename().string());
+            if (jobsAt < 0) return finish(false, false, "workflow has no jobs: line: " + path.filename().string());
+            lines.insert(lines.begin() + jobsAt, "permissions:");
+            lines.insert(lines.begin() + jobsAt + 1, "  contents: read");
+            lines.insert(lines.begin() + jobsAt + 2, "");
+            changes.push_back(Change{ path, joinLines(lines) });
+        }
+        if (changes.empty()) return finish(true, false, "every workflow already declares top-level permissions");
+        std::vector<std::string> fixed;
+        for (const Change& change : changes) {
+            if (!dryRun && !writeText(change.path, change.text))
+                return finish(false, false, "could not write " + change.path.filename().string());
+            std::error_code ec;
+            fixed.push_back(fs::relative(change.path, root, ec).generic_string());
+        }
+        return finish(true, true, (dryRun ? "would add top-level permissions to " : "added top-level permissions to ")
+            + joinList(fixed, ", "));
     }
 
     if (kind == "fix_workflow_timeout") {
@@ -2575,9 +2689,11 @@ std::string formatStatusText(const MemorySummary& summary)
         out += "contexts:\n";
         for (const auto& [key, st] : summary.contexts) {
             const int ratePct = static_cast<int>(std::lround(st.rate() * 100.0));
+            const int confPct = static_cast<int>(std::lround(st.confidence() * 100.0));
             out += "  " + key + ": " + std::to_string(st.wins) + " wins, "
                 + std::to_string(st.losses) + " losses, rate " + std::to_string(ratePct)
-                + "%, streak " + std::to_string(st.streak) + "\n";
+                + "%, streak " + std::to_string(st.streak) + ", confidence "
+                + std::to_string(confPct) + "%\n";
         }
     }
     if (summary.blocked.empty()) {

@@ -142,9 +142,9 @@ void makeCleanRepo(const fs::path& root)
     put(root, "src/demo.cpp", "// clean source\n");
     put(root, "src/usage.cpp", usageSource());
     put(root, ".github/workflows/ci.yml",
-        "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n");
+        "name: ci\non: push\npermissions:\n  contents: read\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n");
     put(root, ".github/workflows/windows-release.yml",
-        "name: Windows .exe release\non:\n  workflow_dispatch:\njobs:\n  release:\n"
+        "name: Windows .exe release\non:\n  workflow_dispatch:\npermissions:\n  contents: read\njobs:\n  release:\n"
         "    runs-on: windows-latest\n    timeout-minutes: 60\n    steps:\n"
         "      - run: |\n"
         "          $files = @(\n"
@@ -543,7 +543,7 @@ void testWorkflowTokenWithoutWith()
     TempRepo repo;
     makeCleanRepo(repo.root);
     put(repo.root, ".github/workflows/ci.yml",
-        "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n"
+        "name: ci\non: push\npermissions:\n  contents: read\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n"
         "    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n");
     const Options options = optionsFor(repo.root);
     const Observation before = wraith::agent::observe(options);
@@ -762,7 +762,8 @@ void testContextAndRecencyLearning()
         "a new context starts at 0.5");
     const double expected = (2.0 * memory.rate("fix_version_docs")
         + memory.recentRate("fix_version_docs")
-        + memory.contextRate("fix_version_docs", "version_verify")) / 4.0;
+        + memory.contextRate("fix_version_docs", "version_verify")
+        + memory.recentContextRate("fix_version_docs", "version_verify")) / 5.0;
     check(near(memory.effectiveRate("fix_version_docs", "version_verify"), expected),
         "effective rate blends kind, recency and context rates");
     const std::vector<Candidate> candidates = wraith::agent::decide(observation, memory);
@@ -838,9 +839,13 @@ void testStreakAndConfidence()
             && failedJson["contexts"]["fix_version_docs|version_readme"]["streak"] == 2,
         "status JSON carries confidence, streak and contexts");
     const std::string failedText = wraith::agent::formatStatusText(failed);
+    const std::size_t ctxPos = failedText.find("fix_version_docs|version_readme:");
+    const std::size_t ctxEnd = ctxPos == std::string::npos ? std::string::npos : failedText.find('\n', ctxPos);
     check(failedText.find("confidence: 50%") != std::string::npos
             && failedText.find("streak 2") != std::string::npos
-            && failedText.find("contexts:") != std::string::npos,
+            && failedText.find("contexts:") != std::string::npos
+            && ctxPos != std::string::npos && ctxEnd != std::string::npos
+            && failedText.substr(ctxPos, ctxEnd - ctxPos).find("confidence 50%") != std::string::npos,
         "status text shows confidence, streaks and contexts");
 
     wraith::agent::learn(candidate, ActionResult{ true, false, "three" }, options);
@@ -974,10 +979,11 @@ void testOldMemoryCompatibility()
             && old.stats.at("record_observation").streak == 0 && old.contexts.empty(),
         "a 1.69 memory file loads without contexts or streak");
     const double oldRecent = old.recentRate("record_observation");
+    const double oldContextRecent = old.recentContextRate("record_observation", "repo");
     check(near(old.rate("record_observation"), 2.0 / 3.0)
             && oldRecent >= 0.5 && oldRecent <= 2.0 / 3.0
             && near(old.effectiveRate("record_observation", "repo"),
-                (2.0 * (2.0 / 3.0) + oldRecent + 0.5) / 4.0),
+                (2.0 * (2.0 / 3.0) + oldRecent + 0.5 + oldContextRecent) / 5.0),
         "a 1.69 memory keeps its learned rate and has no context bias yet");
     const nlohmann::json doc = nlohmann::json::parse(wraith::agent::memoryToText(old));
     check(doc.contains("contexts") && doc["contexts"].is_object()
@@ -1121,6 +1127,128 @@ void testTimeAwareRecency()
         "a parseable age makes old losses count less than unparseable stamps");
 }
 
+void testWorkflowPermissionsCheckAndFix()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    const Options options = optionsFor(repo.root);
+    const Observation clean = wraith::agent::observe(options);
+    const Observation::Check* ok = findCheck(clean, "workflow_permissions");
+    check(ok && ok->ok && ok->detail.find("2 workflow files") != std::string::npos,
+        "workflow_permissions passes on a clean fixture");
+
+    std::string workflow = get(repo.root, ".github/workflows/ci.yml");
+    const std::string block = "permissions:\n  contents: read\n";
+    const std::size_t pos = workflow.find(block);
+    check(pos != std::string::npos, "fixture workflow declares top-level permissions");
+    workflow.erase(pos, block.size());
+    put(repo.root, ".github/workflows/ci.yml", workflow);
+    const Observation before = wraith::agent::observe(options);
+    const Observation::Check* missing = findCheck(before, "workflow_permissions");
+    check(missing && !missing->ok && missing->detail.find(".github/workflows/ci.yml") != std::string::npos,
+        "workflow_permissions names the workflow without permissions");
+    const std::vector<Candidate> candidates = wraith::agent::decide(before, Memory{});
+    const Candidate* fix = nullptr;
+    for (const Candidate& c : candidates) if (c.kind == "fix_workflow_permissions") fix = &c;
+    check(fix && fix->context == ".github/workflows/ci.yml" && near(fix->base, 0.7),
+        "decide offers fix_workflow_permissions with base 0.7");
+
+    Options dry = options;
+    dry.dryRun = true;
+    const ActionResult would = wraith::agent::act(*fix, dry);
+    check(would.ok && would.changed && get(repo.root, ".github/workflows/ci.yml") == workflow,
+        "the workflow permissions fix honors dry run");
+
+    const CycleReport report = wraith::agent::run_cycle(options);
+    check(report.hasChosen && report.chosen.kind == "fix_workflow_permissions"
+            && report.result.ok && report.result.changed,
+        "the cycle adds top-level permissions");
+    const std::string fixed = get(repo.root, ".github/workflows/ci.yml");
+    check(fixed.find("on: push\npermissions:\n  contents: read\n\njobs:\n") != std::string::npos,
+        "permissions land before jobs");
+    check(findCheck(wraith::agent::observe(options), "workflow_permissions")->ok,
+        "workflow_permissions passes after the fix");
+    const ActionResult again = wraith::agent::act(report.chosen, options);
+    check(again.ok && !again.changed, "the workflow permissions fix is idempotent");
+
+    put(repo.root, ".github/workflows/ci.yml",
+        "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n"
+        "    steps:\n      - run: gh release upload v1.0.0 file\n");
+    const Observation writeObs = wraith::agent::observe(options);
+    const Observation::Check* writeCheck = findCheck(writeObs, "workflow_permissions");
+    check(writeCheck && !writeCheck->ok, "workflow_permissions catches a workflow with no permissions");
+    const std::vector<Candidate> writeCandidates = wraith::agent::decide(writeObs, Memory{});
+    const Candidate* writeFix = nullptr;
+    for (const Candidate& c : writeCandidates) if (c.kind == "fix_workflow_permissions") writeFix = &c;
+    check(writeFix != nullptr, "decide offers the permissions fix for the write workflow");
+    const std::string writeBefore = get(repo.root, ".github/workflows/ci.yml");
+    const ActionResult refused = wraith::agent::act(*writeFix, options);
+    check(!refused.ok && refused.detail.find("add permissions by hand") != std::string::npos
+            && get(repo.root, ".github/workflows/ci.yml") == writeBefore,
+        "act refuses a workflow that may need write permissions");
+}
+
+void testContextRecentLearning()
+{
+    Memory memory;
+    memory.stats["fix_version_docs"] = wraith::agent::KindStats{ 1, 1, 2, "" };
+    memory.contexts["fix_version_docs|version_readme"] = wraith::agent::KindStats{ 0, 2, 2, "" };
+    memory.contexts["fix_version_docs|version_verify"] = wraith::agent::KindStats{ 2, 0, 2, "" };
+    check(near(memory.recentContextRate("fix_version_docs", "version_verify"),
+            memory.contextRate("fix_version_docs", "version_verify")),
+        "a context with no history falls back to its Laplace context rate");
+
+    const long long recent = 3600;
+    const long long old = 90LL * 86400;
+    for (int i = 0; i < 2; ++i) {
+        wraith::agent::HistoryEntry oldLoss;
+        oldLoss.ts = isoAgo(old);
+        oldLoss.kind = "fix_version_docs";
+        oldLoss.context = "version_readme";
+        oldLoss.ok = false;
+        memory.history.push_back(oldLoss);
+        wraith::agent::HistoryEntry oldWin;
+        oldWin.ts = isoAgo(old);
+        oldWin.kind = "fix_version_docs";
+        oldWin.context = "version_verify";
+        oldWin.ok = true;
+        memory.history.push_back(oldWin);
+    }
+    for (int i = 0; i < 2; ++i) {
+        wraith::agent::HistoryEntry recentWin;
+        recentWin.ts = isoAgo(recent);
+        recentWin.kind = "fix_version_docs";
+        recentWin.context = "version_readme";
+        recentWin.ok = true;
+        memory.history.push_back(recentWin);
+        wraith::agent::HistoryEntry recentLoss;
+        recentLoss.ts = isoAgo(recent);
+        recentLoss.kind = "fix_version_docs";
+        recentLoss.context = "version_verify";
+        recentLoss.ok = false;
+        memory.history.push_back(recentLoss);
+    }
+    const double recentDecay = std::pow(0.5, 3600.0 / 86400.0 / 7.0);
+    const double oldDecay = std::pow(0.5, 90.0 / 7.0);
+    const double wins = (1.0 + 0.8) * recentDecay;
+    const double losses = (0.64 + 0.512) * oldDecay;
+    const double expected = (wins + 1.0) / (wins + losses + 2.0);
+    check(near(memory.recentContextRate("fix_version_docs", "version_readme"), expected, 0.002),
+        "recent context rate halves stale outcomes every 7 days");
+    check(memory.recentContextRate("fix_version_docs", "version_readme") > 0.65
+            && memory.recentContextRate("fix_version_docs", "version_verify") < 0.35,
+        "recent context wins beat stale context losses and the other way round");
+    check(memory.contextRate("fix_version_docs", "version_verify")
+            > memory.contextRate("fix_version_docs", "version_readme"),
+        "the all-time context rate still favors the old winner");
+
+    const Observation observation = observationWithFailing({ "version_readme", "version_verify" });
+    const std::vector<Candidate> candidates = wraith::agent::decide(observation, memory);
+    check(candidates.size() >= 2 && candidates[0].kind == "fix_version_docs"
+            && candidates[0].context == "version_readme",
+        "recent context memory picks the context that just worked");
+}
+
 void testRealRepo()
 {
     const std::string root = wraith::agent::findRepoRoot();
@@ -1135,11 +1263,11 @@ void testRealRepo()
     const std::string expectedVersion = wraith::agent::trim(get(fs::path(root), ".github/version"));
     check(!expectedVersion.empty() && observation.version == expectedVersion,
         "observe reads the real .github/version");
-    check(observation.checks.size() >= 19, "observe runs the repo checks");
+    check(observation.checks.size() >= 20, "observe runs the repo checks");
     const char* const names[] = {
         "version_file", "version_readme", "readme_assets", "version_changelog",
         "version_verify", "readme_flags", "readme_files", "doc_links", "usage_flags",
-        "agent_docs", "english", "ui_style", "workflow_hygiene",
+        "agent_docs", "english", "ui_style", "workflow_hygiene", "workflow_permissions",
         "release_workflow_assets", "ci_workflows", "offsets_json", "offsets_embedded",
         "deps_manifest", "agent_memory"
     };
@@ -1228,6 +1356,10 @@ int main()
     testReleaseWorkflowAssetsCheck();
     std::printf("[time-aware recency]\n");
     testTimeAwareRecency();
+    std::printf("[workflow permissions check and fix]\n");
+    testWorkflowPermissionsCheckAndFix();
+    std::printf("[context recency learning]\n");
+    testContextRecentLearning();
     std::printf("[real repo checks and cycle]\n");
     testRealRepo();
 

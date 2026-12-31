@@ -1,7 +1,15 @@
 # Check Combat Wraith
 
-The current version is `1.71.0`. These steps use a saved trace, so they need no
+The current version is `1.72.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Repo agent round 4 1.72.0
+
+1. Run `combat-wraith.exe --agent-run` on a clean repo: the agent observes 20 checks (`workflow_permissions` is new), picks `record_observation` (`nothing to do`) and records the cycle in `agent-memory.json`. The line keeps the shared format.
+2. Remove the top-level `permissions:` block from `.github/workflows/ci.yml`: `workflow_permissions` fails and names `.github/workflows/ci.yml`; `--agent-run` picks `fix_workflow_permissions` (base 0.7), adds `permissions:` with `contents: read` before `jobs:` and leaves the rest of the file alone. `--agent-run --agent-dry-run` prints the action without writing the file. Run it again: it is idempotent.
+3. Add `gh release upload` or `contents: write` to a workflow without top-level permissions: `fix_workflow_permissions` refuses honestly and says to add permissions by hand, so it never weakens a release job.
+4. Recent context learning: keep recent wins for one `kind|context` pair and recent losses for another pair of the same kind, with old opposite results from 90 days ago. `--agent-status --agent-json` shows the context stats; the recent context rate halves every 7 days, so the pair that just worked is picked again. A pair with no history falls back to its Laplace context rate.
+5. `--agent-status` text shows `confidence NN%` on each context row, like the kind rows. `combat-wraith-agent-test` covers `workflow_permissions` and `fix_workflow_permissions` and recent context learning. `tools/check_agent_cli.py` checks the CLI flags end to end on the built exe and on the portable CLI.
 
 ## Repo agent round 3 1.71.0
 

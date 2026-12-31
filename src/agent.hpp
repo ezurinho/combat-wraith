@@ -103,11 +103,17 @@ struct Memory {
     // Learned success rate with a Laplace prior: (wins + 1) / (wins + losses + 2).
     double rate(const std::string& kind) const;
     // 1.70.0: rate from the newest outcomes of this kind, decayed by 0.8 each
-    // step; falls back to rate(kind) when no history for the kind exists.
+    // step and by a 14-day half-life; falls back to rate(kind) when no history
+    // for the kind exists.
     double recentRate(const std::string& kind) const;
     // 1.70.0: Laplace rate for one (kind, context) pair.
     double contextRate(const std::string& kind, const std::string& context) const;
-    // 1.70.0: the rate decide uses: (2 * rate + recentRate + contextRate) / 4.
+    // 1.72.0: recent rate for one (kind, context) pair, decayed by 0.8 each
+    // step and by a 7-day half-life; falls back to contextRate when no history
+    // for the pair exists.
+    double recentContextRate(const std::string& kind, const std::string& context) const;
+    // 1.72.0: the rate decide uses:
+    // (2 * rate + recentRate + contextRate + recentContextRate) / 5.
     double effectiveRate(const std::string& kind, const std::string& context) const;
     // Total wins divided by total tries, 0 when nothing ran yet.
     double hitRate() const;
