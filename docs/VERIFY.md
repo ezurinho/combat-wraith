@@ -1,7 +1,17 @@
 # Check Combat Wraith
 
-The current version is `1.69.0`. These steps use a saved trace, so they need no
+The current version is `1.70.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Repo agent round 2 1.70.0
+
+1. Run `combat-wraith.exe --agent-status`: the text adds `confidence: NN% (tries / (tries + 2))`, a `contexts:` list and a `streak` plus `confidence` on each kind row. `--agent-status --agent-json` adds top-level `confidence`, per-kind `streak` and `confidence`, and a `contexts` object keyed `kind|context`. The shared line is unchanged.
+2. Run `combat-wraith.exe --agent-run` on a clean repo: the agent observes 17 checks (`offsets_embedded` and `doc_links` are new), picks `record_observation` (`nothing to do`) and saves a `contexts` object and `streak: 0` fields in `agent-memory.json`. A 1.69 memory file without those fields loads and runs fine.
+3. Edit `offsets.json` without touching `src/offsets_default_embedded.hpp`: `offsets_embedded` fails and `--agent-run` picks `fix_offsets_embedded`, rewrites the `R"WRAITH_OFFSETS(` block to match `offsets.json`, and the next cycle reports `nothing to do`. `--agent-run --agent-dry-run` prints the action without writing the header.
+4. Add a line to `docs/VERIFY.md` that names a file under `docs/` that does not exist: `doc_links` fails and names the missing path. The agent offers no auto fix and reports `review failing checks`. Create that file: `doc_links` passes again.
+5. Remove `persist-credentials: false` from a checkout step in `.github/workflows/windows-release.yml` (or delete its `with:` block): `workflow_hygiene` fails with `checkout keeps the token` and `--agent-run` picks `fix_workflow_token` for that file. It adds `persist-credentials: false` under the existing `with:` block, or adds `with:` first when there is none, then `workflow_hygiene` passes. Run it again: it is idempotent.
+6. Block pruning: block an action by failing it twice for the same kind and context (for example a README flag the CLI rejects), then remove the bad text so the check passes. The next `--agent-run` clears the stale entry from `blocked` in `agent-memory.json` while the check stays clean; while the check still fails, the block stays and the action is skipped.
+7. `combat-wraith-agent-test` covers context-aware choice, recency weighting with decay 0.8, streak and confidence in text and JSON, stale block pruning, both token-fix shapes, `fix_offsets_embedded`, `doc_links` and 1.69 memory compatibility. `tools/check_agent_cli.py` checks the new status fields on the built exe and on the portable CLI.
 
 ## Repo agent 1.69.0
 

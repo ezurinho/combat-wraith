@@ -79,6 +79,11 @@ def make_fixture(root: Path, flags: list[str]) -> None:
           "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"
           "        with:\n          persist-credentials: false\n")
     write(root, "offsets.json", "{\"meta\":{\"module\":\"GameAssembly.dll\"},\"player\":{}}\n")
+    write(root, "src/offsets_default_embedded.hpp",
+          "#pragma once\n\nnamespace wraith {\n"
+          "inline constexpr const char* kEmbeddedOffsetsJson = R\"WRAITH_OFFSETS("
+          "{\"meta\":{\"module\":\"GameAssembly.dll\"},\"player\":{}}\n"
+          ")WRAITH_OFFSETS\";\n}\n")
     write(root, "build.bat", "@echo off\n")
     write(root, "run.bat", "@echo off\n")
     write(root, "prepare.bat", "@echo off\n")
@@ -144,10 +149,14 @@ def main() -> int:
         assert "fix_version_docs" in status["per_kind"] and "record_observation" in status["per_kind"], status
         assert status["last"]["kind"] == "record_observation" and status["last"]["ok"], status
         assert status["line"] == "agent: nothing to do · hit rate 100% (4/4) · 0 blocked", status
+        assert status["confidence"] > 0.6, status
+        assert status["per_kind"]["fix_version_docs"]["streak"] == 0, status
+        assert "fix_version_docs|version_readme" in status["contexts"], status
 
         done = run(exe, root, "--agent-status")
         assert done.returncode == 0, done.stdout + done.stderr
         assert "kinds:" in done.stdout and "blocked: none" in done.stdout, done.stdout
+        assert "confidence:" in done.stdout and "contexts:" in done.stdout, done.stdout
 
         done = run(exe, root, "--agent-reset-memory")
         assert done.returncode == 0, done.stdout + done.stderr

@@ -666,6 +666,35 @@ std::vector<WorkflowProblem> scanAllWorkflows(const fs::path& root, std::vector<
 
 // ---- memory ----------------------------------------------------------------
 
+bool parseStatsEntry(const json& value, const std::string& label, KindStats& out, std::string& error)
+{
+    if (!value.is_object()) { error = label + " is not an object"; return false; }
+    if (!value.contains("wins") || !value["wins"].is_number_integer()
+        || !value.contains("losses") || !value["losses"].is_number_integer()
+        || !value.contains("tries") || !value["tries"].is_number_integer()) {
+        error = label + " needs integer wins, losses and tries";
+        return false;
+    }
+    KindStats s;
+    s.wins = value["wins"].get<int>();
+    s.losses = value["losses"].get<int>();
+    s.tries = value["tries"].get<int>();
+    if (s.wins < 0 || s.losses < 0 || s.tries != s.wins + s.losses) {
+        error = label + " tries does not match wins + losses";
+        return false;
+    }
+    if (value.contains("last") && value["last"].is_string()) s.last = value["last"].get<std::string>();
+    if (value.contains("streak")) {
+        if (!value["streak"].is_number_integer() || value["streak"].get<int>() < 0) {
+            error = label + " streak must be a non-negative integer";
+            return false;
+        }
+        s.streak = value["streak"].get<int>();
+    }
+    out = s;
+    return true;
+}
+
 bool parseMemoryText(const std::string& text, Memory& out, std::string& error)
 {
     json doc;
@@ -688,25 +717,17 @@ bool parseMemoryText(const std::string& text, Memory& out, std::string& error)
     Memory m;
     m.version = 1;
     for (auto it = doc["stats"].begin(); it != doc["stats"].end(); ++it) {
-        const std::string key = it.key();
-        const json& value = it.value();
-        if (!value.is_object()) { error = "stats." + key + " is not an object"; return false; }
-        if (!value.contains("wins") || !value["wins"].is_number_integer()
-            || !value.contains("losses") || !value["losses"].is_number_integer()
-            || !value.contains("tries") || !value["tries"].is_number_integer()) {
-            error = "stats." + key + " needs integer wins, losses and tries";
-            return false;
-        }
         KindStats s;
-        s.wins = value["wins"].get<int>();
-        s.losses = value["losses"].get<int>();
-        s.tries = value["tries"].get<int>();
-        if (s.wins < 0 || s.losses < 0 || s.tries != s.wins + s.losses) {
-            error = "stats." + key + " tries does not match wins + losses";
-            return false;
+        if (!parseStatsEntry(it.value(), "stats." + it.key(), s, error)) return false;
+        m.stats[it.key()] = s;
+    }
+    if (doc.contains("contexts")) {
+        if (!doc["contexts"].is_object()) { error = "contexts is not an object"; return false; }
+        for (auto it = doc["contexts"].begin(); it != doc["contexts"].end(); ++it) {
+            KindStats s;
+            if (!parseStatsEntry(it.value(), "contexts." + it.key(), s, error)) return false;
+            m.contexts[it.key()] = s;
         }
-        if (value.contains("last") && value["last"].is_string()) s.last = value["last"].get<std::string>();
-        m.stats[key] = s;
     }
     for (const json& item : doc["blocked"]) {
         if (!item.is_object() || !item.contains("kind") || !item["kind"].is_string()
@@ -754,22 +775,36 @@ bool parseMemoryText(const std::string& text, Memory& out, std::string& error)
     return true;
 }
 
+bool normalizeStatsEntry(const json& v, KindStats& s)
+{
+    if (!v.is_object()) return false;
+    if (v.contains("wins") && v["wins"].is_number_integer())
+        s.wins = std::max(0, v["wins"].get<int>());
+    if (v.contains("losses") && v["losses"].is_number_integer())
+        s.losses = std::max(0, v["losses"].get<int>());
+    s.tries = s.wins + s.losses;
+    if (v.contains("last") && v["last"].is_string()) s.last = v["last"].get<std::string>();
+    if (v.contains("streak") && v["streak"].is_number_integer())
+        s.streak = std::max(0, v["streak"].get<int>());
+    return true;
+}
+
 bool normalizeMemoryDoc(const json& doc, Memory& m)
 {
     if (!doc.is_object()) return false;
     m = Memory{};
     if (doc.contains("stats") && doc["stats"].is_object()) {
         for (auto it = doc["stats"].begin(); it != doc["stats"].end(); ++it) {
-            if (!it.value().is_object()) continue;
-            const json& v = it.value();
             KindStats s;
-            if (v.contains("wins") && v["wins"].is_number_integer())
-                s.wins = std::max(0, v["wins"].get<int>());
-            if (v.contains("losses") && v["losses"].is_number_integer())
-                s.losses = std::max(0, v["losses"].get<int>());
-            s.tries = s.wins + s.losses;
-            if (v.contains("last") && v["last"].is_string()) s.last = v["last"].get<std::string>();
+            if (!normalizeStatsEntry(it.value(), s)) continue;
             if (s.tries > 0) m.stats[it.key()] = s;
+        }
+    }
+    if (doc.contains("contexts") && doc["contexts"].is_object()) {
+        for (auto it = doc["contexts"].begin(); it != doc["contexts"].end(); ++it) {
+            KindStats s;
+            if (!normalizeStatsEntry(it.value(), s)) continue;
+            if (s.tries > 0) m.contexts[it.key()] = s;
         }
     }
     if (doc.contains("blocked") && doc["blocked"].is_array()) {
@@ -867,7 +902,9 @@ std::string buildFlagsParagraph()
 const char* const kAgentSection =
     "## Repo agent\n"
     "\n"
-    "The repo agent is one small self-learning loop with no LLM and no chat: OBSERVE (version, tests, checks, CI, errors, deps), DECIDE (rules plus the learned success rate per action kind), ACT (safe, idempotent fixes; `--agent-dry-run` only reports) and LEARN (every decision and outcome is saved to `agent-memory.json`; an action that fails twice is left alone). Its hit rate goes up over time.\n"
+    "The repo agent is one small self-learning loop with no LLM and no chat: OBSERVE (version, tests, 17 checks, CI, errors, deps), DECIDE (rules plus the learned success rate), ACT (safe, idempotent fixes; `--agent-dry-run` only reports) and LEARN (every decision and outcome is saved to `agent-memory.json`; an action that fails twice is left alone). Its hit rate goes up over time.\n"
+    "\n"
+    "The learned rate blends the kind rate, a recency-weighted rate over the newest outcomes and a per-context rate, so an action that works for one file or check is picked first next time. Every kind and context also keeps a failure streak (reset on a win) and a confidence (`tries / (tries + 2)`) shown by `--agent-status`; a block clears when that check passes again or a retry succeeds.\n"
     "\n"
     "```bat\n"
     "combat-wraith.exe --agent-run\n"
@@ -997,6 +1034,28 @@ void computeDeps(const fs::path& root, const std::vector<fs::path>& workflows, O
     }
 }
 
+std::string relatedCheck(const std::string& kind, const std::string& context)
+{
+    if (kind == "fix_version_docs") {
+        if (context == "version_readme") return "version_readme";
+        if (context == "version_verify") return "version_verify";
+        if (context == "version_changelog") return "version_changelog";
+    }
+    if (kind == "fix_readme_flags") return "readme_flags";
+    if (kind == "fix_workflow_timeout" || kind == "fix_workflow_token") return "workflow_hygiene";
+    if (kind == "fix_offsets_embedded") return "offsets_embedded";
+    if (kind == "fix_agent_docs") return "agent_docs";
+    if (kind == "repair_agent_memory") return "agent_memory";
+    return {};
+}
+
+bool checkPasses(const Observation& obs, const std::string& name)
+{
+    for (const Observation::Check& check : obs.checks)
+        if (check.name == name) return check.ok;
+    return false;
+}
+
 } // namespace
 
 // ---- public helpers --------------------------------------------------------
@@ -1015,6 +1074,16 @@ std::string trim(const std::string& text)
     return text.substr(start, end - start);
 }
 
+double KindStats::rate() const
+{
+    return static_cast<double>(wins + 1) / static_cast<double>(wins + losses + 2);
+}
+
+double KindStats::confidence() const
+{
+    return static_cast<double>(tries) / static_cast<double>(tries + 2);
+}
+
 bool Memory::isBlocked(const std::string& kind, const std::string& context) const
 {
     for (const BlockedEntry& entry : blocked)
@@ -1022,12 +1091,46 @@ bool Memory::isBlocked(const std::string& kind, const std::string& context) cons
     return false;
 }
 
+int Memory::blockedCount() const
+{
+    int count = 0;
+    for (const BlockedEntry& entry : blocked)
+        if (entry.failures >= 2) ++count;
+    return count;
+}
+
 double Memory::rate(const std::string& kind) const
 {
     const auto it = stats.find(kind);
-    const int kindWins = it == stats.end() ? 0 : it->second.wins;
-    const int kindLosses = it == stats.end() ? 0 : it->second.losses;
-    return static_cast<double>(kindWins + 1) / static_cast<double>(kindWins + kindLosses + 2);
+    return it == stats.end() ? 0.5 : it->second.rate();
+}
+
+double Memory::recentRate(const std::string& kind) const
+{
+    double weightedWins = 0.0;
+    double weightedLosses = 0.0;
+    double weight = 1.0;
+    int seen = 0;
+    for (auto it = history.rbegin(); it != history.rend() && seen < 20; ++it) {
+        if (it->kind != kind) continue;
+        if (it->ok) weightedWins += weight;
+        else weightedLosses += weight;
+        weight *= 0.8;
+        ++seen;
+    }
+    if (seen == 0) return rate(kind);
+    return (weightedWins + 1.0) / (weightedWins + weightedLosses + 2.0);
+}
+
+double Memory::contextRate(const std::string& kind, const std::string& context) const
+{
+    const auto it = contexts.find(kind + "|" + context);
+    return it == contexts.end() ? 0.5 : it->second.rate();
+}
+
+double Memory::effectiveRate(const std::string& kind, const std::string& context) const
+{
+    return (2.0 * rate(kind) + recentRate(kind) + contextRate(kind, context)) / 4.0;
 }
 
 int Memory::wins() const
@@ -1048,6 +1151,12 @@ double Memory::hitRate() const
 {
     const int total = tries();
     return total > 0 ? static_cast<double>(wins()) / static_cast<double>(total) : 0.0;
+}
+
+double Memory::confidence() const
+{
+    const int total = tries();
+    return static_cast<double>(total) / static_cast<double>(total + 2);
 }
 
 bool looksLikeRepo(const fs::path& dir)
@@ -1101,6 +1210,8 @@ std::string kindTitle(const std::string& kind)
     if (kind == "fix_version_docs") return "fix version docs";
     if (kind == "fix_readme_flags") return "fix README flags";
     if (kind == "fix_workflow_timeout") return "fix workflow timeout";
+    if (kind == "fix_workflow_token") return "fix workflow token";
+    if (kind == "fix_offsets_embedded") return "fix embedded offsets";
     if (kind == "fix_agent_docs") return "fix repo agent docs";
     if (kind == "repair_agent_memory") return "repair agent memory";
     if (kind == "record_observation") return "nothing to do";
@@ -1126,9 +1237,11 @@ MemorySummary summarize(const Memory& memory)
 {
     MemorySummary summary;
     summary.hitRate = memory.hitRate();
+    summary.confidence = memory.confidence();
     summary.wins = memory.wins();
     summary.tries = memory.tries();
     summary.perKind = memory.stats;
+    summary.contexts = memory.contexts;
     summary.blocked = memory.blocked;
     if (!memory.history.empty()) {
         summary.hasLast = true;
@@ -1139,18 +1252,23 @@ MemorySummary summarize(const Memory& memory)
 
 std::string memoryToText(const Memory& memory)
 {
+    const auto statsJson = [](const std::map<std::string, KindStats>& source) {
+        ojson stats = ojson::object();
+        for (const auto& [key, st] : source) {
+            ojson item;
+            item["wins"] = st.wins;
+            item["losses"] = st.losses;
+            item["tries"] = st.tries;
+            item["last"] = st.last;
+            item["streak"] = st.streak;
+            stats[key] = item;
+        }
+        return stats;
+    };
     ojson doc;
     doc["version"] = 1;
-    ojson stats = ojson::object();
-    for (const auto& [kind, st] : memory.stats) {
-        ojson item;
-        item["wins"] = st.wins;
-        item["losses"] = st.losses;
-        item["tries"] = st.tries;
-        item["last"] = st.last;
-        stats[kind] = item;
-    }
-    doc["stats"] = stats;
+    doc["stats"] = statsJson(memory.stats);
+    doc["contexts"] = statsJson(memory.contexts);
     ojson blocked = ojson::array();
     for (const BlockedEntry& entry : memory.blocked) {
         ojson item;
@@ -1322,6 +1440,48 @@ Observation observe(const Options& options)
         obs.checks.push_back(check);
     }
     {
+        // 1.70.0: every docs/ path named in the main docs must exist.
+        Observation::Check check;
+        check.name = "doc_links";
+        const char* const docs[] = { "README.md", "CHANGELOG.md", "docs/BUILD.md", "docs/VERIFY.md" };
+        std::vector<std::string> missing;
+        int links = 0;
+        for (const char* name : docs) {
+            std::string text;
+            if (!readText(root / name, text)) continue;
+            for (std::size_t i = 0; i + 5 <= text.size(); ++i) {
+                if (text.compare(i, 5, "docs/") != 0) continue;
+                if (i > 0) {
+                    const unsigned char prev = static_cast<unsigned char>(text[i - 1]);
+                    if (std::isalnum(prev) != 0 || prev == '_' || prev == '-' || prev == '/' || prev == '.')
+                        continue;
+                }
+                std::size_t j = i + 5;
+                while (j < text.size()) {
+                    const unsigned char ch = static_cast<unsigned char>(text[j]);
+                    if (std::isalnum(ch) != 0 || ch == '.' || ch == '_' || ch == '-' || ch == '/') ++j;
+                    else break;
+                }
+                std::string token = text.substr(i, j - i);
+                while (!token.empty() && (token.back() == '.' || token.back() == '/' || token.back() == '-'))
+                    token.pop_back();
+                if (token.empty() || token == "docs") continue;
+                ++links;
+                std::error_code ec;
+                if (!fs::exists(root / token, ec)) {
+                    const std::string label = std::string(name) + " -> " + token;
+                    if (std::find(missing.begin(), missing.end(), label) == missing.end())
+                        missing.push_back(label);
+                }
+                i = j - 1;
+            }
+        }
+        check.ok = missing.empty();
+        check.detail = check.ok ? (std::to_string(links) + " docs links exist")
+                                : "missing docs links: " + joinList(missing, ", ");
+        obs.checks.push_back(check);
+    }
+    {
         Observation::Check check;
         check.name = "usage_flags";
         std::string usage;
@@ -1431,6 +1591,37 @@ Observation observe(const Options& options)
         }
         obs.checks.push_back(check);
     }
+    {
+        // 1.70.0: the built-in offsets header must match offsets.json.
+        Observation::Check check;
+        check.name = "offsets_embedded";
+        std::string offsetsText, headerText;
+        const bool hasOffsets = readText(root / "offsets.json", offsetsText);
+        const bool hasHeader = readText(root / "src" / "offsets_default_embedded.hpp", headerText);
+        const std::string open = "R\"WRAITH_OFFSETS(";
+        const std::string close = ")WRAITH_OFFSETS\"";
+        if (!hasOffsets) {
+            check.ok = false;
+            check.detail = "offsets.json is missing";
+        } else if (!hasHeader) {
+            check.ok = false;
+            check.detail = "src/offsets_default_embedded.hpp is missing";
+        } else {
+            const std::size_t start = headerText.find(open);
+            const std::size_t end = start == std::string::npos ? std::string::npos
+                                                               : headerText.find(close, start + open.size());
+            if (start == std::string::npos || end == std::string::npos) {
+                check.ok = false;
+                check.detail = "src/offsets_default_embedded.hpp has no WRAITH_OFFSETS block";
+            } else {
+                const std::string body = headerText.substr(start + open.size(), end - start - open.size());
+                check.ok = body == offsetsText;
+                check.detail = check.ok ? "embedded offsets match offsets.json"
+                                        : "src/offsets_default_embedded.hpp does not match offsets.json";
+            }
+        }
+        obs.checks.push_back(check);
+    }
     computeDeps(root, workflowFiles(root), obs);
     {
         Observation::Check check;
@@ -1496,7 +1687,7 @@ std::vector<Candidate> decide(const Observation& observation, const Memory& memo
         c.title = title;
         c.reason = reason;
         c.base = base;
-        c.score = base * (0.25 + 0.75 * memory.rate(kind));
+        c.score = base * (0.25 + 0.75 * memory.effectiveRate(kind, context));
         c.expected = expected;
         candidates.push_back(c);
     };
@@ -1521,7 +1712,16 @@ std::vector<Candidate> decide(const Observation& observation, const Memory& memo
                 if (pos != std::string::npos) context = check.detail.substr(0, pos);
                 add("fix_workflow_timeout", context, "fix workflow timeout",
                     check.detail, 0.75, "every workflow job has timeout-minutes");
+            } else if (check.detail.find("checkout keeps the token") != std::string::npos) {
+                std::string context = "workflow_hygiene";
+                const std::size_t pos = check.detail.find(':');
+                if (pos != std::string::npos) context = check.detail.substr(0, pos);
+                add("fix_workflow_token", context, "fix workflow token",
+                    check.detail, 0.7, "checkout sets persist-credentials: false");
             }
+        } else if (check.name == "offsets_embedded") {
+            add("fix_offsets_embedded", "offsets_embedded", "fix embedded offsets",
+                check.detail, 0.8, "embedded offsets match offsets.json");
         } else if (check.name == "agent_docs") {
             add("fix_agent_docs", "README.md", "fix repo agent docs",
                 check.detail, 0.6, "README has the Repo agent section");
@@ -1763,6 +1963,98 @@ ActionResult act(const Candidate& candidate, const Options& options)
         return finish(true, true, detail);
     }
 
+    if (kind == "fix_workflow_token") {
+        std::vector<fs::path> targets;
+        if (!context.empty() && context != "workflow_hygiene") {
+            std::error_code ec;
+            const fs::path p = root / context;
+            if (fs::is_regular_file(p, ec)) targets.push_back(p);
+        } else {
+            targets = workflowFiles(root);
+        }
+        if (targets.empty()) return finish(false, false, "no workflow file to fix: " + context);
+        std::vector<std::string> fixed;
+        for (const fs::path& path : targets) {
+            std::string text;
+            if (!readText(path, text)) continue;
+            std::vector<std::string> lines = splitLines(text);
+            static const std::regex checkoutRe(R"(^(\s*)(?:- )?uses: actions/checkout@)");
+            bool fileChanged = false;
+            for (int i = static_cast<int>(lines.size()) - 1; i >= 0; --i) {
+                if (isCommentLine(lines[i])) continue;
+                if (!std::regex_search(lines[i], checkoutRe)) continue;
+                bool found = false;
+                const int limit = std::min(static_cast<int>(lines.size()), i + 9);
+                for (int j = i + 1; j < limit; ++j) {
+                    if (!isCommentLine(lines[j]) && lines[j].find("persist-credentials:") != std::string::npos) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (found) continue;
+                const std::size_t keyPos = lines[i].find("uses:");
+                const std::size_t keyIndent = keyPos == std::string::npos ? 0 : keyPos;
+                int withAt = -1;
+                for (int j = i + 1; j < limit; ++j) {
+                    if (isCommentLine(lines[j])) continue;
+                    if (trim(lines[j]).rfind("with:", 0) == 0 && lines[j].find("with:") == keyIndent) {
+                        withAt = j;
+                        break;
+                    }
+                    if (!trim(lines[j]).empty() && lines[j].find_first_not_of(' ') < keyIndent) break;
+                }
+                if (withAt >= 0) {
+                    std::size_t childIndent = keyIndent + 2;
+                    if (withAt + 1 < static_cast<int>(lines.size()) && !trim(lines[withAt + 1]).empty()) {
+                        const std::size_t nextIndent = lines[withAt + 1].find_first_not_of(' ');
+                        if (nextIndent != std::string::npos && nextIndent > keyIndent) childIndent = nextIndent;
+                    }
+                    lines.insert(lines.begin() + withAt + 1,
+                        std::string(childIndent, ' ') + "persist-credentials: false");
+                } else {
+                    lines.insert(lines.begin() + i + 1,
+                        std::string(keyIndent + 2, ' ') + "persist-credentials: false");
+                    lines.insert(lines.begin() + i + 1, std::string(keyIndent, ' ') + "with:");
+                }
+                fileChanged = true;
+                std::error_code ec;
+                fixed.push_back(fs::relative(path, root, ec).generic_string());
+                break;
+            }
+            if (!fileChanged) continue;
+            const std::string next = joinLines(lines);
+            if (!dryRun && !writeText(path, next))
+                return finish(false, false, "could not write " + path.filename().string());
+        }
+        if (fixed.empty()) return finish(true, false, "every checkout already sets persist-credentials: false");
+        const std::string detail = (dryRun ? "would add persist-credentials: false to " : "added persist-credentials: false to ")
+            + joinList(fixed, ", ");
+        return finish(true, true, detail);
+    }
+
+    if (kind == "fix_offsets_embedded") {
+        const fs::path offsetsPath = root / "offsets.json";
+        const fs::path headerPath = root / "src" / "offsets_default_embedded.hpp";
+        std::string offsetsText, headerText;
+        if (!readText(offsetsPath, offsetsText)) return finish(false, false, "offsets.json is missing");
+        if (!readText(headerPath, headerText)) return finish(false, false, "src/offsets_default_embedded.hpp is missing");
+        const std::string open = "R\"WRAITH_OFFSETS(";
+        const std::string close = ")WRAITH_OFFSETS\"";
+        const std::size_t start = headerText.find(open);
+        const std::size_t end = start == std::string::npos ? std::string::npos
+                                                           : headerText.find(close, start + open.size());
+        if (start == std::string::npos || end == std::string::npos)
+            return finish(false, false, "src/offsets_default_embedded.hpp has no WRAITH_OFFSETS block");
+        const std::string body = headerText.substr(start + open.size(), end - start - open.size());
+        if (body == offsetsText) return finish(true, false, "embedded offsets already match offsets.json");
+        const std::string next = headerText.substr(0, start + open.size()) + offsetsText
+            + headerText.substr(end);
+        if (!dryRun && !writeText(headerPath, next))
+            return finish(false, false, "could not write src/offsets_default_embedded.hpp");
+        return finish(true, true, (dryRun ? "would update " : "updated ")
+            + std::string("src/offsets_default_embedded.hpp to match offsets.json"));
+    }
+
     if (kind == "fix_agent_docs") {
         const fs::path path = root / "README.md";
         std::string text;
@@ -1847,9 +2139,25 @@ MemorySummary learn(const Candidate& candidate, const ActionResult& result, cons
 
     KindStats& stats = memory.stats[candidate.kind];
     ++stats.tries;
-    if (result.ok) ++stats.wins;
-    else ++stats.losses;
+    if (result.ok) {
+        ++stats.wins;
+        stats.streak = 0;
+    } else {
+        ++stats.losses;
+        ++stats.streak;
+    }
     stats.last = ts;
+
+    KindStats& ctxStats = memory.contexts[candidate.kind + "|" + candidate.context];
+    ++ctxStats.tries;
+    if (result.ok) {
+        ++ctxStats.wins;
+        ctxStats.streak = 0;
+    } else {
+        ++ctxStats.losses;
+        ++ctxStats.streak;
+    }
+    ctxStats.last = ts;
 
     if (result.ok) {
         memory.blocked.erase(std::remove_if(memory.blocked.begin(), memory.blocked.end(),
@@ -1906,6 +2214,18 @@ CycleReport run_cycle(const Options& options)
     CycleReport report;
     Memory memory = loadMemory(paths.memory.string());
     report.observation = observe(options);
+
+    // 1.70.0: a block clears when its related check passes again. A block is
+    // never retried while the check still fails.
+    const std::size_t beforeBlocks = memory.blocked.size();
+    memory.blocked.erase(std::remove_if(memory.blocked.begin(), memory.blocked.end(),
+        [&report](const BlockedEntry& entry) {
+            const std::string check = relatedCheck(entry.kind, entry.context);
+            return !check.empty() && checkPasses(report.observation, check);
+        }), memory.blocked.end());
+    if (!options.dryRun && memory.blocked.size() != beforeBlocks)
+        saveMemory(paths.memory.string(), memory);
+
     report.candidates = decide(report.observation, memory);
 
     for (const Candidate& candidate : report.candidates) {
@@ -2020,6 +2340,7 @@ ojson summaryJson(const MemorySummary& summary)
 {
     ojson doc;
     doc["hit_rate"] = summary.hitRate;
+    doc["confidence"] = summary.confidence;
     doc["wins"] = summary.wins;
     doc["tries"] = summary.tries;
     ojson perKind = ojson::object();
@@ -2029,9 +2350,23 @@ ojson summaryJson(const MemorySummary& summary)
         item["losses"] = st.losses;
         item["tries"] = st.tries;
         item["last"] = st.last;
+        item["streak"] = st.streak;
+        item["confidence"] = st.confidence();
         perKind[kind] = item;
     }
     doc["per_kind"] = perKind;
+    ojson contexts = ojson::object();
+    for (const auto& [key, st] : summary.contexts) {
+        ojson item;
+        item["wins"] = st.wins;
+        item["losses"] = st.losses;
+        item["tries"] = st.tries;
+        item["last"] = st.last;
+        item["streak"] = st.streak;
+        item["confidence"] = st.confidence();
+        contexts[key] = item;
+    }
+    doc["contexts"] = contexts;
     ojson blocked = ojson::array();
     for (const BlockedEntry& entry : summary.blocked) {
         ojson item;
@@ -2095,16 +2430,30 @@ std::string formatStatusText(const MemorySummary& summary)
     std::string out = formatLine(last, summary) + "\n";
     out += "memory: hit rate " + std::to_string(pct) + "% (" + std::to_string(summary.wins)
         + " wins / " + std::to_string(summary.tries) + " tries)\n";
+    out += "confidence: " + std::to_string(static_cast<int>(std::lround(summary.confidence * 100.0)))
+        + "% (tries / (tries + 2))\n";
     if (summary.perKind.empty()) {
         out += "kinds: none\n";
     } else {
         out += "kinds:\n";
         for (const auto& [kind, st] : summary.perKind) {
-            const double rate = static_cast<double>(st.wins + 1)
-                / static_cast<double>(st.wins + st.losses + 2);
-            const int ratePct = static_cast<int>(std::lround(rate * 100.0));
+            const int ratePct = static_cast<int>(std::lround(st.rate() * 100.0));
+            const int confPct = static_cast<int>(std::lround(st.confidence() * 100.0));
             out += "  " + kind + ": " + std::to_string(st.wins) + " wins, "
-                + std::to_string(st.losses) + " losses, rate " + std::to_string(ratePct) + "%\n";
+                + std::to_string(st.losses) + " losses, rate " + std::to_string(ratePct)
+                + "%, streak " + std::to_string(st.streak) + ", confidence "
+                + std::to_string(confPct) + "%\n";
+        }
+    }
+    if (summary.contexts.empty()) {
+        out += "contexts: none\n";
+    } else {
+        out += "contexts:\n";
+        for (const auto& [key, st] : summary.contexts) {
+            const int ratePct = static_cast<int>(std::lround(st.rate() * 100.0));
+            out += "  " + key + ": " + std::to_string(st.wins) + " wins, "
+                + std::to_string(st.losses) + " losses, rate " + std::to_string(ratePct)
+                + "%, streak " + std::to_string(st.streak) + "\n";
         }
     }
     if (summary.blocked.empty()) {

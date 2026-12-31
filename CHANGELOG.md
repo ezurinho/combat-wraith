@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.70.0 - 2026-12-30
+
+- **Repo agent round 2**: the repo agent (`src/agent.hpp`, `src/agent.cpp`) gains two real checks, two safe actions and sharper learning, with no new CLI flags and no menu changes.
+- **New checks**: `offsets_embedded` compares the `R"WRAITH_OFFSETS(` block in `src/offsets_default_embedded.hpp` with `offsets.json`, and `doc_links` checks that every `docs/...` path named in `README.md`, `CHANGELOG.md`, `docs/BUILD.md` and `docs/VERIFY.md` exists. The agent now runs 17 checks.
+- **New actions**: `fix_workflow_token` adds `persist-credentials: false` to an `actions/checkout` step that keeps the token (under an existing `with:` block or a new one with the right indent), and `fix_offsets_embedded` rewrites the embedded offsets block from `offsets.json`. Both honor `--agent-dry-run` and are idempotent.
+- **Sharper learning**: `agent-memory.json` keeps per-context stats keyed `kind|context` and a failure `streak` per kind and context (reset on a win). The score uses `base * (0.25 + 0.75 * effectiveRate)` where `effectiveRate = (2 * kindRate + recentRate + contextRate) / 4`; `recentRate` weights the newest 20 outcomes of the kind by 0.8 per step. `rate(kind)` stays the shared Laplace rate `(wins + 1) / (wins + losses + 2)`.
+- **Status**: `--agent-status` text adds `confidence` (`tries / (tries + 2)`), a `contexts` list, and a streak and confidence per kind; `--agent-status --agent-json` adds `confidence`, per-kind `streak` and `confidence`, and a `contexts` object. The shared report line format is unchanged.
+- **Block pruning**: a blocked action is still skipped while its check fails; once that check passes, the next cycle removes the stale block from memory. A retry that succeeds still clears its block.
+- **Compatibility**: the memory schema stays version 1 with required `stats`, `blocked` and `history`; `contexts` and `streak` are optional additions, so 1.70 reads a 1.69 memory file and a 1.69 reader ignores the new fields.
+- **Tests**: `src/agent_test.cpp` adds cases for context-aware choice, recency weighting, streak and confidence in text and JSON, stale block pruning, `fix_workflow_token` with and without a `with:` block, `fix_offsets_embedded`, `doc_links` and 1.69 memory compatibility; the real-repo case now expects 17 checks. `tools/check_agent_cli.py` covers the new status fields on the built exe and the portable CLI.
+
 ## 1.69.0 - 2026-12-29
 
 - **Repo agent**: a new self-learning agent with no LLM and no chat (`src/agent.hpp`, `src/agent.cpp`) runs one loop: OBSERVE (version, tests, checks, CI, errors, deps), DECIDE (rules plus the learned success rate per action kind), ACT (safe, idempotent fixes) and LEARN (every decision and outcome in `agent-memory.json`). Its hit rate goes up over time; an action that fails twice for the same kind and context is blocked and skipped, and a success clears the block.

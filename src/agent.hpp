@@ -68,7 +68,12 @@ struct KindStats {
     int losses = 0;
     int tries = 0;
     std::string last;
+    // 1.70.0: consecutive losses for this kind or context, reset on a win.
+    int streak = 0;
     bool operator==(const KindStats&) const = default;
+    // 1.70.0: how much evidence backs the rate: tries / (tries + 2).
+    double confidence() const;
+    double rate() const;
 };
 
 struct BlockedEntry {
@@ -90,23 +95,36 @@ struct HistoryEntry {
 struct Memory {
     int version = 1;
     std::map<std::string, KindStats> stats;
+    // 1.70.0: context-aware stats keyed by "<kind>|<context>".
+    std::map<std::string, KindStats> contexts;
     std::vector<BlockedEntry> blocked;
     std::vector<HistoryEntry> history;
 
     // Learned success rate with a Laplace prior: (wins + 1) / (wins + losses + 2).
     double rate(const std::string& kind) const;
+    // 1.70.0: rate from the newest outcomes of this kind, decayed by 0.8 each
+    // step; falls back to rate(kind) when no history for the kind exists.
+    double recentRate(const std::string& kind) const;
+    // 1.70.0: Laplace rate for one (kind, context) pair.
+    double contextRate(const std::string& kind, const std::string& context) const;
+    // 1.70.0: the rate decide uses: (2 * rate + recentRate + contextRate) / 4.
+    double effectiveRate(const std::string& kind, const std::string& context) const;
     // Total wins divided by total tries, 0 when nothing ran yet.
     double hitRate() const;
+    double confidence() const;
     int wins() const;
     int tries() const;
     bool isBlocked(const std::string& kind, const std::string& context) const;
+    int blockedCount() const;
 };
 
 struct MemorySummary {
     double hitRate = 0.0;
+    double confidence = 0.0;
     int wins = 0;
     int tries = 0;
     std::map<std::string, KindStats> perKind;
+    std::map<std::string, KindStats> contexts;
     std::vector<BlockedEntry> blocked;
     bool hasLast = false;
     HistoryEntry last;

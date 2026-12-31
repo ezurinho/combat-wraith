@@ -106,6 +106,12 @@ std::string usageSource()
     return text;
 }
 
+std::string embeddedHeader(const std::string& offsets)
+{
+    return "#pragma once\n\nnamespace wraith {\ninline constexpr const char* kEmbeddedOffsetsJson = R\"WRAITH_OFFSETS("
+        + offsets + ")WRAITH_OFFSETS\";\n}\n";
+}
+
 void makeCleanRepo(const fs::path& root)
 {
     put(root, ".github/version", "1.0.0\n");
@@ -123,6 +129,8 @@ void makeCleanRepo(const fs::path& root)
     put(root, ".github/workflows/ci.yml",
         "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n");
     put(root, "offsets.json", "{\"meta\":{\"module\":\"GameAssembly.dll\"},\"player\":{}}\n");
+    put(root, "src/offsets_default_embedded.hpp",
+        embeddedHeader("{\"meta\":{\"module\":\"GameAssembly.dll\"},\"player\":{}}\n"));
     put(root, "build.bat", "@echo off\n");
     put(root, "run.bat", "@echo off\n");
     put(root, "prepare.bat", "@echo off\n");
@@ -462,7 +470,7 @@ void testWorkflowTimeoutFix()
     const ActionResult again = wraith::agent::act(report.chosen, options);
     check(again.ok && !again.changed, "the workflow timeout fix is idempotent");
 
-    // A missing persist-credentials has no safe auto fix: report it honestly.
+    // 1.70.0: a checkout that keeps the token gets its own safe fix.
     std::string noToken = get(repo.root, ".github/workflows/ci.yml");
     const std::string persist = "          persist-credentials: false\n";
     const std::size_t at = noToken.find(persist);
@@ -473,9 +481,57 @@ void testWorkflowTimeoutFix()
     check(tokenCheck && !tokenCheck->ok && tokenCheck->detail.find("checkout keeps the token") != std::string::npos,
         "workflow_hygiene catches a checkout that keeps the token");
     const std::vector<Candidate> secondCandidates = wraith::agent::decide(second, Memory{});
+    const Candidate* tokenCandidate = nullptr;
     bool hasTimeoutFix = false;
-    for (const Candidate& c : secondCandidates) if (c.kind == "fix_workflow_timeout") hasTimeoutFix = true;
+    for (const Candidate& c : secondCandidates) {
+        if (c.kind == "fix_workflow_token") tokenCandidate = &c;
+        if (c.kind == "fix_workflow_timeout") hasTimeoutFix = true;
+    }
+    check(tokenCandidate && tokenCandidate->context == ".github/workflows/ci.yml",
+        "decide picks fix_workflow_token for the workflow file");
     check(!hasTimeoutFix, "no timeout action is offered for a token problem");
+
+    Options tokenDry = options;
+    tokenDry.dryRun = true;
+    const std::string beforeTokenFix = get(repo.root, ".github/workflows/ci.yml");
+    const ActionResult tokenWould = wraith::agent::act(*tokenCandidate, tokenDry);
+    check(tokenWould.ok && tokenWould.changed && get(repo.root, ".github/workflows/ci.yml") == beforeTokenFix,
+        "the workflow token fix honors dry run");
+
+    const CycleReport tokenReport = wraith::agent::run_cycle(options);
+    check(tokenReport.hasChosen && tokenReport.chosen.kind == "fix_workflow_token"
+            && tokenReport.result.ok && tokenReport.result.changed,
+        "the cycle restores persist-credentials: false");
+    const std::string tokenFixed = get(repo.root, ".github/workflows/ci.yml");
+    check(tokenFixed.find("        with:\n          persist-credentials: false\n") != std::string::npos,
+        "persist-credentials: false lands under the existing with block");
+    check(findCheck(wraith::agent::observe(options), "workflow_hygiene")->ok,
+        "workflow_hygiene passes after the token fix");
+    const ActionResult tokenAgain = wraith::agent::act(tokenReport.chosen, options);
+    check(tokenAgain.ok && !tokenAgain.changed, "the workflow token fix is idempotent");
+}
+
+void testWorkflowTokenWithoutWith()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    put(repo.root, ".github/workflows/ci.yml",
+        "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n"
+        "    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n");
+    const Options options = optionsFor(repo.root);
+    const Observation before = wraith::agent::observe(options);
+    const Observation::Check* hygiene = findCheck(before, "workflow_hygiene");
+    check(hygiene && !hygiene->ok && hygiene->detail.find("checkout keeps the token") != std::string::npos,
+        "workflow_hygiene catches a checkout with no with block");
+    const CycleReport report = wraith::agent::run_cycle(options);
+    check(report.hasChosen && report.chosen.kind == "fix_workflow_token" && report.result.ok && report.result.changed,
+        "the cycle adds a with block to the bare checkout");
+    const std::string fixed = get(repo.root, ".github/workflows/ci.yml");
+    check(fixed.find("      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"
+                     "        with:\n          persist-credentials: false\n") != std::string::npos,
+        "the bare checkout gets with: and persist-credentials: false at the right indent");
+    check(findCheck(wraith::agent::observe(options), "workflow_hygiene")->ok,
+        "workflow_hygiene passes after the bare checkout fix");
 }
 
 void testAgentDocsFix()
@@ -664,6 +720,262 @@ void testSavedTestLog()
     check(observation.ci == "unknown", "ci stays unknown without a run status");
 }
 
+void testContextAndRecencyLearning()
+{
+    const Observation observation = observationWithFailing({ "version_readme", "version_verify" });
+    Memory memory;
+    memory.stats["fix_version_docs"] = wraith::agent::KindStats{ 1, 1, 2, "" };
+    memory.contexts["fix_version_docs|version_readme"] = wraith::agent::KindStats{ 0, 3, 3, "" };
+    memory.contexts["fix_version_docs|version_verify"] = wraith::agent::KindStats{ 3, 0, 3, "" };
+    check(near(memory.contextRate("fix_version_docs", "version_readme"), 1.0 / 5.0),
+        "context rate is the Laplace rate of the kind|context pair");
+    check(near(memory.contextRate("fix_version_docs", "version_verify"), 4.0 / 5.0),
+        "context rate rewards a context that worked");
+    check(near(memory.contextRate("fix_version_docs", "version_changelog"), 0.5),
+        "a new context starts at 0.5");
+    const double expected = (2.0 * memory.rate("fix_version_docs")
+        + memory.recentRate("fix_version_docs")
+        + memory.contextRate("fix_version_docs", "version_verify")) / 4.0;
+    check(near(memory.effectiveRate("fix_version_docs", "version_verify"), expected),
+        "effective rate blends kind, recency and context rates");
+    const std::vector<Candidate> candidates = wraith::agent::decide(observation, memory);
+    check(candidates.size() >= 2 && candidates[0].kind == "fix_version_docs"
+            && candidates[0].context == "version_verify",
+        "context-aware memory picks the context that worked before");
+    double readmeScore = 0.0, verifyScore = 0.0;
+    for (const Candidate& c : candidates) {
+        if (c.kind != "fix_version_docs") continue;
+        if (c.context == "version_readme") readmeScore = c.score;
+        if (c.context == "version_verify") verifyScore = c.score;
+    }
+    check(verifyScore > readmeScore, "the good context beats the higher base of the bad context");
+
+    Memory recency;
+    recency.stats["fix_readme_flags"] = wraith::agent::KindStats{ 0, 4, 4, "" };
+    for (int i = 0; i < 4; ++i) {
+        wraith::agent::HistoryEntry entry;
+        entry.ts = "t" + std::to_string(i);
+        entry.kind = "fix_readme_flags";
+        entry.context = "readme_flags";
+        entry.ok = false;
+        entry.detail = "old";
+        recency.history.push_back(entry);
+    }
+    for (int i = 0; i < 3; ++i) {
+        wraith::agent::HistoryEntry entry;
+        entry.ts = "w" + std::to_string(i);
+        entry.kind = "fix_readme_flags";
+        entry.context = "readme_flags";
+        entry.ok = true;
+        entry.detail = "new";
+        recency.history.push_back(entry);
+    }
+    check(recency.recentRate("fix_readme_flags") > recency.rate("fix_readme_flags") + 0.25,
+        "newest outcomes pull the recent rate above the old kind rate");
+    double weightedWins = 0.0, weightedLosses = 0.0, weight = 1.0;
+    for (int i = 0; i < 7; ++i) {
+        if (i < 3) weightedWins += weight;
+        else weightedLosses += weight;
+        weight *= 0.8;
+    }
+    check(near(recency.recentRate("fix_readme_flags"),
+            (weightedWins + 1.0) / (weightedWins + weightedLosses + 2.0)),
+        "recent rate weights outcomes by 0.8 per step");
+    check(near(recency.recentRate("fix_agent_docs"), recency.rate("fix_agent_docs")),
+        "a kind with no history falls back to its Laplace rate");
+}
+
+void testStreakAndConfidence()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    const Options options = optionsFor(repo.root);
+    const Candidate candidate = synthetic("fix_version_docs", "version_readme");
+    wraith::agent::learn(candidate, ActionResult{ false, false, "one" }, options);
+    Memory memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.stats["fix_version_docs"].streak == 1
+            && memory.contexts["fix_version_docs|version_readme"].streak == 1,
+        "one loss starts a streak of 1 for the kind and the context");
+    wraith::agent::learn(candidate, ActionResult{ false, false, "two" }, options);
+    memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.stats["fix_version_docs"].streak == 2
+            && memory.contexts["fix_version_docs|version_readme"].streak == 2,
+        "two losses raise the streak to 2");
+    check(memory.isBlocked("fix_version_docs", "version_readme"), "two losses block the pair");
+    const MemorySummary failed = wraith::agent::status(options);
+    check(near(failed.confidence, 2.0 / 4.0), "confidence is tries / (tries + 2)");
+    const nlohmann::json failedJson = nlohmann::json::parse(wraith::agent::formatStatusJson(failed));
+    check(failedJson.contains("confidence") && near(failedJson["confidence"].get<double>(), 0.5)
+            && failedJson["per_kind"]["fix_version_docs"]["streak"] == 2
+            && failedJson["contexts"].contains("fix_version_docs|version_readme")
+            && failedJson["contexts"]["fix_version_docs|version_readme"]["streak"] == 2,
+        "status JSON carries confidence, streak and contexts");
+    const std::string failedText = wraith::agent::formatStatusText(failed);
+    check(failedText.find("confidence: 50%") != std::string::npos
+            && failedText.find("streak 2") != std::string::npos
+            && failedText.find("contexts:") != std::string::npos,
+        "status text shows confidence, streaks and contexts");
+
+    wraith::agent::learn(candidate, ActionResult{ true, false, "three" }, options);
+    memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.stats["fix_version_docs"].streak == 0
+            && memory.contexts["fix_version_docs|version_readme"].streak == 0,
+        "a win resets the kind and context streaks");
+    check(memory.stats["fix_version_docs"].wins == 1 && memory.stats["fix_version_docs"].losses == 2,
+        "the win still counts in the kind stats");
+    const MemorySummary won = wraith::agent::status(options);
+    check(near(won.confidence, 3.0 / 5.0), "confidence after three tries is 3 / 5");
+}
+
+void testBlockPrunedWhenCheckPasses()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    const Options options = optionsFor(repo.root);
+    const std::string cleanReadme = get(repo.root, "README.md");
+    put(repo.root, "README.md", cleanReadme + "\nTry `--bogus-flag` here.\n");
+    const Candidate candidate = synthetic("fix_readme_flags", "readme_flags");
+    wraith::agent::learn(candidate, ActionResult{ false, false, "boom" }, options);
+    wraith::agent::learn(candidate, ActionResult{ false, false, "boom" }, options);
+    Memory memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.isBlocked("fix_readme_flags", "readme_flags"), "the fixture starts with a blocked fix");
+
+    const CycleReport whileFailing = wraith::agent::run_cycle(options);
+    check(whileFailing.hasChosen && whileFailing.chosen.kind == "record_observation",
+        "a still failing check keeps its blocked fix skipped");
+    memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.isBlocked("fix_readme_flags", "readme_flags") && memory.blocked.size() == 1,
+        "the block stays while the check fails");
+
+    put(repo.root, "README.md", cleanReadme);
+    const CycleReport afterPass = wraith::agent::run_cycle(options);
+    check(afterPass.hasChosen && afterPass.chosen.kind == "record_observation" && afterPass.result.ok,
+        "the cycle picks nothing to do once the check passes");
+    memory = wraith::agent::loadMemory(options.memoryPath);
+    check(memory.blocked.empty(), "a passing check prunes the stale block from memory");
+    check(afterPass.memory.blocked.empty(), "the cycle report shows the pruned block list");
+    check(memory.history.size() == 4, "the cycle still records its observation");
+}
+
+void testOffsetsEmbeddedFix()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    const Options options = optionsFor(repo.root);
+    const Observation clean = wraith::agent::observe(options);
+    const Observation::Check* ok = findCheck(clean, "offsets_embedded");
+    check(ok && ok->ok, "offsets_embedded passes on a clean fixture");
+    const std::string newOffsets = "{\"meta\":{\"module\":\"GameAssembly.dll\"},\"player\":{\"health\":16}}\n";
+    put(repo.root, "offsets.json", newOffsets);
+    const Observation before = wraith::agent::observe(options);
+    const Observation::Check* stale = findCheck(before, "offsets_embedded");
+    check(stale && !stale->ok && stale->detail.find("does not match offsets.json") != std::string::npos,
+        "offsets_embedded catches a stale embedded header");
+    const std::vector<Candidate> candidates = wraith::agent::decide(before, Memory{});
+    const Candidate* fix = nullptr;
+    for (const Candidate& c : candidates) if (c.kind == "fix_offsets_embedded") fix = &c;
+    check(fix && fix->context == "offsets_embedded" && near(fix->base, 0.8),
+        "decide offers fix_offsets_embedded with base 0.8");
+
+    Options dry = options;
+    dry.dryRun = true;
+    const std::string headerBefore = get(repo.root, "src/offsets_default_embedded.hpp");
+    const ActionResult would = wraith::agent::act(*fix, dry);
+    check(would.ok && would.changed && get(repo.root, "src/offsets_default_embedded.hpp") == headerBefore,
+        "the embedded offsets fix honors dry run");
+
+    const CycleReport report = wraith::agent::run_cycle(options);
+    check(report.hasChosen && report.chosen.kind == "fix_offsets_embedded"
+            && report.result.ok && report.result.changed,
+        "the cycle updates the embedded offsets header");
+    const std::string header = get(repo.root, "src/offsets_default_embedded.hpp");
+    check(header.find("R\"WRAITH_OFFSETS(" + newOffsets + ")WRAITH_OFFSETS\"") != std::string::npos,
+        "the embedded block now equals offsets.json");
+    check(findCheck(wraith::agent::observe(options), "offsets_embedded")->ok,
+        "offsets_embedded passes after the fix");
+    const ActionResult again = wraith::agent::act(report.chosen, options);
+    check(again.ok && !again.changed, "the embedded offsets fix is idempotent");
+
+    put(repo.root, "src/offsets_default_embedded.hpp", "// no markers here\n");
+    const ActionResult broken = wraith::agent::act(*fix, options);
+    check(!broken.ok && broken.detail.find("no WRAITH_OFFSETS block") != std::string::npos,
+        "act fails honestly when the header has no offsets block");
+}
+
+void testDocLinksCheck()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    put(repo.root, "docs/VERIFY.md",
+        get(repo.root, "docs/VERIFY.md") + "\nMore notes live in `docs/RESEARCH-R1.md`.\n");
+    const Options options = optionsFor(repo.root);
+    const Observation before = wraith::agent::observe(options);
+    const Observation::Check* links = findCheck(before, "doc_links");
+    check(links && !links->ok && links->detail.find("docs/RESEARCH-R1.md") != std::string::npos,
+        "doc_links names a docs path that does not exist");
+    const std::vector<Candidate> candidates = wraith::agent::decide(before, Memory{});
+    bool hasFix = false;
+    for (const Candidate& c : candidates)
+        if (c.kind != "record_observation") hasFix = true;
+    check(!hasFix, "no auto fix is offered for a broken docs link");
+    put(repo.root, "docs/RESEARCH-R1.md", "# Notes\n");
+    const Observation after = wraith::agent::observe(options);
+    const Observation::Check* fixed = findCheck(after, "doc_links");
+    check(fixed && fixed->ok && fixed->detail.find("docs links exist") != std::string::npos,
+        "doc_links passes once the docs file exists");
+}
+
+void testOldMemoryCompatibility()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    const Options options = optionsFor(repo.root, "old-memory.json");
+    put(repo.root, "old-memory.json",
+        "{\n"
+        "  \"version\": 1,\n"
+        "  \"stats\": {\n"
+        "    \"record_observation\": {\"wins\": 1, \"losses\": 0, \"tries\": 1, \"last\": \"2026-12-29T22:00:00Z\"}\n"
+        "  },\n"
+        "  \"blocked\": [],\n"
+        "  \"history\": [\n"
+        "    {\"ts\": \"2026-12-29T22:00:00Z\", \"kind\": \"record_observation\", \"context\": \"repo\","
+        " \"score\": 0.2, \"ok\": true, \"detail\": \"cycle saved to memory\"}\n"
+        "  ]\n"
+        "}\n");
+    const Memory old = wraith::agent::loadMemory(options.memoryPath);
+    check(old.stats.size() == 1 && old.stats.at("record_observation").wins == 1
+            && old.stats.at("record_observation").streak == 0 && old.contexts.empty(),
+        "a 1.69 memory file loads without contexts or streak");
+    check(near(old.rate("record_observation"), 2.0 / 3.0)
+            && near(old.recentRate("record_observation"), 2.0 / 3.0)
+            && near(old.effectiveRate("record_observation", "repo"),
+                (2.0 * (2.0 / 3.0) + (2.0 / 3.0) + 0.5) / 4.0),
+        "a 1.69 memory keeps its learned rate and has no context bias yet");
+    const nlohmann::json doc = nlohmann::json::parse(wraith::agent::memoryToText(old));
+    check(doc.contains("contexts") && doc["contexts"].is_object()
+            && doc["stats"]["record_observation"].contains("streak"),
+        "saving memory writes the 1.70 fields");
+    const std::string path2 = (repo.root / "roundtrip-memory.json").string();
+    wraith::agent::saveMemory(path2, old);
+    const Memory round = wraith::agent::loadMemory(path2);
+    check(round.stats == old.stats && round.contexts == old.contexts
+            && round.history.size() == old.history.size(),
+        "memory with the new fields round-trips cleanly");
+
+    Memory bad;
+    bad.stats["record_observation"] = wraith::agent::KindStats{ 1, 0, 1, "" };
+    wraith::agent::saveMemory(path2, bad);
+    std::string text = get(repo.root, "roundtrip-memory.json");
+    const std::string needle = "\"streak\": 0";
+    const std::size_t pos = text.find(needle);
+    check(pos != std::string::npos, "saved memory writes a streak field");
+    text.replace(pos, needle.size(), "\"streak\": -1");
+    put(repo.root, "roundtrip-memory.json", text);
+    const Memory rejected = wraith::agent::loadMemory(path2);
+    check(rejected.stats.empty() && rejected.history.empty(),
+        "a negative streak is rejected and memory falls back to fresh");
+}
+
 void testRealRepo()
 {
     const std::string root = wraith::agent::findRepoRoot();
@@ -678,12 +990,12 @@ void testRealRepo()
     const std::string expectedVersion = wraith::agent::trim(get(fs::path(root), ".github/version"));
     check(!expectedVersion.empty() && observation.version == expectedVersion,
         "observe reads the real .github/version");
-    check(observation.checks.size() >= 15, "observe runs the repo checks");
+    check(observation.checks.size() >= 17, "observe runs the repo checks");
     const char* const names[] = {
         "version_file", "version_readme", "version_changelog", "version_verify",
-        "readme_flags", "readme_files", "usage_flags", "agent_docs", "english",
-        "ui_style", "workflow_hygiene", "ci_workflows", "offsets_json",
-        "deps_manifest", "agent_memory"
+        "readme_flags", "readme_files", "doc_links", "usage_flags", "agent_docs",
+        "english", "ui_style", "workflow_hygiene", "ci_workflows", "offsets_json",
+        "offsets_embedded", "deps_manifest", "agent_memory"
     };
     bool allOk = true;
     std::string failed;
@@ -739,8 +1051,9 @@ int main()
     testDryRunAndRealCycle();
     std::printf("[README flags fix]\n");
     testReadmeFlagsFix();
-    std::printf("[workflow timeout fix]\n");
+    std::printf("[workflow timeout and token fix]\n");
     testWorkflowTimeoutFix();
+    testWorkflowTokenWithoutWith();
     std::printf("[agent docs fix]\n");
     testAgentDocsFix();
     std::printf("[memory repair, reset and cap]\n");
@@ -751,6 +1064,18 @@ int main()
     testChecksCatchProblems();
     std::printf("[saved test log]\n");
     testSavedTestLog();
+    std::printf("[context and recency learning]\n");
+    testContextAndRecencyLearning();
+    std::printf("[streak and confidence]\n");
+    testStreakAndConfidence();
+    std::printf("[stale block pruning]\n");
+    testBlockPrunedWhenCheckPasses();
+    std::printf("[embedded offsets fix]\n");
+    testOffsetsEmbeddedFix();
+    std::printf("[docs links check]\n");
+    testDocLinksCheck();
+    std::printf("[old memory compatibility]\n");
+    testOldMemoryCompatibility();
     std::printf("[real repo checks and cycle]\n");
     testRealRepo();
 
