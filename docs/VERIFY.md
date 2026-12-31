@@ -1,7 +1,15 @@
 # Check Combat Wraith
 
-The current version is `1.72.0`. These steps use a saved trace, so they need no
+The current version is `1.73.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Repo agent round 5 1.73.0
+
+1. Run `combat-wraith.exe --agent-run` on a clean repo: the agent observes 21 checks (`workflow_pins` is new), picks `record_observation` (`nothing to do`) and records the cycle in `agent-memory.json`. The line keeps the shared format.
+2. Change `actions/checkout@<40-char SHA>` in `.github/workflows/ci.yml` to `actions/checkout@v4`: `workflow_pins` fails and names the file and action; `--agent-run` picks `fix_workflow_pin` (base 0.75), copies the pinned SHA used by another workflow and keeps the rest of the line. `--agent-run --agent-dry-run` prints the action without writing the file. Run it again: it is idempotent.
+3. Add an action with no pinned SHA anywhere (for example `some/action@v1`): `workflow_pins` fails and `fix_workflow_pin` refuses honestly and says no pinned SHA exists to copy. If two workflows pin the same action to different SHAs, it also refuses and says to pin it by hand.
+4. Confidence-weighted context: give one `kind|context` pair one win and another pair several wins, with the same kind stats. `--agent-status --agent-json` shows the context confidence; the score trusts the context more as `tries / (tries + 2)` rises, and a pair with no context stats uses the kind rate only.
+5. `combat-wraith-agent-test` covers `workflow_pins` and `fix_workflow_pin` and confidence-weighted context learning. `tools/check_agent_cli.py` checks the CLI flags end to end on the built exe and on the portable CLI.
 
 ## Repo agent round 4 1.72.0
 

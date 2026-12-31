@@ -631,6 +631,23 @@ bool workflowHasPermissions(const std::vector<std::string>& lines, int* jobsLine
     return found;
 }
 
+const std::regex& workflowUseRe()
+{
+    static const std::regex re(R"(^\s*(?:-\s+)?uses:\s*([^\s@]+)@([^\s#]+))");
+    return re;
+}
+
+bool isLocalWorkflowUse(const std::string& action)
+{
+    return startsWith(action, "./") || startsWith(action, "docker://");
+}
+
+bool isFullSha(const std::string& ref)
+{
+    if (ref.size() != 40) return false;
+    return std::all_of(ref.begin(), ref.end(), [](unsigned char ch) { return std::isxdigit(ch) != 0; });
+}
+
 std::vector<WorkflowProblem> scanWorkflow(const fs::path& root, const fs::path& path)
 {
     std::vector<WorkflowProblem> problems;
@@ -977,9 +994,9 @@ std::string buildFlagsParagraph()
 const char* const kAgentSection =
     "## Repo agent\n"
     "\n"
-    "The repo agent is one small self-learning loop with no LLM and no chat: OBSERVE (version, tests, 20 checks, CI, errors, deps), DECIDE (rules plus the learned success rate), ACT (safe, idempotent fixes; `--agent-dry-run` only reports) and LEARN (every decision and outcome is saved to `agent-memory.json`; an action that fails twice is left alone). Its hit rate goes up over time.\n"
+    "The repo agent is one small self-learning loop with no LLM and no chat: OBSERVE (version, tests, 21 checks, CI, errors, deps), DECIDE (rules plus the learned success rate), ACT (safe, idempotent fixes; `--agent-dry-run` only reports) and LEARN (every decision and outcome is saved to `agent-memory.json`; an action that fails twice is left alone). Its hit rate goes up over time.\n"
     "\n"
-    "The learned rate blends the kind rate, a recency-weighted rate over the newest outcomes, a per-context rate and a recent per-context rate, so an action that works for one file or check is picked first next time. The kind recency rate halves every 14 days and the context recency rate every 7 days, so old outcomes fade and fresh ones count more. Every kind and context also keeps a failure streak (reset on a win) and a confidence (`tries / (tries + 2)`) shown by `--agent-status`; a block clears when that check passes again or a retry succeeds.\n"
+    "The learned rate blends the kind rate and a recency-weighted kind rate, then mixes in the context rate and its recent rate by context confidence, so a file or check with little evidence leans on the kind rate and a file or check with a record moves faster. The kind recency rate halves every 14 days and the context recency rate every 7 days, so old outcomes fade and fresh ones count more. Every kind and context also keeps a failure streak (reset on a win) and a confidence (`tries / (tries + 2)`) shown by `--agent-status`; a block clears when that check passes again or a retry succeeds.\n"
     "\n"
     "```bat\n"
     "combat-wraith.exe --agent-run\n"
@@ -1119,6 +1136,7 @@ std::string relatedCheck(const std::string& kind, const std::string& context)
     if (kind == "fix_readme_flags") return "readme_flags";
     if (kind == "fix_workflow_timeout" || kind == "fix_workflow_token") return "workflow_hygiene";
     if (kind == "fix_workflow_permissions") return "workflow_permissions";
+    if (kind == "fix_workflow_pin") return "workflow_pins";
     if (kind == "fix_offsets_embedded") return "offsets_embedded";
     if (kind == "fix_agent_docs") return "agent_docs";
     if (kind == "repair_agent_memory") return "agent_memory";
@@ -1203,8 +1221,11 @@ double Memory::recentContextRate(const std::string& kind, const std::string& con
 
 double Memory::effectiveRate(const std::string& kind, const std::string& context) const
 {
-    return (2.0 * rate(kind) + recentRate(kind) + contextRate(kind, context)
-        + recentContextRate(kind, context)) / 5.0;
+    const double kindRate = (2.0 * rate(kind) + recentRate(kind)) / 3.0;
+    const double contextMix = (contextRate(kind, context) + recentContextRate(kind, context)) / 2.0;
+    const auto it = contexts.find(kind + "|" + context);
+    const double weight = it == contexts.end() ? 0.0 : it->second.confidence();
+    return kindRate * (1.0 - weight) + contextMix * weight;
 }
 
 int Memory::wins() const
@@ -1287,6 +1308,7 @@ std::string kindTitle(const std::string& kind)
     if (kind == "fix_workflow_timeout") return "fix workflow timeout";
     if (kind == "fix_workflow_token") return "fix workflow token";
     if (kind == "fix_workflow_permissions") return "fix workflow permissions";
+    if (kind == "fix_workflow_pin") return "fix workflow pin";
     if (kind == "fix_offsets_embedded") return "fix embedded offsets";
     if (kind == "fix_agent_docs") return "fix repo agent docs";
     if (kind == "repair_agent_memory") return "repair agent memory";
@@ -1680,6 +1702,35 @@ Observation observe(const Options& options)
         obs.checks.push_back(check);
     }
     {
+        // 1.73.0: every action used in a workflow is pinned to a full SHA.
+        Observation::Check check;
+        check.name = "workflow_pins";
+        const std::vector<fs::path> files = workflowFiles(root);
+        std::vector<std::string> unpinned;
+        for (const fs::path& file : files) {
+            std::string text;
+            if (!readText(file, text)) continue;
+            std::error_code ec;
+            const std::string rel = fs::relative(file, root, ec).generic_string();
+            const std::vector<std::string> lines = splitLines(text);
+            for (int i = 0; i < static_cast<int>(lines.size()); ++i) {
+                if (isCommentLine(lines[i])) continue;
+                std::smatch match;
+                if (!std::regex_search(lines[i], match, workflowUseRe())) continue;
+                const std::string action = match[1].str();
+                const std::string ref = match[2].str();
+                if (isLocalWorkflowUse(action) || isFullSha(ref)) continue;
+                unpinned.push_back(rel + ":" + std::to_string(i + 1) + " " + action + "@" + ref);
+            }
+        }
+        check.ok = !files.empty() && unpinned.empty();
+        if (files.empty()) check.detail = "no workflow files in .github/workflows";
+        else if (unpinned.empty()) check.detail = std::to_string(files.size()) + " workflow files pin every action";
+        else check.detail = "unpinned actions: " + unpinned.front()
+            + (unpinned.size() > 1 ? " (+" + std::to_string(unpinned.size() - 1) + " more)" : "");
+        obs.checks.push_back(check);
+    }
+    {
         // 1.71.0: the release workflow still uploads the six usual assets.
         Observation::Check check;
         check.name = "release_workflow_assets";
@@ -1878,6 +1929,18 @@ std::vector<Candidate> decide(const Observation& observation, const Memory& memo
             }
             add("fix_workflow_permissions", context, "fix workflow permissions",
                 check.detail, 0.7, "every workflow declares top-level permissions");
+        } else if (check.name == "workflow_pins") {
+            std::string context = "workflow_pins";
+            const std::size_t pos = check.detail.find(": ");
+            if (pos != std::string::npos) {
+                context = check.detail.substr(pos + 2);
+                const std::size_t more = context.find(" (+");
+                if (more != std::string::npos) context = context.substr(0, more);
+                const std::size_t colon = context.find(':');
+                if (colon != std::string::npos) context = context.substr(0, colon);
+            }
+            add("fix_workflow_pin", context, "fix workflow pin", check.detail, 0.75,
+                "every workflow action is pinned to a full SHA");
         } else if (check.name == "offsets_embedded") {
             add("fix_offsets_embedded", "offsets_embedded", "fix embedded offsets",
                 check.detail, 0.8, "embedded offsets match offsets.json");
@@ -2105,6 +2168,69 @@ ActionResult act(const Candidate& candidate, const Options& options)
         if (!dryRun && !writeText(path, next)) return finish(false, false, "could not write README.md");
         return finish(true, true, (dryRun ? "would update " : "updated ")
             + std::string("README release line assets"));
+    }
+
+    if (kind == "fix_workflow_pin") {
+        std::map<std::string, std::set<std::string>> pinned;
+        for (const fs::path& file : workflowFiles(root)) {
+            std::string text;
+            if (!readText(file, text)) continue;
+            for (const std::string& line : splitLines(text)) {
+                if (isCommentLine(line)) continue;
+                std::smatch match;
+                if (!std::regex_search(line, match, workflowUseRe())) continue;
+                const std::string action = match[1].str();
+                if (isLocalWorkflowUse(action) || !isFullSha(match[2].str())) continue;
+                pinned[action].insert(match[2].str());
+            }
+        }
+        std::vector<fs::path> targets;
+        if (!context.empty() && context != "workflow_pins") {
+            std::error_code ec;
+            const fs::path p = root / context;
+            if (fs::is_regular_file(p, ec)) targets.push_back(p);
+        } else {
+            targets = workflowFiles(root);
+        }
+        if (targets.empty()) return finish(false, false, "no workflow file to fix: " + context);
+        struct Change {
+            fs::path path;
+            std::string text;
+        };
+        std::vector<Change> changes;
+        for (const fs::path& path : targets) {
+            std::string text;
+            if (!readText(path, text)) continue;
+            std::vector<std::string> lines = splitLines(text);
+            bool fileChanged = false;
+            for (std::string& line : lines) {
+                if (isCommentLine(line)) continue;
+                std::smatch match;
+                if (!std::regex_search(line, match, workflowUseRe())) continue;
+                const std::string action = match[1].str();
+                const std::string ref = match[2].str();
+                if (isLocalWorkflowUse(action) || isFullSha(ref)) continue;
+                const auto it = pinned.find(action);
+                if (it == pinned.end() || it->second.empty())
+                    return finish(false, false, "no pinned SHA to copy for " + action);
+                if (it->second.size() > 1)
+                    return finish(false, false, "multiple pinned SHAs for " + action + "; pin it by hand");
+                const std::string sha = *it->second.begin();
+                line.replace(static_cast<std::size_t>(match.position(2)),
+                    static_cast<std::size_t>(match.length(2)), sha);
+                fileChanged = true;
+            }
+            if (fileChanged) changes.push_back(Change{ path, joinLines(lines) });
+        }
+        if (changes.empty()) return finish(true, false, "every workflow action is already pinned to a full SHA");
+        std::vector<std::string> fixed;
+        for (const Change& change : changes) {
+            if (!dryRun && !writeText(change.path, change.text))
+                return finish(false, false, "could not write " + change.path.filename().string());
+            std::error_code ec;
+            fixed.push_back(fs::relative(change.path, root, ec).generic_string());
+        }
+        return finish(true, true, (dryRun ? "would pin actions in " : "pinned actions in ") + joinList(fixed, ", "));
     }
 
     if (kind == "fix_workflow_permissions") {

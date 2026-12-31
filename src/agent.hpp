@@ -112,8 +112,9 @@ struct Memory {
     // step and by a 7-day half-life; falls back to contextRate when no history
     // for the pair exists.
     double recentContextRate(const std::string& kind, const std::string& context) const;
-    // 1.72.0: the rate decide uses:
-    // (2 * rate + recentRate + contextRate + recentContextRate) / 5.
+    // 1.73.0: the rate decide uses. The kind rate and its recent rate form
+    // kindRate; the context rate and its recent rate form contextMix; the
+    // context confidence (tries / (tries + 2)) sets how much contextMix wins.
     double effectiveRate(const std::string& kind, const std::string& context) const;
     // Total wins divided by total tries, 0 when nothing ran yet.
     double hitRate() const;

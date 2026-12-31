@@ -760,12 +760,25 @@ void testContextAndRecencyLearning()
         "context rate rewards a context that worked");
     check(near(memory.contextRate("fix_version_docs", "version_changelog"), 0.5),
         "a new context starts at 0.5");
-    const double expected = (2.0 * memory.rate("fix_version_docs")
-        + memory.recentRate("fix_version_docs")
-        + memory.contextRate("fix_version_docs", "version_verify")
-        + memory.recentContextRate("fix_version_docs", "version_verify")) / 5.0;
+    const double kindRate = (2.0 * memory.rate("fix_version_docs")
+        + memory.recentRate("fix_version_docs")) / 3.0;
+    const double contextMix = (memory.contextRate("fix_version_docs", "version_verify")
+        + memory.recentContextRate("fix_version_docs", "version_verify")) / 2.0;
+    const double contextWeight = memory.contexts["fix_version_docs|version_verify"].confidence();
+    const double expected = kindRate * (1.0 - contextWeight) + contextMix * contextWeight;
     check(near(memory.effectiveRate("fix_version_docs", "version_verify"), expected),
         "effective rate blends kind, recency and context rates");
+    Memory low;
+    low.stats["fix_version_docs"] = wraith::agent::KindStats{ 1, 1, 2, "" };
+    low.contexts["fix_version_docs|version_readme"] = wraith::agent::KindStats{ 1, 0, 1, "" };
+    const double lowKind = (2.0 * low.rate("fix_version_docs") + low.recentRate("fix_version_docs")) / 3.0;
+    const double lowMix = (low.contextRate("fix_version_docs", "version_readme")
+        + low.recentContextRate("fix_version_docs", "version_readme")) / 2.0;
+    const double lowWeight = low.contexts["fix_version_docs|version_readme"].confidence();
+    check(near(low.effectiveRate("fix_version_docs", "version_readme"),
+            lowKind * (1.0 - lowWeight) + lowMix * lowWeight)
+            && near(lowWeight, 1.0 / 3.0),
+        "context signals count by context confidence");
     const std::vector<Candidate> candidates = wraith::agent::decide(observation, memory);
     check(candidates.size() >= 2 && candidates[0].kind == "fix_version_docs"
             && candidates[0].context == "version_verify",
@@ -979,11 +992,10 @@ void testOldMemoryCompatibility()
             && old.stats.at("record_observation").streak == 0 && old.contexts.empty(),
         "a 1.69 memory file loads without contexts or streak");
     const double oldRecent = old.recentRate("record_observation");
-    const double oldContextRecent = old.recentContextRate("record_observation", "repo");
     check(near(old.rate("record_observation"), 2.0 / 3.0)
             && oldRecent >= 0.5 && oldRecent <= 2.0 / 3.0
             && near(old.effectiveRate("record_observation", "repo"),
-                (2.0 * (2.0 / 3.0) + oldRecent + 0.5 + oldContextRecent) / 5.0),
+                (2.0 * (2.0 / 3.0) + oldRecent) / 3.0),
         "a 1.69 memory keeps its learned rate and has no context bias yet");
     const nlohmann::json doc = nlohmann::json::parse(wraith::agent::memoryToText(old));
     check(doc.contains("contexts") && doc["contexts"].is_object()
@@ -1249,6 +1261,73 @@ void testContextRecentLearning()
         "recent context memory picks the context that just worked");
 }
 
+void testWorkflowPinsCheckAndFix()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    const Options options = optionsFor(repo.root);
+    const Observation clean = wraith::agent::observe(options);
+    const Observation::Check* ok = findCheck(clean, "workflow_pins");
+    check(ok && ok->ok && ok->detail.find("2 workflow files") != std::string::npos,
+        "workflow_pins passes on a clean fixture");
+
+    std::string workflow = get(repo.root, ".github/workflows/ci.yml");
+    const std::string sha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+    const std::string pinned = "actions/checkout@" + sha;
+    const std::size_t pos = workflow.find(pinned);
+    check(pos != std::string::npos, "fixture workflow pins actions/checkout to a full SHA");
+    std::string release = get(repo.root, ".github/workflows/windows-release.yml");
+    release += "      - uses: " + pinned + "\n        with:\n          persist-credentials: false\n";
+    put(repo.root, ".github/workflows/windows-release.yml", release);
+    workflow.replace(pos, pinned.size(), "actions/checkout@v4");
+    put(repo.root, ".github/workflows/ci.yml", workflow);
+    const Observation before = wraith::agent::observe(options);
+    const Observation::Check* unpinned = findCheck(before, "workflow_pins");
+    check(unpinned && !unpinned->ok && unpinned->detail.find(".github/workflows/ci.yml") != std::string::npos
+            && unpinned->detail.find("actions/checkout@v4") != std::string::npos,
+        "workflow_pins names the unpinned action and file");
+    const std::vector<Candidate> candidates = wraith::agent::decide(before, Memory{});
+    const Candidate* fix = nullptr;
+    for (const Candidate& c : candidates) if (c.kind == "fix_workflow_pin") fix = &c;
+    check(fix && fix->context == ".github/workflows/ci.yml" && near(fix->base, 0.75),
+        "decide offers fix_workflow_pin with base 0.75");
+
+    Options dry = options;
+    dry.dryRun = true;
+    const ActionResult would = wraith::agent::act(*fix, dry);
+    check(would.ok && would.changed && get(repo.root, ".github/workflows/ci.yml") == workflow,
+        "the workflow pin fix honors dry run");
+
+    const CycleReport report = wraith::agent::run_cycle(options);
+    check(report.hasChosen && report.chosen.kind == "fix_workflow_pin"
+            && report.result.ok && report.result.changed,
+        "the cycle pins the action to the known SHA");
+    const std::string fixed = get(repo.root, ".github/workflows/ci.yml");
+    check(fixed.find("actions/checkout@" + sha) != std::string::npos,
+        "the workflow action is pinned to the SHA from the other workflow");
+    check(findCheck(wraith::agent::observe(options), "workflow_pins")->ok,
+        "workflow_pins passes after the fix");
+    const ActionResult again = wraith::agent::act(report.chosen, options);
+    check(again.ok && !again.changed, "the workflow pin fix is idempotent");
+
+    release = get(repo.root, ".github/workflows/windows-release.yml");
+    release += "      - uses: some/action@v1\n";
+    put(repo.root, ".github/workflows/windows-release.yml", release);
+    const Observation unknown = wraith::agent::observe(options);
+    const Observation::Check* unknownCheck = findCheck(unknown, "workflow_pins");
+    check(unknownCheck && !unknownCheck->ok && unknownCheck->detail.find("some/action@v1") != std::string::npos,
+        "workflow_pins catches an action with no known pin");
+    const std::vector<Candidate> unknownCandidates = wraith::agent::decide(unknown, Memory{});
+    const Candidate* unknownFix = nullptr;
+    for (const Candidate& c : unknownCandidates) if (c.kind == "fix_workflow_pin") unknownFix = &c;
+    check(unknownFix != nullptr, "decide offers the pin fix for the unknown action");
+    const std::string releaseBefore = get(repo.root, ".github/workflows/windows-release.yml");
+    const ActionResult refused = wraith::agent::act(*unknownFix, options);
+    check(!refused.ok && refused.detail.find("no pinned SHA to copy") != std::string::npos
+            && get(repo.root, ".github/workflows/windows-release.yml") == releaseBefore,
+        "act refuses honestly when no pinned SHA exists for the action");
+}
+
 void testRealRepo()
 {
     const std::string root = wraith::agent::findRepoRoot();
@@ -1263,13 +1342,13 @@ void testRealRepo()
     const std::string expectedVersion = wraith::agent::trim(get(fs::path(root), ".github/version"));
     check(!expectedVersion.empty() && observation.version == expectedVersion,
         "observe reads the real .github/version");
-    check(observation.checks.size() >= 20, "observe runs the repo checks");
+    check(observation.checks.size() >= 21, "observe runs the repo checks");
     const char* const names[] = {
         "version_file", "version_readme", "readme_assets", "version_changelog",
         "version_verify", "readme_flags", "readme_files", "doc_links", "usage_flags",
         "agent_docs", "english", "ui_style", "workflow_hygiene", "workflow_permissions",
-        "release_workflow_assets", "ci_workflows", "offsets_json", "offsets_embedded",
-        "deps_manifest", "agent_memory"
+        "workflow_pins", "release_workflow_assets", "ci_workflows", "offsets_json",
+        "offsets_embedded", "deps_manifest", "agent_memory"
     };
     bool allOk = true;
     std::string failed;
@@ -1360,6 +1439,8 @@ int main()
     testWorkflowPermissionsCheckAndFix();
     std::printf("[context recency learning]\n");
     testContextRecentLearning();
+    std::printf("[workflow pins check and fix]\n");
+    testWorkflowPinsCheckAndFix();
     std::printf("[real repo checks and cycle]\n");
     testRealRepo();
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.73.0 - 2026-12-31
+
+- **Repo agent round 5**: the repo agent guards pinned workflow actions and trusts context evidence by confidence, with no new CLI flags and no menu changes.
+- **New check**: `workflow_pins` checks that every `uses:` action in `.github/workflows/*.yml` is pinned to a full 40-character commit SHA; the agent now runs 21 checks.
+- **New action**: `fix_workflow_pin` replaces an unpinned tag or branch with the pinned SHA already used for the same action in another workflow. It honors `--agent-dry-run`, is idempotent and fails honestly when no pinned SHA exists or when workflows disagree on the SHA.
+- **Sharper learning**: `effectiveRate` now blends the kind rate and its 14-day recency rate, then mixes in the context rate and its 7-day recent context rate by context confidence (`tries / (tries + 2)`). A file or check with little evidence leans on the kind rate; a file or check with a record moves faster.
+- **Tests**: `src/agent_test.cpp` adds cases for `workflow_pins` and `fix_workflow_pin` (dry run, real cycle, idempotent, honest refusal when no pinned SHA exists) and for confidence-weighted context learning; the real-repo case now expects 21 checks.
+
 ## 1.72.0 - 2026-12-31
 
 - **Repo agent round 4**: the repo agent guards workflow permissions and learns recent context outcomes faster, with no new CLI flags and no menu changes.
