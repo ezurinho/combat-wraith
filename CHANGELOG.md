@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.71.0 - 2026-12-31
+
+- **Repo agent round 3**: the repo agent guards the release assets and forgets old outcomes over time, with no new CLI flags and no menu changes.
+- **New checks**: `readme_assets` checks that the README release line names all six release assets (`combat-wraith.exe`, `CombatWraith-<version>-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`); `release_workflow_assets` checks that `.github/workflows/windows-release.yml` still uploads all six. The agent now runs 19 checks.
+- **New action**: `fix_readme_assets` rebuilds the README release asset list from `.github/version` while keeping the rest of the line. It honors `--agent-dry-run`, is idempotent and fails honestly when the release line has no `carries` list.
+- **Sharper learning**: `recentRate` now weights every outcome by both the step decay (0.8 per newest step) and a time decay that halves every 14 days from the history timestamp; stamps that do not parse fall back to the step decay only. Old losses fade, so fresh wins move the score faster.
+- **Tests**: `src/agent_test.cpp` adds cases for `readme_assets` and `fix_readme_assets`, `release_workflow_assets` and the 14-day time decay; the real-repo case now expects 19 checks. `tools/check_agent_cli.py` fixture carries the six release assets and the release workflow.
+
 ## 1.70.0 - 2026-12-30
 
 - **Repo agent round 2**: the repo agent (`src/agent.hpp`, `src/agent.cpp`) gains two real checks, two safe actions and sharper learning, with no new CLI flags and no menu changes.

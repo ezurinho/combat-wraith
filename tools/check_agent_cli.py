@@ -62,7 +62,9 @@ def make_fixture(root: Path, flags: list[str]) -> None:
     write(root, "README.md",
           "# demo\n\n"
           "Release [1.0.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.0.0) "
-          "carries `CombatWraith-1.0.0-windows-x64.zip`.\n\n"
+          "carries `combat-wraith.exe`, `CombatWraith-1.0.0-windows-x64.zip`, "
+          "`offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. "
+          "The zip carries `combat-wraith.exe` plus `offsets.default.json`.\n\n"
           "## Flags\n\n" + flag_list + "\n\n"
           "## Repo agent\n\n"
           "The loop runs OBSERVE, DECIDE, ACT and LEARN with `--agent-run`, "
@@ -78,6 +80,18 @@ def make_fixture(root: Path, flags: list[str]) -> None:
           "    timeout-minutes: 10\n    steps:\n"
           "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"
           "        with:\n          persist-credentials: false\n")
+    write(root, ".github/workflows/windows-release.yml",
+          "name: Windows .exe release\non:\n  workflow_dispatch:\njobs:\n  release:\n"
+          "    runs-on: windows-latest\n    timeout-minutes: 60\n    steps:\n"
+          "      - run: |\n"
+          "          $files = @(\n"
+          "            \"dist/CombatWraith-$version-windows-x64.zip\",\n"
+          "            \"build/Release/combat-wraith.exe\",\n"
+          "            \"dist/CombatWraith-$version-windows-x64/offsets.default.json\",\n"
+          "            \"dist/SHA256SUMS.txt\",\n"
+          "            \"dist/RELEASE_NOTES.txt\",\n"
+          "            \"LICENSE\"\n"
+          "          )\n")
     write(root, "offsets.json", "{\"meta\":{\"module\":\"GameAssembly.dll\"},\"player\":{}}\n")
     write(root, "src/offsets_default_embedded.hpp",
           "#pragma once\n\nnamespace wraith {\n"

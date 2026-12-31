@@ -1,7 +1,15 @@
 # Check Combat Wraith
 
-The current version is `1.70.0`. These steps use a saved trace, so they need no
+The current version is `1.71.0`. These steps use a saved trace, so they need no
 game and no account.
+
+## Repo agent round 3 1.71.0
+
+1. Run `combat-wraith.exe --agent-run` on a clean repo: the agent observes 19 checks (`readme_assets` and `release_workflow_assets` are new), picks `record_observation` (`nothing to do`) and records the cycle in `agent-memory.json`. The line keeps the shared format.
+2. Remove `LICENSE` from the README release line: `readme_assets` fails and names `LICENSE`; `--agent-run` picks `fix_readme_assets` (base 0.65), rewrites the asset list with all six assets and keeps the rest of the line. `--agent-run --agent-dry-run` prints the action without writing README.md. Run it again: it is idempotent.
+3. Remove `dist/SHA256SUMS.txt` from `.github/workflows/windows-release.yml`: `release_workflow_assets` fails and names `SHA256SUMS.txt`. The agent offers no auto fix and reports `review failing checks`. Put the line back: the check passes again.
+4. Time-aware recency: in `agent-memory.json`, keep four losses with a timestamp 90 days old and three wins with a timestamp one hour old for the same kind. `--agent-status --agent-json` shows the kind rate; the recent rate used in the score treats the old losses as almost gone (half-life 14 days), so the fresh wins pull the rate up. A history stamp that does not parse keeps the old step decay.
+5. `combat-wraith-agent-test` covers `readme_assets` and `fix_readme_assets`, `release_workflow_assets` and the 14-day time decay. `tools/check_agent_cli.py` checks the CLI flags end to end on the built exe and on the portable CLI.
 
 ## Repo agent round 2 1.70.0
 

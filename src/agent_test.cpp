@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -106,6 +107,20 @@ std::string usageSource()
     return text;
 }
 
+std::string isoAgo(long long seconds)
+{
+    const std::time_t stamp = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()) - seconds;
+    std::tm tm{};
+#ifdef _MSC_VER
+    gmtime_s(&tm, &stamp);
+#else
+    gmtime_r(&stamp, &tm);
+#endif
+    char buffer[32]{};
+    std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &tm);
+    return buffer;
+}
+
 std::string embeddedHeader(const std::string& offsets)
 {
     return "#pragma once\n\nnamespace wraith {\ninline constexpr const char* kEmbeddedOffsetsJson = R\"WRAITH_OFFSETS("
@@ -117,7 +132,7 @@ void makeCleanRepo(const fs::path& root)
     put(root, ".github/version", "1.0.0\n");
     put(root, "README.md",
         "# demo\n\n"
-        "Release [1.0.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.0.0) carries `CombatWraith-1.0.0-windows-x64.zip`.\n\n"
+        "Release [1.0.0](https://github.com/ezurinho/combat-wraith/releases/tag/v1.0.0) carries `combat-wraith.exe`, `CombatWraith-1.0.0-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`. The zip carries `combat-wraith.exe` plus `offsets.default.json`.\n\n"
         "## Flags\n\n" + flagsParagraph() + "\n\n"
         "## Repo agent\n\n"
         "The loop runs OBSERVE, DECIDE, ACT and LEARN with `--agent-run`, `--agent-status`, `--agent-json` and `--agent-dry-run`; memory is `agent-memory.json`; the line shows hit rate.\n\n"
@@ -128,6 +143,18 @@ void makeCleanRepo(const fs::path& root)
     put(root, "src/usage.cpp", usageSource());
     put(root, ".github/workflows/ci.yml",
         "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n");
+    put(root, ".github/workflows/windows-release.yml",
+        "name: Windows .exe release\non:\n  workflow_dispatch:\njobs:\n  release:\n"
+        "    runs-on: windows-latest\n    timeout-minutes: 60\n    steps:\n"
+        "      - run: |\n"
+        "          $files = @(\n"
+        "            \"dist/CombatWraith-$version-windows-x64.zip\",\n"
+        "            \"build/Release/combat-wraith.exe\",\n"
+        "            \"dist/CombatWraith-$version-windows-x64/offsets.default.json\",\n"
+        "            \"dist/SHA256SUMS.txt\",\n"
+        "            \"dist/RELEASE_NOTES.txt\",\n"
+        "            \"LICENSE\"\n"
+        "          )\n");
     put(root, "offsets.json", "{\"meta\":{\"module\":\"GameAssembly.dll\"},\"player\":{}}\n");
     put(root, "src/offsets_default_embedded.hpp",
         embeddedHeader("{\"meta\":{\"module\":\"GameAssembly.dll\"},\"player\":{}}\n"));
@@ -946,10 +973,11 @@ void testOldMemoryCompatibility()
     check(old.stats.size() == 1 && old.stats.at("record_observation").wins == 1
             && old.stats.at("record_observation").streak == 0 && old.contexts.empty(),
         "a 1.69 memory file loads without contexts or streak");
+    const double oldRecent = old.recentRate("record_observation");
     check(near(old.rate("record_observation"), 2.0 / 3.0)
-            && near(old.recentRate("record_observation"), 2.0 / 3.0)
+            && oldRecent >= 0.5 && oldRecent <= 2.0 / 3.0
             && near(old.effectiveRate("record_observation", "repo"),
-                (2.0 * (2.0 / 3.0) + (2.0 / 3.0) + 0.5) / 4.0),
+                (2.0 * (2.0 / 3.0) + oldRecent + 0.5) / 4.0),
         "a 1.69 memory keeps its learned rate and has no context bias yet");
     const nlohmann::json doc = nlohmann::json::parse(wraith::agent::memoryToText(old));
     check(doc.contains("contexts") && doc["contexts"].is_object()
@@ -976,6 +1004,123 @@ void testOldMemoryCompatibility()
         "a negative streak is rejected and memory falls back to fresh");
 }
 
+void testReadmeAssetsCheckAndFix()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    const Options options = optionsFor(repo.root);
+    const Observation clean = wraith::agent::observe(options);
+    const Observation::Check* ok = findCheck(clean, "readme_assets");
+    check(ok && ok->ok, "readme_assets passes on a clean fixture");
+
+    std::string readme = get(repo.root, "README.md");
+    const std::string license = "`LICENSE`, ";
+    const std::size_t pos = readme.find(license);
+    check(pos != std::string::npos, "fixture README lists LICENSE in the release line");
+    readme.erase(pos, license.size());
+    put(repo.root, "README.md", readme);
+    const Observation before = wraith::agent::observe(options);
+    const Observation::Check* assets = findCheck(before, "readme_assets");
+    check(assets && !assets->ok && assets->detail.find("LICENSE") != std::string::npos,
+        "readme_assets names the missing release asset");
+    const std::vector<Candidate> candidates = wraith::agent::decide(before, Memory{});
+    const Candidate* fix = nullptr;
+    for (const Candidate& c : candidates) if (c.kind == "fix_readme_assets") fix = &c;
+    check(fix && fix->context == "readme_assets" && near(fix->base, 0.65),
+        "decide offers fix_readme_assets with base 0.65");
+
+    Options dry = options;
+    dry.dryRun = true;
+    const std::string beforeText = get(repo.root, "README.md");
+    const ActionResult would = wraith::agent::act(*fix, dry);
+    check(would.ok && would.changed && get(repo.root, "README.md") == beforeText,
+        "the README assets fix honors dry run");
+
+    const CycleReport report = wraith::agent::run_cycle(options);
+    check(report.hasChosen && report.chosen.kind == "fix_readme_assets"
+            && report.result.ok && report.result.changed,
+        "the cycle restores the README release assets");
+    const std::string fixed = get(repo.root, "README.md");
+    check(fixed.find("`LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`") != std::string::npos
+            && fixed.find("The zip carries `combat-wraith.exe` plus `offsets.default.json`.") != std::string::npos,
+        "the README release line lists all six assets again and keeps the rest of the line");
+    check(findCheck(wraith::agent::observe(options), "readme_assets")->ok,
+        "readme_assets passes after the fix");
+    const ActionResult again = wraith::agent::act(report.chosen, options);
+    check(again.ok && !again.changed, "the README assets fix is idempotent");
+
+    put(repo.root, "README.md", "# demo\n\nRelease [1.0.0](x) has no list.\n");
+    const ActionResult noList = wraith::agent::act(*fix, options);
+    check(!noList.ok && noList.detail.find("no carries list") != std::string::npos,
+        "act fails honestly when the release line has no carries list");
+}
+
+void testReleaseWorkflowAssetsCheck()
+{
+    TempRepo repo;
+    makeCleanRepo(repo.root);
+    const Options options = optionsFor(repo.root);
+    check(findCheck(wraith::agent::observe(options), "release_workflow_assets")->ok,
+        "release_workflow_assets passes on a clean fixture");
+
+    std::string workflow = get(repo.root, ".github/workflows/windows-release.yml");
+    const std::string line = "            \"dist/SHA256SUMS.txt\",\n";
+    const std::size_t pos = workflow.find(line);
+    check(pos != std::string::npos, "fixture release workflow lists SHA256SUMS.txt");
+    workflow.erase(pos, line.size());
+    put(repo.root, ".github/workflows/windows-release.yml", workflow);
+    const Observation before = wraith::agent::observe(options);
+    const Observation::Check* assets = findCheck(before, "release_workflow_assets");
+    check(assets && !assets->ok && assets->detail.find("SHA256SUMS.txt") != std::string::npos,
+        "release_workflow_assets names the missing upload");
+    const std::vector<Candidate> candidates = wraith::agent::decide(before, Memory{});
+    bool hasFix = false;
+    for (const Candidate& c : candidates) if (c.kind != "record_observation") hasFix = true;
+    check(!hasFix, "no auto fix is offered for a release workflow asset gap");
+}
+
+void testTimeAwareRecency()
+{
+    const long long recent = 3600;
+    const long long old = 90LL * 86400;
+    Memory memory;
+    memory.stats["fix_readme_flags"] = wraith::agent::KindStats{ 0, 4, 4, "" };
+    for (int i = 0; i < 4; ++i) {
+        wraith::agent::HistoryEntry entry;
+        entry.ts = isoAgo(old);
+        entry.kind = "fix_readme_flags";
+        entry.context = "readme_flags";
+        entry.ok = false;
+        entry.detail = "old loss";
+        memory.history.push_back(entry);
+    }
+    for (int i = 0; i < 3; ++i) {
+        wraith::agent::HistoryEntry entry;
+        entry.ts = isoAgo(recent);
+        entry.kind = "fix_readme_flags";
+        entry.context = "readme_flags";
+        entry.ok = true;
+        entry.detail = "fresh win";
+        memory.history.push_back(entry);
+    }
+    const double fresh = memory.recentRate("fix_readme_flags");
+    const double decay = std::pow(0.5, (90.0 * 86400.0) / 14.0);
+    double wins = 0.0, losses = 0.0, weight = 1.0;
+    for (int i = 0; i < 7; ++i) {
+        if (i < 3) wins += weight;
+        else losses += weight * decay;
+        weight *= 0.8;
+    }
+    const double expected = (wins + 1.0) / (wins + losses + 2.0);
+    check(near(fresh, expected, 0.005), "recent rate halves stale outcomes every 14 days");
+    check(fresh > 0.75, "fresh wins outweigh losses that are 90 days old");
+
+    Memory stepOnly = memory;
+    for (wraith::agent::HistoryEntry& entry : stepOnly.history) entry.ts = "t";
+    check(fresh > stepOnly.recentRate("fix_readme_flags") + 0.15,
+        "a parseable age makes old losses count less than unparseable stamps");
+}
+
 void testRealRepo()
 {
     const std::string root = wraith::agent::findRepoRoot();
@@ -990,12 +1135,13 @@ void testRealRepo()
     const std::string expectedVersion = wraith::agent::trim(get(fs::path(root), ".github/version"));
     check(!expectedVersion.empty() && observation.version == expectedVersion,
         "observe reads the real .github/version");
-    check(observation.checks.size() >= 17, "observe runs the repo checks");
+    check(observation.checks.size() >= 19, "observe runs the repo checks");
     const char* const names[] = {
-        "version_file", "version_readme", "version_changelog", "version_verify",
-        "readme_flags", "readme_files", "doc_links", "usage_flags", "agent_docs",
-        "english", "ui_style", "workflow_hygiene", "ci_workflows", "offsets_json",
-        "offsets_embedded", "deps_manifest", "agent_memory"
+        "version_file", "version_readme", "readme_assets", "version_changelog",
+        "version_verify", "readme_flags", "readme_files", "doc_links", "usage_flags",
+        "agent_docs", "english", "ui_style", "workflow_hygiene",
+        "release_workflow_assets", "ci_workflows", "offsets_json", "offsets_embedded",
+        "deps_manifest", "agent_memory"
     };
     bool allOk = true;
     std::string failed;
@@ -1076,6 +1222,12 @@ int main()
     testDocLinksCheck();
     std::printf("[old memory compatibility]\n");
     testOldMemoryCompatibility();
+    std::printf("[README assets check and fix]\n");
+    testReadmeAssetsCheckAndFix();
+    std::printf("[release workflow assets check]\n");
+    testReleaseWorkflowAssetsCheck();
+    std::printf("[time-aware recency]\n");
+    testTimeAwareRecency();
     std::printf("[real repo checks and cycle]\n");
     testRealRepo();
 

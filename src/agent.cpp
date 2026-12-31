@@ -13,6 +13,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <map>
 #include <regex>
 #include <set>
@@ -29,6 +30,7 @@ namespace wraith::agent {
 namespace {
 
 constexpr int kHistoryCap = 200;
+constexpr double kRecencyHalfLifeDays = 14.0;
 
 struct Paths {
     fs::path root;
@@ -141,6 +143,36 @@ std::string timeText(const char* format, bool compact = false)
     char buffer[64]{};
     std::strftime(buffer, sizeof(buffer), compact ? "%Y%m%d-%H%M%S" : format, &tm);
     return buffer;
+}
+
+bool parseIsoUtc(const std::string& text, std::time_t& out)
+{
+    std::tm tm{};
+    std::istringstream in(text);
+    in >> std::get_time(&tm, "%Y-%m-%dT%H:%M:%SZ");
+    if (in.fail()) return false;
+    char extra = 0;
+    if (in >> extra) return false;
+#ifdef _MSC_VER
+    const std::time_t value = _mkgmtime(&tm);
+#else
+    const std::time_t value = timegm(&tm);
+#endif
+    if (value == static_cast<std::time_t>(-1)) return false;
+    out = value;
+    return true;
+}
+
+std::vector<std::string> releaseAssets(const std::string& version)
+{
+    return {
+        "combat-wraith.exe",
+        "CombatWraith-" + version + "-windows-x64.zip",
+        "offsets.default.json",
+        "LICENSE",
+        "RELEASE_NOTES.txt",
+        "SHA256SUMS.txt"
+    };
 }
 
 bool isWordByte(unsigned char ch)
@@ -902,9 +934,9 @@ std::string buildFlagsParagraph()
 const char* const kAgentSection =
     "## Repo agent\n"
     "\n"
-    "The repo agent is one small self-learning loop with no LLM and no chat: OBSERVE (version, tests, 17 checks, CI, errors, deps), DECIDE (rules plus the learned success rate), ACT (safe, idempotent fixes; `--agent-dry-run` only reports) and LEARN (every decision and outcome is saved to `agent-memory.json`; an action that fails twice is left alone). Its hit rate goes up over time.\n"
+    "The repo agent is one small self-learning loop with no LLM and no chat: OBSERVE (version, tests, 19 checks, CI, errors, deps), DECIDE (rules plus the learned success rate), ACT (safe, idempotent fixes; `--agent-dry-run` only reports) and LEARN (every decision and outcome is saved to `agent-memory.json`; an action that fails twice is left alone). Its hit rate goes up over time.\n"
     "\n"
-    "The learned rate blends the kind rate, a recency-weighted rate over the newest outcomes and a per-context rate, so an action that works for one file or check is picked first next time. Every kind and context also keeps a failure streak (reset on a win) and a confidence (`tries / (tries + 2)`) shown by `--agent-status`; a block clears when that check passes again or a retry succeeds.\n"
+    "The learned rate blends the kind rate, a recency-weighted rate over the newest outcomes and a per-context rate, so an action that works for one file or check is picked first next time. The recency rate also halves every 14 days, so old outcomes fade and fresh ones count more. Every kind and context also keeps a failure streak (reset on a win) and a confidence (`tries / (tries + 2)`) shown by `--agent-status`; a block clears when that check passes again or a retry succeeds.\n"
     "\n"
     "```bat\n"
     "combat-wraith.exe --agent-run\n"
@@ -1107,14 +1139,21 @@ double Memory::rate(const std::string& kind) const
 
 double Memory::recentRate(const std::string& kind) const
 {
+    const std::time_t now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
     double weightedWins = 0.0;
     double weightedLosses = 0.0;
     double weight = 1.0;
     int seen = 0;
     for (auto it = history.rbegin(); it != history.rend() && seen < 20; ++it) {
         if (it->kind != kind) continue;
-        if (it->ok) weightedWins += weight;
-        else weightedLosses += weight;
+        double outcomeWeight = weight;
+        std::time_t stamp = 0;
+        if (parseIsoUtc(it->ts, stamp) && now > stamp) {
+            const double ageDays = static_cast<double>(now - stamp) / 86400.0;
+            outcomeWeight *= std::pow(0.5, ageDays / kRecencyHalfLifeDays);
+        }
+        if (it->ok) weightedWins += outcomeWeight;
+        else weightedLosses += outcomeWeight;
         weight *= 0.8;
         ++seen;
     }
@@ -1209,6 +1248,7 @@ std::string kindTitle(const std::string& kind)
 {
     if (kind == "fix_version_docs") return "fix version docs";
     if (kind == "fix_readme_flags") return "fix README flags";
+    if (kind == "fix_readme_assets") return "fix README assets";
     if (kind == "fix_workflow_timeout") return "fix workflow timeout";
     if (kind == "fix_workflow_token") return "fix workflow token";
     if (kind == "fix_offsets_embedded") return "fix embedded offsets";
@@ -1363,6 +1403,33 @@ Observation observe(const Options& options)
             if (!zip) parts.push_back("zip name");
             check.detail = "README.md " + joinList(parts, " and ") + " do not name " + version;
         } else check.detail = "README.md release line names " + version;
+        obs.checks.push_back(check);
+    }
+    {
+        // 1.71.0: the README release line names all six release assets.
+        Observation::Check check;
+        check.name = "readme_assets";
+        std::string releaseLine;
+        for (const std::string& line : splitLines(readme)) {
+            if (startsWith(trim(line), "Release [")) { releaseLine = line; break; }
+        }
+        if (!hasReadme) {
+            check.ok = false;
+            check.detail = "README.md is missing";
+        } else if (version.empty()) {
+            check.ok = false;
+            check.detail = ".github/version is missing";
+        } else if (releaseLine.empty()) {
+            check.ok = false;
+            check.detail = "README.md has no Release line";
+        } else {
+            std::vector<std::string> missing;
+            for (const std::string& asset : releaseAssets(version))
+                if (releaseLine.find(asset) == std::string::npos) missing.push_back(asset);
+            check.ok = missing.empty();
+            check.detail = check.ok ? "README release line names the 6 assets"
+                                    : "README release line misses: " + joinList(missing, ", ");
+        }
         obs.checks.push_back(check);
     }
     {
@@ -1557,6 +1624,29 @@ Observation observe(const Options& options)
         obs.checks.push_back(check);
     }
     {
+        // 1.71.0: the release workflow still uploads the six usual assets.
+        Observation::Check check;
+        check.name = "release_workflow_assets";
+        std::string text;
+        const bool hasFile = readText(root / ".github" / "workflows" / "windows-release.yml", text);
+        if (!hasFile) {
+            check.ok = false;
+            check.detail = "windows-release.yml is missing";
+        } else {
+            const char* const assets[] = {
+                "combat-wraith.exe", "CombatWraith-$version-windows-x64.zip",
+                "offsets.default.json", "LICENSE", "RELEASE_NOTES.txt", "SHA256SUMS.txt"
+            };
+            std::vector<std::string> missing;
+            for (const char* asset : assets)
+                if (text.find(asset) == std::string::npos) missing.push_back(asset);
+            check.ok = missing.empty();
+            check.detail = check.ok ? "windows-release.yml uploads the 6 assets"
+                                    : "windows-release.yml misses: " + joinList(missing, ", ");
+        }
+        obs.checks.push_back(check);
+    }
+    {
         Observation::Check check;
         check.name = "ci_workflows";
         const std::vector<fs::path> files = workflowFiles(root);
@@ -1705,6 +1795,9 @@ std::vector<Candidate> decide(const Observation& observation, const Memory& memo
         } else if (check.name == "readme_flags") {
             add("fix_readme_flags", "readme_flags", "fix README flags",
                 check.detail, 0.85, "README flags match the CLI");
+        } else if (check.name == "readme_assets") {
+            add("fix_readme_assets", "readme_assets", "fix README assets",
+                check.detail, 0.65, "README release line names the 6 release assets");
         } else if (check.name == "workflow_hygiene") {
             if (check.detail.find("timeout-minutes") != std::string::npos) {
                 std::string context = "workflow_hygiene";
@@ -1915,6 +2008,37 @@ ActionResult act(const Candidate& candidate, const Options& options)
         if (!dryRun && !writeText(path, next)) return finish(false, false, "could not write README.md");
         return finish(true, true, (dryRun ? "would update " : "updated ")
             + std::string("README Flags to ") + std::to_string(cli::flagNames().size()) + " flags");
+    }
+
+    if (kind == "fix_readme_assets") {
+        const fs::path path = root / "README.md";
+        std::string text;
+        if (!readText(path, text)) return finish(false, false, "README.md is missing");
+        const std::string version = readVersion(root);
+        if (version.empty()) return finish(false, false, ".github/version is missing or empty");
+        std::vector<std::string> lines = splitLines(text);
+        int idx = -1;
+        for (int i = 0; i < static_cast<int>(lines.size()); ++i) {
+            if (startsWith(trim(lines[i]), "Release [")) { idx = i; break; }
+        }
+        if (idx < 0) return finish(false, false, "README.md has no Release line");
+        const std::string assets = "`combat-wraith.exe`, `CombatWraith-" + version
+            + "-windows-x64.zip`, `offsets.default.json`, `LICENSE`, `RELEASE_NOTES.txt` and `SHA256SUMS.txt`.";
+        const std::string line = lines[idx];
+        const std::string marker = " carries ";
+        const std::size_t at = line.find(marker);
+        if (at == std::string::npos) return finish(false, false, "README release line has no carries list");
+        const std::string prefix = line.substr(0, at + marker.size());
+        const std::string rest = line.substr(at + marker.size());
+        const std::size_t dot = rest.find(". ");
+        const std::string suffix = dot == std::string::npos ? std::string() : rest.substr(dot + 1);
+        const std::string nextLine = prefix + assets + suffix;
+        if (nextLine == line) return finish(true, false, "README release line already names the 6 assets");
+        lines[idx] = nextLine;
+        const std::string next = joinLines(lines);
+        if (!dryRun && !writeText(path, next)) return finish(false, false, "could not write README.md");
+        return finish(true, true, (dryRun ? "would update " : "updated ")
+            + std::string("README release line assets"));
     }
 
     if (kind == "fix_workflow_timeout") {
